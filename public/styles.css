@@ -1351,6 +1351,40 @@ input[type="file"] {
   font-size: 0.72rem;
 }
 
+.bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  min-height: 2.2rem;
+  padding: 0.35rem 0.85rem;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.bulk-bar .check-field span {
+  font-size: 0.78rem;
+}
+
+.bulk-actions {
+  display: flex;
+  gap: 0.45rem;
+  margin-left: auto;
+}
+
+.row-check {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 /* Visibility switch */
 .switch {
   display: inline-flex;

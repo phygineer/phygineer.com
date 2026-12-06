@@ -214,6 +214,9 @@ function handleUploadError(err, res, next) {
   return next(err);
 }
 
+const BULK_ACTIONS = new Set(['delete', 'hide', 'show']);
+const BULK_MAX = 5000;
+
 const rawUpload = express.raw({ type: () => true, limit: BUNDLE_UPLOAD_BYTES });
 
 function handleDbError(err, res, next) {
@@ -493,6 +496,52 @@ export function createApiRouter(
       if (!deleted) return res.status(404).json({ error: 'Experiment not found' });
       await bundleService.purge(refs, extractBearerToken(req));
       return res.status(204).end();
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  /**
+   * Bulk action on experiments: { action: 'delete' | 'hide' | 'show' } with either
+   * ids: [1, 2, …] or filter: { q, category, visibility, status, difficulty } (every match,
+   * including hidden ones, exactly as the admin list filters them). Returns { action, affected }.
+   */
+  router.post('/experiments/bulk', async (req, res, next) => {
+    const { action, ids, filter } = req.body ?? {};
+    if (!BULK_ACTIONS.has(action)) {
+      return res.status(400).json({ error: 'action must be delete, hide, or show' });
+    }
+
+    try {
+      let targetIds;
+      if (Array.isArray(ids)) {
+        targetIds = [...new Set(ids.map((id) => parsePositiveId(String(id))))];
+        if (targetIds.includes(null)) return res.status(400).json({ error: 'ids must be positive integers' });
+      } else if (filter && typeof filter === 'object') {
+        const pick = (key) => String(filter[key] ?? '');
+        targetIds = await repo.listExperimentIdsMatching({
+          q: pick('q'),
+          category: pick('category'),
+          visibility: pick('visibility'),
+          status: pick('status'),
+          difficulty: pick('difficulty'),
+        });
+      } else {
+        return res.status(400).json({ error: 'Provide ids or filter' });
+      }
+      if (targetIds.length > BULK_MAX) {
+        return res.status(400).json({ error: `At most ${BULK_MAX} experiments per request` });
+      }
+
+      let affected;
+      if (action === 'delete') {
+        const refs = await bundleService.refsFor(targetIds);
+        affected = await repo.deleteExperiments(targetIds);
+        await bundleService.purge(refs, extractBearerToken(req));
+      } else {
+        affected = await repo.setExperimentsEnabled(targetIds, action === 'show');
+      }
+      return res.json({ action, affected });
     } catch (err) {
       return next(err);
     }

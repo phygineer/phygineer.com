@@ -1,0 +1,3 @@
+{
+  "ignore": ["experiments/", "sample-experiments/", "public/", "test/", "node_modules/"]
+}

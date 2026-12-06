@@ -36,6 +36,15 @@ const confirmDialog = document.getElementById('confirm-dialog');
 const confirmTitle = document.getElementById('confirm-title');
 const confirmMessage = document.getElementById('confirm-message');
 const confirmHideBtn = document.getElementById('confirm-hide');
+const confirmDeleteBtn = document.getElementById('confirm-delete');
+const confirmTypeWrap = document.getElementById('confirm-type-wrap');
+const confirmTypeInput = document.getElementById('confirm-type');
+
+const selectPage = document.getElementById('exp-select-page');
+const bulkCount = document.getElementById('exp-bulk-count');
+const selectAllBtn = document.getElementById('exp-select-all');
+const selectClearBtn = document.getElementById('exp-select-clear');
+const bulkActions = document.getElementById('exp-bulk-actions');
 
 const expImportFile = document.getElementById('exp-import-file');
 const expImportCat = document.getElementById('exp-import-cat');
@@ -47,6 +56,10 @@ const EXP_PAGE_SIZE = 20;
 let categoriesCache = [];
 let experimentsCache = [];
 let expPage = 1;
+let expTotal = 0;
+// Bulk selection: explicit ids, or every experiment matching the current filters.
+const selectedIds = new Set();
+let selectAllMatching = false;
 
 function getToken() {
   return sessionStorage.getItem(TOKEN_KEY) || '';
@@ -63,7 +76,13 @@ async function apiFetch(url, options = {}) {
   if (token) headers.Authorization = `Bearer ${token}`;
   if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
 
-  const res = await fetch(url, { ...options, headers });
+  let res;
+  try {
+    res = await fetch(url, { ...options, headers });
+  } catch {
+    // The browser got no response at all (server down, restarting, or the connection dropped).
+    throw new Error('No response from the server: it may be restarting or down. Check the server log and try again.');
+  }
   if (res.status === 204) return null;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -162,10 +181,13 @@ function resetExperimentForm() {
  * Ask the admin to confirm a delete. Resolves to 'delete', 'hide' or 'cancel'.
  * "Hide instead" is offered only while the item is still visible.
  */
-function confirmDelete({ title, message, canHide }) {
+function confirmDelete({ title, message, canHide, requireTyping = false }) {
   confirmTitle.textContent = title;
   confirmMessage.textContent = message;
   confirmHideBtn.hidden = !canHide;
+  confirmTypeWrap.hidden = !requireTyping;
+  confirmTypeInput.value = '';
+  confirmDeleteBtn.disabled = requireTyping;
   confirmDialog.returnValue = 'cancel';
   confirmDialog.showModal();
   return new Promise((resolve) => {
@@ -173,6 +195,51 @@ function confirmDelete({ title, message, canHide }) {
       once: true,
     });
   });
+}
+
+confirmTypeInput.addEventListener('input', () => {
+  confirmDeleteBtn.disabled = confirmTypeInput.value.trim().toUpperCase() !== 'DELETE';
+});
+
+function currentFilters() {
+  return {
+    q: filterQ.value.trim(),
+    category: filterCat.value,
+    visibility: filterVisibility.value,
+    status: filterStatus.value,
+  };
+}
+
+function selectionCount() {
+  return selectAllMatching ? expTotal : selectedIds.size;
+}
+
+function clearSelection() {
+  selectedIds.clear();
+  selectAllMatching = false;
+}
+
+function renderBulkBar() {
+  const count = selectionCount();
+  const pageIds = experimentsCache.map((e) => String(e.id));
+  const pageSelected = pageIds.filter((id) => selectAllMatching || selectedIds.has(id)).length;
+
+  selectPage.checked = pageIds.length > 0 && pageSelected === pageIds.length;
+  selectPage.indeterminate = pageSelected > 0 && pageSelected < pageIds.length;
+  selectPage.disabled = pageIds.length === 0;
+
+  if (selectAllMatching) bulkCount.textContent = `All ${count} matching selected`;
+  else bulkCount.textContent = count ? `${count} selected` : 'Select page';
+
+  const canSelectAll = !selectAllMatching && count > 0 && expTotal > count;
+  selectAllBtn.hidden = !canSelectAll;
+  selectAllBtn.textContent = `Select all ${expTotal} matching`;
+  selectClearBtn.hidden = count === 0;
+  bulkActions.hidden = count === 0;
+
+  for (const box of expList.querySelectorAll('[data-select-exp]')) {
+    box.checked = selectAllMatching || selectedIds.has(box.dataset.selectExp);
+  }
 }
 
 function visibilitySwitch({ kind, id, enabled, label }) {
@@ -242,6 +309,8 @@ function renderExperiments(items, pagination) {
         return `
       <div class="admin-row${e.visible ? '' : ' is-hidden'}">
         <div>
+          <input type="checkbox" class="row-check" data-select-exp="${e.id}"
+            aria-label="Select ${escapeHtml(e.name)} ${escapeHtml(e.title)}" />
           <strong class="mono">${escapeHtml(e.name)}</strong>
           <span>${escapeHtml(e.title)}</span>
           <span class="mono muted">
@@ -313,7 +382,9 @@ async function loadExperiments() {
     return loadExperiments();
   }
   experimentsCache = data.items || [];
+  expTotal = data.pagination.total;
   renderExperiments(experimentsCache, data.pagination);
+  renderBulkBar();
 }
 
 async function loadCatalog() {
@@ -615,10 +686,84 @@ expImportFile.addEventListener('change', async () => {
   await loadCatalog();
 });
 
+expList.addEventListener('change', (event) => {
+  const id = event.target.dataset?.selectExp;
+  if (!id) return;
+  if (selectAllMatching) {
+    // Leaving "all matching" mode: keep this page's rows except the one just unticked.
+    selectAllMatching = false;
+    experimentsCache.forEach((e) => selectedIds.add(String(e.id)));
+  }
+  if (event.target.checked) selectedIds.add(id);
+  else selectedIds.delete(id);
+  renderBulkBar();
+});
+
+selectPage.addEventListener('change', () => {
+  const pageIds = experimentsCache.map((e) => String(e.id));
+  if (selectPage.checked) {
+    pageIds.forEach((id) => selectedIds.add(id));
+  } else {
+    if (selectAllMatching) clearSelection();
+    pageIds.forEach((id) => selectedIds.delete(id));
+  }
+  renderBulkBar();
+});
+
+selectAllBtn.addEventListener('click', () => {
+  selectAllMatching = true;
+  renderBulkBar();
+});
+
+selectClearBtn.addEventListener('click', () => {
+  clearSelection();
+  renderBulkBar();
+});
+
+bulkActions.addEventListener('click', async (event) => {
+  const action = event.target.closest('[data-bulk]')?.dataset.bulk;
+  if (!action) return;
+  const count = selectionCount();
+  if (count === 0) return;
+  const noun = count === 1 ? 'experiment' : 'experiments';
+
+  if (action === 'delete') {
+    const choice = await confirmDelete({
+      title: `Delete ${count} ${noun}?`,
+      message: `This permanently deletes ${selectAllMatching ? 'every experiment matching the current filters' : `the ${count} selected ${noun}`}, including uploaded simulation files. This cannot be undone.`,
+      canHide: true,
+      requireTyping: count >= 10 || selectAllMatching,
+    });
+    if (choice === 'cancel') return;
+    if (choice === 'hide') return runBulk('hide', count);
+  }
+  return runBulk(action, count);
+});
+
+async function runBulk(action, count) {
+  const body = selectAllMatching
+    ? { action, filter: currentFilters() }
+    : { action, ids: [...selectedIds].map(Number) };
+  const verb = { delete: 'Deleting', hide: 'Hiding', show: 'Showing' }[action];
+  expMsg.textContent = `${verb} ${count}…`;
+  try {
+    const { affected } = await apiFetch('/rest/experiments/bulk', { method: 'POST', body: JSON.stringify(body) });
+    const done = { delete: 'Deleted', hide: 'Hid', show: 'Showed' }[action];
+    expMsg.textContent = `${done} ${affected} ${affected === 1 ? 'experiment' : 'experiments'}.`;
+    if (action === 'delete' && selectedIds.has(document.getElementById('exp-id').value)) resetExperimentForm();
+    if (action === 'delete' && selectAllMatching) resetExperimentForm();
+    clearSelection();
+  } catch (err) {
+    expMsg.textContent = err.message;
+  }
+  await loadCatalog();
+}
+
 let searchTimer;
 filterQ.addEventListener('input', () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => {
+    clearSelection();
     expPage = 1;
     loadExperiments().catch((err) => {
       expMsg.textContent = err.message;
@@ -628,6 +773,7 @@ filterQ.addEventListener('input', () => {
 
 for (const select of [filterCat, filterVisibility, filterStatus]) {
   select.addEventListener('change', () => {
+    clearSelection();
     expPage = 1;
     loadExperiments().catch((err) => {
       expMsg.textContent = err.message;

@@ -48,6 +48,56 @@ const EXPERIMENT_COLUMNS = `e.id, e.category_id, c.slug AS category_slug, c.name
                 e.summary, e.icon, e.status, e.difficulty, e.equation, e.sort_order, e.enabled,
                 e.bundle_entry, e.bundle_updated_at, e.created_at, e.updated_at`;
 
+/**
+ * WHERE clause shared by the experiment list and bulk actions, so "all matching" means exactly
+ * what the list shows. Expects experiments as e joined with categories as c.
+ */
+function buildExperimentFilter({
+  category = '',
+  q = '',
+  status = '',
+  difficulty = '',
+  visibility = '',
+  includeHidden = false,
+} = {}) {
+  const where = [];
+  const params = [];
+
+  if (!includeHidden || visibility === 'visible') {
+    where.push('e.enabled = 1 AND c.enabled = 1');
+  } else if (visibility === 'hidden') {
+    where.push('(e.enabled = 0 OR c.enabled = 0)');
+  }
+
+  if (String(category).trim()) {
+    if (/^\d+$/.test(String(category))) {
+      where.push('e.category_id = ?');
+      params.push(Number(category));
+    } else {
+      where.push('c.slug = ?');
+      params.push(String(category).trim());
+    }
+  }
+
+  if (String(q).trim()) {
+    const pattern = buildSearchPattern(q);
+    where.push('(e.name LIKE ? OR e.title LIKE ? OR e.summary LIKE ? OR e.equation LIKE ? OR e.slug LIKE ?)');
+    params.push(pattern, pattern, pattern, pattern, pattern);
+  }
+
+  if (String(status).trim() && status !== 'all') {
+    where.push('e.status = ?');
+    params.push(String(status).trim());
+  }
+
+  if (String(difficulty).trim() && difficulty !== 'all') {
+    where.push('e.difficulty = ?');
+    params.push(String(difficulty).trim());
+  }
+
+  return { whereSql: where.length ? `WHERE ${where.join(' AND ')}` : '', params };
+}
+
 function toBool(value) {
   return value === true || value === 1 || value === '1';
 }
@@ -185,44 +235,14 @@ export function createRepository(resolvePool = getPool) {
       const safeLimit = Math.min(50, Math.max(1, Number.parseInt(limit, 10) || 6));
       const offset = (safePage - 1) * safeLimit;
 
-      const where = [];
-      const params = [];
-
-      if (!includeHidden || visibility === 'visible') {
-        where.push('e.enabled = 1 AND c.enabled = 1');
-      } else if (visibility === 'hidden') {
-        where.push('(e.enabled = 0 OR c.enabled = 0)');
-      }
-
-      if (String(category).trim()) {
-        if (/^\d+$/.test(String(category))) {
-          where.push('e.category_id = ?');
-          params.push(Number(category));
-        } else {
-          where.push('c.slug = ?');
-          params.push(String(category).trim());
-        }
-      }
-
-      if (q.trim()) {
-        const pattern = buildSearchPattern(q);
-        where.push(
-          '(e.name LIKE ? OR e.title LIKE ? OR e.summary LIKE ? OR e.equation LIKE ? OR e.slug LIKE ?)',
-        );
-        params.push(pattern, pattern, pattern, pattern, pattern);
-      }
-
-      if (status.trim() && status !== 'all') {
-        where.push('e.status = ?');
-        params.push(status.trim());
-      }
-
-      if (difficulty.trim() && difficulty !== 'all') {
-        where.push('e.difficulty = ?');
-        params.push(difficulty.trim());
-      }
-
-      const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+      const { whereSql, params } = buildExperimentFilter({
+        category,
+        q,
+        status,
+        difficulty,
+        visibility,
+        includeHidden,
+      });
       const baseFrom = `FROM experiments e INNER JOIN categories c ON c.id = e.category_id ${whereSql}`;
 
       const [countRows] = await pool.query(`SELECT COUNT(*) AS total ${baseFrom}`, params);
@@ -336,6 +356,34 @@ export function createRepository(resolvePool = getPool) {
         Number(categoryId),
       ]);
       return rows.map((row) => row.id);
+    },
+
+    /** Ids of every experiment matching the list filters (admin view: includes hidden). */
+    async listExperimentIdsMatching(filters = {}) {
+      const pool = resolvePool();
+      const { whereSql, params } = buildExperimentFilter({ ...filters, includeHidden: true });
+      const [rows] = await pool.query(
+        `SELECT e.id FROM experiments e INNER JOIN categories c ON c.id = e.category_id ${whereSql}`,
+        params,
+      );
+      return rows.map((row) => row.id);
+    },
+
+    async setExperimentsEnabled(ids, enabled) {
+      if (ids.length === 0) return 0;
+      const pool = resolvePool();
+      const [result] = await pool.query('UPDATE experiments SET enabled = ? WHERE id IN (?)', [
+        enabled ? 1 : 0,
+        ids.map(Number),
+      ]);
+      return result.affectedRows;
+    },
+
+    async deleteExperiments(ids) {
+      if (ids.length === 0) return 0;
+      const pool = resolvePool();
+      const [result] = await pool.query('DELETE FROM experiments WHERE id IN (?)', [ids.map(Number)]);
+      return result.affectedRows;
     },
 
     async deleteExperiment(id) {

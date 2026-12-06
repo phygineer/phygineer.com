@@ -247,6 +247,24 @@ function createMemoryRepo() {
     async listExperimentIdsByCategory(categoryId) {
       return experiments.filter((e) => e.category_id === Number(categoryId)).map((e) => e.id);
     },
+    async listExperimentIdsMatching(filters = {}) {
+      const { items } = await this.listExperiments({ ...filters, includeHidden: true, limit: 100000 });
+      return items.map((e) => e.id);
+    },
+    async setExperimentsEnabled(ids, enabled) {
+      const targets = experiments.filter((e) => ids.includes(e.id));
+      targets.forEach((e) => {
+        e.enabled = enabled;
+      });
+      return targets.length;
+    },
+    async deleteExperiments(ids) {
+      const before = experiments.length;
+      for (let i = experiments.length - 1; i >= 0; i -= 1) {
+        if (ids.includes(experiments[i].id)) experiments.splice(i, 1);
+      }
+      return before - experiments.length;
+    },
     async deleteExperiment(id) {
       const idx = experiments.findIndex((e) => e.id === Number(id));
       if (idx === -1) return false;
@@ -782,6 +800,47 @@ describe('app routes and /rest', () => {
     const exp = await res.json();
     assert.equal(exp.name, 'EXP-03');
     await fetch(`${baseUrl}/rest/experiments/${exp.id}`, { method: 'DELETE', headers: authHeader });
+  });
+
+  it('bulk hides, shows and deletes experiments by ids or by filter', async () => {
+    const json = { 'Content-Type': 'application/json', ...authHeader };
+    const bulk = (body, headers = json) =>
+      fetch(`${baseUrl}/rest/experiments/bulk`, { method: 'POST', headers, body: JSON.stringify(body) });
+
+    const made = [];
+    for (const title of ['Bulk Alpha', 'Bulk Beta', 'Bulk Gamma']) {
+      made.push(await (await fetch(`${baseUrl}/rest/experiments`, { method: 'POST', headers: json, body: JSON.stringify({ category_id: 1, title }) })).json());
+    }
+    await fetch(`${baseUrl}/rest/experiments/${made[0].id}/bundle`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'text/html', ...authHeader },
+      body: '<p>sim</p>',
+    });
+    const backupsBefore = backup.records.size;
+
+    assert.equal((await bulk({ action: 'hide', ids: [made[0].id] }, { 'Content-Type': 'application/json' })).status, 401);
+    assert.equal((await bulk({ action: 'explode', ids: [1] })).status, 400);
+    assert.equal((await bulk({ action: 'hide', ids: ['x'] })).status, 400);
+    assert.equal((await bulk({ action: 'hide' })).status, 400);
+
+    const hidden = await bulk({ action: 'hide', ids: [made[0].id, made[1].id] });
+    assert.deepEqual(await hidden.json(), { action: 'hide', affected: 2 });
+    const publicList = await (await fetch(`${baseUrl}/rest/experiments?q=Bulk&limit=50`)).json();
+    assert.deepEqual(publicList.items.map((e) => e.title), ['Bulk Gamma']);
+
+    assert.equal((await (await bulk({ action: 'show', ids: [made[0].id] })).json()).affected, 1);
+
+    // Delete everything matching a search, hidden ones included; files and backups follow.
+    const deleted = await bulk({ action: 'delete', filter: { q: 'Bulk' } });
+    assert.deepEqual(await deleted.json(), { action: 'delete', affected: 3 });
+    const left = await (await fetch(`${baseUrl}/rest/experiments?include_hidden=1&q=Bulk`, { headers: authHeader })).json();
+    assert.equal(left.pagination.total, 0);
+    assert.ok(!existsSync(path.join(bundleDir, String(made[0].id))));
+    assert.equal(backup.records.size, backupsBefore - 1);
+
+    // The seeded experiments are untouched.
+    const seeded = await (await fetch(`${baseUrl}/rest/experiments?category=physics&limit=50`)).json();
+    assert.equal(seeded.pagination.total, 2);
   });
 
   it('imports every sample experiment zip', async () => {

@@ -8,7 +8,7 @@ is the whole site: a Node.js/Express server with a MySQL catalog of topics and e
 an admin console with PocketBase sign-in, sandboxed simulation uploads, zip import/export,
 and an MCP endpoint for managing the catalog from Claude.
 
-- **Stack:** Node.js 20+, Express 5, MySQL, PocketBase (admin auth and upload backups), vanilla JS front end with no build step
+- **Stack:** Node.js 24+ (26 LTS recommended), Express 5, MySQL, PocketBase (admin auth and upload backups), vanilla JS front end with no build step
 - **License:** [MIT](LICENSE) · **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) · **Security:** [SECURITY.md](SECURITY.md)
 
 ## Local Development

@@ -58,7 +58,7 @@ export function createApp({
   });
 
   app.use('/rest', createApiRouter(repo, { checkDb, checkDbReady, loginAdmin, verifyAdmin, bundleService }));
-  app.use(createMcpRouter({ loginAdmin, ...mcp }));
+  app.use(createMcpRouter({ app, loginAdmin, ...mcp }));
 
   app.get('/admin', (_req, res) => {
     res.sendFile(path.join(publicDir, 'admin.html'));

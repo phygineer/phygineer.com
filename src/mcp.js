@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import http from 'node:http';
 import express from 'express';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -355,7 +356,31 @@ function buildServer(call) {
   return server;
 }
 
+/**
+ * Base URL for the tools' internal /rest calls. The public server may listen on a socket path
+ * (Passenger on Hostinger) rather than a port, so the router opens its own loopback listener for
+ * the app on a random port the first time it is needed.
+ */
+function createLoopback(app) {
+  let pending = null;
+  return () => {
+    pending ??= new Promise((resolve, reject) => {
+      const server = http.createServer(app);
+      server.once('error', (err) => {
+        pending = null;
+        reject(err);
+      });
+      server.listen(0, '127.0.0.1', () => {
+        server.unref();
+        resolve(`http://127.0.0.1:${server.address().port}/rest`);
+      });
+    });
+    return pending;
+  };
+}
+
 export function createMcpRouter({
+  app,
   apiKey = process.env.MCP_API_KEY ?? '',
   adminEmail = process.env.POCKETBASE_ADMIN_EMAIL ?? '',
   adminPassword = process.env.POCKETBASE_ADMIN_PASSWORD ?? '',
@@ -363,6 +388,7 @@ export function createMcpRouter({
   loginAdmin,
 } = {}) {
   const router = express.Router();
+  const loopback = app ? createLoopback(app) : null;
   const session = createAdminSession({ email: adminEmail, password: adminPassword, loginAdmin });
 
   async function adminHeaders(fresh) {
@@ -382,8 +408,13 @@ export function createMcpRouter({
       return res.status(405).set('Allow', 'POST').json({ error: 'Method not allowed' });
     }
 
-    // Loopback to this same process, whatever port it listens on.
-    const base = `http://127.0.0.1:${req.socket.localPort}/rest`;
+    let base;
+    try {
+      base = loopback ? await loopback() : `http://127.0.0.1:${req.socket.localPort}/rest`;
+    } catch (err) {
+      console.error('MCP loopback listener failed', err);
+      return res.status(500).json({ error: 'MCP internal listener failed' });
+    }
     const call = async (method, path, { json: body, raw, headers = {} } = {}) => {
       const send = async (fresh) =>
         fetch(`${base}${path}`, {

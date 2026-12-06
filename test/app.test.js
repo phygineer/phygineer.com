@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import http from 'node:http';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -936,6 +937,63 @@ describe('app routes and /rest', () => {
       assert.equal(gone.isError, true);
     } finally {
       await client.close();
+    }
+  });
+
+  it('serves MCP tools when the app listens on a socket path (Passenger)', async () => {
+    const socketPath = path.join(bundleDir, 'mcp.sock');
+    const app = createApp({
+      bundles: createBundleStore({ rootDir: bundleDir }),
+      bundleBackup: backup,
+      checkDb: async () => 'unconfigured',
+      repo: createMemoryRepo(),
+      checkDbReady: (_req, _res, next) => next(),
+      verifyAdmin: async ({ token }) => ({ valid: token === 'pb-valid-token' }),
+      mcp: {
+        apiKey: 'mcp-key',
+        adminEmail: 'admin@phygineer.com',
+        adminPassword: 'secret',
+        loginAdmin: async () => ({ token: 'pb-valid-token' }),
+      },
+    });
+    const socketServer = await new Promise((resolve) => {
+      const srv = app.listen(socketPath, () => resolve(srv));
+    });
+
+    try {
+      const body = JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'list_categories', arguments: {} },
+      });
+      const reply = await new Promise((resolve, reject) => {
+        const req = http.request(
+          {
+            socketPath,
+            path: '/mcp',
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json, text/event-stream',
+              Authorization: 'Bearer mcp-key',
+            },
+          },
+          (res) => {
+            let data = '';
+            res.on('data', (chunk) => (data += chunk));
+            res.on('end', () => resolve({ status: res.statusCode, data }));
+          },
+        );
+        req.on('error', reject);
+        req.end(body);
+      });
+      assert.equal(reply.status, 200, reply.data);
+      const { result } = JSON.parse(reply.data);
+      assert.ok(!result.isError, result.content[0].text);
+      assert.ok(JSON.parse(result.content[0].text).items.some((cat) => cat.slug === 'physics'));
+    } finally {
+      await new Promise((resolve) => socketServer.close(resolve));
     }
   });
 

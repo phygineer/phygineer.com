@@ -56,8 +56,8 @@ Sample experiments (one per category) live in `sample-experiments/`. Run `npm ru
 - **Entry file:** `server.js`
 - **Start command:** `npm start`
 - **Build command:** `npm run build`
-- **Port:** Reads `process.env.PORT` (defaults to `3000` locally)
+- **Port:** Listens on `process.env.PORT` (defaults to `3000` locally), bound to `0.0.0.0` (override with `HOST`). The HTTP server starts before migrations, which run in the background, so a slow or unreachable database cannot cause a 503; check the logs for `Database migration failed`.
 - **Static files:** Served from `public/`
 - **Uploaded simulations:** The original upload of each experiment is stored in the PocketBase collection `experiment_bundles`, which the app creates on the first upload using the admin's PocketBase session. The unpacked copy visitors are served from lives in `experiments/` (git-ignored, or `EXPERIMENTS_DIR`). If a redeploy wipes that folder, each simulation is restored from PocketBase on its first request. Records are not listable; the app keeps each record id in MySQL. Uploads must come from a PocketBase admin session (an `ADMIN_API_KEY` request cannot upload), and with `POCKETBASE_URL` empty, files are kept on disk only.
-- **Database:** MySQL pool in `src/db.js` (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, optional `DB_SSL=true`)
-- **Environment variables:** Set `DB_HOST=localhost` and `POCKETBASE_URL=https://phygineer.com` in Hostinger hPanel; for local dev against the same DB, copy `.env.example` to `.env`, enable Remote MySQL in hPanel for your IP, and use Hostinger's remote hostname as `DB_HOST`.
+- **Database:** MySQL pool in `src/db.js` (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, optional `DB_SSL=true`, optional `DB_CONNECT_TIMEOUT_MS`, default 10000). Set `AUTO_MIGRATE=false` to skip startup migrations.
+- **Environment variables:** Copy `DB_HOST` exactly as hPanel's MySQL Databases page shows it (use `localhost` only if that is what it shows), and set `POCKETBASE_URL=https://phygineer.com` in Hostinger hPanel; for local dev against the same DB, copy `.env.example` to `.env`, enable Remote MySQL in hPanel for your IP, and use Hostinger's remote hostname as `DB_HOST`.

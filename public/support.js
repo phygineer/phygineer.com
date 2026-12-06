@@ -18,74 +18,88 @@ copyBtn?.addEventListener('click', async () => {
   }, 1800);
 });
 
-// Signal field: a lattice of dots displaced by two slowly orbiting wave
-// sources. Their ripples interfere; the pointer adds a third source.
+// Signal: rings radiate from a glowing emitter that drifts gently toward the
+// pointer. A few dozen strokes per frame.
 
-const SPACING = 22;
-const WAVELENGTH = 120;
-const K = (Math.PI * 2) / WAVELENGTH;
-const OMEGA = 1.6;
-let dots = [];
-let pointerGain = 0;
+const EMIT_EVERY = 1.6; // seconds between rings
+const SPEED = 70; // px per second
+const rings = [];
+const emitter = { x: 0, y: 0, home: { x: 0, y: 0 } };
+let sinceEmit = 0;
+let maxRadius = 0;
 
-const smooth = (a, b, x) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
+function layout({ width, height }) {
+  const wide = width >= 760;
+  emitter.home.x = wide ? width * 0.72 : width * 0.5;
+  emitter.home.y = wide ? height * 0.5 : height * 0.82;
+  emitter.x = emitter.home.x;
+  emitter.y = emitter.home.y;
+  maxRadius = Math.hypot(Math.max(emitter.home.x, width - emitter.home.x), height) * (wide ? 0.62 : 0.75);
+}
+
+function render({ ctx, width, height, colors }, t) {
+  ctx.clearRect(0, 0, width, height);
+
+  ctx.lineWidth = 1;
+  for (const ring of rings) {
+    const k = ring.r / maxRadius;
+    const alpha = Math.pow(1 - k, 1.8) * 0.55;
+    if (alpha <= 0.005) continue;
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = ring.cyan ? colors.cyan : colors.accent;
+    ctx.beginPath();
+    ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Emitter core
+  const pulse = 0.85 + 0.15 * Math.sin(t * 2.4);
+  const glow = ctx.createRadialGradient(emitter.x, emitter.y, 0, emitter.x, emitter.y, 46 * pulse);
+  glow.addColorStop(0, colors.accent);
+  glow.addColorStop(1, 'transparent');
+  ctx.globalAlpha = 0.28;
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(emitter.x, emitter.y, 46 * pulse, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = colors.accent;
+  ctx.beginPath();
+  ctx.arc(emitter.x, emitter.y, 3, 0, Math.PI * 2);
+  ctx.fill();
+}
 
 runStage(document.getElementById('stage-canvas'), {
-  resize({ width, height }) {
-    dots = [];
-    const cols = Math.ceil(width / SPACING) + 1;
-    const rows = Math.ceil(height / SPACING) + 1;
-    const ox = (width - (cols - 1) * SPACING) / 2;
-    const oy = (height - (rows - 1) * SPACING) / 2;
-    const narrow = width < 760;
-    for (let r = 0; r < rows; r += 1) {
-      for (let c = 0; c < cols; c += 1) {
-        const x = ox + c * SPACING;
-        const y = oy + r * SPACING;
-        const w = narrow ? 0.55 : 0.15 + 0.85 * smooth(width * 0.25, width * 0.75, x);
-        dots.push({ x, y, w });
-      }
+  resize(state) {
+    layout(state);
+    rings.length = 0;
+    // Start with rings already in flight so the first frame is not empty.
+    for (let r = 0; r < maxRadius; r += SPEED * EMIT_EVERY) {
+      rings.push({ x: emitter.x, y: emitter.y, r, cyan: rings.length % 3 === 2 });
     }
   },
 
-  draw({ ctx, width, height, pointer, colors }, t, dt) {
-    const cx = width < 760 ? width * 0.5 : width * 0.7;
-    const cy = height * 0.5;
-    const orbit = Math.min(width, height) * 0.18;
-    const sources = [
-      { x: cx + Math.cos(t * 0.21) * orbit, y: cy + Math.sin(t * 0.27) * orbit, g: 1 },
-      { x: cx + Math.cos(t * 0.21 + Math.PI) * orbit, y: cy + Math.sin(t * 0.27 + Math.PI) * orbit, g: 1 },
-    ];
+  draw(state, t, dt) {
+    const { pointer } = state;
+    const target = pointer.active
+      ? { x: emitter.home.x + (pointer.x - emitter.home.x) * 0.35, y: emitter.home.y + (pointer.y - emitter.home.y) * 0.35 }
+      : emitter.home;
+    const ease = 1 - Math.pow(0.04, dt);
+    emitter.x += (target.x - emitter.x) * ease;
+    emitter.y += (target.y - emitter.y) * ease;
 
-    pointerGain += ((pointer.active ? 1 : 0) - pointerGain) * Math.min(1, dt * 3);
-    if (pointerGain > 0.01) sources.push({ x: pointer.x, y: pointer.y, g: pointerGain * 0.9 });
-
-    const reach = Math.max(width, height) * 0.9;
-    const total = sources.reduce((s, src) => s + src.g, 0);
-
-    for (const dot of dots) {
-      let h = 0;
-      for (const src of sources) {
-        const d = Math.hypot(dot.x - src.x, dot.y - src.y);
-        const falloff = 1 / (1 + d / 260);
-        h += Math.sin(K * d - OMEGA * t) * falloff * src.g;
-      }
-      h /= total * 0.75;
-      const fade = 1 - smooth(reach * 0.45, reach, Math.hypot(dot.x - cx, dot.y - cy));
-      const a = dot.w * fade;
-      if (a < 0.02) continue;
-
-      const lift = Math.max(0, h);
-      ctx.globalAlpha = Math.min(0.9, (0.1 + 0.75 * Math.abs(h)) * a);
-      ctx.fillStyle = h >= 0 ? colors.accent : colors.cyan;
-      ctx.beginPath();
-      ctx.arc(dot.x, dot.y - lift * 3, 0.7 + lift * 1.8, 0, Math.PI * 2);
-      ctx.fill();
+    sinceEmit += dt;
+    if (sinceEmit >= EMIT_EVERY) {
+      sinceEmit -= EMIT_EVERY;
+      rings.unshift({ x: emitter.x, y: emitter.y, r: 0, cyan: Math.random() < 0.33 });
     }
+    for (const ring of rings) ring.r += SPEED * dt;
+    while (rings.length && rings[rings.length - 1].r > maxRadius) rings.pop();
 
-    ctx.globalAlpha = 1;
+    render(state, t);
+  },
+
+  still(state) {
+    render(state, 0);
   },
 });

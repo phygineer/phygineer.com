@@ -1,6 +1,7 @@
 // Shared full-bleed canvas runner for the minimal About / Support pages.
 // Handles DPR scaling, resize, pointer tracking, pausing when the tab is
-// hidden, and prefers-reduced-motion (renders a single still frame).
+// hidden, and prefers-reduced-motion (renders a single settled frame).
+// Scenes clear (or fade) the canvas themselves.
 
 export function runStage(canvas, scene) {
   const ctx = canvas?.getContext('2d');
@@ -8,10 +9,10 @@ export function runStage(canvas, scene) {
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pointer = { x: 0, y: 0, active: false };
-  const state = { width: 1, height: 1, ctx, pointer, colors: readColors() };
+  const state = { width: 0, height: 0, ctx, pointer, colors: readColors(), reducedMotion };
 
   let raf = 0;
-  let last = performance.now();
+  let last = 0;
   let time = 0;
 
   function readColors() {
@@ -20,30 +21,37 @@ export function runStage(canvas, scene) {
     return {
       accent: s.getPropertyValue('--accent').trim() || '#22c55e',
       cyan: light ? '#0284c7' : '#38bdf8',
-      ink: light ? '15, 23, 42' : '230, 237, 243',
+      light,
     };
   }
 
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const rect = canvas.getBoundingClientRect();
-    const resized = Math.abs(rect.width - state.width) > 1 || Math.abs(rect.height - state.height) > 1;
-    state.width = Math.max(1, rect.width);
-    state.height = Math.max(1, rect.height);
-    canvas.width = Math.floor(state.width * dpr);
-    canvas.height = Math.floor(state.height * dpr);
+    const width = Math.max(1, Math.round(rect.width));
+    const height = Math.max(1, Math.round(rect.height));
+    if (width === state.width && height === state.height) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    state.width = width;
+    state.height = height;
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (resized) scene.resize?.(state);
-    if (reducedMotion) frame(performance.now());
+    scene.resize?.(state);
+    if (reducedMotion) scene.still?.(state);
   }
 
   function frame(now) {
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
     last = now;
     time += dt;
-    ctx.clearRect(0, 0, state.width, state.height);
-    scene.draw(state, time, reducedMotion ? 0 : dt);
-    if (!reducedMotion) raf = requestAnimationFrame(frame);
+    scene.draw(state, time, dt);
+    raf = requestAnimationFrame(frame);
+  }
+
+  function start() {
+    cancelAnimationFrame(raf);
+    last = 0;
+    raf = requestAnimationFrame(frame);
   }
 
   const host = canvas.parentElement;
@@ -59,25 +67,21 @@ export function runStage(canvas, scene) {
 
   document.addEventListener('visibilitychange', () => {
     if (reducedMotion) return;
-    cancelAnimationFrame(raf);
-    if (!document.hidden) {
-      last = performance.now();
-      raf = requestAnimationFrame(frame);
-    }
+    if (document.hidden) cancelAnimationFrame(raf);
+    else start();
   });
 
   window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
     state.colors = readColors();
+    state.ctx.clearRect(0, 0, state.width, state.height);
+    if (reducedMotion) scene.still?.(state);
   });
 
-  if (typeof ResizeObserver === 'function') {
-    new ResizeObserver(resize).observe(host);
-  } else {
-    window.addEventListener('resize', resize);
-  }
+  if (typeof ResizeObserver === 'function') new ResizeObserver(resize).observe(host);
+  else window.addEventListener('resize', resize);
 
   resize();
-  scene.resize?.(state);
-  if (!reducedMotion) raf = requestAnimationFrame(frame);
-  else frame(performance.now());
+  if (!reducedMotion) start();
+  // Fade the canvas in once it has content, so the text is never waiting on it.
+  requestAnimationFrame(() => canvas.classList.add('is-live'));
 }

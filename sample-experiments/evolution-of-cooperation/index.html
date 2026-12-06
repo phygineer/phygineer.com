@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The Evolution of Cooperation</title>
+    <link rel="stylesheet" href="style.css" />
+    <style>
+      .stage { grid-template-rows: minmax(0, 1fr) auto; }
+      .strategies { display: grid; gap: 0.35rem; }
+      .strategy { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.45rem; font-size: 0.8rem; }
+      .strategy small { display: block; color: var(--muted); font-size: 0.7rem; }
+      .strategy .share { font-family: var(--mono); font-size: 0.72rem; color: var(--muted); }
+      .payoffs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem; }
+      .payoffs label { display: grid; gap: 0.2rem; font-family: var(--mono); font-size: 0.7rem; color: var(--muted); }
+      .payoffs input { width: 100%; }
+      .warn { color: var(--c5); font-size: 0.75rem; min-height: 1em; margin: 0; }
+      .summary { padding: 0.6rem 1rem; background: var(--surface); font-size: 0.85rem; }
+    </style>
+  </head>
+  <body>
+    <header class="bar">
+      <div>
+        <div class="kicker">PHILOSOPHY</div>
+        <h1>The Evolution of Cooperation</h1>
+      </div>
+      <div class="actions">
+        <button id="play" class="primary">Pause</button>
+        <button id="step">Step</button>
+        <button id="reset">Reset population</button>
+      </div>
+    </header>
+    <main class="layout">
+      <section class="stage">
+        <canvas id="chart" aria-label="Population share of each strategy over generations"></canvas>
+        <div class="summary" id="summary"></div>
+      </section>
+      <aside class="controls">
+        <p class="section-title">Strategies in the starting population</p>
+        <div class="strategies" id="strategies"></div>
+        <p class="section-title">Payoffs (per round)</p>
+        <div class="payoffs">
+          <label>T tempt<input id="T" type="number" step="0.5" value="5" /></label>
+          <label>R reward<input id="R" type="number" step="0.5" value="3" /></label>
+          <label>P punish<input id="P" type="number" step="0.5" value="1" /></label>
+          <label>S sucker<input id="S" type="number" step="0.5" value="0" /></label>
+        </div>
+        <p class="warn" id="warn"></p>
+        <div class="control">
+          <label for="noise">Noise (mistaken moves) <output for="noise"></output></label>
+          <input id="noise" type="range" min="0" max="0.2" step="0.005" value="0.02" />
+        </div>
+        <div class="control">
+          <label for="rounds">Rounds per match <output for="rounds"></output></label>
+          <input id="rounds" type="range" min="1" max="200" step="1" value="100" />
+        </div>
+        <div class="control">
+          <label for="mutation">Mutation per generation <output for="mutation"></output></label>
+          <input id="mutation" type="range" min="0" max="0.02" step="0.001" value="0.001" />
+        </div>
+        <div class="control">
+          <label for="speed">Generations per second <output for="speed"></output></label>
+          <input id="speed" type="range" min="1" max="60" step="1" value="10" />
+        </div>
+        <p class="note">
+          Each generation every strategy plays every other, and strategies grow in proportion
+          to their average payoff (replicator dynamics). Set rounds to 1 and defection wins,
+          as Hobbes feared. With a long shadow of the future, reciprocators like Tit for Tat thrive.
+          Raise the noise and forgiving strategies (Pavlov, Tit for Two Tats) start to matter.
+        </p>
+      </aside>
+    </main>
+    <script src="lab.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

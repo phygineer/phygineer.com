@@ -22,7 +22,34 @@ npm test
 - **PocketBase Admin Auth:** `/admin` signs in against `${POCKETBASE_URL}/api/collections/_superusers/auth-with-password` (proxied via `POST /rest/auth/login`) and validates bearer tokens on `POST`, `PUT`, `PATCH`, and `DELETE` requests to `/rest/*`. Set `POCKETBASE_URL=` empty to disable PocketBase write auth locally, or set `ADMIN_API_KEY` for script access.
 - **Migrations:** Put numbered `.sql` files in `migrations/` and run `npm run migrate` (pending migrations also run on `npm run build` and server startup unless `AUTO_MIGRATE=false`).
 - **Categories CRUD:** `GET /rest/categories`, `GET /rest/categories/:slugOrId`, `POST /rest/categories`, `PATCH|PUT /rest/categories/:id`, `DELETE /rest/categories/:id`
-- **Experiments CRUD:** `GET /rest/experiments?category=&q=&status=&difficulty=&page=&limit=`, `GET /rest/experiments/:slugOrId`, `POST /rest/experiments`, `PATCH|PUT /rest/experiments/:id`, `DELETE /rest/experiments/:id`
+- **Experiments CRUD:** `GET /rest/experiments?category=&q=&status=&difficulty=&page=&limit=`, `GET /rest/experiments/:slugOrId`, `POST /rest/experiments`, `PATCH|PUT /rest/experiments/:id`, `DELETE /rest/experiments/:id`. Leave out `name` on create to get the category's next code (e.g. `BIO-02`).
+- **Visibility:** categories and experiments have `enabled`. Public reads hide disabled ones, and every experiment of a disabled category. Admins add `?include_hidden=1` (and `&visibility=visible|hidden` on the experiment list).
+- **Simulation uploads:** `PUT /rest/experiments/:id/bundle` (raw `.html`, or `.zip` with `index.html`, up to 20 MB), `DELETE /rest/experiments/:id/bundle`. Files are served sandboxed from `/experiments/:slug/sim/…` and shown in an iframe on the experiment page.
+- **Import / export:** `POST /rest/experiments/import[?category=idOrSlug]` takes a zip with an `experiment.json`; `GET /rest/experiments/:id/export` returns the same format.
+
+## Experiment Zips
+
+An importable zip holds the simulation files plus `experiment.json` (a wrapping folder is fine):
+
+```json
+{
+  "format": "phygineer-experiment@1",
+  "slug": "lotka-volterra-dynamics",
+  "title": "Predator–Prey Population Cycles",
+  "category": "biology",
+  "summary": "…",
+  "icon": "dna",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": "dx/dt = αx − βxy",
+  "sort_order": 1,
+  "enabled": true
+}
+```
+
+`title` and `category` (an existing category slug) are required. Leave out `name` and the experiment gets the category's next code. A zip whose `slug` already exists updates that experiment. Paths in the zip are relative to `index.html`. Uploaded pages run in a sandbox: they can load their own files and CDN scripts, but cannot use cookies, `localStorage` or the site's API.
+
+Sample experiments (one per category) live in `sample-experiments/`. Run `npm run samples:pack` to build them into `sample-experiments/dist/*.zip`.
 
 ## Hostinger Node.js Deployment
 
@@ -31,5 +58,6 @@ npm test
 - **Build command:** `npm run build`
 - **Port:** Reads `process.env.PORT` (defaults to `3000` locally)
 - **Static files:** Served from `public/`
+- **Uploaded simulations:** The original upload of each experiment is stored in the PocketBase collection `experiment_bundles`, which the app creates on the first upload using the admin's PocketBase session. The unpacked copy visitors are served from lives in `experiments/` (git-ignored, or `EXPERIMENTS_DIR`). If a redeploy wipes that folder, each simulation is restored from PocketBase on its first request. Records are not listable; the app keeps each record id in MySQL. Uploads must come from a PocketBase admin session (an `ADMIN_API_KEY` request cannot upload), and with `POCKETBASE_URL` empty, files are kept on disk only.
 - **Database:** MySQL pool in `src/db.js` (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, optional `DB_SSL=true`)
 - **Environment variables:** Set `DB_HOST=localhost` and `POCKETBASE_URL=https://phygineer.com` in Hostinger hPanel; for local dev against the same DB, copy `.env.example` to `.env`, enable Remote MySQL in hPanel for your IP, and use Hostinger's remote hostname as `DB_HOST`.

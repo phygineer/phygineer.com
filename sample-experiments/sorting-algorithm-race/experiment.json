@@ -1,0 +1,13 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "sorting-algorithm-race",
+  "title": "Sorting Algorithm Race",
+  "category": "technology",
+  "summary": "Six classic sorting algorithms race on the same input. Count comparisons and writes, and see why O(n log n) beats O(n²) as the array grows, and where insertion sort still wins.",
+  "icon": "cpu",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": "O(n log n) vs O(n²)",
+  "sort_order": 1,
+  "enabled": true
+}

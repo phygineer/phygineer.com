@@ -26,6 +26,27 @@ if (document.fullscreenEnabled && fsBtn) {
   });
 }
 
+/**
+ * Show an uploaded simulation in a sandboxed iframe. No allow-same-origin: its scripts get an
+ * opaque origin and cannot read this site's storage or call the API with admin credentials.
+ */
+function mountBundle(exp) {
+  const entryPath = exp.bundle_entry.split('/').map(encodeURIComponent).join('/');
+  const version = exp.bundle_updated_at ? `?v=${encodeURIComponent(new Date(exp.bundle_updated_at).getTime())}` : '';
+  const frame = document.createElement('iframe');
+  frame.className = 'sim-frame';
+  frame.title = `${exp.title} simulation`;
+  frame.src = `/experiments/${encodeURIComponent(exp.slug)}/sim/${entryPath}${version}`;
+  frame.setAttribute(
+    'sandbox',
+    'allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads',
+  );
+  frame.allow = 'fullscreen; accelerometer; gyroscope';
+  frame.allowFullscreen = true;
+  workspaceEl.classList.add('has-sim');
+  workspaceEl.replaceChildren(frame);
+}
+
 async function loadExperiment() {
   try {
     const res = await fetch(`/rest/experiments/${encodeURIComponent(slug)}`);
@@ -68,6 +89,8 @@ async function loadExperiment() {
     const mount = EXPERIMENT_MODULES[exp.slug];
     if (mount) {
       mount(workspaceEl, exp);
+    } else if (exp.bundle_entry) {
+      mountBundle(exp);
     } else {
       workspaceEl.innerHTML = `
         <div class="placeholder-lab fs-placeholder">

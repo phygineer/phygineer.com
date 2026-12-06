@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sorting Algorithm Race</title>
+    <link rel="stylesheet" href="style.css" />
+    <style>
+      .stage { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+      .stage.single { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+      .lane { position: relative; background: var(--bg); min-height: 150px; }
+      .lane canvas { position: absolute; inset: 0; }
+      .lane-label {
+        position: absolute; top: 6px; left: 8px; right: 8px; z-index: 1;
+        display: flex; justify-content: space-between; gap: 0.5rem;
+        font-family: var(--mono); font-size: 0.72rem; color: var(--muted); pointer-events: none;
+      }
+      .lane-label strong { color: var(--text); font-weight: 600; }
+      .lane.done .lane-label strong { color: var(--accent); }
+      table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 0.72rem; }
+      th, td { padding: 0.25rem 0.3rem; text-align: right; border-bottom: 1px solid var(--border); }
+      th:first-child, td:first-child { text-align: left; }
+      th { color: var(--muted); font-weight: 400; }
+      @media (max-width: 760px) { .stage { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); } }
+    </style>
+  </head>
+  <body>
+    <header class="bar">
+      <div>
+        <div class="kicker">TECHNOLOGY</div>
+        <h1>Sorting Algorithm Race</h1>
+      </div>
+      <div class="actions">
+        <button id="play" class="primary">Start</button>
+        <button id="step">Step</button>
+        <button id="shuffle">New input</button>
+      </div>
+    </header>
+    <main class="layout">
+      <section class="stage" id="stage"></section>
+      <aside class="controls">
+        <div class="control">
+          <label for="mode">Show</label>
+          <select id="mode">
+            <option value="race">All six racing</option>
+            <option value="bubble">Bubble sort</option>
+            <option value="insertion">Insertion sort</option>
+            <option value="selection">Selection sort</option>
+            <option value="merge">Merge sort</option>
+            <option value="quick">Quicksort</option>
+            <option value="heap">Heapsort</option>
+          </select>
+        </div>
+        <div class="control">
+          <label for="input">Input order</label>
+          <select id="input">
+            <option value="random">Random</option>
+            <option value="nearly">Nearly sorted</option>
+            <option value="reversed">Reversed</option>
+            <option value="few">Few unique values</option>
+          </select>
+        </div>
+        <div class="control">
+          <label for="size">Array size n <output for="size"></output></label>
+          <input id="size" type="range" min="8" max="200" step="1" value="60" />
+        </div>
+        <div class="control">
+          <label for="speed">Operations per frame <output for="speed"></output></label>
+          <input id="speed" type="range" min="1" max="200" step="1" value="4" />
+        </div>
+        <p class="section-title">Scoreboard</p>
+        <table>
+          <thead><tr><th>algorithm</th><th>compares</th><th>writes</th><th>finish</th></tr></thead>
+          <tbody id="score"></tbody>
+        </table>
+        <p class="note">
+          Every algorithm sorts an identical copy of the input. Comparisons and writes are
+          what a real CPU pays for. Try "Nearly sorted": insertion sort finishes almost
+          instantly, while selection sort does the same work whatever the input.
+        </p>
+      </aside>
+    </main>
+    <script src="lab.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

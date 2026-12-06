@@ -38,11 +38,48 @@ async function patchById(pool, table, id, allowedFields, input) {
   return result.affectedRows;
 }
 
+const CATEGORY_COLUMNS = `c.id, c.slug, c.name, c.title, c.description, c.icon, c.accent, c.sort_order,
+                c.enabled, c.created_at, c.updated_at,
+                COUNT(e.id) AS total_experiment_count,
+                COALESCE(SUM(e.enabled = 1), 0) AS enabled_experiment_count`;
+
+const EXPERIMENT_COLUMNS = `e.id, e.category_id, c.slug AS category_slug, c.name AS category_name,
+                c.accent AS category_accent, c.enabled AS category_enabled, e.slug, e.name, e.title,
+                e.summary, e.icon, e.status, e.difficulty, e.equation, e.sort_order, e.enabled,
+                e.bundle_entry, e.bundle_updated_at, e.created_at, e.updated_at`;
+
+function toBool(value) {
+  return value === true || value === 1 || value === '1';
+}
+
+/**
+ * Shape a category row. Public callers see only visible experiments in experiment_count.
+ */
+function mapCategory(row, includeHidden) {
+  const { total_experiment_count: total, enabled_experiment_count: enabled, ...rest } = row;
+  const category = { ...rest, enabled: toBool(row.enabled) };
+  category.experiment_count = Number(includeHidden ? total : enabled);
+  if (includeHidden) category.visible_experiment_count = Number(enabled);
+  return category;
+}
+
+/**
+ * Shape an experiment row. visible is false when the experiment or its category is disabled.
+ */
+function mapExperiment(row) {
+  const enabled = toBool(row.enabled);
+  const categoryEnabled = toBool(row.category_enabled);
+  return { ...row, enabled, category_enabled: categoryEnabled, visible: enabled && categoryEnabled };
+}
+
 /**
  * Create a repository bound to a pool getter.
+ *
+ * Reads hide disabled categories and experiments (and every experiment of a disabled
+ * category) unless includeHidden is true, which only admin requests should pass.
  */
 export function createRepository(resolvePool = getPool) {
-  const categoryFields = ['slug', 'name', 'title', 'description', 'icon', 'accent', 'sort_order'];
+  const categoryFields = ['slug', 'name', 'title', 'description', 'icon', 'accent', 'sort_order', 'enabled'];
   const experimentFields = [
     'category_id',
     'slug',
@@ -54,13 +91,16 @@ export function createRepository(resolvePool = getPool) {
     'difficulty',
     'equation',
     'sort_order',
+    'enabled',
   ];
 
   return {
-    async listCategories({ q = '' } = {}) {
+    async listCategories({ q = '', includeHidden = false } = {}) {
       const pool = resolvePool();
       const where = [];
       const params = [];
+
+      if (!includeHidden) where.push('c.enabled = 1');
 
       if (q.trim()) {
         const pattern = buildSearchPattern(q);
@@ -70,8 +110,7 @@ export function createRepository(resolvePool = getPool) {
 
       const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
       const [rows] = await pool.query(
-        `SELECT c.id, c.slug, c.name, c.title, c.description, c.icon, c.accent, c.sort_order,
-                c.created_at, c.updated_at, COUNT(e.id) AS experiment_count
+        `SELECT ${CATEGORY_COLUMNS}
          FROM categories c
          LEFT JOIN experiments e ON e.category_id = c.id
          ${whereSql}
@@ -79,31 +118,29 @@ export function createRepository(resolvePool = getPool) {
          ORDER BY c.sort_order ASC, c.id ASC`,
         params,
       );
-      return rows.map((row) => ({ ...row, experiment_count: Number(row.experiment_count) }));
+      return rows.map((row) => mapCategory(row, includeHidden));
     },
 
-    async getCategory(identifier) {
+    async getCategory(identifier, { includeHidden = false } = {}) {
       const pool = resolvePool();
       const byId = /^\d+$/.test(String(identifier));
       const [rows] = await pool.query(
-        `SELECT c.id, c.slug, c.name, c.title, c.description, c.icon, c.accent, c.sort_order,
-                c.created_at, c.updated_at, COUNT(e.id) AS experiment_count
+        `SELECT ${CATEGORY_COLUMNS}
          FROM categories c
          LEFT JOIN experiments e ON e.category_id = c.id
-         WHERE ${byId ? 'c.id = ?' : 'c.slug = ?'}
+         WHERE ${byId ? 'c.id = ?' : 'c.slug = ?'}${includeHidden ? '' : ' AND c.enabled = 1'}
          GROUP BY c.id
          LIMIT 1`,
         [byId ? Number(identifier) : String(identifier)],
       );
-      if (!rows[0]) return null;
-      return { ...rows[0], experiment_count: Number(rows[0].experiment_count) };
+      return rows[0] ? mapCategory(rows[0], includeHidden) : null;
     },
 
     async createCategory(data) {
       const pool = resolvePool();
       const [result] = await pool.query(
-        `INSERT INTO categories (slug, name, title, description, icon, accent, sort_order)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO categories (slug, name, title, description, icon, accent, sort_order, enabled)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           data.slug,
           data.name,
@@ -112,18 +149,19 @@ export function createRepository(resolvePool = getPool) {
           data.icon ?? 'atom',
           data.accent ?? '#22c55e',
           data.sort_order ?? 0,
+          data.enabled === false ? 0 : 1,
         ],
       );
-      return this.getCategory(result.insertId);
+      return this.getCategory(result.insertId, { includeHidden: true });
     },
 
     async updateCategory(id, data) {
       const pool = resolvePool();
-      const existing = await this.getCategory(id);
+      const existing = await this.getCategory(id, { includeHidden: true });
       if (!existing) return null;
 
-      await patchById(pool, 'categories', existing.id, categoryFields, data);
-      return this.getCategory(existing.id);
+      await patchById(pool, 'categories', existing.id, categoryFields, normalizeEnabled(data));
+      return this.getCategory(existing.id, { includeHidden: true });
     },
 
     async deleteCategory(id) {
@@ -137,6 +175,8 @@ export function createRepository(resolvePool = getPool) {
       q = '',
       status = '',
       difficulty = '',
+      visibility = '',
+      includeHidden = false,
       page = 1,
       limit = 6,
     } = {}) {
@@ -147,6 +187,12 @@ export function createRepository(resolvePool = getPool) {
 
       const where = [];
       const params = [];
+
+      if (!includeHidden || visibility === 'visible') {
+        where.push('e.enabled = 1 AND c.enabled = 1');
+      } else if (visibility === 'hidden') {
+        where.push('(e.enabled = 0 OR c.enabled = 0)');
+      }
 
       if (String(category).trim()) {
         if (/^\d+$/.test(String(category))) {
@@ -183,10 +229,7 @@ export function createRepository(resolvePool = getPool) {
       const total = Number(countRows[0]?.total ?? 0);
 
       const [items] = await pool.query(
-        `SELECT e.id, e.category_id, c.slug AS category_slug, c.name AS category_name,
-                c.accent AS category_accent, e.slug, e.name, e.title, e.summary,
-                e.icon, e.status, e.difficulty, e.equation, e.sort_order,
-                e.created_at, e.updated_at
+        `SELECT ${EXPERIMENT_COLUMNS}
          ${baseFrom}
          ORDER BY e.sort_order ASC, e.id ASC
          LIMIT ? OFFSET ?`,
@@ -194,7 +237,7 @@ export function createRepository(resolvePool = getPool) {
       );
 
       return {
-        items,
+        items: items.map(mapExperiment),
         pagination: {
           page: safePage,
           limit: safeLimit,
@@ -204,29 +247,26 @@ export function createRepository(resolvePool = getPool) {
       };
     },
 
-    async getExperiment(identifier) {
+    async getExperiment(identifier, { includeHidden = false } = {}) {
       const pool = resolvePool();
       const byId = /^\d+$/.test(String(identifier));
       const [rows] = await pool.query(
-        `SELECT e.id, e.category_id, c.slug AS category_slug, c.name AS category_name,
-                c.accent AS category_accent, e.slug, e.name, e.title, e.summary,
-                e.icon, e.status, e.difficulty, e.equation, e.sort_order,
-                e.created_at, e.updated_at
+        `SELECT ${EXPERIMENT_COLUMNS}
          FROM experiments e
          INNER JOIN categories c ON c.id = e.category_id
-         WHERE ${byId ? 'e.id = ?' : 'e.slug = ?'}
+         WHERE ${byId ? 'e.id = ?' : 'e.slug = ?'}${includeHidden ? '' : ' AND e.enabled = 1 AND c.enabled = 1'}
          LIMIT 1`,
         [byId ? Number(identifier) : String(identifier)],
       );
-      return rows[0] ?? null;
+      return rows[0] ? mapExperiment(rows[0]) : null;
     },
 
     async createExperiment(data) {
       const pool = resolvePool();
       const [result] = await pool.query(
         `INSERT INTO experiments
-          (category_id, slug, name, title, summary, icon, status, difficulty, equation, sort_order)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          (category_id, slug, name, title, summary, icon, status, difficulty, equation, sort_order, enabled)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           Number(data.category_id),
           data.slug,
@@ -238,18 +278,64 @@ export function createRepository(resolvePool = getPool) {
           data.difficulty ?? 'intermediate',
           data.equation ?? null,
           data.sort_order ?? 0,
+          data.enabled === false ? 0 : 1,
         ],
       );
-      return this.getExperiment(result.insertId);
+      return this.getExperiment(result.insertId, { includeHidden: true });
     },
 
     async updateExperiment(id, data) {
       const pool = resolvePool();
-      const existing = await this.getExperiment(id);
+      const existing = await this.getExperiment(id, { includeHidden: true });
       if (!existing) return null;
 
-      await patchById(pool, 'experiments', existing.id, experimentFields, data);
-      return this.getExperiment(existing.id);
+      await patchById(pool, 'experiments', existing.id, experimentFields, normalizeEnabled(data));
+      return this.getExperiment(existing.id, { includeHidden: true });
+    },
+
+    /**
+     * Record (or clear, with entry = null) the uploaded simulation bundle's entry file and where
+     * its backup lives in PocketBase ({ record, file }, or null when there is none).
+     */
+    async setExperimentBundle(id, entry, backup = null) {
+      const pool = resolvePool();
+      const [result] = await pool.query(
+        `UPDATE experiments
+         SET bundle_entry = ?, bundle_updated_at = ?, bundle_backup_record = ?, bundle_backup_file = ?
+         WHERE id = ?`,
+        [entry, entry ? new Date() : null, backup?.record ?? null, backup?.file ?? null, Number(id)],
+      );
+      if (result.affectedRows === 0) return null;
+      return this.getExperiment(id, { includeHidden: true });
+    },
+
+    /**
+     * The PocketBase backup reference for an experiment's bundle. Kept out of the public API:
+     * the record id is what keeps a stored zip unfindable.
+     */
+    async getBundleBackup(id) {
+      const pool = resolvePool();
+      const [rows] = await pool.query(
+        'SELECT bundle_backup_record AS record, bundle_backup_file AS file FROM experiments WHERE id = ?',
+        [Number(id)],
+      );
+      return rows[0]?.record ? { record: rows[0].record, file: rows[0].file } : null;
+    },
+
+    async listExperimentNamesByCategory(categoryId) {
+      const pool = resolvePool();
+      const [rows] = await pool.query('SELECT name FROM experiments WHERE category_id = ?', [
+        Number(categoryId),
+      ]);
+      return rows.map((row) => row.name);
+    },
+
+    async listExperimentIdsByCategory(categoryId) {
+      const pool = resolvePool();
+      const [rows] = await pool.query('SELECT id FROM experiments WHERE category_id = ?', [
+        Number(categoryId),
+      ]);
+      return rows.map((row) => row.id);
     },
 
     async deleteExperiment(id) {
@@ -258,4 +344,9 @@ export function createRepository(resolvePool = getPool) {
       return result.affectedRows > 0;
     },
   };
+}
+
+function normalizeEnabled(data) {
+  if (data.enabled === undefined) return data;
+  return { ...data, enabled: data.enabled ? 1 : 0 };
 }

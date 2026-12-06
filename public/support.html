@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Support — phygineer.com</title>
-    <meta name="description" content="Support and contact information for phygineer.com — The research project." />
+    <title>Support — Phygineer</title>
+    <meta name="description" content="Contact Phygineer support." />
     <link rel="icon" type="image/png" sizes="512x512" href="/icon.png" />
     <link rel="apple-touch-icon" href="/icon.png" />
     <link rel="stylesheet" href="/styles.css" />
@@ -14,106 +14,26 @@
       <div class="header-inner">
         <a class="brand" href="/">
           <img src="/icon.png" alt="" width="24" height="24" />
-          <span>phygineer.com</span>
-          <span class="badge mono">SUPPORT</span>
+          <span>Phygineer</span>
         </a>
 
         <div class="header-right"></div>
       </div>
     </header>
 
-    <main class="page">
-      <nav class="breadcrumb mono" aria-label="Breadcrumb">
-        <a href="/">← Back to Research Lab</a>
-      </nav>
-
-      <section class="hero">
-        <p class="eyebrow mono">PHYGINEER // SUPPORT &amp; CONTACT</p>
-        <h1>How can we help?</h1>
-        <p class="lead">
-          Questions about experiments, physics models, data accuracy, or access?
-          Reach out directly — every message goes straight to the research team.
-        </p>
-      </section>
-
-      <section class="support-card" aria-label="Direct support email">
-        <div class="support-card-body">
-          <div class="support-icon-wrap">
-            <svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
-              <rect x="7" y="12" width="34" height="24" rx="5" stroke="currentColor" stroke-width="1.8" />
-              <path d="m10 15 14 11 14-11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-              <circle cx="38" cy="14" r="3" fill="currentColor" class="ico-pulse" />
-            </svg>
-          </div>
-          <div>
-            <span class="mono tag">DIRECT CHANNEL</span>
-            <h2>Email Support</h2>
-            <p class="support-email mono">
-              <a href="mailto:support@phygineer.com">support@phygineer.com</a>
-            </p>
-          </div>
-        </div>
-
-        <div class="support-actions">
-          <a class="btn btn-primary mono" href="mailto:support@phygineer.com">Compose Email →</a>
-          <button type="button" class="btn btn-ghost mono" id="copy-email-btn">Copy Address</button>
-        </div>
-      </section>
-
-      <section class="support-grid" aria-label="Support topics">
-        <article class="glass-panel">
-          <span class="mono index">01 / EXPERIMENTS &amp; MATH</span>
-          <h3>Simulation &amp; Bug Reports</h3>
-          <p>
-            Found a numerical edge case, equation typo, or browser rendering issue?
-            Include the experiment code (e.g. <code>EXP-01</code>) and what you observed.
-          </p>
-        </article>
-
-        <article class="glass-panel">
-          <span class="mono index">02 / COLLABORATION &amp; ADMIN</span>
-          <h3>Topics, Access &amp; APIs</h3>
-          <p>
-            Need help with PocketBase admin sign-in, proposing a new discipline, or
-            integrating research datasets? Email <a href="mailto:support@phygineer.com">support@phygineer.com</a>.
-          </p>
-        </article>
-      </section>
-
-      <section class="panel" aria-label="Frequently asked questions">
-        <span class="mono index">FAQ // QUICK ANSWERS</span>
-        <div class="faq-list">
-          <details class="faq-item" open>
-            <summary>How are experiments organized?</summary>
-            <p>
-              Each discipline (Physics, Chemistry, Biology, Mathematics) groups related
-              interactive models and field notes. Click any topic card on the home page
-              to search, filter, and browse its experiments.
-            </p>
-          </details>
-          <details class="faq-item">
-            <summary>How do I manage categories and experiments?</summary>
-            <p>
-              Open <strong>Admin Login</strong> from the header menu (<code>/admin</code>)
-              and sign in with your PocketBase superuser credentials to add, edit, or
-              organize topics and experiments.
-            </p>
-          </details>
-          <details class="faq-item">
-            <summary>What should I include when emailing support?</summary>
-            <p>
-              Mention the page URL or experiment slug, your browser/OS if it's a visual
-              or simulation issue, and steps to reproduce.
-            </p>
-          </details>
+    <main class="stage">
+      <canvas id="stage-canvas" class="stage-canvas" aria-hidden="true"></canvas>
+      <section class="stage-content">
+        <p class="eyebrow mono">Support</p>
+        <h1>Say hello.</h1>
+        <p class="lead">Questions, bugs, or ideas — one inbox, read by a human.</p>
+        <a class="stage-email mono" href="mailto:support@phygineer.com">support@phygineer.com</a>
+        <div class="stage-actions">
+          <a class="btn btn-primary mono" href="mailto:support@phygineer.com">Write an email →</a>
+          <button type="button" class="btn btn-ghost mono" id="copy-email-btn">Copy address</button>
         </div>
       </section>
     </main>
-
-    <footer class="site-footer mono">
-      <span>phygineer.com</span>
-      <a href="mailto:support@phygineer.com">support@phygineer.com</a>
-    </footer>
 
     <script type="module" src="/support.js"></script>
   </body>

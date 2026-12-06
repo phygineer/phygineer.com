@@ -8,5 +8,5 @@ node_modules/
 # Uploaded experiment bundles (HTML / extracted zips)
 /experiments/
 
-# Built sample zips (npm run samples:pack)
-/sample-experiments/dist/
+# Local sample experiments (not checked in)
+sample-experiments/

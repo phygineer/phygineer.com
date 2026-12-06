@@ -337,11 +337,13 @@ describe('app routes and /rest', () => {
     assert.match(homeHtml, /id="db-status"/);
 
     const aboutHtml = await (await fetch(`${baseUrl}/about`)).text();
-    assert.match(aboutHtml, /id="growth-mesh"/);
-    assert.match(aboutHtml, /Solo Research Lab/i);
+    assert.match(aboutHtml, /id="stage-canvas"/);
+    assert.match(aboutHtml, /solo research lab/i);
+    assert.match(aboutHtml, /<span>Phygineer<\/span>/);
 
     const supportHtml = await (await fetch(`${baseUrl}/support`)).text();
     assert.match(supportHtml, /support@phygineer\.com/);
+    assert.match(supportHtml, /id="stage-canvas"/);
 
     const expHtml = await (await fetch(`${baseUrl}/experiments/damped-harmonic-oscillator`)).text();
     assert.match(expHtml, /class="lab-fullscreen"/);
@@ -355,6 +357,7 @@ describe('app routes and /rest', () => {
       '/support.js',
       '/admin.js',
       '/ui.js',
+      '/stage.js',
       '/oscillator.js',
     ]) {
       const res = await fetch(`${baseUrl}${asset}`);

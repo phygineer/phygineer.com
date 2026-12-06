@@ -49,7 +49,7 @@ An importable zip holds the simulation files plus `experiment.json` (a wrapping 
 
 `title` and `category` (an existing category slug) are required. Leave out `name` and the experiment gets the category's next code. A zip whose `slug` already exists updates that experiment. Paths in the zip are relative to `index.html`. Uploaded pages run in a sandbox: they can load their own files and CDN scripts, but cannot use cookies, `localStorage` or the site's API.
 
-Sample experiments (one per category) live in `sample-experiments/`. Run `npm run samples:pack` to build them into `sample-experiments/dist/*.zip`.
+Sample experiments are kept locally in `sample-experiments/` (git-ignored). Run `npm run samples:pack` to build them into `sample-experiments/dist/*.zip`.
 
 ## Hostinger Node.js Deployment
 

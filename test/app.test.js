@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { buildSampleZips } from '../scripts/pack-samples.js';
+import { BackupError, createPocketBaseBackup } from '../src/bundle-backup.js';
+import { createBundleStore, unpackZip } from '../src/bundles.js';
 import { createApp } from '../src/app.js';
 import {
   loginPocketBaseAdmin,
@@ -9,6 +17,33 @@ import {
 import { buildDbConfig, isDbConfigured } from '../src/db.js';
 import { listMigrationFiles, runMigrations } from '../src/migrate.js';
 import { slugify } from '../src/repository.js';
+import { nextExperimentCode } from '../src/routes/api.js';
+
+/** Stand-in for the PocketBase backup: keeps zips in memory, accepts only the admin token. */
+function createMemoryBackup() {
+  const records = new Map();
+  let nextId = 1;
+  return {
+    records,
+    failNext: false,
+    async save(token, experimentId, zip, previous) {
+      if (this.failNext) {
+        this.failNext = false;
+        throw new BackupError('Could not save the upload to PocketBase: down');
+      }
+      if (token !== 'pb-valid-token') throw new BackupError('Uploads need a PocketBase admin session.', 401);
+      const record = previous?.record ?? `rec${nextId++}`;
+      records.set(record, new Uint8Array(zip));
+      return { record, file: `experiment-${experimentId}_abc.zip` };
+    },
+    async load(ref) {
+      return records.get(ref?.record) ?? null;
+    },
+    async remove(_token, ref) {
+      records.delete(ref?.record);
+    },
+  };
+}
 
 function createMemoryRepo() {
   const categories = [
@@ -21,6 +56,7 @@ function createMemoryRepo() {
       icon: 'atom',
       accent: '#22c55e',
       sort_order: 1,
+      enabled: true,
     },
   ];
   const experiments = [
@@ -36,6 +72,7 @@ function createMemoryRepo() {
       difficulty: 'foundational',
       equation: 'x(t) = A·e^(-ζωt)·cos(ω_d·t)',
       sort_order: 1,
+      enabled: true,
     },
     {
       id: 2,
@@ -49,36 +86,48 @@ function createMemoryRepo() {
       difficulty: 'advanced',
       equation: null,
       sort_order: 2,
+      enabled: true,
     },
   ];
   let nextCatId = 2;
   let nextExpId = 3;
+  const backups = new Map(); // experiment id -> PocketBase backup ref (kept off public rows)
 
-  const hydrateCategory = (cat) => ({
-    ...cat,
-    experiment_count: experiments.filter((e) => e.category_id === cat.id).length,
-  });
+  const hydrateCategory = (cat, includeHidden = false) => {
+    const own = experiments.filter((e) => e.category_id === cat.id);
+    const visibleCount = own.filter((e) => e.enabled).length;
+    return {
+      ...cat,
+      experiment_count: includeHidden ? own.length : visibleCount,
+      ...(includeHidden ? { visible_experiment_count: visibleCount } : {}),
+    };
+  };
 
   const hydrateExperiment = (exp) => {
     const cat = categories.find((c) => c.id === exp.category_id);
+    const categoryEnabled = cat?.enabled ?? false;
     return {
       ...exp,
       category_slug: cat?.slug ?? '',
       category_name: cat?.name ?? '',
       category_accent: cat?.accent ?? '#22c55e',
+      category_enabled: categoryEnabled,
+      visible: exp.enabled && categoryEnabled,
     };
   };
 
   return {
-    async listCategories({ q = '' } = {}) {
+    async listCategories({ q = '', includeHidden = false } = {}) {
       const needle = q.trim().toLowerCase();
       return categories
+        .filter((c) => includeHidden || c.enabled)
         .filter((c) => !needle || `${c.name} ${c.title} ${c.description ?? ''}`.toLowerCase().includes(needle))
-        .map(hydrateCategory);
+        .map((c) => hydrateCategory(c, includeHidden));
     },
-    async getCategory(identifier) {
+    async getCategory(identifier, { includeHidden = false } = {}) {
       const cat = categories.find((c) => String(c.id) === String(identifier) || c.slug === identifier);
-      return cat ? hydrateCategory(cat) : null;
+      if (!cat || (!includeHidden && !cat.enabled)) return null;
+      return hydrateCategory(cat, includeHidden);
     },
     async createCategory(data) {
       if (categories.some((c) => c.slug === data.slug)) {
@@ -86,23 +135,35 @@ function createMemoryRepo() {
         err.code = 'ER_DUP_ENTRY';
         throw err;
       }
-      const created = { id: nextCatId++, sort_order: 0, accent: '#22c55e', icon: 'atom', ...data };
+      const created = { id: nextCatId++, sort_order: 0, accent: '#22c55e', icon: 'atom', enabled: true, ...data };
       categories.push(created);
-      return hydrateCategory(created);
+      return hydrateCategory(created, true);
     },
     async updateCategory(id, data) {
       const cat = categories.find((c) => c.id === Number(id));
       if (!cat) return null;
       Object.assign(cat, data);
-      return hydrateCategory(cat);
+      return hydrateCategory(cat, true);
     },
     async deleteCategory(id) {
       const idx = categories.findIndex((c) => c.id === Number(id));
       if (idx === -1) return false;
-      categories.splice(idx, 1);
+      const [removed] = categories.splice(idx, 1);
+      for (let i = experiments.length - 1; i >= 0; i -= 1) {
+        if (experiments[i].category_id === removed.id) experiments.splice(i, 1);
+      }
       return true;
     },
-    async listExperiments({ category = '', q = '', status = '', difficulty = '', page = 1, limit = 6 } = {}) {
+    async listExperiments({
+      category = '',
+      q = '',
+      status = '',
+      difficulty = '',
+      visibility = '',
+      includeHidden = false,
+      page = 1,
+      limit = 6,
+    } = {}) {
       const safePage = Math.max(1, Number.parseInt(page, 10) || 1);
       const safeLimit = Math.max(1, Number.parseInt(limit, 10) || 6);
       const needle = q.trim().toLowerCase();
@@ -110,6 +171,8 @@ function createMemoryRepo() {
       const filtered = experiments
         .map(hydrateExperiment)
         .filter((e) => {
+          if ((!includeHidden || visibility === 'visible') && !e.visible) return false;
+          if (includeHidden && visibility === 'hidden' && e.visible) return false;
           if (category && e.category_slug !== category && String(e.category_id) !== String(category)) {
             return false;
           }
@@ -132,9 +195,11 @@ function createMemoryRepo() {
         },
       };
     },
-    async getExperiment(identifier) {
+    async getExperiment(identifier, { includeHidden = false } = {}) {
       const exp = experiments.find((e) => String(e.id) === String(identifier) || e.slug === identifier);
-      return exp ? hydrateExperiment(exp) : null;
+      if (!exp) return null;
+      const hydrated = hydrateExperiment(exp);
+      return includeHidden || hydrated.visible ? hydrated : null;
     },
     async createExperiment(data) {
       if (!categories.some((c) => c.id === Number(data.category_id))) {
@@ -153,6 +218,7 @@ function createMemoryRepo() {
         difficulty: 'intermediate',
         icon: 'flask',
         sort_order: 0,
+        enabled: true,
         ...data,
       };
       experiments.push(created);
@@ -163,6 +229,41 @@ function createMemoryRepo() {
       if (!exp) return null;
       Object.assign(exp, data);
       return hydrateExperiment(exp);
+    },
+    async setExperimentBundle(id, entry, backup = null) {
+      const exp = experiments.find((e) => e.id === Number(id));
+      if (!exp) return null;
+      exp.bundle_entry = entry;
+      exp.bundle_updated_at = entry ? new Date().toISOString() : null;
+      backups.set(exp.id, backup);
+      return hydrateExperiment(exp);
+    },
+    async getBundleBackup(id) {
+      return backups.get(Number(id)) ?? null;
+    },
+    async listExperimentNamesByCategory(categoryId) {
+      return experiments.filter((e) => e.category_id === Number(categoryId)).map((e) => e.name);
+    },
+    async listExperimentIdsByCategory(categoryId) {
+      return experiments.filter((e) => e.category_id === Number(categoryId)).map((e) => e.id);
+    },
+    async listExperimentIdsMatching(filters = {}) {
+      const { items } = await this.listExperiments({ ...filters, includeHidden: true, limit: 100000 });
+      return items.map((e) => e.id);
+    },
+    async setExperimentsEnabled(ids, enabled) {
+      const targets = experiments.filter((e) => ids.includes(e.id));
+      targets.forEach((e) => {
+        e.enabled = enabled;
+      });
+      return targets.length;
+    },
+    async deleteExperiments(ids) {
+      const before = experiments.length;
+      for (let i = experiments.length - 1; i >= 0; i -= 1) {
+        if (ids.includes(experiments[i].id)) experiments.splice(i, 1);
+      }
+      return before - experiments.length;
     },
     async deleteExperiment(id) {
       const idx = experiments.findIndex((e) => e.id === Number(id));
@@ -176,10 +277,15 @@ function createMemoryRepo() {
 describe('app routes and /rest', () => {
   let server;
   let baseUrl;
+  let bundleDir;
+  const backup = createMemoryBackup();
   const authHeader = { Authorization: 'Bearer pb-valid-token' };
 
   before(async () => {
+    bundleDir = await mkdtemp(path.join(os.tmpdir(), 'phygineer-bundles-'));
     const app = createApp({
+      bundles: createBundleStore({ rootDir: bundleDir }),
+      bundleBackup: backup,
       checkDb: async () => 'unconfigured',
       repo: createMemoryRepo(),
       checkDbReady: (_req, _res, next) => next(),
@@ -209,6 +315,7 @@ describe('app routes and /rest', () => {
     await new Promise((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
     });
+    await rm(bundleDir, { recursive: true, force: true });
   });
 
   it('serves landing, category, experiment, about, support, and admin pages with client modules', async () => {
@@ -395,8 +502,371 @@ describe('app routes and /rest', () => {
     assert.equal(delRes.status, 204);
   });
 
+  it('hides disabled categories (with their experiments) and disabled experiments from public reads', async () => {
+    const patch = (path, body) =>
+      fetch(`${baseUrl}/rest/${path}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...authHeader },
+        body: JSON.stringify(body),
+      });
+
+    assert.equal((await patch('categories/1', { enabled: 'maybe' })).status, 400);
+
+    // Hide one experiment.
+    const hideExp = await patch('experiments/2', { enabled: false });
+    assert.equal(hideExp.status, 200);
+    assert.equal((await hideExp.json()).enabled, false);
+
+    let publicList = await (await fetch(`${baseUrl}/rest/experiments?category=physics`)).json();
+    assert.deepEqual(publicList.items.map((e) => e.slug), ['damped-harmonic-oscillator']);
+    assert.equal((await fetch(`${baseUrl}/rest/experiments/double-pendulum`)).status, 404);
+    assert.equal((await (await fetch(`${baseUrl}/rest/categories/physics`)).json()).experiment_count, 1);
+
+    // Hide the whole category: it and all its experiments disappear publicly.
+    assert.equal((await patch('categories/1', { enabled: false })).status, 200);
+    assert.equal((await (await fetch(`${baseUrl}/rest/categories`)).json()).items.length, 0);
+    assert.equal((await fetch(`${baseUrl}/rest/categories/physics`)).status, 404);
+    publicList = await (await fetch(`${baseUrl}/rest/experiments`)).json();
+    assert.equal(publicList.items.length, 0);
+    assert.equal((await fetch(`${baseUrl}/rest/experiments/damped-harmonic-oscillator`)).status, 404);
+
+    // Hidden records need an admin.
+    assert.equal((await fetch(`${baseUrl}/rest/categories?include_hidden=1`)).status, 401);
+    assert.equal((await fetch(`${baseUrl}/rest/experiments?include_hidden=1`)).status, 401);
+
+    const adminCats = await (
+      await fetch(`${baseUrl}/rest/categories?include_hidden=1`, { headers: authHeader })
+    ).json();
+    assert.equal(adminCats.items[0].enabled, false);
+    assert.equal(adminCats.items[0].experiment_count, 2);
+    assert.equal(adminCats.items[0].visible_experiment_count, 1);
+
+    const adminHidden = await (
+      await fetch(`${baseUrl}/rest/experiments?include_hidden=1&visibility=hidden`, { headers: authHeader })
+    ).json();
+    assert.equal(adminHidden.items.length, 2);
+    const oscillator = adminHidden.items.find((e) => e.slug === 'damped-harmonic-oscillator');
+    assert.equal(oscillator.enabled, true);
+    assert.equal(oscillator.category_enabled, false);
+    assert.equal(oscillator.visible, false);
+
+    const adminExp = await fetch(`${baseUrl}/rest/experiments/double-pendulum?include_hidden=1`, {
+      headers: authHeader,
+    });
+    assert.equal(adminExp.status, 200);
+
+    // Restore for later tests.
+    await patch('categories/1', { enabled: true });
+    await patch('experiments/2', { enabled: true });
+    publicList = await (await fetch(`${baseUrl}/rest/experiments?category=physics`)).json();
+    assert.equal(publicList.items.length, 2);
+  });
+
+  it('uploads .html and .zip simulations, serves them sandboxed, and cleans up on delete', async () => {
+    const upload = (id, body, { type = 'application/zip', filename = 'sim.zip', headers = authHeader } = {}) =>
+      fetch(`${baseUrl}/rest/experiments/${id}/bundle`, {
+        method: 'PUT',
+        headers: { 'Content-Type': type, 'X-Filename': encodeURIComponent(filename), ...headers },
+        body,
+      });
+
+    const createRes = await fetch(`${baseUrl}/rest/experiments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeader },
+      body: JSON.stringify({ category_id: 1, name: 'EXP-09', title: 'Zip Sim' }),
+    });
+    const exp = await createRes.json();
+
+    assert.equal((await upload(exp.id, strToU8('<p>x</p>'), { headers: {} })).status, 401);
+    assert.equal((await upload(exp.id, strToU8('not html'), { type: 'text/plain', filename: 'a.txt' })).status, 400);
+    assert.equal((await upload(9999, strToU8('<p>x</p>'), { type: 'text/html', filename: 'a.html' })).status, 404);
+
+    // A zipped folder: the single wrapping folder is stripped, relative assets resolve.
+    const zip = zipSync({
+      'my-sim/index.html': strToU8('<script src="js/app.js"></script>'),
+      'my-sim/js/app.js': strToU8('console.log(1)'),
+      '__MACOSX/my-sim/._index.html': strToU8('junk'),
+    });
+    const zipRes = await upload(exp.id, zip);
+    assert.equal(zipRes.status, 200);
+    assert.equal((await zipRes.json()).bundle_entry, 'index.html');
+    assert.ok(existsSync(path.join(bundleDir, String(exp.id), 'js', 'app.js')));
+    assert.ok(!existsSync(path.join(bundleDir, String(exp.id), '__MACOSX')));
+
+    const redirect = await fetch(`${baseUrl}/experiments/zip-sim/sim`, { redirect: 'manual' });
+    assert.equal(redirect.status, 302);
+    assert.equal(redirect.headers.get('location'), '/experiments/zip-sim/sim/index.html');
+
+    const page = await fetch(`${baseUrl}/experiments/zip-sim/sim/index.html`);
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get('content-security-policy'), /^sandbox allow-scripts/);
+    assert.match(await page.text(), /js\/app\.js/);
+    assert.equal((await fetch(`${baseUrl}/experiments/zip-sim/sim/js/app.js`)).status, 200);
+    assert.equal((await fetch(`${baseUrl}/experiments/zip-sim/sim/missing.js`)).status, 404);
+    assert.equal((await fetch(`${baseUrl}/experiments/zip-sim/sim/..%2F..%2Fpackage.json`)).status, 404);
+
+    // Unsafe or incomplete zips are rejected and leave the current bundle alone.
+    const evil = zipSync({ 'index.html': strToU8('x'), '../escape.txt': strToU8('x') });
+    assert.equal((await upload(exp.id, evil)).status, 400);
+    const noIndex = zipSync({ 'a/readme.txt': strToU8('x'), 'b/notes.txt': strToU8('x') });
+    assert.equal((await upload(exp.id, noIndex)).status, 400);
+    assert.equal((await fetch(`${baseUrl}/experiments/zip-sim/sim/js/app.js`)).status, 200);
+
+    // A single .html replaces the zip entirely.
+    const htmlRes = await upload(exp.id, strToU8('<h1>Single</h1>'), { type: 'text/html', filename: 'sim.html' });
+    assert.equal(htmlRes.status, 200);
+    assert.equal((await fetch(`${baseUrl}/experiments/zip-sim/sim/js/app.js`)).status, 404);
+    assert.match(await (await fetch(`${baseUrl}/experiments/zip-sim/sim/index.html`)).text(), /Single/);
+
+    // Hidden experiments are not served.
+    await fetch(`${baseUrl}/rest/experiments/${exp.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', ...authHeader },
+      body: JSON.stringify({ enabled: false }),
+    });
+    assert.equal((await fetch(`${baseUrl}/experiments/zip-sim/sim/index.html`)).status, 404);
+
+    // Removing the bundle, then deleting the experiment, removes its files.
+    const removeRes = await fetch(`${baseUrl}/rest/experiments/${exp.id}/bundle`, {
+      method: 'DELETE',
+      headers: authHeader,
+    });
+    assert.equal((await removeRes.json()).bundle_entry, null);
+    assert.ok(!existsSync(path.join(bundleDir, String(exp.id))));
+
+    await upload(exp.id, strToU8('<p>again</p>'), { type: 'text/html', filename: 'a.html' });
+    assert.ok(existsSync(path.join(bundleDir, String(exp.id))));
+    await fetch(`${baseUrl}/rest/experiments/${exp.id}`, { method: 'DELETE', headers: authHeader });
+    assert.ok(!existsSync(path.join(bundleDir, String(exp.id))));
+  });
+
+  it('backs uploads up to PocketBase and restores them after the files are wiped', async () => {
+    const json = { 'Content-Type': 'application/json', ...authHeader };
+    const exp = await (
+      await fetch(`${baseUrl}/rest/experiments`, {
+        method: 'POST',
+        headers: json,
+        body: JSON.stringify({ category_id: 1, title: 'Backed Up Sim' }),
+      })
+    ).json();
+    const put = (body, headers = authHeader) =>
+      fetch(`${baseUrl}/rest/experiments/${exp.id}/bundle`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/zip', ...headers },
+        body,
+      });
+
+    const zip = zipSync({ 'index.html': strToU8('<h1>v1</h1>'), 'img/a.svg': strToU8('<svg/>') });
+    const res = await put(zip);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.bundle_backup_record, undefined, 'backup ref must not leak to the API');
+    assert.equal(backup.records.size, 1);
+
+    // A redeploy wipes the folder: the next request rebuilds it from the backup.
+    await rm(path.join(bundleDir, String(exp.id)), { recursive: true, force: true });
+    const restored = await fetch(`${baseUrl}/experiments/backed-up-sim/sim/img/a.svg`);
+    assert.equal(restored.status, 200);
+    assert.ok(existsSync(path.join(bundleDir, String(exp.id), 'index.html')));
+
+    // PocketBase refusing the upload leaves the current files untouched.
+    backup.failNext = true;
+    const failed = await put(zipSync({ 'index.html': strToU8('<h1>v2</h1>') }));
+    assert.equal(failed.status, 502);
+    assert.match((await failed.json()).error, /PocketBase/);
+    assert.match(await (await fetch(`${baseUrl}/experiments/backed-up-sim/sim/index.html`)).text(), /v1/);
+
+    // Without a PocketBase session (e.g. an API key) uploads are refused rather than kept on disk only.
+    process.env.ADMIN_API_KEY = 'script-key';
+    try {
+      const keyed = await put(zip, { 'x-api-key': 'script-key' });
+      assert.equal(keyed.status, 401);
+    } finally {
+      delete process.env.ADMIN_API_KEY;
+    }
+
+    // Over 20 MB is rejected before anything is stored.
+    const big = await put(new Uint8Array(21 * 1024 * 1024));
+    assert.equal(big.status, 413);
+
+    // Deleting the experiment removes the backup too.
+    await fetch(`${baseUrl}/rest/experiments/${exp.id}`, { method: 'DELETE', headers: authHeader });
+    assert.equal(backup.records.size, 0);
+  });
+
+  it('removes bundle files of every experiment when a category is deleted', async () => {
+    const json = { 'Content-Type': 'application/json', ...authHeader };
+    const cat = await (
+      await fetch(`${baseUrl}/rest/categories`, {
+        method: 'POST',
+        headers: json,
+        body: JSON.stringify({ name: 'Bundled', title: 'Has sims' }),
+      })
+    ).json();
+    const exp = await (
+      await fetch(`${baseUrl}/rest/experiments`, {
+        method: 'POST',
+        headers: json,
+        body: JSON.stringify({ category_id: cat.id, name: 'EXP-10', title: 'Cat Sim' }),
+      })
+    ).json();
+    await fetch(`${baseUrl}/rest/experiments/${exp.id}/bundle`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'text/html', ...authHeader },
+      body: '<p>sim</p>',
+    });
+    assert.ok(existsSync(path.join(bundleDir, String(exp.id))));
+
+    const del = await fetch(`${baseUrl}/rest/categories/${cat.id}`, { method: 'DELETE', headers: authHeader });
+    assert.equal(del.status, 204);
+    assert.ok(!existsSync(path.join(bundleDir, String(exp.id))));
+  });
+
+  it('imports experiments from a zip manifest and exports them back', async () => {
+    const importZip = (zip, query = '', headers = authHeader) =>
+      fetch(`${baseUrl}/rest/experiments/import${query}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/zip', ...headers },
+        body: zip,
+      });
+    const manifest = {
+      format: 'phygineer-experiment@1',
+      slug: 'imported-sim',
+      name: 'PHY-99',
+      title: 'Imported Sim',
+      category: 'physics',
+      summary: 'From a zip.',
+      icon: 'orbit',
+      difficulty: 'advanced',
+    };
+    const zip = zipSync({
+      'imported-sim/experiment.json': strToU8(JSON.stringify(manifest)),
+      'imported-sim/index.html': strToU8('<script src="app.js"></script>'),
+      'imported-sim/app.js': strToU8('1'),
+    });
+
+    assert.equal((await importZip(zip, '', {})).status, 401);
+    assert.equal((await importZip(strToU8('<p>no</p>'))).status, 400);
+    assert.equal((await importZip(zipSync({ 'index.html': strToU8('x') }))).status, 400);
+    const badCat = zipSync({ 'experiment.json': strToU8(JSON.stringify({ ...manifest, category: 'nope' })) });
+    assert.match((await (await importZip(badCat)).json()).error, /Category "nope" does not exist/);
+
+    const created = await importZip(zip);
+    assert.equal(created.status, 201);
+    const { experiment, created: wasCreated } = await created.json();
+    assert.equal(wasCreated, true);
+    assert.equal(experiment.title, 'Imported Sim');
+    assert.equal(experiment.category_slug, 'physics');
+    assert.equal(experiment.difficulty, 'advanced');
+    assert.equal(experiment.bundle_entry, 'index.html');
+    assert.ok(!existsSync(path.join(bundleDir, String(experiment.id), 'experiment.json')));
+    assert.equal((await fetch(`${baseUrl}/experiments/imported-sim/sim/app.js`)).status, 200);
+
+    // Same slug again updates instead of duplicating.
+    const again = zipSync({
+      'experiment.json': strToU8(JSON.stringify({ ...manifest, title: 'Imported Sim v2' })),
+      'index.html': strToU8('<h1>v2</h1>'),
+    });
+    const updated = await importZip(again);
+    assert.equal(updated.status, 200);
+    const updatedBody = await updated.json();
+    assert.equal(updatedBody.created, false);
+    assert.equal(updatedBody.experiment.id, experiment.id);
+    assert.equal(updatedBody.experiment.title, 'Imported Sim v2');
+    assert.equal((await fetch(`${baseUrl}/experiments/imported-sim/sim/app.js`)).status, 404);
+
+    // Export needs an admin and round-trips the manifest and files.
+    assert.equal((await fetch(`${baseUrl}/rest/experiments/${experiment.id}/export`)).status, 401);
+    const exported = await fetch(`${baseUrl}/rest/experiments/${experiment.id}/export`, { headers: authHeader });
+    assert.equal(exported.status, 200);
+    assert.equal(exported.headers.get('content-type'), 'application/zip');
+    const unpacked = unzipSync(new Uint8Array(await exported.arrayBuffer()));
+    const exportedManifest = JSON.parse(strFromU8(unpacked['experiment.json']));
+    assert.equal(exportedManifest.title, 'Imported Sim v2');
+    assert.equal(exportedManifest.category, 'physics');
+    assert.equal(exportedManifest.entry, 'index.html');
+    assert.equal(strFromU8(unpacked['index.html']), '<h1>v2</h1>');
+
+    await fetch(`${baseUrl}/rest/experiments/${experiment.id}`, { method: 'DELETE', headers: authHeader });
+  });
+
+  it('assigns the next code when an experiment is created without a name', async () => {
+    const res = await fetch(`${baseUrl}/rest/experiments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeader },
+      body: JSON.stringify({ category_id: 1, title: 'Unnamed Sim' }),
+    });
+    assert.equal(res.status, 201);
+    const exp = await res.json();
+    assert.equal(exp.name, 'EXP-03');
+    await fetch(`${baseUrl}/rest/experiments/${exp.id}`, { method: 'DELETE', headers: authHeader });
+  });
+
+  it('bulk hides, shows and deletes experiments by ids or by filter', async () => {
+    const json = { 'Content-Type': 'application/json', ...authHeader };
+    const bulk = (body, headers = json) =>
+      fetch(`${baseUrl}/rest/experiments/bulk`, { method: 'POST', headers, body: JSON.stringify(body) });
+
+    const made = [];
+    for (const title of ['Bulk Alpha', 'Bulk Beta', 'Bulk Gamma']) {
+      made.push(await (await fetch(`${baseUrl}/rest/experiments`, { method: 'POST', headers: json, body: JSON.stringify({ category_id: 1, title }) })).json());
+    }
+    await fetch(`${baseUrl}/rest/experiments/${made[0].id}/bundle`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'text/html', ...authHeader },
+      body: '<p>sim</p>',
+    });
+    const backupsBefore = backup.records.size;
+
+    assert.equal((await bulk({ action: 'hide', ids: [made[0].id] }, { 'Content-Type': 'application/json' })).status, 401);
+    assert.equal((await bulk({ action: 'explode', ids: [1] })).status, 400);
+    assert.equal((await bulk({ action: 'hide', ids: ['x'] })).status, 400);
+    assert.equal((await bulk({ action: 'hide' })).status, 400);
+
+    const hidden = await bulk({ action: 'hide', ids: [made[0].id, made[1].id] });
+    assert.deepEqual(await hidden.json(), { action: 'hide', affected: 2 });
+    const publicList = await (await fetch(`${baseUrl}/rest/experiments?q=Bulk&limit=50`)).json();
+    assert.deepEqual(publicList.items.map((e) => e.title), ['Bulk Gamma']);
+
+    assert.equal((await (await bulk({ action: 'show', ids: [made[0].id] })).json()).affected, 1);
+
+    // Delete everything matching a search, hidden ones included; files and backups follow.
+    const deleted = await bulk({ action: 'delete', filter: { q: 'Bulk' } });
+    assert.deepEqual(await deleted.json(), { action: 'delete', affected: 3 });
+    const left = await (await fetch(`${baseUrl}/rest/experiments?include_hidden=1&q=Bulk`, { headers: authHeader })).json();
+    assert.equal(left.pagination.total, 0);
+    assert.ok(!existsSync(path.join(bundleDir, String(made[0].id))));
+    assert.equal(backup.records.size, backupsBefore - 1);
+
+    // The seeded experiments are untouched.
+    const seeded = await (await fetch(`${baseUrl}/rest/experiments?category=physics&limit=50`)).json();
+    assert.equal(seeded.pagination.total, 2);
+  });
+
+  it('imports every sample experiment zip', async () => {
+    const zips = await buildSampleZips();
+    assert.equal(Object.keys(zips).length, 6);
+    for (const [slug, zip] of Object.entries(zips)) {
+      // The memory repo only has "physics", so import everything into it.
+      const res = await fetch(`${baseUrl}/rest/experiments/import?category=physics`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/zip', ...authHeader },
+        body: zip,
+      });
+      assert.equal(res.status, 201, slug);
+      const { experiment } = await res.json();
+      assert.equal(experiment.slug, slug);
+      assert.equal(experiment.name, 'EXP-03'); // no "name" in the manifest: next code in physics
+      assert.equal(experiment.bundle_entry, 'index.html');
+      for (const file of ['index.html', 'app.js', 'lab.js', 'style.css']) {
+        assert.equal((await fetch(`${baseUrl}/experiments/${slug}/sim/${file}`)).status, 200, `${slug}/${file}`);
+      }
+      await fetch(`${baseUrl}/rest/experiments/${experiment.id}`, { method: 'DELETE', headers: authHeader });
+    }
+  });
+
   it('returns 503 degraded status when db check errors and validates helpers', async () => {
-    const degradedApp = createApp({ checkDb: async () => 'error' });
+    const degradedApp = createApp({ checkDb: async () => 'error', bundleBackup: null });
     const degradedServer = await new Promise((resolve) => {
       const s = degradedApp.listen(0, '127.0.0.1', () => resolve(s));
     });
@@ -419,6 +889,73 @@ describe('app routes and /rest', () => {
       buildDbConfig({ DB_HOST: 'srv.hstgr.io', DB_USER: 'u', DB_NAME: 'd', DB_SSL: 'true' }).ssl,
       { rejectUnauthorized: false },
     );
+  });
+});
+
+describe('experiment codes', () => {
+  it('continues the category numbering, or starts from the category slug', () => {
+    assert.equal(nextExperimentCode(['BIO-01', 'BIO-02'], 'biology'), 'BIO-03');
+    assert.equal(nextExperimentCode(['BIO-01', 'BIO-09', 'Custom', 'X-40'], 'biology'), 'BIO-10');
+    assert.equal(nextExperimentCode(['bio-4'], 'biology'), 'BIO-05');
+    assert.equal(nextExperimentCode([], 'philosophy'), 'PHI-01');
+    assert.equal(nextExperimentCode([], ''), 'EXP-01');
+  });
+});
+
+describe('zip bundle unpacking', () => {
+  it('uses a lone top-level .html file as the entry and splits out experiment.json', () => {
+    const { entry, files, manifest } = unpackZip(
+      zipSync({
+        'lab.html': strToU8('x'),
+        'img/a.png': strToU8('y'),
+        'experiment.json': strToU8('{"title":"Lab"}'),
+      }),
+    );
+    assert.equal(entry, 'lab.html');
+    assert.deepEqual(Object.keys(files).sort(), ['img/a.png', 'lab.html']);
+    assert.equal(manifest.title, 'Lab');
+    assert.throws(() => unpackZip(zipSync({ 'experiment.json': strToU8('{bad') })), /not valid JSON/);
+  });
+});
+
+describe('PocketBase bundle backup client', () => {
+  it('creates the collection once, uploads, downloads by record id, and deletes', async () => {
+    const calls = [];
+    let collectionExists = false;
+    const mockFetch = async (url, options = {}) => {
+      const method = options.method ?? 'GET';
+      calls.push(`${method} ${url.replace('https://pb.test/api/', '')}`);
+      if (url.endsWith('/collections/experiment_bundles') && method === 'GET') {
+        return new Response('{}', { status: collectionExists ? 200 : 404 });
+      }
+      if (url.endsWith('/api/collections') && method === 'POST') {
+        const schema = JSON.parse(options.body);
+        assert.equal(schema.listRule, null);
+        assert.equal(schema.fields.find((f) => f.name === 'archive').maxSize, 20 * 1024 * 1024);
+        collectionExists = true;
+        return new Response('{}', { status: 200 });
+      }
+      if (url.endsWith('/records') && method === 'POST') {
+        assert.equal(options.headers.Authorization, 'tok');
+        assert.ok(options.body.get('archive') instanceof Blob);
+        return new Response(JSON.stringify({ id: 'r1', archive: 'experiment-7_x.zip' }), { status: 200 });
+      }
+      if (url.includes('/files/experiment_bundles/r1/')) return new Response(new Uint8Array([1, 2, 3]));
+      if (url.endsWith('/records/r1') && method === 'DELETE') return new Response(null, { status: 204 });
+      return new Response('{}', { status: 500 });
+    };
+
+    const backup = createPocketBaseBackup({ baseUrl: 'https://pb.test', fetchImpl: mockFetch });
+    await assert.rejects(backup.save('', 7, new Uint8Array([1])), /PocketBase admin session/);
+    const ref = await backup.save('tok', 7, new Uint8Array([1]), null);
+    assert.deepEqual(ref, { record: 'r1', file: 'experiment-7_x.zip' });
+    await backup.save('tok', 7, new Uint8Array([1]), null);
+    assert.equal(calls.filter((c) => c === 'POST collections').length, 1);
+
+    assert.deepEqual([...(await backup.load(ref))], [1, 2, 3]);
+    await backup.remove('tok', ref);
+    assert.ok(calls.includes('DELETE collections/experiment_bundles/records/r1'));
+    assert.equal(createPocketBaseBackup({ baseUrl: '' }), null);
   });
 });
 
@@ -460,7 +997,14 @@ describe('PocketBase auth client helpers', () => {
 describe('SQL migrations runner', () => {
   it('lists sorted migration files and applies only pending migrations', async () => {
     const files = await listMigrationFiles();
-    assert.deepEqual(files, ['001_initial_schema.sql', '002_seed_research_topics.sql']);
+    assert.deepEqual(files, [
+      '001_initial_schema.sql',
+      '002_seed_research_topics.sql',
+      '003_seed_technology_philosophy.sql',
+      '004_add_enabled_flags.sql',
+      '005_add_experiment_bundles.sql',
+      '006_add_bundle_backup_ref.sql',
+    ]);
 
     const executedSql = [];
     const applied = new Set(['001_initial_schema.sql']);
@@ -486,8 +1030,15 @@ describe('SQL migrations runner', () => {
       logger: { log() {} },
     });
 
-    assert.deepEqual(ran, ['002_seed_research_topics.sql']);
-    assert.equal(executedSql.length, 2);
+    assert.deepEqual(ran, [
+      '002_seed_research_topics.sql',
+      '003_seed_technology_philosophy.sql',
+      '004_add_enabled_flags.sql',
+      '005_add_experiment_bundles.sql',
+      '006_add_bundle_backup_ref.sql',
+    ]);
+    assert.equal(executedSql.length, 6);
     assert.equal(applied.has('002_seed_research_topics.sql'), true);
+    assert.equal(applied.has('003_seed_technology_philosophy.sql'), true);
   });
 });

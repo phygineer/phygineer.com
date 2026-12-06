@@ -1,0 +1,13 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "fourier-series-synthesis",
+  "title": "Fourier Series Synthesis",
+  "category": "mathematics",
+  "summary": "Stack rotating circles (epicycles) to build square, sawtooth and triangle waves from sines. Add harmonics and watch the partial sums converge, overshoot included.",
+  "icon": "sigma",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": "f(t) ≈ Σₙ₌₁ᴺ bₙ sin(nωt)",
+  "sort_order": 1,
+  "enabled": true
+}

@@ -1082,6 +1082,19 @@ h1 {
   border: 1px solid var(--border);
 }
 
+.fs-workspace.has-sim {
+  padding: 0;
+  overflow: hidden;
+}
+
+.sim-frame {
+  flex: 1;
+  width: 100%;
+  min-height: 60vh;
+  border: 0;
+  background: #fff;
+}
+
 .fs-canvas-wrap {
   flex: 1;
   min-height: 240px;
@@ -1208,7 +1221,274 @@ h1 {
 
 .admin-row-actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 0.45rem;
+}
+
+.panel-head .form-msg {
+  margin-left: auto;
+}
+
+.panel-head .form-msg:empty {
+  display: none;
+}
+
+/* Collapsible create/edit forms */
+.admin-editor {
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  padding: 0.6rem 0.85rem;
+}
+
+.admin-editor[open] {
+  border-style: solid;
+  padding-bottom: 1rem;
+}
+
+.admin-editor > summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  color: var(--accent);
+  list-style: none;
+}
+
+.admin-editor > summary::-webkit-details-marker {
+  display: none;
+}
+
+.admin-editor[open] > summary {
+  margin-bottom: 0.85rem;
+}
+
+.check-field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.check-field input {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+}
+
+/* Experiment filters */
+.admin-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  padding-top: 0.25rem;
+  scroll-margin-top: 5rem;
+}
+
+/* Hidden rows */
+.admin-row.is-hidden > div:first-child {
+  opacity: 0.55;
+}
+
+.admin-row.is-hidden {
+  border-style: dashed;
+}
+
+.color-dot.inline {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 0.2rem;
+}
+
+.link-btn {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.76rem;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  color: var(--accent);
+}
+
+.bundle-status {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.bundle-status a {
+  color: var(--accent);
+}
+
+input[type="file"] {
+  padding: 0.4rem;
+}
+
+.import-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.import-btn {
+  cursor: pointer;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.import-target {
+  min-width: 220px;
+}
+
+.import-hint {
+  flex: 1 1 260px;
+  font-size: 0.72rem;
+}
+
+.bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  min-height: 2.2rem;
+  padding: 0.35rem 0.85rem;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.bulk-bar .check-field span {
+  font-size: 0.78rem;
+}
+
+.bulk-actions {
+  display: flex;
+  gap: 0.45rem;
+  margin-left: auto;
+}
+
+.row-check {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Visibility switch */
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.switch-track {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  transition: background 0.15s ease;
+}
+
+.switch-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.switch input:checked + .switch-track {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.switch input:checked + .switch-track::after {
+  transform: translateX(14px);
+  background: var(--accent);
+}
+
+.switch input:focus-visible + .switch-track {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.switch-label {
+  min-width: 3.6rem;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+/* Destructive actions */
+.btn-danger {
+  background: var(--err);
+  border-color: var(--err);
+  color: #fff;
+}
+
+.btn-danger:hover {
+  border-color: var(--err);
+  filter: brightness(1.1);
+}
+
+.btn-danger-ghost:hover {
+  border-color: var(--err);
+  color: var(--err);
+}
+
+.confirm-dialog {
+  padding: 1.2rem;
+  max-width: 460px;
+  width: calc(100% - 2rem);
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.confirm-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(2px);
+}
+
+.confirm-dialog form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.confirm-dialog h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.confirm-dialog p {
+  margin: 0;
+  color: var(--muted);
 }
 
 /* Header Menu */
@@ -1503,6 +1783,7 @@ h1 {
 
 @media (max-width: 760px) {
   .admin-grid-form,
+  .admin-toolbar,
   .support-grid,
   .about-grid {
     grid-template-columns: 1fr;

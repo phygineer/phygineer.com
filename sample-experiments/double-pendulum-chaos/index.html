@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Double Pendulum Chaos</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <div>
+        <div class="kicker">PHYSICS</div>
+        <h1>Double Pendulum Chaos</h1>
+      </div>
+      <div class="actions">
+        <button id="play" class="primary">Pause</button>
+        <button id="reset">Reset</button>
+      </div>
+    </header>
+    <main class="layout">
+      <section class="stage"><canvas id="view" aria-label="Two double pendulums"></canvas></section>
+      <aside class="controls">
+        <div class="legend">
+          <span><span class="swatch" style="background: var(--c1)"></span>Pendulum A</span>
+          <span><span class="swatch" style="background: var(--c2)"></span>Pendulum B (nudged)</span>
+        </div>
+        <p class="section-title">Start (resets)</p>
+        <div class="control">
+          <label for="theta1">θ₁ start <output for="theta1"></output></label>
+          <input id="theta1" type="range" min="-180" max="180" step="1" value="120" />
+        </div>
+        <div class="control">
+          <label for="theta2">θ₂ start <output for="theta2"></output></label>
+          <input id="theta2" type="range" min="-180" max="180" step="1" value="-20" />
+        </div>
+        <div class="control">
+          <label for="nudge">B's θ₂ offset <output for="nudge"></output></label>
+          <input id="nudge" type="range" min="-4" max="0" step="0.1" value="-2" />
+        </div>
+        <div class="control">
+          <label for="l2">Arm ratio L₂/L₁ <output for="l2"></output></label>
+          <input id="l2" type="range" min="0.3" max="2" step="0.05" value="1" />
+        </div>
+        <div class="control">
+          <label for="m2">Mass ratio m₂/m₁ <output for="m2"></output></label>
+          <input id="m2" type="range" min="0.1" max="3" step="0.05" value="1" />
+        </div>
+        <p class="section-title">Live</p>
+        <div class="control">
+          <label for="gravity">Gravity g <output for="gravity"></output></label>
+          <input id="gravity" type="range" min="1" max="25" step="0.1" value="9.81" />
+        </div>
+        <div class="control">
+          <label for="damping">Damping <output for="damping"></output></label>
+          <input id="damping" type="range" min="0" max="0.5" step="0.01" value="0" />
+        </div>
+        <div class="control">
+          <label for="speed">Time scale <output for="speed"></output></label>
+          <input id="speed" type="range" min="0.1" max="3" step="0.1" value="1" />
+        </div>
+        <label class="check"><input id="trails" type="checkbox" checked /> Show trails</label>
+        <dl class="readout">
+          <dt>time</dt><dd id="r-time">0.00 s</dd>
+          <dt>Δθ₂(0)</dt><dd id="r-nudge"></dd>
+          <dt>separation</dt><dd id="r-sep"></dd>
+          <dt>energy drift A</dt><dd id="r-energy"></dd>
+        </dl>
+        <p class="note">
+          The motion is fully deterministic, yet a 0.01° difference grows roughly
+          exponentially (the Lyapunov exponent). Shrink the offset and the paths stay
+          together longer, but they always split in the end.
+        </p>
+      </aside>
+    </main>
+    <script src="lab.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

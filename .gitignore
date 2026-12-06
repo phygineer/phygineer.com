@@ -4,3 +4,9 @@ node_modules/
 !.env.example
 .DS_Store
 *.log
+
+# Uploaded experiment bundles (HTML / extracted zips)
+/experiments/
+
+# Built sample zips (npm run samples:pack)
+/sample-experiments/dist/

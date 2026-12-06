@@ -1,0 +1,13 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "evolution-of-cooperation",
+  "title": "The Evolution of Cooperation",
+  "category": "philosophy",
+  "summary": "Hobbes or reciprocity? Strategies for the iterated prisoner's dilemma compete and reproduce by their payoffs. See when trust pays, when defectors take over, and how noise changes the moral of the story.",
+  "icon": "phi",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": "T > R > P > S,  2R > T + S",
+  "sort_order": 1,
+  "enabled": true
+}

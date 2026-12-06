@@ -19,6 +19,8 @@ export function buildDbConfig(env = process.env) {
     user: env.DB_USER,
     password: env.DB_PASSWORD ?? '',
     database: env.DB_NAME,
+    // Fail fast instead of hanging when the host is wrong or unreachable.
+    connectTimeout: Number(env.DB_CONNECT_TIMEOUT_MS) || 10_000,
     waitForConnections: true,
     connectionLimit: 10,
     enableKeepAlive: true,

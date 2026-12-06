@@ -33,7 +33,7 @@
         <h1>Sign in as Admin</h1>
         <p class="lead">
           Authenticate with your PocketBase superuser account to create, edit,
-          or delete topics and experiments.
+          hide, or delete topics and experiments.
         </p>
 
         <form class="admin-form" id="login-form">
@@ -56,48 +56,55 @@
         <section class="panel">
           <div class="panel-head">
             <span class="mono index">TOPICS / CATEGORIES</span>
+            <span class="mono form-msg" id="cat-msg" role="status"></span>
             <span class="mono muted" id="admin-email-badge"></span>
           </div>
 
-          <form class="admin-grid-form" id="cat-form">
-            <input type="hidden" id="cat-id" />
-            <label class="field">
-              <span class="mono">Name</span>
-              <input id="cat-name" required placeholder="Physics" />
-            </label>
-            <label class="field">
-              <span class="mono">Slug</span>
-              <input id="cat-slug" placeholder="physics (auto)" />
-            </label>
-            <label class="field">
-              <span class="mono">Title</span>
-              <input id="cat-title" required placeholder="Mechanics, Waves & Fields" />
-            </label>
-            <label class="field">
-              <span class="mono">Icon (atom, flask, dna, sigma, cpu, phi, compass, wave, orbit)</span>
-              <input id="cat-icon" value="atom" />
-            </label>
-            <div class="field">
-              <label for="cat-accent-picker" class="mono">Accent Color</label>
-              <div class="color-picker-wrap">
-                <input id="cat-accent-picker" type="color" value="#22c55e" aria-label="Pick category accent color" />
-                <input id="cat-accent" class="mono" value="#22c55e" aria-label="Accent color hex value" />
+          <details class="admin-editor" id="cat-editor">
+            <summary class="mono" id="cat-editor-label">+ New category</summary>
+            <form class="admin-grid-form" id="cat-form">
+              <input type="hidden" id="cat-id" />
+              <label class="field">
+                <span class="mono">Name</span>
+                <input id="cat-name" required placeholder="Physics" />
+              </label>
+              <label class="field">
+                <span class="mono">Slug</span>
+                <input id="cat-slug" placeholder="physics (auto)" />
+              </label>
+              <label class="field">
+                <span class="mono">Title</span>
+                <input id="cat-title" required placeholder="Mechanics, Waves & Fields" />
+              </label>
+              <label class="field">
+                <span class="mono">Icon (atom, flask, dna, sigma, cpu, phi, compass, wave, orbit)</span>
+                <input id="cat-icon" value="atom" />
+              </label>
+              <div class="field">
+                <label for="cat-accent-picker" class="mono">Accent Color</label>
+                <div class="color-picker-wrap">
+                  <input id="cat-accent-picker" type="color" value="#22c55e" aria-label="Pick category accent color" />
+                  <input id="cat-accent" class="mono" value="#22c55e" aria-label="Accent color hex value" />
+                </div>
               </div>
-            </div>
-            <label class="field">
-              <span class="mono">Sort Order</span>
-              <input id="cat-order" type="number" value="0" />
-            </label>
-            <label class="field field-wide">
-              <span class="mono">Description</span>
-              <input id="cat-desc" placeholder="Short description…" />
-            </label>
-            <div class="form-actions field-wide">
-              <button type="submit" class="btn mono" id="cat-submit">Save Category</button>
-              <button type="button" class="btn btn-ghost mono" id="cat-reset">Clear</button>
-              <span class="mono form-msg" id="cat-msg"></span>
-            </div>
-          </form>
+              <label class="field">
+                <span class="mono">Sort Order</span>
+                <input id="cat-order" type="number" value="0" />
+              </label>
+              <label class="field field-wide">
+                <span class="mono">Description</span>
+                <input id="cat-desc" placeholder="Short description…" />
+              </label>
+              <label class="check-field field-wide">
+                <input id="cat-enabled" type="checkbox" checked />
+                <span>Visible on site <span class="muted">(hiding a category also hides all its experiments)</span></span>
+              </label>
+              <div class="form-actions field-wide">
+                <button type="submit" class="btn mono" id="cat-submit">Save Category</button>
+                <button type="button" class="btn btn-ghost mono" id="cat-reset">Cancel</button>
+              </div>
+            </form>
+          </details>
 
           <div class="admin-list" id="admin-cat-list"></div>
         </section>
@@ -105,68 +112,155 @@
         <section class="panel">
           <div class="panel-head">
             <span class="mono index">EXPERIMENTS</span>
+            <span class="mono form-msg" id="exp-msg" role="status"></span>
+            <span class="mono muted" id="exp-meta"></span>
           </div>
 
-          <form class="admin-grid-form" id="exp-form">
-            <input type="hidden" id="exp-id" />
+          <div class="import-bar">
+            <label class="btn mono import-btn">
+              Import experiment .zip…
+              <input id="exp-import-file" type="file" accept=".zip,application/zip" multiple hidden />
+            </label>
+            <label class="field import-target">
+              <span class="mono">Import into</span>
+              <select id="exp-import-cat"></select>
+            </label>
+            <span class="mono muted import-hint">
+              Reads title, category and details from <code>experiment.json</code> in the zip. Leave out <code>name</code> to get the category's next code. A matching slug is updated.
+            </span>
+          </div>
+
+          <details class="admin-editor" id="exp-editor">
+            <summary class="mono" id="exp-editor-label">+ New experiment</summary>
+            <form class="admin-grid-form" id="exp-form">
+              <input type="hidden" id="exp-id" />
+              <label class="field">
+                <span class="mono">Category</span>
+                <select id="exp-cat-id" required></select>
+              </label>
+              <label class="field">
+                <span class="mono">Code / Name</span>
+                <input id="exp-name" placeholder="auto (next code, e.g. BIO-02)" />
+              </label>
+              <label class="field">
+                <span class="mono">Title</span>
+                <input id="exp-title" required placeholder="Coupled Oscillators" />
+              </label>
+              <label class="field">
+                <span class="mono">Slug</span>
+                <input id="exp-slug" placeholder="coupled-oscillators (auto)" />
+              </label>
+              <label class="field">
+                <span class="mono">Icon</span>
+                <input id="exp-icon" value="wave" />
+              </label>
+              <label class="field">
+                <span class="mono">Status</span>
+                <select id="exp-status">
+                  <option value="active">active</option>
+                  <option value="draft">draft</option>
+                  <option value="archived">archived</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="mono">Difficulty</span>
+                <select id="exp-difficulty">
+                  <option value="foundational">foundational</option>
+                  <option value="intermediate" selected>intermediate</option>
+                  <option value="advanced">advanced</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="mono">Equation</span>
+                <input id="exp-equation" placeholder="x'' + ω²x = 0" />
+              </label>
+              <label class="field">
+                <span class="mono">Sort Order</span>
+                <input id="exp-order" type="number" value="0" />
+              </label>
+              <label class="field field-wide">
+                <span class="mono">Summary</span>
+                <input id="exp-summary" placeholder="Short summary…" />
+              </label>
+              <div class="field field-wide">
+                <label for="exp-bundle" class="mono">Simulation file (.html, or .zip with index.html at the top, up to 20 MB)</label>
+                <input id="exp-bundle" type="file" accept=".html,.htm,.zip,text/html,application/zip" />
+                <div class="bundle-status mono" id="exp-bundle-status">No simulation uploaded.</div>
+              </div>
+              <label class="check-field field-wide">
+                <input id="exp-enabled" type="checkbox" checked />
+                <span>Visible on site</span>
+              </label>
+              <div class="form-actions field-wide">
+                <button type="submit" class="btn mono" id="exp-submit">Save Experiment</button>
+                <button type="button" class="btn btn-ghost mono" id="exp-reset">Cancel</button>
+              </div>
+            </form>
+          </details>
+
+          <form class="admin-toolbar" id="exp-filters" role="search">
+            <label class="field">
+              <span class="mono">Search</span>
+              <input id="exp-filter-q" type="search" placeholder="Name, title, equation…" />
+            </label>
             <label class="field">
               <span class="mono">Category</span>
-              <select id="exp-cat-id" required></select>
+              <select id="exp-filter-cat"></select>
             </label>
             <label class="field">
-              <span class="mono">Code / Name</span>
-              <input id="exp-name" required placeholder="EXP-07" />
-            </label>
-            <label class="field">
-              <span class="mono">Title</span>
-              <input id="exp-title" required placeholder="Coupled Oscillators" />
-            </label>
-            <label class="field">
-              <span class="mono">Slug</span>
-              <input id="exp-slug" placeholder="coupled-oscillators (auto)" />
-            </label>
-            <label class="field">
-              <span class="mono">Icon</span>
-              <input id="exp-icon" value="wave" />
+              <span class="mono">Visibility</span>
+              <select id="exp-filter-visibility">
+                <option value="">all</option>
+                <option value="visible">visible</option>
+                <option value="hidden">hidden</option>
+              </select>
             </label>
             <label class="field">
               <span class="mono">Status</span>
-              <select id="exp-status">
+              <select id="exp-filter-status">
+                <option value="">all</option>
                 <option value="active">active</option>
                 <option value="draft">draft</option>
                 <option value="archived">archived</option>
               </select>
             </label>
-            <label class="field">
-              <span class="mono">Difficulty</span>
-              <select id="exp-difficulty">
-                <option value="foundational">foundational</option>
-                <option value="intermediate" selected>intermediate</option>
-                <option value="advanced">advanced</option>
-              </select>
-            </label>
-            <label class="field">
-              <span class="mono">Equation</span>
-              <input id="exp-equation" placeholder="x'' + ω²x = 0" />
-            </label>
-            <label class="field">
-              <span class="mono">Sort Order</span>
-              <input id="exp-order" type="number" value="0" />
-            </label>
-            <label class="field field-wide">
-              <span class="mono">Summary</span>
-              <input id="exp-summary" placeholder="Short summary…" />
-            </label>
-            <div class="form-actions field-wide">
-              <button type="submit" class="btn mono" id="exp-submit">Save Experiment</button>
-              <button type="button" class="btn btn-ghost mono" id="exp-reset">Clear</button>
-              <span class="mono form-msg" id="exp-msg"></span>
-            </div>
           </form>
 
+          <div class="bulk-bar" id="exp-bulk">
+            <label class="check-field">
+              <input type="checkbox" id="exp-select-page" aria-label="Select all experiments on this page" />
+              <span class="mono" id="exp-bulk-count">Select page</span>
+            </label>
+            <button type="button" class="link-btn mono" id="exp-select-all" hidden></button>
+            <button type="button" class="link-btn mono" id="exp-select-clear" hidden>Clear selection</button>
+            <div class="bulk-actions" id="exp-bulk-actions" hidden>
+              <button type="button" class="btn mono" data-bulk="show">Show</button>
+              <button type="button" class="btn mono" data-bulk="hide">Hide</button>
+              <button type="button" class="btn btn-ghost btn-danger-ghost mono" data-bulk="delete">Delete…</button>
+            </div>
+          </div>
+
           <div class="admin-list" id="admin-exp-list"></div>
+          <nav class="pagination" id="exp-pagination" aria-label="Experiment pages"></nav>
         </section>
       </div>
+
+      <dialog class="confirm-dialog" id="confirm-dialog" aria-labelledby="confirm-title">
+        <form method="dialog">
+          <span class="mono index">CONFIRM DELETE</span>
+          <h2 id="confirm-title"></h2>
+          <p id="confirm-message"></p>
+          <label class="field" id="confirm-type-wrap" hidden>
+            <span class="mono">Type DELETE to confirm</span>
+            <input id="confirm-type" autocomplete="off" spellcheck="false" />
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-danger mono" value="delete" id="confirm-delete">Delete permanently</button>
+            <button type="submit" class="btn mono" value="hide" id="confirm-hide">Hide instead</button>
+            <button type="submit" class="btn btn-ghost mono" value="cancel" autofocus>Cancel</button>
+          </div>
+        </form>
+      </dialog>
     </main>
 
     <script type="module" src="/admin.js"></script>

@@ -1,5 +1,17 @@
 import { createApp } from './src/app.js';
-import { closePool } from './src/db.js';
+import { closePool, isDbConfigured } from './src/db.js';
+import { loadLocalEnv } from './src/env.js';
+import { runMigrations } from './src/migrate.js';
+
+loadLocalEnv();
+
+if (isDbConfigured() && process.env.AUTO_MIGRATE !== 'false') {
+  try {
+    await runMigrations();
+  } catch (err) {
+    console.error('Startup migration skipped:', err.message);
+  }
+}
 
 const PORT = process.env.PORT || 3000;
 const app = createApp();

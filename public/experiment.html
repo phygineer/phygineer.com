@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Experiment — phygineer.com</title>
+    <link rel="icon" type="image/png" sizes="512x512" href="/icon.png" />
+    <link rel="apple-touch-icon" href="/icon.png" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body class="lab-fullscreen">
+    <header class="site-header">
+      <div class="header-inner fs-header-inner">
+        <div class="fs-nav">
+          <a class="brand" href="/">
+            <img src="/icon.png" alt="" width="24" height="24" />
+            <span>phygineer.com</span>
+          </a>
+          <nav class="breadcrumb mono" id="exp-breadcrumb" aria-label="Breadcrumb">
+            <a href="/">Topics</a>
+          </nav>
+        </div>
+
+        <div class="header-right">
+          <button type="button" class="btn btn-ghost mono" id="fullscreen-btn" hidden>Fullscreen</button>
+          <span class="rtt mono" id="header-rtt" title="Round-trip latency to /rest/health">— ms</span>
+          <div class="db-status" id="db-status" data-state="loading" aria-live="polite">
+            <span class="dot" aria-hidden="true"></span>
+            <span class="mono" id="db-label">Checking DB…</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="fs-stage">
+      <section class="fs-bar" id="exp-detail">
+        <div class="empty-state mono">Loading experiment…</div>
+      </section>
+
+      <section class="fs-workspace" id="exp-workspace" aria-label="Experiment workspace"></section>
+    </main>
+
+    <script type="module" src="/experiment.js"></script>
+  </body>
+</html>

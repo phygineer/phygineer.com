@@ -1,0 +1,85 @@
+import { mountOscillator } from './oscillator.js';
+import { escapeHtml, refreshHealth, renderIcon } from './ui.js';
+
+const EXPERIMENT_MODULES = {
+  'damped-harmonic-oscillator': (root) => mountOscillator(root, { fullScreen: true }),
+};
+
+const slug = decodeURIComponent(window.location.pathname.split('/').filter(Boolean).pop() || '');
+const breadcrumbEl = document.getElementById('exp-breadcrumb');
+const detailEl = document.getElementById('exp-detail');
+const workspaceEl = document.getElementById('exp-workspace');
+const fsBtn = document.getElementById('fullscreen-btn');
+
+if (document.fullscreenEnabled && fsBtn) {
+  fsBtn.hidden = false;
+  fsBtn.addEventListener('click', async () => {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+    } else {
+      await document.documentElement.requestFullscreen();
+    }
+  });
+
+  document.addEventListener('fullscreenchange', () => {
+    fsBtn.textContent = document.fullscreenElement ? 'Exit Fullscreen' : 'Fullscreen';
+  });
+}
+
+async function loadExperiment() {
+  try {
+    const res = await fetch(`/rest/experiments/${encodeURIComponent(slug)}`);
+    if (!res.ok) {
+      detailEl.innerHTML = '<h1>Experiment not found</h1>';
+      return;
+    }
+
+    const exp = await res.json();
+    document.title = `${exp.name}: ${exp.title} — phygineer.com`;
+    document.documentElement.style.setProperty('--cat-accent', exp.category_accent || '#22c55e');
+
+    breadcrumbEl.innerHTML = `
+      <a href="/">Topics</a>
+      <span>/</span>
+      <a href="/categories/${encodeURIComponent(exp.category_slug)}">${escapeHtml(exp.category_name)}</a>
+      <span>/</span>
+      <span>${escapeHtml(exp.name)}</span>
+    `;
+
+    detailEl.innerHTML = `
+      <div class="fs-title-group">
+        <div class="topic-icon fs-icon" style="--card-accent: ${escapeHtml(exp.category_accent || '#22c55e')}">${renderIcon(exp.icon)}</div>
+        <div>
+          <div class="fs-kicker mono">
+            <span>${escapeHtml(exp.name)}</span>
+            <span>·</span>
+            <span>${escapeHtml(exp.category_name)}</span>
+          </div>
+          <h1>${escapeHtml(exp.title)}</h1>
+        </div>
+      </div>
+      <div class="exp-meta-row mono">
+        <span class="pill pill-${escapeHtml(exp.status)}">${escapeHtml(exp.status)}</span>
+        <span class="pill">${escapeHtml(exp.difficulty)}</span>
+        ${exp.equation ? `<code class="exp-eq">${escapeHtml(exp.equation)}</code>` : ''}
+      </div>
+    `;
+
+    const mount = EXPERIMENT_MODULES[exp.slug];
+    if (mount) {
+      mount(workspaceEl, exp);
+    } else {
+      workspaceEl.innerHTML = `
+        <div class="placeholder-lab fs-placeholder">
+          <p class="lead">${escapeHtml(exp.summary ?? '')}</p>
+          <p class="mono muted">Simulation module slot ready for <strong>${escapeHtml(exp.slug)}</strong></p>
+        </div>
+      `;
+    }
+  } catch {
+    detailEl.innerHTML = '<p class="empty-state mono">Unable to load experiment details.</p>';
+  }
+}
+
+refreshHealth();
+loadExperiment();

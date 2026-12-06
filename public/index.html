@@ -3,31 +3,114 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>phygineer.com</title>
+    <title>phygineer.com — The research project</title>
+    <meta name="description" content="phygineer.com — physics, chemistry, biology, math, and minimal computation." />
     <link rel="icon" type="image/png" sizes="512x512" href="/icon.png" />
     <link rel="apple-touch-icon" href="/icon.png" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <header class="site-header">
-      <a class="brand" href="/">
-        <img src="/icon.png" alt="" width="24" height="24" />
-        <span>phygineer.com</span>
-      </a>
-      <div class="db-status" id="db-status" data-state="loading" aria-live="polite">
-        <span class="dot" aria-hidden="true"></span>
-        <span id="db-label">Checking DB…</span>
+      <div class="header-inner">
+        <a class="brand" href="/">
+          <img src="/icon.png" alt="" width="24" height="24" />
+          <span>phygineer.com</span>
+          <span class="badge mono">LAB</span>
+        </a>
+
+        <div class="header-right">
+          <span class="rtt mono" id="header-rtt" title="Round-trip latency to /rest/health">— ms</span>
+          <div class="db-status" id="db-status" data-state="loading" aria-live="polite">
+            <span class="dot" aria-hidden="true"></span>
+            <span class="mono" id="db-label">Checking DB…</span>
+          </div>
+        </div>
       </div>
     </header>
 
-    <main class="container">
-      <div class="hero">
-        <p class="eyebrow">phygineer.com</p>
+    <main class="page">
+      <section class="hero">
+        <p class="eyebrow mono">PHYGINEER // RESEARCH WORKBENCH</p>
         <h1>The research project</h1>
-        <p class="status">Node.js starter is running.</p>
-      </div>
+        <p class="lead">
+          Interactive simulations, first-principles modeling, and clean experiments
+          across physics, chemistry, biology, and mathematics.
+        </p>
+
+        <div class="search-shell">
+          <div class="search-box">
+            <svg class="search-ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.6" />
+              <path d="m13.5 13.5 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            </svg>
+            <input
+              id="global-search"
+              type="search"
+              placeholder="Search topics, experiments, or equations…"
+              autocomplete="off"
+            />
+            <button type="button" class="clear-btn mono" id="search-clear" hidden>Clear</button>
+            <kbd class="kbd mono">/</kbd>
+          </div>
+          <div class="search-matches" id="search-matches" hidden></div>
+        </div>
+      </section>
+
+      <section aria-labelledby="topics-heading">
+        <div class="section-head">
+          <h2 id="topics-heading">Research Topics</h2>
+          <span class="mono muted" id="topics-count">— topics</span>
+        </div>
+        <div class="topics-grid" id="topics-grid">
+          <div class="empty-state mono">Loading topics…</div>
+        </div>
+      </section>
+
+      <section class="lab-card" aria-labelledby="exp-title">
+        <div class="card-head">
+          <div>
+            <span class="mono tag">FEATURED · EXP-01</span>
+            <h2 id="exp-title">Damped Harmonic Oscillator</h2>
+          </div>
+          <a class="mono section-link" href="/experiments/damped-harmonic-oscillator">
+            Open experiment →
+          </a>
+        </div>
+        <div id="featured-oscillator"></div>
+      </section>
+
+      <section class="panel telemetry-strip" aria-label="System telemetry">
+        <div class="panel-head">
+          <span class="mono index">SYSTEM // LIVE TELEMETRY</span>
+          <button type="button" class="ping-btn mono" id="ping-btn">Ping /rest/health</button>
+        </div>
+        <dl class="telemetry-row mono">
+          <div>
+            <dt>Status</dt>
+            <dd id="t-status">—</dd>
+          </div>
+          <div>
+            <dt>Database</dt>
+            <dd id="t-db">—</dd>
+          </div>
+          <div>
+            <dt>Node</dt>
+            <dd id="t-node">—</dd>
+          </div>
+          <div>
+            <dt>Uptime</dt>
+            <dd id="t-uptime">—</dd>
+          </div>
+        </dl>
+      </section>
     </main>
 
-    <script type="module" src="/app.js"></script>
+    <footer class="site-footer mono">
+      <span>phygineer.com</span>
+      <span>x(t) = A·e<sup>-ζωt</sup>·cos(ω<sub>d</sub>t)</span>
+      <a href="/admin">Admin</a>
+    </footer>
+
+    <script type="module" src="/home.js"></script>
   </body>
 </html>

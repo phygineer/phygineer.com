@@ -6,8 +6,9 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "build": "echo \"No build step\"",
+    "build": "node src/migrate.js --if-configured",
     "dev": "node --watch --env-file-if-exists=.env server.js",
+    "migrate": "node src/migrate.js",
     "test": "node --test"
   },
   "engines": {

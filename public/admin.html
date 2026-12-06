@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Admin — phygineer.com</title>
+    <link rel="icon" type="image/png" sizes="512x512" href="/icon.png" />
+    <link rel="apple-touch-icon" href="/icon.png" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="/">
+          <img src="/icon.png" alt="" width="24" height="24" />
+          <span>phygineer.com</span>
+          <span class="badge mono">ADMIN</span>
+        </a>
+
+        <div class="header-right">
+          <button type="button" class="btn btn-ghost mono" id="signout-btn" hidden>Sign out</button>
+          <span class="rtt mono" id="header-rtt" title="Round-trip latency to /rest/health">— ms</span>
+          <div class="db-status" id="db-status" data-state="loading" aria-live="polite">
+            <span class="dot" aria-hidden="true"></span>
+            <span class="mono" id="db-label">Checking DB…</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="page">
+      <nav class="breadcrumb mono" aria-label="Breadcrumb">
+        <a href="/">← Back to Research Lab</a>
+      </nav>
+
+      <section class="panel" id="login-panel">
+        <span class="mono index">POCKETBASE ADMIN AUTH</span>
+        <h1>Sign in as Admin</h1>
+        <p class="lead">
+          Authenticate with your PocketBase superuser account to create, edit,
+          or delete topics and experiments.
+        </p>
+
+        <form class="admin-form" id="login-form">
+          <label class="field">
+            <span class="mono">Admin Email</span>
+            <input id="login-email" type="email" required autocomplete="username" />
+          </label>
+          <label class="field">
+            <span class="mono">Password</span>
+            <input id="login-password" type="password" required autocomplete="current-password" />
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="btn mono">Sign in</button>
+            <span class="mono form-msg" id="login-msg"></span>
+          </div>
+        </form>
+      </section>
+
+      <div id="admin-console" class="admin-console" hidden>
+        <section class="panel">
+          <div class="panel-head">
+            <span class="mono index">TOPICS / CATEGORIES</span>
+            <span class="mono muted" id="admin-email-badge"></span>
+          </div>
+
+          <form class="admin-grid-form" id="cat-form">
+            <input type="hidden" id="cat-id" />
+            <label class="field">
+              <span class="mono">Name</span>
+              <input id="cat-name" required placeholder="Physics" />
+            </label>
+            <label class="field">
+              <span class="mono">Slug</span>
+              <input id="cat-slug" placeholder="physics (auto)" />
+            </label>
+            <label class="field">
+              <span class="mono">Title</span>
+              <input id="cat-title" required placeholder="Mechanics, Waves & Fields" />
+            </label>
+            <label class="field">
+              <span class="mono">Icon (atom, flask, dna, sigma, emoji, URL)</span>
+              <input id="cat-icon" value="atom" />
+            </label>
+            <label class="field">
+              <span class="mono">Accent</span>
+              <input id="cat-accent" value="#22c55e" />
+            </label>
+            <label class="field">
+              <span class="mono">Sort Order</span>
+              <input id="cat-order" type="number" value="0" />
+            </label>
+            <label class="field field-wide">
+              <span class="mono">Description</span>
+              <input id="cat-desc" placeholder="Short description…" />
+            </label>
+            <div class="form-actions field-wide">
+              <button type="submit" class="btn mono" id="cat-submit">Save Category</button>
+              <button type="button" class="btn btn-ghost mono" id="cat-reset">Clear</button>
+              <span class="mono form-msg" id="cat-msg"></span>
+            </div>
+          </form>
+
+          <div class="admin-list" id="admin-cat-list"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <span class="mono index">EXPERIMENTS</span>
+          </div>
+
+          <form class="admin-grid-form" id="exp-form">
+            <input type="hidden" id="exp-id" />
+            <label class="field">
+              <span class="mono">Category</span>
+              <select id="exp-cat-id" required></select>
+            </label>
+            <label class="field">
+              <span class="mono">Code / Name</span>
+              <input id="exp-name" required placeholder="EXP-07" />
+            </label>
+            <label class="field">
+              <span class="mono">Title</span>
+              <input id="exp-title" required placeholder="Coupled Oscillators" />
+            </label>
+            <label class="field">
+              <span class="mono">Slug</span>
+              <input id="exp-slug" placeholder="coupled-oscillators (auto)" />
+            </label>
+            <label class="field">
+              <span class="mono">Icon</span>
+              <input id="exp-icon" value="wave" />
+            </label>
+            <label class="field">
+              <span class="mono">Status</span>
+              <select id="exp-status">
+                <option value="active">active</option>
+                <option value="draft">draft</option>
+                <option value="archived">archived</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="mono">Difficulty</span>
+              <select id="exp-difficulty">
+                <option value="foundational">foundational</option>
+                <option value="intermediate" selected>intermediate</option>
+                <option value="advanced">advanced</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="mono">Equation</span>
+              <input id="exp-equation" placeholder="x'' + ω²x = 0" />
+            </label>
+            <label class="field">
+              <span class="mono">Sort Order</span>
+              <input id="exp-order" type="number" value="0" />
+            </label>
+            <label class="field field-wide">
+              <span class="mono">Summary</span>
+              <input id="exp-summary" placeholder="Short summary…" />
+            </label>
+            <div class="form-actions field-wide">
+              <button type="submit" class="btn mono" id="exp-submit">Save Experiment</button>
+              <button type="button" class="btn btn-ghost mono" id="exp-reset">Clear</button>
+              <span class="mono form-msg" id="exp-msg"></span>
+            </div>
+          </form>
+
+          <div class="admin-list" id="admin-exp-list"></div>
+        </section>
+      </div>
+    </main>
+
+    <script type="module" src="/admin.js"></script>
+  </body>
+</html>

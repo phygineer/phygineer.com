@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Topic — phygineer.com</title>
+    <link rel="icon" type="image/png" sizes="512x512" href="/icon.png" />
+    <link rel="apple-touch-icon" href="/icon.png" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="/">
+          <img src="/icon.png" alt="" width="24" height="24" />
+          <span>phygineer.com</span>
+          <span class="badge mono">LAB</span>
+        </a>
+
+        <div class="header-right">
+          <span class="rtt mono" id="header-rtt" title="Round-trip latency to /rest/health">— ms</span>
+          <div class="db-status" id="db-status" data-state="loading" aria-live="polite">
+            <span class="dot" aria-hidden="true"></span>
+            <span class="mono" id="db-label">Checking DB…</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="page">
+      <nav class="breadcrumb mono" aria-label="Breadcrumb">
+        <a href="/">← All Topics</a>
+      </nav>
+
+      <section class="hero" id="category-hero">
+        <div class="empty-state mono">Loading topic…</div>
+      </section>
+
+      <section class="toolbar" aria-label="Filter experiments">
+        <div class="search-box">
+          <svg class="search-ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.6" />
+            <path d="m13.5 13.5 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+          <input
+            id="cat-search"
+            type="search"
+            placeholder="Search experiments in this topic…"
+            autocomplete="off"
+          />
+          <button type="button" class="clear-btn mono" id="cat-search-clear" hidden>Clear</button>
+        </div>
+
+        <div class="filter-group">
+          <label class="select-wrap mono">
+            <span>Status</span>
+            <select id="status-filter">
+              <option value="all">All</option>
+              <option value="active">Active</option>
+              <option value="draft">Draft</option>
+              <option value="archived">Archived</option>
+            </select>
+          </label>
+
+          <label class="select-wrap mono">
+            <span>Level</span>
+            <select id="difficulty-filter">
+              <option value="all">All</option>
+              <option value="foundational">Foundational</option>
+              <option value="intermediate">Intermediate</option>
+              <option value="advanced">Advanced</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <section aria-label="Experiments list">
+        <div class="section-head">
+          <h2>Experiments</h2>
+          <span class="mono muted" id="results-meta">—</span>
+        </div>
+
+        <div class="exp-grid" id="experiments-grid">
+          <div class="empty-state mono">Loading experiments…</div>
+        </div>
+
+        <nav class="pagination" id="pagination" aria-label="Pagination"></nav>
+      </section>
+    </main>
+
+    <footer class="site-footer mono">
+      <span>phygineer.com</span>
+      <a href="/">All research topics</a>
+    </footer>
+
+    <script type="module" src="/category.js"></script>
+  </body>
+</html>

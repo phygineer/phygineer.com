@@ -1,7 +1,9 @@
 {
   "name": "phygineer-com",
   "version": "1.0.0",
-  "description": "The research project",
+  "description": "Interactive first-principles experiments in physics, chemistry, biology and mathematics",
+  "license": "MIT",
+  "repository": "github:phygineer/phygineer.com",
   "type": "module",
   "main": "server.js",
   "scripts": {

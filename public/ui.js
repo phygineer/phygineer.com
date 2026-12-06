@@ -143,11 +143,15 @@ export function initHeaderMenu() {
       </a>
       <a class="menu-item" href="/about" role="menuitem" ${currentPath === '/about' ? 'aria-current="page"' : ''}>
         <span class="menu-item-title">About</span>
-        <span class="menu-item-sub mono">Solo research lab</span>
+        <span class="menu-item-sub mono">Open source research lab</span>
       </a>
       <a class="menu-item" href="/support" role="menuitem" ${currentPath === '/support' ? 'aria-current="page"' : ''}>
         <span class="menu-item-title">Support</span>
         <span class="menu-item-sub mono">support@phygineer.com</span>
+      </a>
+      <a class="menu-item" href="https://github.com/phygineer/phygineer.com" role="menuitem" target="_blank" rel="noopener">
+        <span class="menu-item-title">GitHub ↗</span>
+        <span class="menu-item-sub mono">Open source code</span>
       </a>
       <a class="menu-item" href="/admin" role="menuitem" ${currentPath === '/admin' ? 'aria-current="page"' : ''}>
         <span class="menu-item-title">Admin Login</span>

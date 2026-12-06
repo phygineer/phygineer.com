@@ -1671,6 +1671,35 @@ input[type="file"] {
 
 .stage-actions .btn {
   padding: 0.55rem 1rem;
+  text-decoration: none;
+}
+
+.btn-gh {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.gh-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.stage-note {
+  margin: 0.4rem 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.stage-note a {
+  color: var(--text);
+  text-decoration: none;
+  border-bottom: 1px solid var(--border);
+}
+
+.stage-note a:hover {
+  color: var(--accent);
+  border-color: var(--accent);
 }
 
 @keyframes stage-in {

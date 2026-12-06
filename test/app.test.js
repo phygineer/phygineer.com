@@ -341,7 +341,8 @@ describe('app routes and /rest', () => {
 
     const aboutHtml = await (await fetch(`${baseUrl}/about`)).text();
     assert.match(aboutHtml, /id="stage-canvas"/);
-    assert.match(aboutHtml, /solo research lab/i);
+    assert.match(aboutHtml, /open source research lab/i);
+    assert.match(aboutHtml, /github\.com\/phygineer\/phygineer\.com/);
     assert.match(aboutHtml, /<span>Phygineer<\/span>/);
 
     const supportHtml = await (await fetch(`${baseUrl}/support`)).text();

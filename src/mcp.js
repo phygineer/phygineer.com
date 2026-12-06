@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
-import http from 'node:http';
 import express from 'express';
+import inject from 'light-my-request';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
@@ -10,7 +10,7 @@ import { extractBearerToken, loginPocketBaseAdmin } from './auth.js';
  * MCP endpoint (Streamable HTTP, stateless) for managing categories and experiments.
  *
  * Clients authenticate with `Authorization: Bearer <MCP_API_KEY>`; the endpoint is off when
- * MCP_API_KEY is unset. Tools call this app's own /rest API over loopback so every rule
+ * MCP_API_KEY is unset. Tools call this app's own /rest API in-process so every rule
  * (validation, codes, bundle backups) is shared with the admin UI. Those calls carry a
  * PocketBase superuser token obtained from POCKETBASE_ADMIN_EMAIL / POCKETBASE_ADMIN_PASSWORD,
  * falling back to ADMIN_API_KEY (which cannot store upload backups in PocketBase).
@@ -356,31 +356,23 @@ function buildServer(call) {
   return server;
 }
 
+const NO_BODY = new Set([204, 205, 304]);
+
 /**
- * Base URL for the tools' internal /rest calls. The public server may listen on a socket path
- * (Passenger on Hostinger) rather than a port, so the router opens its own loopback listener for
- * the app on a random port the first time it is needed.
+ * Send a request through the /rest app in-process and return a fetch-style Response. No socket
+ * is opened: on Hostinger the app runs behind a server that takes over listen(), so a loopback
+ * listener never comes up.
  */
-function createLoopback(app) {
-  let pending = null;
-  return () => {
-    pending ??= new Promise((resolve, reject) => {
-      const server = http.createServer(app);
-      server.once('error', (err) => {
-        pending = null;
-        reject(err);
-      });
-      server.listen(0, '127.0.0.1', () => {
-        server.unref();
-        resolve(`http://127.0.0.1:${server.address().port}/rest`);
-      });
-    });
-    return pending;
-  };
+async function dispatch(restApp, method, url, headers, payload) {
+  const res = await inject(restApp, { method, url, headers, payload });
+  return new Response(NO_BODY.has(res.statusCode) ? null : res.rawPayload, {
+    status: res.statusCode,
+    headers: res.headers,
+  });
 }
 
 export function createMcpRouter({
-  app,
+  restApp,
   apiKey = process.env.MCP_API_KEY ?? '',
   adminEmail = process.env.POCKETBASE_ADMIN_EMAIL ?? '',
   adminPassword = process.env.POCKETBASE_ADMIN_PASSWORD ?? '',
@@ -388,7 +380,6 @@ export function createMcpRouter({
   loginAdmin,
 } = {}) {
   const router = express.Router();
-  const loopback = app ? createLoopback(app) : null;
   const session = createAdminSession({ email: adminEmail, password: adminPassword, loginAdmin });
 
   async function adminHeaders(fresh) {
@@ -408,24 +399,21 @@ export function createMcpRouter({
       return res.status(405).set('Allow', 'POST').json({ error: 'Method not allowed' });
     }
 
-    let base;
-    try {
-      base = loopback ? await loopback() : `http://127.0.0.1:${req.socket.localPort}/rest`;
-    } catch (err) {
-      console.error('MCP loopback listener failed', err);
-      return res.status(500).json({ error: 'MCP internal listener failed' });
-    }
     const call = async (method, path, { json: body, raw, headers = {} } = {}) => {
-      const send = async (fresh) =>
-        fetch(`${base}${path}`, {
+      const send = async (fresh) => {
+        const allHeaders = {
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          ...headers,
+          ...(await adminHeaders(fresh)),
+        };
+        const payload = raw ?? (body !== undefined ? JSON.stringify(body) : undefined);
+        if (restApp) return dispatch(restApp, method, `/rest${path}`, allHeaders, payload);
+        return fetch(`http://127.0.0.1:${req.socket.localPort}/rest${path}`, {
           method,
-          headers: {
-            ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-            ...headers,
-            ...(await adminHeaders(fresh)),
-          },
-          body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined),
+          headers: allHeaders,
+          body: payload,
         });
+      };
       let response = await send(false);
       if (response.status === 401 && session.enabled) response = await send(true);
       return response;

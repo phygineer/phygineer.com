@@ -21,6 +21,7 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "express": "^5.1.0",
     "fflate": "^0.8.3",
+    "light-my-request": "^6.8.1",
     "mysql2": "^3.26.1",
     "zod": "^4.6.7"
   }

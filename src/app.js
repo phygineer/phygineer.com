@@ -22,6 +22,31 @@ const SIM_HEADERS = {
   'Cache-Control': 'no-cache',
 };
 
+function handleError(err, _req, res, _next) {
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'Upload is too large' });
+  }
+  if (err.status >= 400 && err.status < 500) {
+    return res.status(err.status).json({ error: err.expose ? err.message : 'Bad request' });
+  }
+  console.error(err);
+  return res.status(500).json({ error: 'Internal server error' });
+}
+
+/**
+ * Give an app private copies of Express's request/response prototypes. light-my-request
+ * re-parents the prototype behind app.request/app.response; without this that is Express's
+ * shared prototype, which would break every other app in the process (the public site).
+ */
+function isolatePrototypes(app) {
+  for (const [key, shared] of [['request', express.request], ['response', express.response]]) {
+    const own = Object.create(Object.getPrototypeOf(shared), Object.getOwnPropertyDescriptors(shared));
+    app[key] = Object.create(own, {
+      app: { configurable: true, enumerable: true, writable: true, value: app },
+    });
+  }
+}
+
 function encodePath(relPath) {
   return relPath.split('/').map(encodeURIComponent).join('/');
 }
@@ -57,8 +82,19 @@ export function createApp({
     res.redirect(307, '/rest/health');
   });
 
-  app.use('/rest', createApiRouter(repo, { checkDb, checkDbReady, loginAdmin, verifyAdmin, bundleService }));
-  app.use(createMcpRouter({ app, loginAdmin, ...mcp }));
+  const apiRouter = createApiRouter(repo, { checkDb, checkDbReady, loginAdmin, verifyAdmin, bundleService });
+  app.use('/rest', apiRouter);
+
+  // MCP tools dispatch to the API in-process through a separate app that holds only /rest: the
+  // injection library adjusts the prototypes of the app it drives, which must not be the public one.
+  const restApp = express();
+  isolatePrototypes(restApp);
+  restApp.disable('x-powered-by');
+  restApp.use(express.json());
+  restApp.use('/rest', apiRouter);
+  restApp.use((_req, res) => res.status(404).json({ error: 'Not found' }));
+  restApp.use(handleError);
+  app.use(createMcpRouter({ restApp, loginAdmin, ...mcp }));
 
   app.get('/admin', (_req, res) => {
     res.sendFile(path.join(publicDir, 'admin.html'));
@@ -118,16 +154,7 @@ export function createApp({
     res.status(404).json({ error: 'Not found' });
   });
 
-  app.use((err, _req, res, _next) => {
-    if (err.type === 'entity.too.large') {
-      return res.status(413).json({ error: 'Upload is too large' });
-    }
-    if (err.status >= 400 && err.status < 500) {
-      return res.status(err.status).json({ error: err.expose ? err.message : 'Bad request' });
-    }
-    console.error(err);
-    return res.status(500).json({ error: 'Internal server error' });
-  });
+  app.use(handleError);
 
   return app;
 }

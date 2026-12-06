@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -940,7 +941,7 @@ describe('app routes and /rest', () => {
     }
   });
 
-  it('serves MCP tools when the app listens on a socket path (Passenger)', async () => {
+  it('serves MCP tools on a socket path without opening another listener (Hostinger)', async () => {
     const socketPath = path.join(bundleDir, 'mcp.sock');
     const app = createApp({
       bundles: createBundleStore({ rootDir: bundleDir }),
@@ -959,6 +960,11 @@ describe('app routes and /rest', () => {
     const socketServer = await new Promise((resolve) => {
       const srv = app.listen(socketPath, () => resolve(srv));
     });
+    // Like Hostinger's front server: any further listen() never comes up.
+    const realListen = net.Server.prototype.listen;
+    net.Server.prototype.listen = function hijackedListen() {
+      return this;
+    };
 
     try {
       const body = JSON.stringify({
@@ -993,6 +999,7 @@ describe('app routes and /rest', () => {
       assert.ok(!result.isError, result.content[0].text);
       assert.ok(JSON.parse(result.content[0].text).items.some((cat) => cat.slug === 'physics'));
     } finally {
+      net.Server.prototype.listen = realListen;
       await new Promise((resolve) => socketServer.close(resolve));
     }
   });

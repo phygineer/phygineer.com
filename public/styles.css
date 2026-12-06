@@ -39,6 +39,11 @@
   box-sizing: border-box;
 }
 
+/* The hidden attribute must win over component display rules (e.g. .admin-console). */
+[hidden] {
+  display: none !important;
+}
+
 @keyframes orb-drift {
   0%, 100% {
     transform: translate3d(0, 0, 0) scale(1);

@@ -39,6 +39,14 @@ export function createApp({
     res.sendFile(path.join(publicDir, 'admin.html'));
   });
 
+  app.get('/about', (_req, res) => {
+    res.sendFile(path.join(publicDir, 'about.html'));
+  });
+
+  app.get('/support', (_req, res) => {
+    res.sendFile(path.join(publicDir, 'support.html'));
+  });
+
   app.get('/categories/:slug', (_req, res) => {
     res.sendFile(path.join(publicDir, 'category.html'));
   });

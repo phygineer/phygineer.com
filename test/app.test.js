@@ -211,8 +211,15 @@ describe('app routes and /rest', () => {
     });
   });
 
-  it('serves landing, category, experiment, and admin pages with client modules', async () => {
-    for (const route of ['/', '/categories/physics', '/experiments/damped-harmonic-oscillator', '/admin']) {
+  it('serves landing, category, experiment, about, support, and admin pages with client modules', async () => {
+    for (const route of [
+      '/',
+      '/categories/physics',
+      '/experiments/damped-harmonic-oscillator',
+      '/about',
+      '/support',
+      '/admin',
+    ]) {
       const res = await fetch(`${baseUrl}${route}`);
       assert.equal(res.status, 200);
     }
@@ -222,11 +229,27 @@ describe('app routes and /rest', () => {
     assert.match(homeHtml, /id="topics-grid"/);
     assert.match(homeHtml, /id="db-status"/);
 
+    const aboutHtml = await (await fetch(`${baseUrl}/about`)).text();
+    assert.match(aboutHtml, /id="growth-mesh"/);
+    assert.match(aboutHtml, /Solo Research Lab/i);
+
+    const supportHtml = await (await fetch(`${baseUrl}/support`)).text();
+    assert.match(supportHtml, /support@phygineer\.com/);
+
     const expHtml = await (await fetch(`${baseUrl}/experiments/damped-harmonic-oscillator`)).text();
     assert.match(expHtml, /class="lab-fullscreen"/);
     assert.match(expHtml, /id="fullscreen-btn"/);
 
-    for (const asset of ['/home.js', '/category.js', '/experiment.js', '/admin.js', '/ui.js', '/oscillator.js']) {
+    for (const asset of [
+      '/home.js',
+      '/category.js',
+      '/experiment.js',
+      '/about.js',
+      '/support.js',
+      '/admin.js',
+      '/ui.js',
+      '/oscillator.js',
+    ]) {
       const res = await fetch(`${baseUrl}${asset}`);
       assert.equal(res.status, 200);
     }

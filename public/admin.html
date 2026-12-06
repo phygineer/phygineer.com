@@ -19,11 +19,6 @@
 
         <div class="header-right">
           <button type="button" class="btn btn-ghost mono" id="signout-btn" hidden>Sign out</button>
-          <span class="rtt mono" id="header-rtt" title="Round-trip latency to /rest/health">— ms</span>
-          <div class="db-status" id="db-status" data-state="loading" aria-live="polite">
-            <span class="dot" aria-hidden="true"></span>
-            <span class="mono" id="db-label">Checking DB…</span>
-          </div>
         </div>
       </div>
     </header>
@@ -79,13 +74,16 @@
               <input id="cat-title" required placeholder="Mechanics, Waves & Fields" />
             </label>
             <label class="field">
-              <span class="mono">Icon (atom, flask, dna, sigma, emoji, URL)</span>
+              <span class="mono">Icon (atom, flask, dna, sigma, cpu, phi, compass, wave, orbit)</span>
               <input id="cat-icon" value="atom" />
             </label>
-            <label class="field">
-              <span class="mono">Accent</span>
-              <input id="cat-accent" value="#22c55e" />
-            </label>
+            <div class="field">
+              <label for="cat-accent-picker" class="mono">Accent Color</label>
+              <div class="color-picker-wrap">
+                <input id="cat-accent-picker" type="color" value="#22c55e" aria-label="Pick category accent color" />
+                <input id="cat-accent" class="mono" value="#22c55e" aria-label="Accent color hex value" />
+              </div>
+            </div>
             <label class="field">
               <span class="mono">Sort Order</span>
               <input id="cat-order" type="number" value="0" />

@@ -12,6 +12,8 @@ const emailBadge = document.getElementById('admin-email-badge');
 const catForm = document.getElementById('cat-form');
 const catMsg = document.getElementById('cat-msg');
 const catList = document.getElementById('admin-cat-list');
+const catAccentInput = document.getElementById('cat-accent');
+const catAccentPicker = document.getElementById('cat-accent-picker');
 
 const expForm = document.getElementById('exp-form');
 const expMsg = document.getElementById('exp-msg');
@@ -61,11 +63,29 @@ function showSignedIn(admin) {
   emailBadge.textContent = admin?.email || 'Authenticated admin';
 }
 
+function setCategoryColor(hex) {
+  const validHex = /^#[0-9a-fA-F]{6}$/.test(String(hex || '').trim())
+    ? String(hex).trim()
+    : '#22c55e';
+  catAccentInput.value = validHex;
+  catAccentPicker.value = validHex;
+}
+
+catAccentPicker.addEventListener('input', () => {
+  catAccentInput.value = catAccentPicker.value;
+});
+
+catAccentInput.addEventListener('input', () => {
+  if (/^#[0-9a-fA-F]{6}$/.test(catAccentInput.value.trim())) {
+    catAccentPicker.value = catAccentInput.value.trim();
+  }
+});
+
 function resetCategoryForm() {
   catForm.reset();
   document.getElementById('cat-id').value = '';
   document.getElementById('cat-icon').value = 'atom';
-  document.getElementById('cat-accent').value = '#22c55e';
+  setCategoryColor('#22c55e');
   document.getElementById('cat-order').value = '0';
 }
 
@@ -96,6 +116,7 @@ async function loadCatalog() {
       (c) => `
       <div class="admin-row">
         <div>
+          <span class="color-dot" style="background: ${escapeHtml(c.accent || '#22c55e')}"></span>
           <strong>${escapeHtml(c.name)}</strong>
           <span class="mono muted">/${escapeHtml(c.slug)} · ${escapeHtml(c.icon)} · ${c.experiment_count} exp</span>
         </div>
@@ -222,7 +243,7 @@ catList.addEventListener('click', async (event) => {
     document.getElementById('cat-slug').value = cat.slug;
     document.getElementById('cat-title').value = cat.title;
     document.getElementById('cat-icon').value = cat.icon;
-    document.getElementById('cat-accent').value = cat.accent;
+    setCategoryColor(cat.accent);
     document.getElementById('cat-order').value = String(cat.sort_order ?? 0);
     document.getElementById('cat-desc').value = cat.description ?? '';
   } else if (delId) {

@@ -1,4 +1,3 @@
-import { mountOscillator } from './oscillator.js';
 import { debounce, escapeHtml, formatUptime, refreshHealth, renderIcon } from './ui.js';
 
 const searchInput = document.getElementById('global-search');
@@ -7,14 +6,12 @@ const topicsGrid = document.getElementById('topics-grid');
 const topicsCount = document.getElementById('topics-count');
 const matchesBox = document.getElementById('search-matches');
 const tStatus = document.getElementById('t-status');
-const tDb = document.getElementById('t-db');
 const tNode = document.getElementById('t-node');
 const tUptime = document.getElementById('t-uptime');
 const pingBtn = document.getElementById('ping-btn');
 
 function updateTelemetry(data) {
   if (tStatus) tStatus.textContent = data.status ?? '—';
-  if (tDb) tDb.textContent = data.state ?? '—';
   if (tNode) tNode.textContent = data.node ?? '—';
   if (tUptime) tUptime.textContent = formatUptime(data.uptime);
 }
@@ -129,8 +126,15 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
+topicsGrid.addEventListener('pointermove', (event) => {
+  const card = event.target.closest('.topic-card');
+  if (!card) return;
+  const rect = card.getBoundingClientRect();
+  card.style.setProperty('--mx', `${((event.clientX - rect.left) / rect.width) * 100}%`);
+  card.style.setProperty('--my', `${((event.clientY - rect.top) / rect.height) * 100}%`);
+});
+
 pingBtn?.addEventListener('click', () => refreshHealth(updateTelemetry));
 
 refreshHealth(updateTelemetry);
 loadHomeCatalog();
-mountOscillator(document.getElementById('featured-oscillator'));

@@ -18,13 +18,7 @@
           <span class="badge mono">LAB</span>
         </a>
 
-        <div class="header-right">
-          <span class="rtt mono" id="header-rtt" title="Round-trip latency to /rest/health">— ms</span>
-          <div class="db-status" id="db-status" data-state="loading" aria-live="polite">
-            <span class="dot" aria-hidden="true"></span>
-            <span class="mono" id="db-label">Checking DB…</span>
-          </div>
-        </div>
+        <div class="header-right"></div>
       </div>
     </header>
 
@@ -66,23 +60,13 @@
         </div>
       </section>
 
-      <section class="lab-card" aria-labelledby="exp-title">
-        <div class="card-head">
-          <div>
-            <span class="mono tag">FEATURED · EXP-01</span>
-            <h2 id="exp-title">Damped Harmonic Oscillator</h2>
-          </div>
-          <a class="mono section-link" href="/experiments/damped-harmonic-oscillator">
-            Open experiment →
-          </a>
-        </div>
-        <div id="featured-oscillator"></div>
-      </section>
-
       <section class="panel telemetry-strip" aria-label="System telemetry">
         <div class="panel-head">
           <span class="mono index">SYSTEM // LIVE TELEMETRY</span>
-          <button type="button" class="ping-btn mono" id="ping-btn">Ping /rest/health</button>
+          <div class="telemetry-actions">
+            <span class="rtt mono" id="header-rtt" title="Round-trip latency to /rest/health">— ms</span>
+            <button type="button" class="ping-btn mono" id="ping-btn">Ping /rest/health</button>
+          </div>
         </div>
         <dl class="telemetry-row mono">
           <div>
@@ -91,7 +75,12 @@
           </div>
           <div>
             <dt>Database</dt>
-            <dd id="t-db">—</dd>
+            <dd>
+              <span class="db-inline" id="db-status" data-state="loading" aria-live="polite">
+                <span class="dot" aria-hidden="true"></span>
+                <span id="db-label">Checking DB…</span>
+              </span>
+            </dd>
           </div>
           <div>
             <dt>Node</dt>
@@ -107,7 +96,6 @@
 
     <footer class="site-footer mono">
       <span>phygineer.com</span>
-      <span>x(t) = A·e<sup>-ζωt</sup>·cos(ω<sub>d</sub>t)</span>
       <a href="/admin">Admin</a>
     </footer>
 

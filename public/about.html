@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>About — phygineer.com</title>
+    <meta
+      name="description"
+      content="phygineer.com is an independent solo research lab turning first-principles physics, chemistry, biology, and mathematics into interactive experiments."
+    />
+    <link rel="icon" type="image/png" sizes="512x512" href="/icon.png" />
+    <link rel="apple-touch-icon" href="/icon.png" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="/">
+          <img src="/icon.png" alt="" width="24" height="24" />
+          <span>phygineer.com</span>
+          <span class="badge mono">ABOUT</span>
+        </a>
+
+        <div class="header-right"></div>
+      </div>
+    </header>
+
+    <main class="page">
+      <nav class="breadcrumb mono" aria-label="Breadcrumb">
+        <a href="/">← Back to Research Lab</a>
+      </nav>
+
+      <section class="about-hero">
+        <canvas id="growth-mesh" class="growth-mesh" aria-hidden="true"></canvas>
+        <div class="about-hero-content">
+          <p class="eyebrow mono">PHYGINEER // SOLO RESEARCH LAB</p>
+          <h1>One builder. First principles.<br />An expanding mesh of experiments.</h1>
+          <p class="lead">
+            <strong>phygineer.com</strong> is an independent solo research laboratory where
+            theoretical physics, chemistry, biology, and mathematics are distilled into
+            living, interactive computation. No institutional friction — just hypotheses,
+            clean code, and visual clarity.
+          </p>
+          <div class="about-cta">
+            <a class="btn btn-primary mono" href="/">Explore Topics →</a>
+            <a class="btn btn-ghost mono" href="/support">Get in Touch</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="about-grid" aria-label="Lab philosophy">
+        <article class="glass-panel">
+          <span class="mono index">01 / SOLO AUTONOMY</span>
+          <h3>Unfiltered Curiosity</h3>
+          <p>
+            Built by a single researcher-engineer moving straight from derivation to
+            implementation. Small enough to pivot in an afternoon, focused enough to
+            go deep on hard mechanics.
+          </p>
+        </article>
+
+        <article class="glass-panel">
+          <span class="mono index">02 / FIRST PRINCIPLES</span>
+          <h3>Equations You Can Touch</h3>
+          <p>
+            Every model begins with fundamental laws — ODEs, stochastic processes, wave
+            superposition, and dynamical phase spaces — rendered transparently in the browser.
+          </p>
+        </article>
+
+        <article class="glass-panel">
+          <span class="mono index">03 / COMPOUNDING MESH</span>
+          <h3>Growing Over Time</h3>
+          <p>
+            Each experiment is a new node in a connected body of work: shared solvers,
+            sharp instruments, and ideas that cross-pollinate across disciplines.
+          </p>
+        </article>
+      </section>
+
+      <section class="panel" aria-label="Lab principles">
+        <div class="panel-head">
+          <span class="mono index">MANIFESTO // OPERATING NOTES</span>
+          <span class="mono muted">SOLO · OPEN · MINIMAL</span>
+        </div>
+        <ol class="manifesto-list">
+          <li>
+            <span class="mono m-num">01</span>
+            <span><strong>Derive before importing.</strong> Understand the underlying solver, keep dependencies near zero, and make every parameter inspectable.</span>
+          </li>
+          <li>
+            <span class="mono m-num">02</span>
+            <span><strong>Make dynamics visible.</strong> Turn static symbols into responsive systems you can perturb, pause, and feel intuitively.</span>
+          </li>
+          <li>
+            <span class="mono m-num">03</span>
+            <span><strong>Ship small, compound relentlessly.</strong> One clean experiment per node — growing into a lasting research library.</span>
+          </li>
+        </ol>
+      </section>
+    </main>
+
+    <footer class="site-footer mono">
+      <span>phygineer.com · Solo Research Lab</span>
+      <a href="/support">support@phygineer.com</a>
+    </footer>
+
+    <script type="module" src="/about.js"></script>
+  </body>
+</html>

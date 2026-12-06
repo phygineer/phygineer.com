@@ -51,6 +51,22 @@ An importable zip holds the simulation files plus `experiment.json` (a wrapping 
 
 Sample experiments are kept locally in `sample-experiments/` (git-ignored). Run `npm run samples:pack` to build them into `sample-experiments/dist/*.zip`.
 
+## MCP (manage the catalog from Claude)
+
+`/mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) endpoint (Streamable HTTP) with tools to list, create, update and delete categories and experiments, bulk show/hide/delete, upload or remove simulations (HTML or base64 zip), and import/export experiment zips.
+
+Set on the server:
+
+- `MCP_API_KEY`: the key clients send as `Authorization: Bearer <key>`. The endpoint returns 503 until it is set.
+- `POCKETBASE_ADMIN_EMAIL` / `POCKETBASE_ADMIN_PASSWORD`: the PocketBase superuser the endpoint signs in as. The token is cached and renewed before it expires. Without these it falls back to `ADMIN_API_KEY`, which works for edits but cannot store simulation backups in PocketBase.
+
+Connect Claude Code:
+
+```bash
+claude mcp add --transport http phygineer-site https://phygineer.com/mcp \
+  --header "Authorization: Bearer $MCP_API_KEY"
+```
+
 ## Hostinger Node.js Deployment
 
 - **Entry file:** `server.js`

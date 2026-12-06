@@ -4,6 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { buildSampleZips } from '../scripts/pack-samples.js';
 import { BackupError, createPocketBaseBackup } from '../src/bundle-backup.js';
@@ -301,6 +303,7 @@ describe('app routes and /rest', () => {
         token === 'pb-valid-token'
           ? { valid: true, token: 'pb-valid-token', admin: { id: 'adm1', email: 'admin@phygineer.com' } }
           : { valid: false },
+      mcp: { apiKey: 'mcp-key', adminEmail: 'admin@phygineer.com', adminPassword: 'secret', staticAdminKey: '' },
     });
     await new Promise((resolve) => {
       server = app.listen(0, '127.0.0.1', () => {
@@ -866,6 +869,72 @@ describe('app routes and /rest', () => {
         assert.equal((await fetch(`${baseUrl}/experiments/${slug}/sim/${file}`)).status, 200, `${slug}/${file}`);
       }
       await fetch(`${baseUrl}/rest/experiments/${experiment.id}`, { method: 'DELETE', headers: authHeader });
+    }
+  });
+
+  it('serves an MCP endpoint that manages categories, experiments and simulations', async () => {
+    const rpc = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
+    const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
+    assert.equal((await fetch(`${baseUrl}/mcp`, { method: 'POST', headers, body: JSON.stringify(rpc) })).status, 401);
+    const wrong = { ...headers, Authorization: 'Bearer nope' };
+    assert.equal((await fetch(`${baseUrl}/mcp`, { method: 'POST', headers: wrong, body: JSON.stringify(rpc) })).status, 401);
+
+    const client = new Client({ name: 'test', version: '1.0.0' });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
+        requestInit: { headers: { Authorization: 'Bearer mcp-key' } },
+      }),
+    );
+    const parse = (result) => {
+      assert.ok(!result.isError, result.content?.[0]?.text);
+      return JSON.parse(result.content[0].text);
+    };
+
+    try {
+      const { tools } = await client.listTools();
+      for (const name of ['list_categories', 'create_experiment', 'upload_simulation', 'bulk_experiments']) {
+        assert.ok(tools.some((tool) => tool.name === name), name);
+      }
+
+      const { items } = parse(await client.callTool({ name: 'list_categories', arguments: {} }));
+      assert.ok(items.some((cat) => cat.slug === 'physics'));
+
+      const created = parse(
+        await client.callTool({
+          name: 'create_experiment',
+          arguments: { category: 'physics', title: 'MCP Pendulum', enabled: false },
+        }),
+      );
+      assert.equal(created.slug, 'mcp-pendulum');
+      assert.equal(created.enabled, false);
+
+      const uploaded = parse(
+        await client.callTool({
+          name: 'upload_simulation',
+          arguments: { id: created.id, html: '<!doctype html><title>MCP</title><p>hi</p>' },
+        }),
+      );
+      assert.equal(uploaded.bundle_entry, 'index.html');
+      // Hidden experiments do not serve their simulation publicly.
+      assert.equal((await fetch(`${baseUrl}/experiments/mcp-pendulum/sim/index.html`)).status, 404);
+
+      const updated = parse(
+        await client.callTool({ name: 'update_experiment', arguments: { id: created.id, enabled: true } }),
+      );
+      assert.equal(updated.enabled, true);
+      assert.equal((await fetch(`${baseUrl}/experiments/mcp-pendulum/sim/index.html`)).status, 200);
+
+      const missing = await client.callTool({
+        name: 'create_experiment',
+        arguments: { category: 'no-such-topic', title: 'X' },
+      });
+      assert.equal(missing.isError, true);
+
+      parse(await client.callTool({ name: 'delete_experiment', arguments: { id: created.id } }));
+      const gone = await client.callTool({ name: 'get_experiment', arguments: { experiment: created.id } });
+      assert.equal(gone.isError, true);
+    } finally {
+      await client.close();
     }
   });
 

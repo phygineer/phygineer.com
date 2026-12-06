@@ -1,4 +1,4 @@
-const DEFAULT_POCKETBASE_URL = 'https://phygineer.com';
+const DEFAULT_POCKETBASE_URL = 'https://phygineer.com/api/';
 
 /**
  * Normalize PocketBase base URL (accepts root URL or URL ending in /api/).

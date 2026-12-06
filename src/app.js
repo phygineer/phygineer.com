@@ -6,6 +6,7 @@ import { createBundleService } from './bundle-service.js';
 import { createBundleStore } from './bundles.js';
 import { checkDb as defaultCheckDb } from './db.js';
 import { createRepository } from './repository.js';
+import { createMcpRouter } from './mcp.js';
 import { createApiRouter } from './routes/api.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -36,12 +37,15 @@ export function createApp({
   verifyAdmin,
   bundles = createBundleStore(),
   bundleBackup = createPocketBaseBackup(),
+  mcp = {},
 } = {}) {
   const app = express();
   const bundleService = createBundleService({ repo, bundles, backup: bundleBackup });
 
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  // /mcp carries base64 simulation uploads, so it gets a larger JSON limit than the rest.
+  app.use('/mcp', express.json({ limit: '32mb' }));
   app.use(express.json());
   app.use(express.static(publicDir));
 
@@ -54,6 +58,7 @@ export function createApp({
   });
 
   app.use('/rest', createApiRouter(repo, { checkDb, checkDbReady, loginAdmin, verifyAdmin, bundleService }));
+  app.use(createMcpRouter({ loginAdmin, ...mcp }));
 
   app.get('/admin', (_req, res) => {
     res.sendFile(path.join(publicDir, 'admin.html'));

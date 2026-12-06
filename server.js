@@ -1,7 +1,7 @@
 import { createApp } from './src/app.js';
 import { closePool } from './src/db.js';
 
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = process.env.PORT || 3000;
 const app = createApp();
 
 const server = app.listen(PORT, () => {

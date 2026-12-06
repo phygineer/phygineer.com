@@ -30,6 +30,11 @@ describe('app routes', () => {
     assert.equal(res.status, 200);
     assert.match(html, /The research project/);
     assert.match(html, /href="\/icon\.png"/);
+    assert.match(html, /id="db-status"/);
+    assert.match(html, /src="\/app\.js"/);
+
+    const jsRes = await fetch(`${baseUrl}/app.js`);
+    assert.equal(jsRes.status, 200);
   });
 
   it('serves the site icon at /icon.png and redirects /favicon.ico', async () => {

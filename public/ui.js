@@ -66,6 +66,12 @@ const ICON_SVGS = {
     <rect x="19" y="19" width="10" height="10" rx="2" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.5" class="ico-pulse"/>
     <path d="M19 8v5M29 8v5M19 35v5M29 35v5M8 19h5M8 29h5M35 19h5M35 29h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
   </svg>`,
+  gamepad: `<svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
+    <path d="M17 14h14c3.8 0 6.2 2.2 7.4 5.9l3 9.8c1.3 4.4-4.2 7.1-6.9 3.5l-3.4-4.5a4 4 0 0 0-3.2-1.5h-7.8a4 4 0 0 0-3.2 1.5l-3.4 4.5c-2.7 3.6-8.2.9-6.9-3.5l3-9.8C10.8 16.2 13.2 14 17 14Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M16 20v8M12 24h8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+    <circle cx="31.5" cy="21.5" r="1.8" fill="currentColor" class="ico-pulse"/>
+    <circle cx="35.5" cy="25.5" r="1.8" fill="currentColor" class="ico-pulse"/>
+  </svg>`,
   phi: `<svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
     <circle cx="24" cy="24" r="19" stroke="currentColor" stroke-opacity="0.16" stroke-width="1.2" stroke-dasharray="3 3"/>
     <ellipse cx="24" cy="24" rx="13.5" ry="9.5" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.9" class="ico-pulse"/>

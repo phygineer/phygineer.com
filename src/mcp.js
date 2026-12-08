@@ -16,7 +16,7 @@ import { extractBearerToken, loginPocketBaseAdmin } from './auth.js';
  * falling back to ADMIN_API_KEY (which cannot store upload backups in PocketBase).
  */
 
-const ICONS = ['atom', 'flask', 'dna', 'sigma', 'wave', 'orbit', 'cpu', 'phi', 'compass'];
+const ICONS = ['atom', 'flask', 'dna', 'sigma', 'wave', 'orbit', 'cpu', 'gamepad', 'phi', 'compass'];
 
 function keysMatch(given, expected) {
   const a = Buffer.from(String(given));

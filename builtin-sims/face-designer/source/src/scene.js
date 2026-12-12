@@ -48,6 +48,9 @@ function skinMaterial() {
     uLipGloss: { value: 0.3 },
     uShine: { value: 0.35 },
     uClothCol: { value: new THREE.Color() },
+    uBgA: { value: new THREE.Vector3(0.3, 0.32, 0.35) },
+    uBgB: { value: new THREE.Vector3(0.14, 0.15, 0.17) },
+    uRes: { value: new THREE.Vector2(1, 1) },
     uOutfit: { value: 0 },
     uNeckY: { value: 5.66 },
     uMoles: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) },
@@ -66,16 +69,16 @@ function skinMaterial() {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 aM; attribute vec4 aM2; attribute vec3 aRest; varying vec4 vM; varying vec4 vM2; varying vec3 vObj;`)
+        attribute vec4 aM; attribute vec4 aM2; attribute vec3 aRest; attribute float aEdge; varying vec4 vM; varying vec4 vM2; varying vec3 vObj; varying float vEdge;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vM = aM; vM2 = aM2; vObj = aRest;`);
+        vM = aM; vM2 = aM2; vObj = aRest; vEdge = aEdge;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uSSS, uPore, uWrinkle, uFreckle, uStubble, uBrowAmt, uScalpBuzz, uLipGloss, uShine;
         uniform vec3 uFreckleCol, uHairCol, uBrowCol, uClothCol; uniform vec4 uMoles[8];
         uniform int uOutfit; uniform float uNeckY;
-        varying vec4 vM; varying vec4 vM2; varying vec3 vObj;
-        float gCloth = 0.0;
+        varying vec4 vM; varying vec4 vM2; varying vec3 vObj; varying float vEdge;
+        float gCloth = 0.0; float gFade = 1.0; uniform vec3 uBgA, uBgB; uniform vec2 uRes;
         float sst(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
         float clothAt(vec3 P) {
           if (uOutfit < 0) return 0.0;
@@ -122,11 +125,14 @@ function skinMaterial() {
           // scalp under hair (and buzz cuts)
           float sc = scalp * (0.55 + 0.45 * smoothstep(0.3, 0.7, fdNoise(P * 280.0)));
           diffuseColor.rgb = mix(diffuseColor.rgb, uHairCol, clamp(sc * mix(0.85, 0.95, uScalpBuzz), 0.0, 1.0));
+          // the bust is sliced at y = 4.75 and |x| = 1.9 (rest pose): melt those edges into the background
+          gFade = sst(0.0, 0.3, vEdge) * sst(4.85, 5.5, P.y);
           // cloth: colour, weave, a soft shadow just inside the neckline
           float weave = 0.86 + 0.14 * fdNoise(P * 160.0) * (0.7 + 0.3 * sin(P.x * 900.0) * sin(P.y * 900.0));
           diffuseColor.rgb = mix(diffuseColor.rgb, uClothCol * weave, cloth);
           diffuseColor.rgb *= 1.0 - 0.25 * (1.0 - cloth) * clothAt(vObj - vec3(0.0, 0.025, 0.0));
         }`)
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n { vec2 q = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y); vec2 e = (q - vec2(0.5, 0.35) * uRes) / (vec2(1.2, 0.9) * uRes); gl_FragColor.rgb = mix(mix(uBgA, uBgB, clamp(length(e), 0.0, 1.0)), gl_FragColor.rgb, gFade); }')
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         {
           float tzone = vM2.y;
@@ -318,6 +324,7 @@ export class FaceScene {
     this.skinGeo.setAttribute('aM', new THREE.BufferAttribute(new Float32Array(N * 4), 4));
     this.skinGeo.setAttribute('aM2', new THREE.BufferAttribute(new Float32Array(N * 4), 4));
     this.skinGeo.setAttribute('aRest', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+    this.skinGeo.setAttribute('aEdge', new THREE.BufferAttribute(new Float32Array(N).fill(9), 1));
     this.skinGeo.setIndex(new THREE.BufferAttribute(head.sub.tris, 1));
     this.skin = new THREE.Mesh(this.skinGeo, skinMaterial());
     this.skin.castShadow = true;
@@ -410,6 +417,24 @@ export class FaceScene {
       this.layers[name] = { mesh, strands: [] };
     }
 
+    // backdrop: the portrait gradient, drawn in the same pass so faded edges match it exactly
+    this.bgMat = new THREE.ShaderMaterial({
+      depthTest: false,
+      depthWrite: false,
+      uniforms: { uBgA: this.skin.material.userData.u.uBgA, uBgB: this.skin.material.userData.u.uBgB, uRes: this.skin.material.userData.u.uRes },
+      vertexShader: 'void main() { gl_Position = vec4(position.xy, 1.0, 1.0); }',
+      fragmentShader: `uniform vec3 uBgA, uBgB; uniform vec2 uRes;
+        void main() {
+          vec2 q = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+          vec2 e = (q - vec2(0.5, 0.35) * uRes) / (vec2(1.2, 0.9) * uRes);
+          gl_FragColor = vec4(mix(uBgA, uBgB, clamp(length(e), 0.0, 1.0)), 1.0);
+        }`,
+    });
+    this.backdrop = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.bgMat);
+    this.backdrop.frustumCulled = false;
+    this.backdrop.renderOrder = -1000;
+    this.scene.add(this.backdrop);
+
     // accessories
     this.glasses = new THREE.Group();
     this.earrings = new THREE.Group();
@@ -433,12 +458,48 @@ export class FaceScene {
 
   /* ---------------- static per-vertex region data (rest pose) ---------------- */
 
+  // distance (rest units) from each vertex to the open bust cut, used to fade the cut into the backdrop
+  computeEdgeDistance(rest) {
+    const tris = this.head.sub.tris;
+    const N = this.head.sub.count;
+    const edges = new Map();
+    for (let t = 0; t < tris.length; t += 3) {
+      for (let k = 0; k < 3; k++) {
+        const a = tris[t + k], b = tris[t + ((k + 1) % 3)];
+        const key = a < b ? a * N + b : b * N + a;
+        edges.set(key, (edges.get(key) || 0) + 1);
+      }
+    }
+    const bset = new Set();
+    for (const [key, n] of edges) {
+      if (n !== 1) continue;
+      const a = Math.floor(key / N), b = key % N;
+      if (rest[3 * a + 1] < 5.9) bset.add(a);
+      if (rest[3 * b + 1] < 5.9) bset.add(b);
+    }
+    const bv = [...bset];
+    const d = this.skinGeo.attributes.aEdge.array;
+    for (let i = 0; i < N; i++) {
+      const x = rest[3 * i], y = rest[3 * i + 1], z = rest[3 * i + 2];
+      if (y > 6.6) { d[i] = 9; continue; }
+      let m = 81;
+      for (const j of bv) {
+        const dx = rest[3 * j] - x, dy = rest[3 * j + 1] - y, dz = rest[3 * j + 2] - z;
+        const q = dx * dx + dy * dy + dz * dz;
+        if (q < m) m = q;
+      }
+      d[i] = Math.sqrt(m);
+    }
+    this.skinGeo.attributes.aEdge.needsUpdate = true;
+  }
+
   precomputeRest() {
     const h = this.head;
     const rest = h.subdivide(h.base, new Float32Array(h.sub.count * 3));
     this.rest = rest;
     this.skinGeo.attributes.aRest.array.set(rest);
     this.skinGeo.attributes.aRest.needsUpdate = true;
+    this.computeEdgeDistance(rest);
     const N = h.sub.count;
     const M = h.subMasks;
     // rest landmarks from the base mesh
@@ -483,6 +544,25 @@ export class FaceScene {
     const [noseLo] = band(M.nose);
     const lidHi = band(M.eyelids)[1];
     this.landmarks = { lipLo, lipHi, chinLo, noseLo, lidHi, eyeY: mid.y, earTop: band(M.ears)[1] };
+    // Earlobe: the lowest point of the part of the ear that sticks out sideways. (The ear region
+    // mask also spreads over the jaw and neck, so "lowest ear vertex" alone lands on the neck.)
+    this.earlobe = {};
+    for (const [key, sgn] of [['L', 1], ['R', -1]]) {
+      let maxX = 0;
+      for (let i = 0; i < N; i += 1) if (M.ears[i] > 0.5 && rest[3 * i] * sgn > maxX) maxX = rest[3 * i] * sgn;
+      let best = -1;
+      for (let i = 0; i < N; i += 1) {
+        if (M.ears[i] < 0.5 || rest[3 * i] * sgn < maxX - 0.14) continue;
+        if (best < 0 || rest[3 * i + 1] < rest[3 * best + 1]) best = i;
+      }
+      // the lobe hangs at the front of the ear's lowest band
+      const lowY = best >= 0 ? rest[3 * best + 1] : 0;
+      for (let i = 0; i < N; i += 1) {
+        if (M.ears[i] < 0.5 || rest[3 * i] * sgn < maxX - 0.14 || rest[3 * i + 1] > lowY + 0.05) continue;
+        if (rest[3 * i + 2] > rest[3 * best + 2]) best = i;
+      }
+      this.earlobe[key] = best;
+    }
     for (let i = 0; i < N; i += 1) {
       const x = rest[3 * i];
       const y = rest[3 * i + 1];
@@ -688,8 +768,25 @@ export class FaceScene {
   }
 
   render() {
+    this.renderer.getDrawingBufferSize(this.skin.material.userData.u.uRes.value);
     this.renderer.render(this.scene, this.camera);
     this.needsRender = false;
+  }
+
+  /**
+   * The page background (CSS radial-gradient(120% 90% at 50% 35%, a, b)), so the sliced bust edges
+   * can fade into exactly the colour behind each pixel.
+   */
+  setFadeGradient(a, b) {
+    const srgb = (hex) => {
+      const c = new THREE.Color();
+      c.setStyle(hex, THREE.SRGBColorSpace).convertLinearToSRGB();
+      return [c.r, c.g, c.b];
+    };
+    const u = this.skin.material.userData.u;
+    u.uBgA.value.set(...srgb(a));
+    u.uBgB.value.set(...srgb(b));
+    this.needsRender = true;
   }
 
   resize(w, h) {
@@ -1141,18 +1238,8 @@ export class FaceScene {
       }
     }
     if (p.earrings !== 'none') {
-      const M = this.head.subMasks.ears;
       for (const side of [1, -1]) {
-        let best = -1;
-        let bestY = Infinity;
-        for (let i = 0; i < this.head.sub.count; i += 1) {
-          if (M[i] < 0.35 || Math.sign(this.subPos[3 * i]) !== side) continue;
-          const y = this.subPos[3 * i + 1];
-          if (y < bestY) {
-            bestY = y;
-            best = i;
-          }
-        }
+        const best = this.earlobe[side > 0 ? 'L' : 'R'];
         if (best < 0) continue;
         const at = new THREE.Vector3(this.subPos[3 * best], this.subPos[3 * best + 1] + 0.03, this.subPos[3 * best + 2]);
         let mesh;
@@ -1221,22 +1308,43 @@ export class FaceScene {
     const target = new THREE.Vector3(hc.x, hc.y + C.dy, hc.z);
     const pos = new THREE.Vector3(Math.sin(C.yaw) * Math.cos(C.pitch), Math.sin(C.pitch), Math.cos(C.yaw) * Math.cos(C.pitch)).multiplyScalar(C.dist).add(target);
     if (!animate) {
+      this.settleControls();
       this.camera.position.copy(pos);
       this.controls.target.copy(target);
       this.camAnim = null;
     } else {
-      this.camAnim = { fromP: this.camera.position.clone(), fromT: this.controls.target.clone(), toP: pos, toT: target, t: 0 };
+      this.startCamAnim(pos, target);
     }
+    this.needsRender = true;
+  }
+
+  /** Drop any drag inertia so scripted camera moves land exactly where they should. */
+  settleControls() {
+    const damping = this.controls.enableDamping;
+    this.controls.enableDamping = false;
+    this.controls.update();
+    this.controls.enableDamping = damping;
+  }
+
+  /** Ease the camera and its target to a new pose. */
+  startCamAnim(toP, toT) {
+    this.settleControls();
+    this.camAnim = { fromP: this.camera.position.clone(), fromT: this.controls.target.clone(), toP: toP.clone(), toT: toT.clone(), t: 0, start: performance.now() };
+    this.controls.enableDamping = false;
     this.needsRender = true;
   }
 
   stepCamera(dt) {
     const a = this.camAnim;
-    a.t = Math.min(1, a.t + dt * 1.8);
+    // wall-clock timing, so slow frames don't stretch the move
+    a.t = dt >= 1 ? 1 : Math.min(1, (performance.now() - a.start) / 550);
     const k = a.t * a.t * (3 - 2 * a.t);
     this.camera.position.lerpVectors(a.fromP, a.toP, k);
     this.controls.target.lerpVectors(a.fromT, a.toT, k);
-    if (a.t >= 1) this.camAnim = null;
+    if (a.t >= 1) {
+      this.camAnim = null;
+      this.controls.enableDamping = true;
+    }
     this.needsRender = true;
   }
 

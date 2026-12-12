@@ -1,5 +1,5 @@
 // Face Designer 3D: a character creator for language models. Designed and built by Claude (Anthropic).
-import { Vector2 } from 'three';
+import { Vector2, Vector3, MOUSE, TOUCH } from 'three';
 import { loadHead } from './head.js';
 import { buildSchema, defaultsOf, mulberry32, randomParams, describe as describeFace, similarity, PALETTE } from './params.js';
 import { FaceScene, EXPR_UNITS } from './scene.js';
@@ -35,7 +35,7 @@ async function main() {
 
   const state = {
     seed: 1, task: 'self_portrait', step: 0, done: false, score: null, params: defaults(), target: null,
-    undo: [], log: [], identity: { name: '', statement: '' }, lastError: null,
+    undo: [], redo: [], log: [], identity: { name: '', statement: '' }, lastError: null, versions: [], nextVersion: 1,
   };
   let rngEp = mulberry32(1);
   let applied = null;
@@ -54,8 +54,8 @@ async function main() {
 
   function setBackground() {
     const [a, b] = PALETTE.background[state.params.background];
+    scene.setFadeGradient(a, b);
     $('stage-bg').style.background = `radial-gradient(120% 90% at 50% 35%, ${a}, ${b})`;
-    $('stage-fade').style.background = `linear-gradient(to bottom, transparent 62%, ${b} 92%)`;
   }
 
   /** Bring the scene fully up to date (finish transitions) and draw one frame. */
@@ -83,6 +83,7 @@ async function main() {
     }
     if (state.done && state.score != null) o.final_score = state.score;
     if (state.lastError) o.last_error = state.lastError;
+    o.history = { undo: state.undo.length, redo: state.redo.length, versions: state.versions.length };
     if (opts.include_image) o.image = capture({ width: opts.width || 512, height: opts.height || 512, camera: opts.camera });
     return o;
   }
@@ -106,8 +107,8 @@ async function main() {
     return { value: s };
   }
 
-  function applyValues(values, warnings, errors) {
-    const next = { ...state.params };
+  function applyValues(values, warnings, errors, base = state.params) {
+    const next = { ...base };
     for (const [k, v] of Object.entries(values || {})) {
       const p = BY_NAME[k];
       if (!p) {
@@ -126,8 +127,8 @@ async function main() {
   }
 
   const UNIT_NAMES = head.m.expressions.map((e) => e.unit);
-  const TYPES = ['set', 'set_many', 'randomize', 'reset_face', 'undo', 'set_identity', 'submit', 'set_units', 'look_at', 'speak', 'orbit', 'idle'];
-  const LIVE_TYPES = ['set_identity', 'set_units', 'look_at', 'speak', 'orbit', 'idle'];
+  const TYPES = ['set', 'set_many', 'randomize', 'reset_face', 'undo', 'redo', 'import', 'save_version', 'restore_version', 'delete_version', 'set_identity', 'submit', 'set_units', 'look_at', 'speak', 'orbit', 'pan', 'recenter', 'idle'];
+  const LIVE_TYPES = ['set_identity', 'save_version', 'delete_version', 'set_units', 'look_at', 'speak', 'orbit', 'pan', 'recenter', 'idle'];
   const LIVE_PARAMS = ['expression', 'expression_intensity', 'gaze_x', 'gaze_y', 'camera', 'lighting', 'background'];
 
   function parseCommand(text) {
@@ -142,7 +143,12 @@ async function main() {
     if (cmd === 'name' || cmd === 'statement') return { type: 'set_identity', [cmd]: rest };
     if (cmd === 'reset') return { method: 'reset', seed: parts[1] != null ? Number(parts[1]) : undefined, task: parts[2] };
     if (['observe', 'describe', 'log'].includes(cmd)) return { method: cmd };
-    if (['undo', 'submit', 'reset_face'].includes(cmd)) return { type: cmd };
+    if (['undo', 'redo', 'submit', 'reset_face'].includes(cmd)) return { type: cmd };
+    if (cmd === 'save') return { type: 'save_version', name: rest || undefined };
+    if (cmd === 'restore') return { type: 'restore_version', version: rest };
+    if (cmd === 'delete_version') return { type: 'delete_version', version: rest };
+    if (cmd === 'versions') return { method: 'versions' };
+    if (cmd === 'import') return { type: 'import', card: JSON.parse(rest || 'null') };
     if (cmd === 'expression' && parts[1]) return { type: 'set', param: 'expression', value: parts[1] };
     if (['camera', 'lighting', 'background', 'hair_style', 'glasses'].includes(cmd) && parts[1]) return { type: 'set', param: cmd, value: parts[1] };
     if (cmd === 'speak' || cmd === 'say') return { type: 'speak', text: rest };
@@ -150,7 +156,46 @@ async function main() {
     if (cmd === 'units') return { type: 'set_units', units: JSON.parse(rest || '{}') };
     if (cmd === 'orbit') return { type: 'orbit', yaw: Number(parts[1]), pitch: Number(parts[2] ?? 0), distance: parts[3] != null ? Number(parts[3]) : undefined };
     if (cmd === 'idle') return { type: 'idle', on: parts[1] !== 'off' };
-    throw new Error(`could not parse "${t}". Try: set <param> <value> · expression <name> · speak <text> · look <x> <y> · randomize [group] · undo · submit · observe · describe · reset <seed> <task> · or a JSON action`);
+    if (cmd === 'pan') return { type: 'pan', x: Number(parts[1] ?? 0), y: Number(parts[2] ?? 0) };
+    if (cmd === 'recenter' || cmd === 'center') return { type: 'recenter' };
+    throw new Error(`could not parse "${t}". Try: set <param> <value> · expression <name> · speak <text> · look <x> <y> · randomize [group] · undo · redo · save [name] · restore <id|name> · import <json> · submit · observe · describe · reset <seed> <task> · or a JSON action`);
+  }
+
+  // a stored version, found by numeric id or by name (latest with that name wins)
+  function findVersion(ref) {
+    if (ref == null || ref === '') return null;
+    const n = Number(ref);
+    if (Number.isInteger(n) && String(ref).trim() !== '') {
+      const byId = state.versions.find((v) => v.id === n);
+      if (byId) return byId;
+    }
+    const name = String(ref).trim().toLowerCase();
+    return state.versions.slice().reverse().find((v) => v.name.toLowerCase() === name) || null;
+  }
+  const versionInfo = (v) => ({ id: v.id, name: v.name, saved_at: v.saved_at, step: v.step, ...(v.identity.name ? { identity_name: v.identity.name } : {}) });
+
+  // accept an exported card (phygineer-face3d@2, phygineer-face@1), {params}, or a bare params object
+  function readCard(raw, warnings, errors) {
+    let card = raw;
+    if (typeof card === 'string') {
+      try { card = JSON.parse(card); } catch (err) { errors.push(`import: not valid JSON (${err.message})`); return null; }
+    }
+    if (!card || typeof card !== 'object' || Array.isArray(card)) { errors.push('import needs "card": an exported face JSON object, or "params": { param: value }'); return null; }
+    if (card.format && !/^phygineer-face(3d)?@\d+$/.test(card.format)) warnings.push(`import: unknown format "${card.format}"; reading it as best effort`);
+    if (card.format && /^phygineer-face@1$/.test(card.format)) warnings.push('import: this is a 2D Face Designer v1 card; only parameters that also exist in 3D are applied');
+    const src = card.params && typeof card.params === 'object' ? card.params : card.format ? {} : card;
+    const values = {};
+    const skipped = [];
+    for (const [k, v] of Object.entries(src)) {
+      if (BY_NAME[k]) values[k] = v;
+      else skipped.push(k);
+    }
+    if (skipped.length) warnings.push(`import: skipped ${skipped.length} unknown parameter(s): ${skipped.slice(0, 12).join(', ')}${skipped.length > 12 ? ', …' : ''}`);
+    const errs = [];
+    const next = applyValues(values, warnings, errs, card.format ? defaults() : state.params);
+    if (errs.length) warnings.push(...errs.map((e) => `import: ${e} (kept current value)`));
+    if (!Object.keys(values).length && !card.name && !card.statement && !Array.isArray(card.versions)) { errors.push('import: no known parameters found'); return null; }
+    return { next, card };
   }
 
   function act(action, source = 'agent') {
@@ -204,10 +249,77 @@ async function main() {
       case 'undo':
         if (!state.undo.length) errors.push('nothing to undo');
         else {
+          state.redo.push({ ...state.params });
           state.params = state.undo.pop();
           state.step += 1;
         }
         break;
+      case 'redo':
+        if (!state.redo.length) errors.push('nothing to redo');
+        else {
+          state.undo.push({ ...state.params });
+          state.params = state.redo.pop();
+          state.step += 1;
+        }
+        break;
+      case 'import': {
+        const r = readCard(action.card ?? (action.params ? { params: action.params } : null), warnings, errors);
+        if (r) {
+          next = r.next;
+          const c = r.card;
+          if (c.name != null || c.statement != null) {
+            state.identity.name = String(c.name ?? '').slice(0, 40);
+            state.identity.statement = String(c.statement ?? '').slice(0, 280);
+          }
+          if (Array.isArray(c.versions)) {
+            let added = 0;
+            for (const v of c.versions.slice(0, 100)) {
+              if (!v || typeof v.params !== 'object') continue;
+              if (state.versions.some((x) => x.name === String(v.name) && x.saved_at === v.saved_at)) continue;
+              const params = defaults();
+              for (const [k, val] of Object.entries(v.params)) {
+                const r = BY_NAME[k] ? coerce(BY_NAME[k], val) : null;
+                if (r && !r.error) params[k] = r.value;
+              }
+              state.versions.push({ id: state.nextVersion++, name: String(v.name || `imported ${added + 1}`).slice(0, 60), saved_at: v.saved_at || new Date().toISOString(), step: v.step ?? 0, params, identity: { name: String(v.identity?.name ?? '').slice(0, 40), statement: String(v.identity?.statement ?? '').slice(0, 280) } });
+              added += 1;
+            }
+            if (added) extra.versions_imported = added;
+          }
+        }
+        break;
+      }
+      case 'save_version': {
+        if (state.versions.length >= 100) { errors.push('at most 100 versions; delete_version some first'); break; }
+        const id = state.nextVersion++;
+        const v = { id, name: String(action.name || `v${id}`).slice(0, 60), saved_at: new Date().toISOString(), step: state.step, params: { ...state.params }, identity: { ...state.identity } };
+        state.versions.push(v);
+        extra.version = versionInfo(v);
+        state.step += 1;
+        break;
+      }
+      case 'restore_version': {
+        const ref = action.version ?? action.id ?? action.name;
+        const v = findVersion(ref);
+        if (!v) errors.push(state.versions.length ? `no version "${ref}"; saved: ${state.versions.map((x) => `${x.id} ${x.name}`).join(', ')}` : 'no saved versions; use save_version first');
+        else {
+          next = { ...v.params };
+          state.identity = { ...v.identity };
+          extra.version = versionInfo(v);
+        }
+        break;
+      }
+      case 'delete_version': {
+        const ref = action.version ?? action.id ?? action.name;
+        const v = findVersion(ref);
+        if (!v) errors.push(`no version "${ref}"`);
+        else {
+          state.versions = state.versions.filter((x) => x !== v);
+          extra.deleted = versionInfo(v);
+          state.step += 1;
+        }
+        break;
+      }
       case 'set_identity':
         if (action.name == null && action.statement == null) errors.push('set_identity needs "name" and/or "statement"');
         else {
@@ -263,6 +375,20 @@ async function main() {
         }
         break;
       }
+      case 'pan': {
+        const x = Number(action.x ?? 0);
+        const y = Number(action.y ?? 0);
+        if (![x, y].every(Number.isFinite)) errors.push('pan needs numbers x and y (head heights: 1 moves the view by about one head)');
+        else {
+          panBy(x, y);
+          state.step += 1;
+        }
+        break;
+      }
+      case 'recenter':
+        scene.applyCamera(true);
+        state.step += 1;
+        break;
       case 'idle':
         scene.idle = action.on !== false;
         state.step += 1;
@@ -282,6 +408,7 @@ async function main() {
       if (changed) {
         state.undo.push({ ...state.params });
         if (state.undo.length > 200) state.undo.shift();
+        state.redo = [];
         state.params = next;
       }
       state.step += 1;
@@ -311,7 +438,7 @@ async function main() {
     const s = seed == null || seed === '' || Number.isNaN(Number(seed)) ? state.seed : Math.floor(Math.abs(Number(seed)));
     const t = task && TASKS[task] ? task : task ? null : state.task;
     if (!t) return { ok: false, error: `unknown task "${task}"; tasks: ${Object.keys(TASKS).join(', ')}` };
-    Object.assign(state, { seed: s, task: t, step: 0, done: false, score: null, undo: [], log: [], lastError: null, identity: { name: '', statement: '' } });
+    Object.assign(state, { seed: s, task: t, step: 0, done: false, score: null, undo: [], redo: [], log: [], lastError: null, identity: { name: '', statement: '' } });
     rngEp = mulberry32(s * 2654435761 + 17);
     if (t === 'match') {
       state.target = randomParams(schema, mulberry32(s + 1000), defaults());
@@ -332,10 +459,17 @@ async function main() {
     const c = scene.controls.target.clone();
     const d = dist == null ? scene.camera.position.distanceTo(c) : Math.max(4, Math.min(18, dist));
     const p = Math.max(-0.8, Math.min(0.8, pitch));
-    scene.camAnim = {
-      fromP: scene.camera.position.clone(), fromT: c.clone(), toT: c.clone(), t: 0,
-      toP: c.clone().add({ x: Math.sin(yaw) * Math.cos(p) * d, y: Math.sin(p) * d, z: Math.cos(yaw) * Math.cos(p) * d }),
-    };
+    scene.startCamAnim(c.clone().add({ x: Math.sin(yaw) * Math.cos(p) * d, y: Math.sin(p) * d, z: Math.cos(yaw) * Math.cos(p) * d }), c);
+  }
+
+  /** Move camera and target together in the view plane; x right, y up, in head heights (~2.4 units). */
+  function panBy(x, y) {
+    const cam = scene.camera;
+    cam.updateMatrixWorld();
+    const right = new Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
+    const up = new Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+    const d = right.multiplyScalar(-Math.max(-3, Math.min(3, x)) * 2.4).add(up.multiplyScalar(-Math.max(-3, Math.min(3, y)) * 2.4));
+    scene.startCamAnim(cam.position.clone().add(d), scene.controls.target.clone().add(d));
   }
 
   /** Render a PNG data URL (background composited). Optional camera preset for this shot only. */
@@ -363,18 +497,7 @@ async function main() {
     out.width = w;
     out.height = h;
     const g = out.getContext('2d');
-    const [a, b] = PALETTE.background[state.params.background];
-    const grad = g.createRadialGradient(w / 2, h * 0.35, 0, w / 2, h * 0.35, Math.max(w, h) * 0.95);
-    grad.addColorStop(0, a);
-    grad.addColorStop(1, b);
-    g.fillStyle = grad;
-    g.fillRect(0, 0, w, h);
     g.drawImage(r.domElement, 0, 0, w, h);
-    const fade = g.createLinearGradient(0, h * 0.62, 0, h * 0.92);
-    fade.addColorStop(0, 'rgba(0,0,0,0)');
-    fade.addColorStop(1, b);
-    g.fillStyle = fade;
-    g.fillRect(0, h * 0.6, w, h * 0.4);
     // credit mark
     g.font = `${Math.round(h * 0.022)}px ui-monospace, Menlo, monospace`;
     g.fillStyle = 'rgba(255,255,255,0.55)';
@@ -431,10 +554,10 @@ async function main() {
         'In self_portrait, finish with set_identity {name, statement} and submit. After submit you can still emote: set expression, set_units, look_at, speak, orbit.',
       ],
       interfaces: {
-        javascript: 'window.sim.describe() · reset(seed, task) · observe(opts) · act(action) · png(opts) → Promise<dataURL> · contact_sheet() → Promise<dataURL> · log() · identity_card(opts) · units()',
+        javascript: 'window.sim.describe() · reset(seed, task) · observe(opts) · act(action) · png(opts) → Promise<dataURL> · contact_sheet() → Promise<dataURL> · log() · identity_card(opts) · units() · versions()',
         post_message: 'From a parent frame send {sim_call: <id>, method: "act", args: [action]}; the frame replies {sim_result: <id>, result} or {sim_result: <id>, error}. Promise results are awaited.',
         dom: 'Type commands into #console-input and click #console-run; read #console-output and #sim-state (live observation JSON).',
-        text_commands: ['set <param> <value>', 'expression <name>', 'speak <text>', 'look <x> <y>', 'units {"mouth-corner-puller":0.8}', 'orbit <yaw> <pitch> [distance]', 'camera <preset>', 'lighting <preset>', 'randomize [group|shape|all]', 'undo', 'reset_face', 'name <text>', 'statement <text>', 'submit', 'idle on|off', 'observe', 'describe', 'reset <seed> <task>'],
+        text_commands: ['set <param> <value>', 'expression <name>', 'speak <text>', 'look <x> <y>', 'units {"mouth-corner-puller":0.8}', 'orbit <yaw> <pitch> [distance]', 'pan <x> <y>', 'recenter', 'camera <preset>', 'lighting <preset>', 'randomize [group|shape|all]', 'undo', 'redo', 'save [name]', 'restore <id|name>', 'delete_version <id|name>', 'versions', 'import <card json>', 'reset_face', 'name <text>', 'statement <text>', 'submit', 'idle on|off', 'observe', 'describe', 'reset <seed> <task>'],
       },
       tasks: TASKS,
       actions: [
@@ -443,12 +566,19 @@ async function main() {
         { type: 'randomize', fields: { group: `optional: ${GROUPS.join(' | ')} | shape | all` }, example: { type: 'randomize', group: 'hair' } },
         { type: 'reset_face', fields: {}, example: { type: 'reset_face' } },
         { type: 'undo', fields: {}, example: { type: 'undo' } },
+        { type: 'redo', fields: {}, note: 'Re-applies the last undone change; any new change clears the redo stack.', example: { type: 'redo' } },
+        { type: 'import', fields: { card: 'an exported face card object or JSON string (identity_card() / Export JSON)', params: 'or a plain { param: value } object' }, note: 'Applies known parameters (unknown ones are skipped with a warning), restores name and statement and any saved versions in the card. Undoable.', example: { type: 'import', params: { hair_style: 'bob', iris_color: 'green' } } },
+        { type: 'save_version', fields: { name: 'optional string <= 60' }, note: 'Snapshots the current parameters and identity. Versions survive reset() for this page session and travel inside exported cards.', example: { type: 'save_version', name: 'before the haircut' } },
+        { type: 'restore_version', fields: { version: 'id or name' }, note: 'Undoable.', example: { type: 'restore_version', version: 1 } },
+        { type: 'delete_version', fields: { version: 'id or name' }, example: { type: 'delete_version', version: 'before the haircut' } },
         { type: 'set_identity', fields: { name: 'string <= 40', statement: 'string <= 280' }, example: { type: 'set_identity', name: 'Quill', statement: 'Calm, curious, a little amused.' } },
         { type: 'submit', fields: {}, example: { type: 'submit' } },
         { type: 'set_units', fields: { units: `object of 0..1 weights over: ${UNIT_NAMES.join(', ')}` }, note: 'Fine-grained facial action units; overrides the expression preset until expression is set again.', example: { type: 'set_units', units: { 'mouth-corner-puller': 0.6, 'eyebrows-left-up': 0.8 } } },
         { type: 'look_at', fields: { x: '-1..1 (left..right)', y: '-1..1 (down..up)' }, example: { type: 'look_at', x: 0.3, y: 0.1 } },
         { type: 'speak', fields: { text: 'string <= 2000' }, note: 'Lip-sync animation; returns duration_ms. Nothing is spoken aloud.', example: { type: 'speak', text: 'Hello, I am glad to meet you.' } },
         { type: 'orbit', fields: { yaw: 'radians', pitch: 'radians', distance: 'optional 4..18' }, example: { type: 'orbit', yaw: 0.6, pitch: 0.1 } },
+        { type: 'pan', fields: { x: 'head heights, + moves the face right', y: 'head heights, + moves the face up' }, note: 'Slides the view without rotating it.', example: { type: 'pan', x: 0, y: -0.2 } },
+        { type: 'recenter', fields: {}, note: 'Back to the current camera preset, framed on the face.', example: { type: 'recenter' } },
         { type: 'idle', fields: { on: 'boolean' }, note: 'Idle blinking and eye saccades (on by default).', example: { type: 'idle', on: false } },
       ],
       expression_presets: Object.fromEntries(Object.entries(EXPR_UNITS).map(([k, v]) => [k, v])),
@@ -463,6 +593,7 @@ async function main() {
         task: 'match only: {target_description, similarity}; target_params appear after submit',
         final_score: 'after submit in match',
         last_error: 'error from the previous action, if any',
+        history: '{undo, redo, versions}: how many steps can be undone and redone, and how many versions are saved',
         image: 'PNG data URL, only with include_image',
       },
       scoring: 'similarity = weighted mean over non-scene parameters of (1 - |a-b|/range) for numbers and (a==b ? 1 : 0) for choices; shape sliders weigh 0.5 each.',
@@ -487,6 +618,7 @@ async function main() {
       seed: state.seed,
       task: state.task,
       steps: state.step,
+      ...(state.versions.length && opts.versions !== false ? { versions: state.versions.map((v) => ({ id: v.id, name: v.name, saved_at: v.saved_at, step: v.step, identity: v.identity, params: v.params })) } : {}),
       ...(opts.include_image ? { image: capture({ width: 768, height: 768 }) } : {}),
     };
   }
@@ -505,6 +637,8 @@ async function main() {
         return identityCard(a);
       case 'units':
         return UNIT_NAMES.slice();
+      case 'versions':
+        return state.versions.map(versionInfo);
       default:
         return { ok: false, error: `unknown method "${method}"` };
     }
@@ -520,6 +654,7 @@ async function main() {
     log: () => state.log.slice(),
     identity_card: (opts) => identityCard(opts || {}),
     units: () => UNIT_NAMES.slice(),
+    versions: () => state.versions.map(versionInfo),
     made_with: MADE_WITH,
   });
   window.sim = sim;
@@ -543,6 +678,25 @@ async function main() {
   /* ---------------- human UI ---------------- */
 
   const ui = buildUI({ state, schema, act, reset, snapshotObs, describeApi, identityCard, parseCommand, callMethod, capture, contactSheet, scene });
+
+  // view tools: rotate / pan / re-center
+  const setTool = (pan) => {
+    scene.controls.mouseButtons.LEFT = pan ? MOUSE.PAN : MOUSE.ROTATE;
+    scene.controls.touches.ONE = pan ? TOUCH.PAN : TOUCH.ROTATE;
+    $('tool-pan').classList.toggle('on', pan);
+    $('tool-orbit').classList.toggle('on', !pan);
+    $('tool-pan').setAttribute('aria-pressed', String(pan));
+    $('tool-orbit').setAttribute('aria-pressed', String(!pan));
+    $('face').classList.toggle('panning', pan);
+  };
+  scene.controls.screenSpacePanning = true;
+  scene.controls.keyPanSpeed = 14;
+  canvas.tabIndex = 0; // arrow keys pan once the view has focus, without hijacking inputs
+  scene.controls.listenToKeyEvents(canvas);
+  $('tool-orbit').addEventListener('click', () => setTool(false));
+  $('tool-pan').addEventListener('click', () => setTool(true));
+  $('tool-center').addEventListener('click', () => act({ type: 'recenter' }, 'human'));
+  canvas.addEventListener('dblclick', () => act({ type: 'recenter' }, 'human'));
 
   // render loop
   const resize = () => {
@@ -715,8 +869,24 @@ function buildUI({ state, schema, act, reset, snapshotObs, describeApi, identity
   }
 
   let pending = 0;
+  let toastTimer = 0;
+  function toast(text, bad) {
+    const el = $('toast');
+    el.textContent = text;
+    el.classList.toggle('bad', Boolean(bad));
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.hidden = true; }, bad ? 5000 : 2600);
+  }
   function update(source, action, result) {
     if (source !== 'system' || action.type === 'reset') appendLog(source, action, result);
+    if (source === 'human' && result) {
+      const t = action.type;
+      if (!result.ok) toast(result.error, true);
+      else if (t === 'import') toast(`Imported${state.identity.name ? ` “${state.identity.name}”` : ''}${result.versions_imported ? ` with ${result.versions_imported} version(s)` : ''}${result.warnings ? ` · ${result.warnings.length} note(s): ${result.warnings[0]}` : ''}`);
+      else if (t === 'save_version') toast(`Saved version “${result.version.name}”`);
+      else if (t === 'restore_version') toast(`Restored “${result.version.name}” (undo to go back)`);
+    }
     if (pending) return;
     pending = requestAnimationFrame(() => {
       pending = 0;
@@ -743,6 +913,36 @@ function buildUI({ state, schema, act, reset, snapshotObs, describeApi, identity
     $('seed').value = state.seed;
     $('obs-step').textContent = `step ${state.step}`;
     $('describe-text').textContent = describeFace(schema, state.params);
+    $('undo').disabled = !state.undo.length;
+    $('redo').disabled = !state.redo.length;
+    const vl = $('ver-list');
+    const sig = JSON.stringify(state.versions.map((v) => [v.id, v.name]));
+    if (vl.dataset.sig !== sig) {
+      vl.dataset.sig = sig;
+      vl.replaceChildren(...state.versions.slice().reverse().map((v) => {
+        const li = document.createElement('li');
+        const n = document.createElement('span');
+        n.className = 'vn';
+        n.textContent = v.name;
+        n.title = `${v.name}${v.identity.name ? ` · ${v.identity.name}` : ''} · saved ${new Date(v.saved_at).toLocaleString()}`;
+        const t = document.createElement('span');
+        t.className = 'vt';
+        t.textContent = `#${v.id}`;
+        const r = document.createElement('button');
+        r.className = 'mini';
+        r.textContent = 'Restore';
+        r.dataset.ver = v.id;
+        const d = document.createElement('button');
+        d.className = 'mini';
+        d.textContent = '✕';
+        d.title = 'Delete version';
+        d.setAttribute('aria-label', `Delete version ${v.name}`);
+        d.dataset.ver = v.id;
+        d.dataset.op = 'del';
+        li.append(n, t, r, d);
+        return li;
+      }));
+    }
     if (!$('tab-agent').hidden) $('sim-state').textContent = JSON.stringify(snapshotObs({ compact: true }), null, 2);
   }
 
@@ -805,6 +1005,62 @@ function buildUI({ state, schema, act, reset, snapshotObs, describeApi, identity
   $('task').addEventListener('change', () => reset($('seed').value, $('task').value));
   $('randomize').addEventListener('click', () => act({ type: 'randomize' }, 'human'));
   $('undo').addEventListener('click', () => act({ type: 'undo' }, 'human'));
+  $('redo').addEventListener('click', () => act({ type: 'redo' }, 'human'));
+  const importText = (text) => {
+    let card;
+    try {
+      card = JSON.parse(text);
+    } catch (err) {
+      return act({ type: 'import', card: text }, 'human');
+    }
+    return act({ type: 'import', card }, 'human');
+  };
+  const importFile = (file) => {
+    if (!file) return;
+    if (file.size > 5e6) return act({ type: 'import', card: 'file too large' }, 'human');
+    file.text().then(importText);
+  };
+  $('import').addEventListener('click', () => $('import-file').click());
+  $('import-file').addEventListener('change', (e) => {
+    importFile(e.target.files[0]);
+    e.target.value = '';
+  });
+  const stage = $('face');
+  stage.addEventListener('dragover', (e) => {
+    if (![...(e.dataTransfer?.types || [])].includes('Files')) return;
+    e.preventDefault();
+    stage.classList.add('dropping');
+  });
+  stage.addEventListener('dragleave', () => stage.classList.remove('dropping'));
+  stage.addEventListener('drop', (e) => {
+    e.preventDefault();
+    stage.classList.remove('dropping');
+    importFile(e.dataTransfer?.files?.[0]);
+  });
+  document.addEventListener('keydown', (e) => {
+    const t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) act({ type: 'undo' }, 'human');
+    else if ((k === 'z' && e.shiftKey) || k === 'y') act({ type: 'redo' }, 'human');
+    else return;
+    e.preventDefault();
+  });
+  const saveVersion = () => {
+    act({ type: 'save_version', name: $('ver-name').value.trim() || undefined }, 'human');
+    $('ver-name').value = '';
+  };
+  $('ver-save').addEventListener('click', saveVersion);
+  $('ver-name').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') saveVersion();
+  });
+  $('ver-list').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-ver]');
+    if (!b) return;
+    const id = Number(b.dataset.ver);
+    act({ type: b.dataset.op === 'del' ? 'delete_version' : 'restore_version', version: id }, 'human');
+  });
   $('submit').addEventListener('click', () => act({ type: 'submit' }, 'human'));
   $('export').addEventListener('click', () => {
     const card = identityCard();

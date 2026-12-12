@@ -128,7 +128,6 @@ font-size: 0.75rem;
 .stage { display: block; background: var(--bg); overflow: hidden; position: relative; }
 [hidden] { display: none !important; }
 #stage-bg { position: absolute; inset: 0; }
-#stage-fade { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 #face { position: absolute; inset: 0; }
 #face canvas.view { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; cursor: grab; }
 #face canvas.view:active { cursor: grabbing; }
@@ -146,6 +145,16 @@ font-size: 0.75rem;
   overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; justify-content: safe center;
 }
 .expr-bar::-webkit-scrollbar { display: none; }
+.view-tools {
+  position: absolute; right: 10px; top: 82px; z-index: 5; display: grid; gap: 0.3rem;
+}
+.view-tools button {
+  width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border-radius: 8px;
+  background: rgba(7, 10, 15, 0.78); backdrop-filter: blur(6px);
+}
+.view-tools button.on { border-color: var(--accent); color: var(--accent); }
+.view-tools svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#face.panning canvas.view { cursor: move; }
 .chip { flex: none; pointer-events: auto; font-size: 0.66rem; padding: 0.2rem 0.5rem; border-radius: 99px; background: rgba(7, 10, 15, 0.72); }
 .chip.on { border-color: var(--accent); color: var(--accent); }
 .say { display: flex; gap: 0.4rem; }
@@ -198,6 +207,15 @@ details.group[open] > summary { color: var(--text); border-bottom: 1px solid var
   border: 1px solid var(--border); border-radius: 6px; padding: 0.4rem 0.5rem; resize: vertical;
 }
 .mini { font-size: 0.72rem; padding: 0.25rem 0.5rem; }
+.ver-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
+.ver-list li { display: flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; }
+.ver-list li .vn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ver-list li .vt { color: var(--muted, #8a8f98); font-size: 0.68rem; }
+.ver-list li button { padding: 0.15rem 0.45rem; }
+#face.dropping { outline: 2px dashed #3ddc84; outline-offset: -8px; }
+button:disabled { opacity: 0.45; cursor: default; }
+.toast { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); max-width: min(90%, 520px); background: rgba(16,18,22,.92); border: 1px solid #3ddc84; color: #e8eaed; font-size: .75rem; padding: .45rem .75rem; border-radius: 8px; z-index: 6; pointer-events: none; }
+.toast.bad { border-color: #ff6b6b; }
 #console-input {
   width: 100%; min-height: 76px; resize: vertical; font-family: var(--mono); font-size: 0.74rem;
   color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem;
@@ -273,11 +291,14 @@ html, body { height: auto; min-height: 100%; }
     <input id="seed" type="number" min="0" step="1" value="1" aria-label="Seed" />
     <button id="new-episode" class="primary">New episode</button>
     <button id="randomize">Randomize</button>
-    <button id="undo">Undo</button>
+    <button id="undo" title="Undo (Ctrl/Cmd+Z)">Undo</button>
+    <button id="redo" title="Redo (Ctrl/Cmd+Shift+Z or Ctrl+Y)">Redo</button>
     <button id="submit">Submit</button>
     <button id="snap">Save PNG</button>
     <button id="sheet">Contact sheet</button>
-    <button id="export">Export JSON</button>
+    <button id="export" title="Download this face (with saved versions) as JSON">Export JSON</button>
+    <button id="import" title="Load a face JSON (or drop one on the face)">Import</button>
+    <input id="import-file" type="file" accept=".json,application/json" hidden />
   </div>
 </header>
 <main class="layout">
@@ -290,14 +311,19 @@ html, body { height: auto; min-height: 100%; }
     </div>
     <div id="stage-bg"></div>
     <div id="face" role="img" aria-label="Rendered 3D face"><canvas id="view" class="view" data-drag></canvas></div>
-    <div id="stage-fade"></div>
     <div id="loading">Loading…</div>
     <a class="made-with" href="https://www.anthropic.com/claude" target="_blank" rel="noopener" title="This simulator was designed and built by Claude, an AI model by Anthropic">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#e8916f" d="M12 1.5l1.9 7.1 6.6-3.3-4.4 5.9 7.1 1.9-7.1 1.6 4.4 6-6.6-3.4L12 22.5l-1.9-7.2-6.6 3.4 4.4-6L.8 11.1l7.1-1.9-4.4-5.9 6.6 3.3z"/></svg>
       made with <b>Claude</b></a>
+    <div class="view-tools" role="toolbar" aria-label="View">
+      <button type="button" id="tool-orbit" class="on" title="Rotate (drag)" aria-label="Rotate tool" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></button>
+      <button type="button" id="tool-pan" title="Pan (drag) · also right-drag, shift-drag, arrow keys or two fingers" aria-label="Pan tool" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg></button>
+      <button type="button" id="tool-center" title="Re-center the view" aria-label="Re-center view"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+    </div>
     <div class="expr-bar" id="expr-chips" aria-label="Expressions"></div>
     <div id="identity" class="identity" hidden><b id="id-name"></b><span id="id-statement"></span></div>
     <div class="ep-badge" id="ep-badge"></div>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   </section>
   <aside class="controls">
     <div class="tabs">
@@ -321,7 +347,15 @@ html, body { height: auto; min-height: 100%; }
           <summary>Talk</summary>
           <div class="group-body">
             <div class="say"><input id="say-input" type="text" maxlength="2000" value="Hello! I designed this face myself." aria-label="Text to lip-sync" /><button id="say-btn" class="mini">Speak</button></div>
-            <p class="note">Lip-sync animation only; no audio. Drag the face to orbit, scroll to zoom.</p>
+            <p class="note">Lip-sync animation only; no audio. Drag to rotate, scroll to zoom; use the pan tool (or right-drag, shift-drag, arrow keys) to move the face, and re-center to reset.</p>
+          </div>
+        </details>
+        <details class="group" open>
+          <summary>Versions</summary>
+          <div class="group-body">
+            <div class="say"><input id="ver-name" type="text" maxlength="60" placeholder="Version name (optional)" aria-label="Version name" /><button id="ver-save" class="mini">Save</button></div>
+            <ul id="ver-list" class="ver-list"></ul>
+            <p class="note" id="ver-note">Save snapshots to compare and come back to. They last while this page is open and are included in Export JSON, so Import brings them back.</p>
           </div>
         </details>
         <details class="group">
@@ -371,6 +405,8 @@ html, body { height: auto; min-height: 100%; }
         <p class="note"><b>self_portrait</b> (default): design the face you want, <code>set_identity</code> with a name and statement, then <code>submit</code>.<br /><b>free</b>: start from a seeded random person and design anything.<br /><b>match</b>: a seeded target is described only in words. Each action returns the change in similarity as reward; <code>submit</code> returns the final score (0–1).</p>
         <p class="section-title">Possibility space</p>
         <p class="note">114 continuous anatomical sliders (MakeHuman's head, face, ear, neck and feature modifiers), plus identity, skin, hair and style choices: 19 hair styles × 22 colours × 9 beards × 9 eye colours × 7 glasses × 17 expressions alone give over 70 million combinations before any slider moves. <b>Randomize</b> samples a plausible person from any seed.</p>
+        <p class="section-title">History, versions, files</p>
+        <p class="note"><b>Undo / Redo</b> (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z) step through every change. <b>Versions</b> save named snapshots you can restore at any time. <b>Export JSON</b> downloads the face with its versions; <b>Import</b> (or drop a .json file on the face) loads it back. Agents use <code>redo</code>, <code>save_version</code>, <code>restore_version</code>, <code>delete_version</code> and <code>import</code>.</p>
         <p class="section-title">Made with Claude</p>
         <p class="note">This simulator (the morph engine, skin and eye shaders, strand-hair generator, accessories, agent API and this page) was designed and written by <b>Claude</b>, an AI model made by Anthropic, for phygineer.com. It is built for models like Claude to use.</p>
         <p class="section-title">Credits</p>

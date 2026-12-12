@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -12,6 +12,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { buildSampleZips } from '../scripts/pack-samples.js';
 import { BackupError, createPocketBaseBackup } from '../src/bundle-backup.js';
 import { createBundleStore, unpackZip } from '../src/bundles.js';
+import { createBuiltinSims } from '../src/builtin-sims.js';
 import { createApp } from '../src/app.js';
 import {
   loginPocketBaseAdmin,
@@ -282,12 +283,19 @@ describe('app routes and /rest', () => {
   let server;
   let baseUrl;
   let bundleDir;
+  let builtinDir;
   const backup = createMemoryBackup();
   const authHeader = { Authorization: 'Bearer pb-valid-token' };
 
   before(async () => {
     bundleDir = await mkdtemp(path.join(os.tmpdir(), 'phygineer-bundles-'));
+    builtinDir = await mkdtemp(path.join(os.tmpdir(), 'phygineer-builtin-'));
+    await mkdir(path.join(builtinDir, 'builtin-sim'));
+    await writeFile(path.join(builtinDir, 'builtin-sim', 'index.html'), '<h1>Built in</h1><script src="app.js"></script>');
+    await writeFile(path.join(builtinDir, 'builtin-sim', 'app.js'), 'console.log(1)');
+    await writeFile(path.join(builtinDir, 'secret.txt'), 'outside any slug');
     const app = createApp({
+      builtinSims: createBuiltinSims({ rootDir: builtinDir }),
       bundles: createBundleStore({ rootDir: bundleDir }),
       bundleBackup: backup,
       checkDb: async () => 'unconfigured',
@@ -321,6 +329,7 @@ describe('app routes and /rest', () => {
       server.close((err) => (err ? reject(err) : resolve()));
     });
     await rm(bundleDir, { recursive: true, force: true });
+    await rm(builtinDir, { recursive: true, force: true });
   });
 
   it('serves landing, category, experiment, about, support, and admin pages with client modules', async () => {
@@ -647,6 +656,57 @@ describe('app routes and /rest', () => {
     assert.ok(existsSync(path.join(bundleDir, String(exp.id))));
     await fetch(`${baseUrl}/rest/experiments/${exp.id}`, { method: 'DELETE', headers: authHeader });
     assert.ok(!existsSync(path.join(bundleDir, String(exp.id))));
+  });
+
+  it('serves built-in simulations sandboxed, lets an upload override them, and hides them with the experiment', async () => {
+    const createRes = await fetch(`${baseUrl}/rest/experiments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeader },
+      body: JSON.stringify({ category_id: 1, title: 'Builtin Sim' }),
+    });
+    const exp = await createRes.json();
+    assert.equal(exp.slug, 'builtin-sim');
+
+    const detail = await (await fetch(`${baseUrl}/rest/experiments/builtin-sim`)).json();
+    assert.equal(detail.builtin_sim, true);
+    assert.ok(!detail.bundle_entry);
+    assert.equal((await (await fetch(`${baseUrl}/rest/experiments/zip-sim`)).json()).builtin_sim ?? false, false);
+
+    const redirect = await fetch(`${baseUrl}/experiments/builtin-sim/sim`, { redirect: 'manual' });
+    assert.equal(redirect.status, 302);
+    assert.equal(redirect.headers.get('location'), '/experiments/builtin-sim/sim/index.html');
+
+    const page = await fetch(`${baseUrl}/experiments/builtin-sim/sim/index.html`);
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get('content-security-policy'), /^sandbox allow-scripts/);
+    assert.match(await page.text(), /Built in/);
+    assert.equal((await fetch(`${baseUrl}/experiments/builtin-sim/sim/app.js`)).status, 200);
+    assert.equal((await fetch(`${baseUrl}/experiments/builtin-sim/sim/missing.js`)).status, 404);
+    assert.equal((await fetch(`${baseUrl}/experiments/builtin-sim/sim/..%2Fsecret.txt`)).status, 404);
+    assert.equal((await fetch(`${baseUrl}/experiments/builtin-sim/sim/..%2F..%2Fpackage.json`)).status, 404);
+
+    // An upload takes precedence over the built-in copy; removing it falls back again.
+    const up = await fetch(`${baseUrl}/rest/experiments/${exp.id}/bundle`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'text/html', 'X-Filename': 'sim.html', ...authHeader },
+      body: '<h1>Uploaded</h1>',
+    });
+    assert.equal(up.status, 200);
+    assert.match(await (await fetch(`${baseUrl}/experiments/builtin-sim/sim/index.html`)).text(), /Uploaded/);
+    assert.equal((await fetch(`${baseUrl}/experiments/builtin-sim/sim/app.js`)).status, 404);
+    await fetch(`${baseUrl}/rest/experiments/${exp.id}/bundle`, { method: 'DELETE', headers: authHeader });
+    assert.match(await (await fetch(`${baseUrl}/experiments/builtin-sim/sim/index.html`)).text(), /Built in/);
+
+    // Hidden experiments do not serve their built-in simulation either.
+    await fetch(`${baseUrl}/rest/experiments/${exp.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', ...authHeader },
+      body: JSON.stringify({ enabled: false }),
+    });
+    assert.equal((await fetch(`${baseUrl}/experiments/builtin-sim/sim/index.html`)).status, 404);
+    assert.equal((await fetch(`${baseUrl}/experiments/builtin-sim/sim`, { redirect: 'manual' })).status, 404);
+
+    await fetch(`${baseUrl}/rest/experiments/${exp.id}`, { method: 'DELETE', headers: authHeader });
   });
 
   it('backs uploads up to PocketBase and restores them after the files are wiped', async () => {

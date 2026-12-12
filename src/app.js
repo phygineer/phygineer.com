@@ -2,6 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { createPocketBaseBackup } from './bundle-backup.js';
+import { createBuiltinSims } from './builtin-sims.js';
 import { createBundleService } from './bundle-service.js';
 import { createBundleStore } from './bundles.js';
 import { checkDb as defaultCheckDb } from './db.js';
@@ -62,6 +63,7 @@ export function createApp({
   verifyAdmin,
   bundles = createBundleStore(),
   bundleBackup = createPocketBaseBackup(),
+  builtinSims = createBuiltinSims(),
   mcp = {},
 } = {}) {
   const app = express();
@@ -82,7 +84,7 @@ export function createApp({
     res.redirect(307, '/rest/health');
   });
 
-  const apiRouter = createApiRouter(repo, { checkDb, checkDbReady, loginAdmin, verifyAdmin, bundleService });
+  const apiRouter = createApiRouter(repo, { checkDb, checkDbReady, loginAdmin, verifyAdmin, bundleService, builtinSims });
   app.use('/rest', apiRouter);
 
   // MCP tools dispatch to the API in-process through a separate app that holds only /rest: the
@@ -112,12 +114,14 @@ export function createApp({
     res.sendFile(path.join(publicDir, 'category.html'));
   });
 
-  // Uploaded simulation bundles. Hidden experiments (or hidden categories) are not served.
+  // Uploaded simulation bundles, or the built-in simulation when there is no upload.
+  // Hidden experiments (or hidden categories) are not served.
   app.get('/experiments/:slug/sim', async (req, res, next) => {
     try {
       const exp = await repo.getExperiment(req.params.slug);
-      if (!exp?.bundle_entry) return res.status(404).json({ error: 'Not found' });
-      return res.redirect(302, `/experiments/${encodeURIComponent(exp.slug)}/sim/${encodePath(exp.bundle_entry)}`);
+      const entry = exp?.bundle_entry || (exp && builtinSims.has(exp.slug) ? 'index.html' : null);
+      if (!entry) return res.status(404).json({ error: 'Not found' });
+      return res.redirect(302, `/experiments/${encodeURIComponent(exp.slug)}/sim/${encodePath(entry)}`);
     } catch (err) {
       return next(err);
     }
@@ -126,7 +130,14 @@ export function createApp({
   app.get('/experiments/:slug/sim/*file', async (req, res, next) => {
     try {
       const exp = await repo.getExperiment(req.params.slug);
-      if (!exp?.bundle_entry) return res.status(404).json({ error: 'Not found' });
+      if (!exp) return res.status(404).json({ error: 'Not found' });
+      if (!exp.bundle_entry) {
+        const builtin = builtinSims.resolve(exp.slug, req.params.file.join('/'));
+        if (!builtin) return res.status(404).json({ error: 'Not found' });
+        return res.sendFile(builtin, { headers: SIM_HEADERS }, (err) => {
+          if (err && !res.headersSent) res.status(404).json({ error: 'Not found' });
+        });
+      }
 
       const filePath = bundleService.resolve(exp.id, req.params.file.join('/'));
       if (!filePath) return res.status(404).json({ error: 'Not found' });

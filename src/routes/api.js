@@ -240,6 +240,7 @@ export function createApiRouter(
     loginAdmin = loginPocketBaseAdmin,
     verifyAdmin = verifyPocketBaseAdmin,
     bundleService,
+    builtinSims = { has: () => false },
   } = {},
 ) {
   const router = express.Router();
@@ -436,7 +437,7 @@ export function createApiRouter(
         includeHidden: req.includeHidden,
       });
       if (!experiment) return res.status(404).json({ error: 'Experiment not found' });
-      return res.json(experiment);
+      return res.json({ ...experiment, builtin_sim: builtinSims.has(experiment.slug) });
     } catch (err) {
       return next(err);
     }

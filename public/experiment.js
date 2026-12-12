@@ -30,9 +30,12 @@ if (document.fullscreenEnabled && fsBtn) {
  * Show an uploaded simulation in a sandboxed iframe. No allow-same-origin: its scripts get an
  * opaque origin and cannot read this site's storage or call the API with admin credentials.
  */
-function mountBundle(exp) {
-  const entryPath = exp.bundle_entry.split('/').map(encodeURIComponent).join('/');
-  const version = exp.bundle_updated_at ? `?v=${encodeURIComponent(new Date(exp.bundle_updated_at).getTime())}` : '';
+function mountBundle(exp, entry = exp.bundle_entry) {
+  const entryPath = entry.split('/').map(encodeURIComponent).join('/');
+  const version =
+    exp.bundle_entry && exp.bundle_updated_at
+      ? `?v=${encodeURIComponent(new Date(exp.bundle_updated_at).getTime())}`
+      : '';
   const frame = document.createElement('iframe');
   frame.className = 'sim-frame';
   frame.title = `${exp.title} simulation`;
@@ -91,6 +94,9 @@ async function loadExperiment() {
       mount(workspaceEl, exp);
     } else if (exp.bundle_entry) {
       mountBundle(exp);
+    } else if (exp.builtin_sim) {
+      // Ships with the site in builtin-sims/<slug>/ and is served sandboxed like an upload.
+      mountBundle(exp, 'index.html');
     } else {
       workspaceEl.innerHTML = `
         <div class="placeholder-lab fs-placeholder">

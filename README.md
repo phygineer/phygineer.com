@@ -60,6 +60,10 @@ An importable zip holds the simulation files plus `experiment.json` (a wrapping 
 
 `title` and `category` (an existing category slug) are required. Leave out `name` and the experiment gets the category's next code. A zip whose `slug` already exists updates that experiment. Paths in the zip are relative to `index.html`. Uploaded pages run in a sandbox: they can load their own files and CDN scripts, but cannot use cookies, `localStorage` or the site's API.
 
+### Built-in simulations
+
+A simulation can also ship with the site: put it in `builtin-sims/<slug>/index.html` (plus any assets), where `<slug>` is the experiment's slug. It is served from `/experiments/<slug>/sim/…` with the same sandbox headers as an upload, only while the experiment is visible, and the API marks the experiment with `builtin_sim: true`. An uploaded simulation for the same experiment takes precedence, so a built-in one can be overridden from the admin console without a deploy.
+
 Sample experiments are kept locally in `sample-experiments/` (git-ignored). Run `npm run samples:pack` to build them into `sample-experiments/dist/*.zip`.
 
 ## MCP (manage the catalog from Claude)

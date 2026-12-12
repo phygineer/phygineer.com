@@ -1,0 +1,37 @@
+
+/* Mobile layer: the page scrolls inside the site's frame, canvases never trap swipes,
+and controls are sized for fingers. */
+body { overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+.layout { min-height: 0; }
+canvas.drag { touch-action: none; }
+.m-touch {
+position: absolute; right: 8px; top: 8px; z-index: 5;
+font-family: var(--mono); font-size: 0.72rem; line-height: 1;
+padding: 0.55rem 0.7rem; min-height: 36px; border-radius: 999px;
+background: rgba(7, 10, 15, 0.86); color: var(--muted); border: 1px solid var(--border);
+}
+.m-touch.on { color: var(--accent); border-color: var(--accent); background: rgba(34, 197, 94, 0.14); }
+.m-zoom { position: absolute; right: 8px; bottom: 8px; z-index: 5; display: flex; gap: 6px; }
+.m-zoom button { min-width: 38px; min-height: 38px; padding: 0; font-size: 1rem; background: rgba(7, 10, 15, 0.86); }
+.m-err {
+position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 50; padding: 0.6rem 0.8rem;
+font-family: var(--mono); font-size: 0.72rem; color: #fecaca; background: #3f0d0d;
+border: 1px solid #ef4444; border-radius: 8px;
+}
+@media (pointer: coarse) {
+button, select { min-height: 40px; padding: 0.5rem 0.8rem; }
+.tab-btn, .mode-btn, .preset-btn { min-height: 38px; }
+input[type="range"] { height: 30px; }
+.check { min-height: 34px; }
+.check input { width: 20px; height: 20px; }
+.tank-hud, .canvas-hint { display: none; }
+}
+@media (max-width: 900px) {
+html, body { height: auto; min-height: 100%; }
+.layout { display: block !important; }
+.stage { display: flex !important; flex-direction: column; gap: 1px; height: auto !important; min-height: 0 !important; }
+.stage > * { flex: none !important; min-height: 0 !important; }
+.controls { border-left: 0 !important; border-top: 1px solid var(--border); overflow: visible !important; }
+.bar { padding: 0.55rem 0.75rem; }
+.bar h1 { font-size: 0.98rem; }
+}

@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Face Designer — Agent Simulator</title>
+<title>Face Designer 3D — Agent Simulator · made with Claude</title>
+<meta name="generator" content="Claude (Anthropic)" />
 <style>
 :root {
 --bg: #070a0f;
@@ -123,10 +124,36 @@ font-size: 0.75rem;
 }
 </style>
 <style>
-.layout { grid-template-columns: minmax(0, 1fr) 340px; }
-.stage { display: block; background: var(--bg); overflow: hidden; }
-#face { position: absolute; inset: 0; display: grid; place-items: center; padding: 12px; }
-#face svg { width: auto; height: 100%; max-width: 100%; max-height: 100%; aspect-ratio: 400 / 460; border-radius: 12px; }
+.layout { grid-template-columns: minmax(0, 1fr) 360px; }
+.stage { display: block; background: var(--bg); overflow: hidden; position: relative; }
+[hidden] { display: none !important; }
+#stage-bg { position: absolute; inset: 0; }
+#stage-fade { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+#face { position: absolute; inset: 0; }
+#face canvas.view { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; cursor: grab; }
+#face canvas.view:active { cursor: grabbing; }
+#loading { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--mono); font-size: 0.8rem; color: var(--muted); z-index: 3; }
+.made-with {
+  position: absolute; right: 10px; top: 10px; z-index: 5; display: inline-flex; align-items: center; gap: 0.4rem;
+  padding: 0.32rem 0.62rem 0.32rem 0.45rem; border-radius: 99px; border: 1px solid rgba(217, 119, 87, 0.55);
+  background: rgba(20, 14, 12, 0.78); color: #f3d6cb; font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.02em;
+  text-decoration: none; backdrop-filter: blur(6px);
+}
+.made-with svg { width: 15px; height: 15px; }
+.made-with b { color: #e8916f; font-weight: 600; }
+.expr-bar {
+  position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 4; display: flex; gap: 0.3rem; flex-wrap: nowrap;
+  overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; justify-content: safe center;
+}
+.expr-bar::-webkit-scrollbar { display: none; }
+.chip { flex: none; pointer-events: auto; font-size: 0.66rem; padding: 0.2rem 0.5rem; border-radius: 99px; background: rgba(7, 10, 15, 0.72); }
+.chip.on { border-color: var(--accent); color: var(--accent); }
+.say { display: flex; gap: 0.4rem; }
+.say input { flex: 1; min-width: 0; font: inherit; font-size: 0.8rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 0.35rem 0.5rem; }
+details.group.sub { background: var(--surface); }
+.credit-list { margin: 0; padding-left: 1.1rem; font-size: 0.78rem; line-height: 1.55; color: var(--muted); }
+.credit-list b { color: var(--text); }
+#describe-text { font-size: 0.78rem; line-height: 1.5; color: var(--text); margin: 0; }
 .target-card {
   position: absolute; left: 10px; top: 10px; z-index: 4; max-width: min(360px, 46%);
   padding: 0.65rem 0.75rem; border-radius: 10px; border: 1px solid var(--border);
@@ -138,14 +165,14 @@ font-size: 0.75rem;
 .meter i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.25s; }
 .meter-label { margin-top: 0.3rem; font-family: var(--mono); font-size: 0.7rem; color: var(--muted); }
 .identity {
-  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 4; max-width: min(520px, 90%);
+  position: absolute; left: 50%; bottom: 52px; transform: translateX(-50%); z-index: 4; max-width: min(520px, 90%);
   padding: 0.5rem 0.8rem; border-radius: 10px; border: 1px solid var(--border); background: rgba(7, 10, 15, 0.86);
   text-align: center; font-size: 0.78rem; line-height: 1.45; display: grid; gap: 0.15rem;
 }
 .identity b { font-family: var(--mono); color: var(--accent); font-size: 0.8rem; }
 .identity span { color: var(--muted); }
 .ep-badge {
-  position: absolute; right: 10px; bottom: 10px; z-index: 4; font-family: var(--mono); font-size: 0.68rem;
+  position: absolute; right: 10px; top: 46px; z-index: 4; font-family: var(--mono); font-size: 0.68rem;
   color: var(--muted); background: rgba(7, 10, 15, 0.8); padding: 0.3rem 0.55rem; border-radius: 99px; border: 1px solid var(--border);
 }
 .tabs { display: flex; gap: 0.35rem; }
@@ -235,7 +262,7 @@ html, body { height: auto; min-height: 100%; }
 <header class="bar">
   <div>
     <div class="kicker">SIMULATORS · AGENT ENVIRONMENT</div>
-    <h1>Face Designer</h1>
+    <h1>Face Designer <span style="color:var(--muted);font-weight:400">3D</span></h1>
   </div>
   <div class="actions">
     <select id="task" aria-label="Task">
@@ -248,6 +275,8 @@ html, body { height: auto; min-height: 100%; }
     <button id="randomize">Randomize</button>
     <button id="undo">Undo</button>
     <button id="submit">Submit</button>
+    <button id="snap">Save PNG</button>
+    <button id="sheet">Contact sheet</button>
     <button id="export">Export JSON</button>
   </div>
 </header>
@@ -259,7 +288,14 @@ html, body { height: auto; min-height: 100%; }
       <div class="meter"><i id="sim-meter"></i></div>
       <div class="meter-label" id="sim-label">similarity —</div>
     </div>
-    <div id="face" role="img" aria-label="Rendered face"></div>
+    <div id="stage-bg"></div>
+    <div id="face" role="img" aria-label="Rendered 3D face"><canvas id="view" class="view" data-drag></canvas></div>
+    <div id="stage-fade"></div>
+    <div id="loading">Loading…</div>
+    <a class="made-with" href="https://www.anthropic.com/claude" target="_blank" rel="noopener" title="This simulator was designed and built by Claude, an AI model by Anthropic">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#e8916f" d="M12 1.5l1.9 7.1 6.6-3.3-4.4 5.9 7.1 1.9-7.1 1.6 4.4 6-6.6-3.4L12 22.5l-1.9-7.2-6.6 3.4 4.4-6L.8 11.1l7.1-1.9-4.4-5.9 6.6 3.3z"/></svg>
+      made with <b>Claude</b></a>
+    <div class="expr-bar" id="expr-chips" aria-label="Expressions"></div>
     <div id="identity" class="identity" hidden><b id="id-name"></b><span id="id-statement"></span></div>
     <div class="ep-badge" id="ep-badge"></div>
   </section>
@@ -281,6 +317,17 @@ html, body { height: auto; min-height: 100%; }
               <textarea id="id-statement-input" maxlength="280" rows="3" placeholder="Why this face?"></textarea></div>
           </div>
         </details>
+        <details class="group" open>
+          <summary>Talk</summary>
+          <div class="group-body">
+            <div class="say"><input id="say-input" type="text" maxlength="2000" value="Hello! I designed this face myself." aria-label="Text to lip-sync" /><button id="say-btn" class="mini">Speak</button></div>
+            <p class="note">Lip-sync animation only; no audio. Drag the face to orbit, scroll to zoom.</p>
+          </div>
+        </details>
+        <details class="group">
+          <summary>Description</summary>
+          <div class="group-body"><p id="describe-text"></p></div>
+        </details>
         <div id="groups" style="display:grid;gap:0.6rem"></div>
       </div>
     </div>
@@ -294,7 +341,7 @@ html, body { height: auto; min-height: 100%; }
         </p>
         <div class="control">
           <label for="console-input"><span>Command console</span><span>JSON or text</span></label>
-          <textarea id="console-input" spellcheck="false" placeholder='set eye_color blue&#10;{"type":"set_many","values":{"hair_style":"curly","age":0.7}}&#10;observe'></textarea>
+          <textarea id="console-input" spellcheck="false" placeholder='set iris_color green&#10;expression smile&#10;speak Hello there&#10;{"type":"set_many","values":{"hair_style":"long_wavy","age":34}}&#10;observe'></textarea>
           <div style="display:flex;gap:0.4rem">
             <button id="console-run" class="primary">Run</button>
             <button id="console-describe" class="mini">describe</button>
@@ -319,1211 +366,24 @@ html, body { height: auto; min-height: 100%; }
     <div class="tab" id="tab-about" hidden>
       <div style="display:grid;gap:0.7rem">
         <p class="section-title">What this is</p>
-        <p class="note">A character creator for language models: a place for a model to design <b>its own face</b>. Every visual feature is a named, typed parameter, so an agent designs with structured actions and reads back structured state plus a plain-English description. Expression can be changed at any time, so the face can react live while the model talks.</p>
+        <p class="note">A photoreal 3D character creator for language models: a place for an AI model to design <b>its own face</b>. Over 160 named, typed parameters cover anatomy, skin, eyes, hair, facial hair, makeup, accessories, clothing, lighting and camera, so an agent designs with structured actions and reads back structured state, a plain-English description and rendered images it can look at. The face stays alive after it is designed: expressions, 34 facial action units, gaze and lip-synced speech can change at any time.</p>
         <p class="section-title">Tasks</p>
-        <p class="note"><b>self_portrait</b> (default): design the face you want to have, then <code>set_identity</code> with a name and a short statement, and <code>submit</code>. The result is an avatar card (SVG + JSON).<br /><b>free</b>: design anything; <code>submit</code> ends the episode.<br /><b>match</b>: a seeded target face is described only in words. Each action returns the change in similarity as reward; <code>submit</code> returns the final score (0–1).</p>
-        <p class="section-title">Scoring</p>
-        <p class="note">Similarity = mean over all parameters of 1 − |a − b| / range for sliders, and 1 or 0 for choices. Words map to ranges: “low” ≈ 0–0.33, “medium” ≈ 0.33–0.67, “high” ≈ 0.67–1, so a perfect score needs fine-tuning past the description, using the reward signal.</p>
-        <p class="section-title">Determinism</p>
-        <p class="note">Episodes are seeded (mulberry32). The same seed and task always give the same starting face and target, so different models can be compared on identical episodes.</p>
+        <p class="note"><b>self_portrait</b> (default): design the face you want, <code>set_identity</code> with a name and statement, then <code>submit</code>.<br /><b>free</b>: start from a seeded random person and design anything.<br /><b>match</b>: a seeded target is described only in words. Each action returns the change in similarity as reward; <code>submit</code> returns the final score (0–1).</p>
+        <p class="section-title">Possibility space</p>
+        <p class="note">114 continuous anatomical sliders (MakeHuman's head, face, ear, neck and feature modifiers), plus identity, skin, hair and style choices: 19 hair styles × 22 colours × 9 beards × 9 eye colours × 7 glasses × 17 expressions alone give over 70 million combinations before any slider moves. <b>Randomize</b> samples a plausible person from any seed.</p>
+        <p class="section-title">Made with Claude</p>
+        <p class="note">This simulator (the morph engine, skin and eye shaders, strand-hair generator, accessories, agent API and this page) was designed and written by <b>Claude</b>, an AI model made by Anthropic, for phygineer.com. It is built for models like Claude to use.</p>
+        <p class="section-title">Credits</p>
+        <ul class="credit-list">
+          <li><b>Head mesh, shape and expression targets:</b> MakeHuman 1.x, CC0 1.0 (makehumancommunity.org)</li>
+          <li><b>Renderer:</b> three.js, MIT licence</li>
+          <li><b>Skin, eyes, hair, beards, glasses, jewellery, clothing, lighting:</b> procedural, written for this simulator</li>
+        </ul>
       </div>
     </div>
   </aside>
 </main>
-<script>
-/* Small helpers shared by the sample experiments: HiDPI canvases, sliders and an animation loop. */
-(function () {
-const styles = getComputedStyle(document.documentElement);
-function color(name) {
-return styles.getPropertyValue(name).trim();
-}
-/** Keep a canvas sized to its box at device pixel ratio. Draw in CSS pixels via state.ctx. */
-function canvas(el, onResize) {
-const ctx = el.getContext('2d');
-const state = { ctx, width: 1, height: 1 };
-function resize(notify) {
-const rect = el.getBoundingClientRect();
-const dpr = window.devicePixelRatio || 1;
-state.width = Math.max(1, rect.width);
-state.height = Math.max(1, rect.height);
-el.width = Math.round(state.width * dpr);
-el.height = Math.round(state.height * dpr);
-ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-if (notify && onResize) onResize(state);
-}
-// Size now so drawing can start; the callback runs only on later resizes (the observer also
-// fires once right away, after the experiment's own setup code has run).
-resize(false);
-new ResizeObserver(() => resize(true)).observe(el);
-return state;
-}
-/** Bind a range input (and its <output for=id>). Returns a live accessor. */
-function slider(id, onInput, format) {
-const input = document.getElementById(id);
-const out = document.querySelector(`output[for="${id}"]`);
-const fmt = format || ((v) => String(v));
-const read = () => Number(input.value);
-const show = () => {
-if (out) out.textContent = fmt(read());
-};
-input.addEventListener('input', () => {
-show();
-if (onInput) onInput(read());
-});
-show();
-return {
-get value() {
-return read();
-},
-set value(v) {
-input.value = v;
-show();
-},
-};
-}
-/** requestAnimationFrame loop. step(dt) gets seconds since last frame (0 while paused). */
-function loop(step) {
-let last = performance.now();
-let running = true;
-function frame(now) {
-const dt = Math.min(0.05, (now - last) / 1000);
-last = now;
-step(running ? dt : 0);
-requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
-return {
-get running() {
-return running;
-},
-toggle() {
-running = !running;
-last = performance.now();
-return running;
-},
-};
-}
-/** Wire a play/pause button to a loop. */
-function playButton(button, animation) {
-button.addEventListener('click', () => {
-button.textContent = animation.toggle() ? 'Pause' : 'Play';
-});
-}
-function gaussian() {
-let u = 0;
-let v = 0;
-while (u === 0) u = Math.random();
-while (v === 0) v = Math.random();
-return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
-}
-window.Lab = { color, canvas, slider, loop, playButton, gaussian };
-})();
-</script>
-<script>(function () {
-  'use strict';
-
-  /* =====================================================================
-   * Parameter schema: the single source of truth for UI, API and scoring.
-   * ===================================================================== */
-
-  const PALETTES = {
-    skin_tone: {
-      porcelain: '#f6dccb', fair: '#efc9ae', light: '#e2b28f', medium: '#c98e66',
-      olive: '#b08055', tan: '#9a6a45', brown: '#74492d', deep: '#4a2e1d',
-    },
-    hair_color: {
-      black: '#1b1716', dark_brown: '#3b2619', brown: '#6a4228', auburn: '#8a3b1f', red: '#b5481f',
-      blonde: '#d9b46a', platinum: '#ece0c0', gray: '#9a9a9a', white: '#ececec',
-      blue: '#3b6fd8', pink: '#e07bb0', green: '#3fa66a', purple: '#7b4bc4',
-    },
-    eye_color: {
-      brown: '#5a3820', hazel: '#8a6a2f', green: '#4f8a4a', blue: '#4a7fc1',
-      gray: '#7d8a96', amber: '#c08a2a', violet: '#7a5cc0',
-    },
-    lip_color: { natural: null, rose: '#c9727a', red: '#b3242f', berry: '#7a2440', nude: '#c69283', dark: '#4a2a30' },
-    outfit_color: {
-      charcoal: '#2b2f36', white: '#e8e8e8', navy: '#233a6b', red: '#a83232',
-      green: '#2f6b4a', mustard: '#c79a2b', teal: '#1f7a7a', lilac: '#9b87c9',
-    },
-    background: {
-      slate: ['#1e293b', '#0f172a'], teal: ['#115e59', '#042f2e'], sunset: ['#c2410c', '#4c1d95'],
-      lavender: ['#6d5bd0', '#2e1f6b'], mint: ['#3f8f7a', '#14382f'], paper: ['#e7e1d6', '#b9b0a0'],
-      midnight: ['#111827', '#000000'],
-    },
-  };
-
-  const P = [];
-  const num = (name, group, def, description, min = 0, max = 1) => P.push({ name, group, type: 'number', min, max, default: def, description });
-  const pick = (name, group, options, def, description) => P.push({ name, group, type: 'enum', options, default: def, description });
-
-  pick('face_shape', 'head', ['oval', 'round', 'square', 'heart', 'long'], 'oval', 'Overall outline of the face.');
-  num('face_width', 'head', 0.5, 'Narrow (0) to wide (1).');
-  num('jaw_width', 'head', 0.5, 'Narrow, tapered jaw (0) to broad jaw (1).');
-  num('chin_length', 'head', 0.5, 'Short chin (0) to long chin (1).');
-  num('ear_size', 'head', 0.4, 'Small (0) to large (1) ears.');
-  pick('skin_tone', 'head', Object.keys(PALETTES.skin_tone), 'medium', 'Skin colour.');
-
-  pick('hair_style', 'hair', ['bald', 'buzz', 'short', 'side_part', 'curly', 'long', 'bob', 'bun', 'ponytail', 'mohawk'], 'short', 'Hair style.');
-  pick('hair_color', 'hair', Object.keys(PALETTES.hair_color), 'dark_brown', 'Hair colour (also tints brows and facial hair).');
-  pick('facial_hair', 'hair', ['none', 'stubble', 'mustache', 'goatee', 'full_beard'], 'none', 'Facial hair.');
-
-  num('eye_size', 'eyes', 0.5, 'Small (0) to large (1) eyes.');
-  num('eye_spacing', 'eyes', 0.5, 'Close-set (0) to wide-set (1).');
-  num('eye_tilt', 'eyes', 0, 'Outer corners down (-1) to up (+1).', -1, 1);
-  pick('eye_color', 'eyes', Object.keys(PALETTES.eye_color), 'brown', 'Iris colour.');
-
-  num('brow_thickness', 'brows', 0.5, 'Thin (0) to thick (1) eyebrows.');
-  num('brow_height', 'brows', 0.5, 'Low (0) to high (1) above the eyes.');
-  num('brow_angle', 'brows', 0, 'Outer ends down (-1) to up (+1).', -1, 1);
-
-  pick('nose_shape', 'nose', ['straight', 'button', 'aquiline', 'wide'], 'straight', 'Nose profile.');
-  num('nose_length', 'nose', 0.5, 'Short (0) to long (1).');
-  num('nose_width', 'nose', 0.5, 'Narrow (0) to wide (1).');
-
-  num('mouth_width', 'mouth', 0.5, 'Narrow (0) to wide (1) mouth.');
-  num('lip_fullness', 'mouth', 0.5, 'Thin (0) to full (1) lips.');
-  pick('lip_color', 'mouth', Object.keys(PALETTES.lip_color), 'natural', 'Lip colour.');
-
-  num('freckles', 'details', 0, 'None (0) to many (1) freckles.');
-  num('blush', 'details', 0.2, 'No (0) to strong (1) cheek colour.');
-  num('age', 'details', 0.2, 'Young (0) to old (1): adds lines and folds.');
-  pick('glasses', 'details', ['none', 'round', 'rectangle', 'aviator'], 'none', 'Eyewear.');
-
-  pick('expression', 'expression', ['neutral', 'happy', 'sad', 'angry', 'surprised', 'smirk', 'thinking'], 'neutral', 'Facial expression. Cheap to change live while talking.');
-
-  pick('outfit_color', 'style', Object.keys(PALETTES.outfit_color), 'charcoal', 'Shirt colour.');
-  pick('background', 'style', Object.keys(PALETTES.background), 'slate', 'Portrait background.');
-
-  const BY_NAME = Object.fromEntries(P.map((p) => [p.name, p]));
-  const GROUPS = [...new Set(P.map((p) => p.group))];
-  const defaults = () => Object.fromEntries(P.map((p) => [p.name, p.default]));
-
-  /* =====================================================================
-   * Seeded randomness
-   * ===================================================================== */
-
-  function mulberry32(a) {
-    return function () {
-      a |= 0;
-      a = (a + 0x6d2b79f5) | 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-  const round2 = (v) => Math.round(v * 100) / 100;
-
-  function randomParams(rng, base, groups) {
-    const out = { ...base };
-    P.forEach((p) => {
-      if (groups && !groups.includes(p.group)) return;
-      if (p.type === 'number') out[p.name] = round2(p.min + rng() * (p.max - p.min));
-      else out[p.name] = p.options[Math.floor(rng() * p.options.length)];
-    });
-    // Keep randomized faces plausible: extras are usually absent.
-    if (!groups || groups.includes('details')) {
-      if (rng() < 0.55) out.glasses = 'none';
-      if (rng() < 0.5) out.freckles = round2(rng() * 0.15);
-    }
-    if (!groups || groups.includes('hair')) {
-      if (rng() < 0.5) out.facial_hair = 'none';
-    }
-    return out;
-  }
-
-  /* =====================================================================
-   * Colour helpers
-   * ===================================================================== */
-
-  function hexToRgb(h) {
-    const n = parseInt(h.slice(1), 16);
-    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  }
-  function rgbToHex(r, g, b) {
-    return `#${[r, g, b].map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('')}`;
-  }
-  function mix(a, b, t) {
-    const x = hexToRgb(a);
-    const y = hexToRgb(b);
-    return rgbToHex(x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t);
-  }
-  const shade = (c, t) => mix(c, '#000000', t);
-  const tint = (c, t) => mix(c, '#ffffff', t);
-  const f1 = (v) => (Math.round(v * 10) / 10).toString();
-
-  /* =====================================================================
-   * Rendering (pure function: params -> SVG string)
-   * ===================================================================== */
-
-  const EXPRESSIONS = {
-    neutral: { smile: 2, open: 0, browIn: 0, browUp: 0, lidUp: 1, lidLow: 1, smirk: 0, narrow: 1, gaze: 0 },
-    happy: { smile: 11, open: 6, browIn: 0, browUp: 3, lidUp: 1, lidLow: 0.55, smirk: 0, narrow: 1, gaze: 0 },
-    sad: { smile: -7, open: 0, browIn: 9, browUp: 0, lidUp: 0.82, lidLow: 1, smirk: 0, narrow: 0.9, gaze: 0.25 },
-    angry: { smile: -3, open: 0, browIn: -9, browUp: 0, lidUp: 0.62, lidLow: 0.9, smirk: 0, narrow: 0.85, gaze: 0 },
-    surprised: { smile: 0, open: 13, browIn: 0, browUp: 10, lidUp: 1.35, lidLow: 1.1, smirk: 0, narrow: 0.5, gaze: 0 },
-    smirk: { smile: 2, open: 0, browIn: 0, browUp: 0, lidUp: 0.9, lidLow: 0.85, smirk: 9, narrow: 1, gaze: 0 },
-    thinking: { smile: 0, open: 0, browIn: 2, browUp: 2, lidUp: 0.95, lidLow: 1, smirk: 4, narrow: 0.85, gaze: -0.5 },
-  };
-
-  const SHAPES = {
-    oval: { w: 1, ht: 1, hb: 1, jaw: 1, chin: 1, cheek: 0.97 },
-    round: { w: 1.08, ht: 0.95, hb: 0.9, jaw: 1.18, chin: 1.5, cheek: 1.0 },
-    square: { w: 1.04, ht: 0.97, hb: 0.95, jaw: 1.32, chin: 1.7, cheek: 1.0 },
-    heart: { w: 1.05, ht: 1, hb: 1.02, jaw: 0.8, chin: 0.55, cheek: 0.92 },
-    long: { w: 0.9, ht: 1.08, hb: 1.16, jaw: 0.95, chin: 1.0, cheek: 0.96 },
-  };
-
-  // Fixed point sets so freckles and stubble do not jump around between renders.
-  const FRECKLES = (() => {
-    const r = mulberry32(11);
-    return Array.from({ length: 70 }, () => [r() * 2 - 1, r(), 0.9 + r() * 0.9]);
-  })();
-  const STUBBLE = (() => {
-    const r = mulberry32(7);
-    return Array.from({ length: 520 }, () => [r() * 2 - 1, r()]);
-  })();
-
-  function closedSpline(pts) {
-    const n = pts.length;
-    let d = `M${f1(pts[0][0])} ${f1(pts[0][1])}`;
-    for (let i = 0; i < n; i += 1) {
-      const p0 = pts[(i - 1 + n) % n];
-      const p1 = pts[i];
-      const p2 = pts[(i + 1) % n];
-      const p3 = pts[(i + 2) % n];
-      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
-      const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-      d += ` C${f1(c1[0])} ${f1(c1[1])} ${f1(c2[0])} ${f1(c2[1])} ${f1(p2[0])} ${f1(p2[1])}`;
-    }
-    return `${d} Z`;
-  }
-
-  function geometry(p) {
-    const cx = 200;
-    const cy = 205;
-    const m = SHAPES[p.face_shape];
-    const W = (86 + p.face_width * 30) * m.w;
-    const Ht = 138 * m.ht;
-    const Hb = (116 + p.chin_length * 28) * m.hb;
-    const J = Math.min(W * 0.95, W * (0.5 + p.jaw_width * 0.3) * m.jaw);
-    const chinW = Math.min(J * 0.8, W * (0.13 + p.jaw_width * 0.1) * m.chin);
-    const right = [
-      [W * 0.72, -Ht * 0.8],
-      [W, -Ht * 0.25],
-      [W * m.cheek, Hb * 0.22],
-      [J, Hb * 0.66],
-      [chinW, Hb * 0.96],
-    ];
-    const pts = [[0, -Ht], ...right, [0, Hb], ...right.slice().reverse().map(([x, y]) => [-x, y])].map(([x, y]) => [cx + x, cy + y]);
-    const eyeY = cy - 6;
-    const ex = 29 + p.eye_spacing * 16;
-    const ew = 15 + p.eye_size * 9;
-    const eh = ew * 0.52;
-    const noseTop = eyeY + 8;
-    const noseBot = eyeY + 38 + p.nose_length * 22;
-    const mouthY = noseBot + 20 + p.chin_length * 8;
-    return { cx, cy, W, Ht, Hb, J, chinW, pts, eyeY, ex, ew, eh, noseTop, noseBot, mouthY, hl: cy - Ht * 0.46 };
-  }
-
-  function render(p, opts = {}) {
-    const g = geometry(p);
-    const { cx, cy, W, Ht, Hb, J, chinW, eyeY, ex, ew, eh, noseTop, noseBot, mouthY, hl } = g;
-    const e = EXPRESSIONS[p.expression];
-    const skin = PALETTES.skin_tone[p.skin_tone];
-    const skinLine = shade(skin, 0.28);
-    const hair = PALETTES.hair_color[p.hair_color];
-    const hairLine = shade(hair, 0.35);
-    const light = ['platinum', 'white', 'gray', 'blonde'].includes(p.hair_color);
-    const brow = p.hair_style === 'bald' ? shade(skin, 0.6) : light ? shade(hair, 0.35) : shade(hair, 0.1);
-    const fur = p.hair_style === 'bald' && p.hair_color === 'black' ? '#2a211c' : hair;
-    const [bg1, bg2] = PALETTES.background[p.background];
-    const outfit = PALETTES.outfit_color[p.outfit_color];
-    const id = opts.idPrefix || 'f';
-    const head = closedSpline(g.pts);
-    const out = [];
-
-    out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 460" width="400" height="460">`);
-    out.push(`<defs>
-<linearGradient id="${id}bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${bg1}"/><stop offset="1" stop-color="${bg2}"/></linearGradient>
-<radialGradient id="${id}blush"><stop offset="0" stop-color="#ff6b81" stop-opacity="1"/><stop offset="1" stop-color="#ff6b81" stop-opacity="0"/></radialGradient>
-<radialGradient id="${id}shade" cx="0.5" cy="0.35" r="0.75"><stop offset="0.6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.18"/></radialGradient>
-<clipPath id="${id}head"><path d="${head}"/></clipPath>
-</defs>`);
-    out.push(`<rect width="400" height="460" fill="url(#${id}bg)"/>`);
-
-    /* --- back hair --- */
-    const back = [];
-    const capY = cy - 18;
-    const rxC = (off) => W + off;
-    const ryC = (off) => Ht - 18 + off;
-    if (p.hair_style === 'long') {
-      back.push(`<path d="M${f1(cx - W - 12)} ${f1(capY)} C${f1(cx - W - 26)} ${f1(cy + 60)} ${f1(cx - W - 30)} ${f1(cy + Hb + 40)} ${f1(cx - W - 20)} ${f1(cy + Hb + 78)} L${f1(cx + W + 20)} ${f1(cy + Hb + 78)} C${f1(cx + W + 30)} ${f1(cy + Hb + 40)} ${f1(cx + W + 26)} ${f1(cy + 60)} ${f1(cx + W + 12)} ${f1(capY)} Z" fill="${hair}" stroke="${hairLine}" stroke-width="1.5"/>`);
-    } else if (p.hair_style === 'bob') {
-      back.push(`<path d="M${f1(cx - W - 16)} ${f1(capY)} C${f1(cx - W - 22)} ${f1(cy + 40)} ${f1(cx - W - 20)} ${f1(cy + Hb * 0.62)} ${f1(cx - W + 4)} ${f1(cy + Hb * 0.66)} L${f1(cx + W - 4)} ${f1(cy + Hb * 0.66)} C${f1(cx + W + 20)} ${f1(cy + Hb * 0.62)} ${f1(cx + W + 22)} ${f1(cy + 40)} ${f1(cx + W + 16)} ${f1(capY)} Z" fill="${hair}" stroke="${hairLine}" stroke-width="1.5"/>`);
-    } else if (p.hair_style === 'curly') {
-      for (let i = 0; i <= 16; i += 1) {
-        const a = Math.PI * (0.92 + (i / 16) * 1.16);
-        const x = cx + Math.cos(a) * (W + 14);
-        const y = capY + Math.sin(a) * (Ht - 4);
-        back.push(`<circle cx="${f1(x)}" cy="${f1(y)}" r="27" fill="${hair}" stroke="${hairLine}" stroke-width="1.2"/>`);
-      }
-      for (let i = 0; i < 6; i += 1) {
-        const s = i % 2 ? 1 : -1;
-        const y = cy - 10 + Math.floor(i / 2) * 26;
-        back.push(`<circle cx="${f1(cx + s * (W + 16))}" cy="${f1(y)}" r="22" fill="${hair}" stroke="${hairLine}" stroke-width="1.2"/>`);
-      }
-    } else if (p.hair_style === 'ponytail') {
-      back.push(`<path d="M${f1(cx + W * 0.5)} ${f1(cy - Ht + 10)} C${f1(cx + W + 70)} ${f1(cy - Ht + 20)} ${f1(cx + W + 50)} ${f1(cy + 60)} ${f1(cx + W + 26)} ${f1(cy + Hb + 30)} C${f1(cx + W + 10)} ${f1(cy + 60)} ${f1(cx + W + 20)} ${f1(cy - 40)} ${f1(cx + W * 0.6)} ${f1(cy - Ht + 40)} Z" fill="${hair}" stroke="${hairLine}" stroke-width="1.5"/>`);
-    } else if (p.hair_style === 'bun') {
-      back.push(`<circle cx="${cx}" cy="${f1(cy - Ht - 18)}" r="30" fill="${hair}" stroke="${hairLine}" stroke-width="1.5"/>`);
-      back.push(`<path d="M${f1(cx - 24)} ${f1(cy - Ht - 12)} Q${cx} ${f1(cy - Ht - 32)} ${f1(cx + 24)} ${f1(cy - Ht - 14)}" fill="none" stroke="${hairLine}" stroke-width="1.2" opacity="0.6"/>`);
-    }
-    out.push(back.join(''));
-
-    /* --- shoulders and neck --- */
-    out.push(`<path d="M20 460 Q32 392 124 380 L276 380 Q368 392 380 460 Z" fill="${outfit}" stroke="${shade(outfit, 0.3)}" stroke-width="1.5"/>`);
-    const nk = Math.max(30, J * 0.6);
-    out.push(`<path d="M${f1(cx - nk)} ${f1(cy + Hb * 0.5)} L${f1(cx - nk - 4)} 384 L${f1(cx + nk + 4)} 384 L${f1(cx + nk)} ${f1(cy + Hb * 0.5)} Z" fill="${skin}"/>`);
-    out.push(`<ellipse cx="${cx}" cy="${f1(cy + Hb + 4)}" rx="${f1(nk + 2)}" ry="14" fill="${shade(skin, 0.35)}" opacity="0.2"/>`);
-    out.push(`<path d="M${f1(cx - nk - 4)} 380 L${cx} 414 L${f1(cx + nk + 4)} 380" fill="${skin}" stroke="${shade(outfit, 0.3)}" stroke-width="1.5"/>`);
-    out.push(`<path d="M${f1(cx - nk - 16)} 380 L${cx} 424 L${f1(cx + nk + 16)} 380" fill="none" stroke="${tint(outfit, 0.15)}" stroke-width="5" stroke-linejoin="round"/>`);
-
-    /* --- ears --- */
-    const erx = 11 + p.ear_size * 8;
-    const ery = 22 + p.ear_size * 10;
-    [-1, 1].forEach((s) => {
-      const x = cx + s * W * 0.97;
-      out.push(`<ellipse cx="${f1(x)}" cy="${f1(eyeY + 12)}" rx="${f1(erx)}" ry="${f1(ery)}" fill="${skin}" stroke="${skinLine}" stroke-width="1.5"/>`);
-      out.push(`<path d="M${f1(x + s * erx * 0.35)} ${f1(eyeY + 12 - ery * 0.5)} Q${f1(x + s * erx * 0.6)} ${f1(eyeY + 12)} ${f1(x + s * erx * 0.2)} ${f1(eyeY + 12 + ery * 0.45)}" fill="none" stroke="${skinLine}" stroke-width="1.3" opacity="0.7"/>`);
-    });
-
-    /* --- head --- */
-    out.push(`<path d="${head}" fill="${skin}" stroke="${skinLine}" stroke-width="1.6"/>`);
-    out.push(`<path d="${head}" fill="url(#${id}shade)"/>`);
-
-    /* --- age lines --- */
-    const ageA = Math.max(0, (p.age - 0.25) / 0.75);
-    const nw = (9 + p.nose_width * 10) * (p.nose_shape === 'wide' ? 1.3 : p.nose_shape === 'button' ? 0.85 : 1);
-    const mw = (22 + p.mouth_width * 16) * e.narrow;
-    if (ageA > 0) {
-      const a = [];
-      for (let i = 0; i < 3; i += 1) {
-        const y = hl + 14 + i * 8;
-        a.push(`<path d="M${f1(cx - W * 0.42)} ${f1(y + 2)} Q${cx} ${f1(y - 3)} ${f1(cx + W * 0.42)} ${f1(y + 2)}"/>`);
-      }
-      [-1, 1].forEach((s) => {
-        const ox = cx + s * (ex + ew + 5);
-        a.push(`<path d="M${f1(ox)} ${f1(eyeY - 3)} l${f1(s * 7)} -4 M${f1(ox)} ${f1(eyeY + 1)} l${f1(s * 8)} 0 M${f1(ox)} ${f1(eyeY + 5)} l${f1(s * 7)} 4"/>`);
-        a.push(`<path d="M${f1(cx + s * (ex - ew * 0.6))} ${f1(eyeY + eh + 7)} Q${f1(cx + s * ex)} ${f1(eyeY + eh + 12)} ${f1(cx + s * (ex + ew * 0.6))} ${f1(eyeY + eh + 7)}"/>`);
-        a.push(`<path d="M${f1(cx + s * (nw + 6))} ${f1(noseBot - 6)} Q${f1(cx + s * (mw + 12))} ${f1(mouthY - 8)} ${f1(cx + s * (mw + 8))} ${f1(mouthY + 10)}"/>`);
-      });
-      out.push(`<g fill="none" stroke="${shade(skin, 0.4)}" stroke-width="1.3" stroke-linecap="round" opacity="${f1(0.15 + ageA * 0.6)}">${a.join('')}</g>`);
-    }
-
-    /* --- blush and freckles --- */
-    if (p.blush > 0) {
-      [-1, 1].forEach((s) => {
-        out.push(`<ellipse cx="${f1(cx + s * W * 0.56)}" cy="${f1(noseBot - 4)}" rx="24" ry="13" fill="url(#${id}blush)" opacity="${f1(p.blush * 0.55)}"/>`);
-      });
-    }
-    const nFreckles = Math.round(p.freckles * FRECKLES.length);
-    if (nFreckles) {
-      const fr = FRECKLES.slice(0, nFreckles).map(([u, v, r]) => `<circle cx="${f1(cx + u * W * 0.72)}" cy="${f1(eyeY + 16 + v * 26 + Math.abs(u) * 4)}" r="${f1(r)}"/>`);
-      out.push(`<g fill="${shade(skin, 0.38)}" opacity="0.75">${fr.join('')}</g>`);
-    }
-
-    /* --- facial hair --- */
-    const ut = 3 + p.lip_fullness * 5;
-    const lt = 4 + p.lip_fullness * 8;
-    const stache = `M${f1(cx - mw - 5)} ${f1(mouthY - 1)} Q${f1(cx - mw * 0.55)} ${f1(mouthY - 15)} ${cx} ${f1(mouthY - ut - 7)} Q${f1(cx + mw * 0.55)} ${f1(mouthY - 15)} ${f1(cx + mw + 5)} ${f1(mouthY - 1)} Q${f1(cx + mw * 0.5)} ${f1(mouthY - ut - 2)} ${cx} ${f1(mouthY - ut - 2)} Q${f1(cx - mw * 0.5)} ${f1(mouthY - ut - 2)} ${f1(cx - mw - 5)} ${f1(mouthY - 1)} Z`;
-    if (p.facial_hair === 'stubble') {
-      const dots = [];
-      STUBBLE.forEach(([u, v]) => {
-        const x = cx + u * W;
-        const y = noseBot + 2 + v * (cy + Hb - noseBot);
-        const onCheek = y < mouthY - 16 && Math.abs(x - cx) > mw + 8;
-        if (onCheek && Math.abs(x - cx) < W * 0.55) return;
-        dots.push(`<circle cx="${f1(x)}" cy="${f1(y)}" r="0.9"/>`);
-      });
-      out.push(`<g clip-path="url(#${id}head)" fill="${fur}" opacity="0.45">${dots.join('')}</g>`);
-    } else if (p.facial_hair === 'full_beard') {
-      out.push(`<path d="M${f1(cx - W - 2)} ${f1(eyeY + 18)} L${f1(cx - W * 0.82)} ${f1(noseBot)} Q${f1(cx - mw - 12)} ${f1(noseBot + 8)} ${f1(cx - mw - 7)} ${f1(mouthY - 8)} L${f1(cx + mw + 7)} ${f1(mouthY - 8)} Q${f1(cx + mw + 12)} ${f1(noseBot + 8)} ${f1(cx + W * 0.82)} ${f1(noseBot)} L${f1(cx + W + 2)} ${f1(eyeY + 18)} L${f1(cx + J + 10)} ${f1(cy + Hb * 0.7)} Q${f1(cx + chinW + 12)} ${f1(cy + Hb + 24)} ${cx} ${f1(cy + Hb + 28)} Q${f1(cx - chinW - 12)} ${f1(cy + Hb + 24)} ${f1(cx - J - 10)} ${f1(cy + Hb * 0.7)} Z" fill="${fur}" stroke="${shade(fur, 0.3)}" stroke-width="1.2"/>`);
-      out.push(`<path d="${stache}" fill="${fur}" stroke="${shade(fur, 0.3)}" stroke-width="1"/>`);
-    } else if (p.facial_hair === 'goatee') {
-      out.push(`<path d="M${f1(cx - mw * 0.75)} ${f1(mouthY + 4)} Q${f1(cx - mw * 0.8)} ${f1(cy + Hb - 4)} ${cx} ${f1(cy + Hb + 6)} Q${f1(cx + mw * 0.8)} ${f1(cy + Hb - 4)} ${f1(cx + mw * 0.75)} ${f1(mouthY + 4)} Q${cx} ${f1(mouthY + lt + 6)} ${f1(cx - mw * 0.75)} ${f1(mouthY + 4)} Z" fill="${fur}" stroke="${shade(fur, 0.3)}" stroke-width="1"/>`);
-      out.push(`<path d="${stache}" fill="${fur}" stroke="${shade(fur, 0.3)}" stroke-width="1"/>`);
-    } else if (p.facial_hair === 'mustache') {
-      out.push(`<path d="${stache}" fill="${fur}" stroke="${shade(fur, 0.3)}" stroke-width="1"/>`);
-    }
-
-    /* --- mouth --- */
-    const lip = PALETTES.lip_color[p.lip_color] || mix(skin, '#b5555a', 0.45);
-    const c = e.smile;
-    const yL = -c;
-    const yR = -(c + e.smirk);
-    const qy = c * 0.9 - e.smirk * 0.3;
-    const gap = e.open;
-    const M = (x, y) => `${f1(cx + x)} ${f1(mouthY + y)}`;
-    if (p.expression === 'surprised') {
-      out.push(`<ellipse cx="${cx}" cy="${f1(mouthY + 4)}" rx="${f1(mw * 0.8 + ut)}" ry="${f1(gap + lt * 0.8)}" fill="${lip}" stroke="${shade(lip, 0.3)}" stroke-width="1"/>`);
-      out.push(`<ellipse cx="${cx}" cy="${f1(mouthY + 4)}" rx="${f1(mw * 0.8)}" ry="${f1(gap)}" fill="#2a0f12"/>`);
-    } else {
-      if (gap > 0) {
-        const hole = `M${M(-mw, yL)} Q${M(0, qy)} ${M(mw, yR)} Q${M(0, qy + gap * 2.2)} ${M(-mw, yL)} Z`;
-        out.push(`<clipPath id="${id}mouth"><path d="${hole}"/></clipPath>`);
-        out.push(`<path d="${hole}" fill="#2a0f12"/>`);
-        out.push(`<rect x="${f1(cx - mw)}" y="${f1(mouthY + qy * 0.5 - 6)}" width="${f1(mw * 2)}" height="${f1(gap * 0.9 + 4)}" fill="#f4f1ea" clip-path="url(#${id}mouth)"/>`);
-      }
-      const upper = `M${M(-mw, yL)} C${M(-mw * 0.55, (yL + qy) * 0.35 - ut * 1.4)} ${M(-mw * 0.18, -ut * 1.5)} ${M(0, -ut * 0.9 + qy * 0.25)} C${M(mw * 0.18, -ut * 1.5)} ${M(mw * 0.55, (yR + qy) * 0.35 - ut * 1.4)} ${M(mw, yR)} Q${M(0, qy)} ${M(-mw, yL)} Z`;
-      const lowB = Math.max(yL, yR) * 0.3 + qy * 0.5 + gap * 1.1 + lt * 1.6;
-      const lower = `M${M(-mw, yL)} Q${M(0, qy + gap * 2.2)} ${M(mw, yR)} C${M(mw * 0.55, lowB)} ${M(-mw * 0.55, lowB)} ${M(-mw, yL)} Z`;
-      out.push(`<path d="${lower}" fill="${lip}" stroke="${shade(lip, 0.3)}" stroke-width="1"/>`);
-      out.push(`<path d="${upper}" fill="${shade(lip, 0.12)}" stroke="${shade(lip, 0.3)}" stroke-width="1"/>`);
-      out.push(`<path d="M${M(-mw, yL)} Q${M(0, qy)} ${M(mw, yR)}" fill="none" stroke="${shade(lip, 0.5)}" stroke-width="1.4" stroke-linecap="round"/>`);
-    }
-
-    /* --- nose --- */
-    const noseL = shade(skin, 0.32);
-    const bump = p.nose_shape === 'aquiline' ? 7 : 0;
-    const nb = p.nose_shape === 'button' ? noseBot - 4 : noseBot;
-    out.push(`<path d="M${f1(cx + nw * 0.25)} ${f1(noseTop)} C${f1(cx + nw * 0.4 + bump)} ${f1((noseTop + nb) / 2 - 4)} ${f1(cx + nw * 0.55)} ${f1(nb - 14)} ${f1(cx + nw * 0.65)} ${f1(nb - 8)}" fill="none" stroke="${noseL}" stroke-width="1.5" stroke-linecap="round" opacity="0.65"/>`);
-    out.push(`<path d="M${f1(cx - nw)} ${f1(nb - 4)} Q${f1(cx - nw * 0.95)} ${f1(nb + 3)} ${f1(cx - nw * 0.35)} ${f1(nb + 1)} Q${cx} ${f1(nb + 5)} ${f1(cx + nw * 0.35)} ${f1(nb + 1)} Q${f1(cx + nw * 0.95)} ${f1(nb + 3)} ${f1(cx + nw)} ${f1(nb - 4)}" fill="none" stroke="${noseL}" stroke-width="1.6" stroke-linecap="round"/>`);
-    [-1, 1].forEach((s) => {
-      out.push(`<ellipse cx="${f1(cx + s * nw * 0.42)}" cy="${f1(nb - 0.5)}" rx="${f1(nw * 0.2)}" ry="2" fill="${shade(skin, 0.5)}" opacity="0.7"/>`);
-    });
-    if (p.nose_shape === 'button') out.push(`<circle cx="${cx}" cy="${f1(nb - 7)}" r="${f1(nw * 0.45)}" fill="${tint(skin, 0.2)}" opacity="0.5"/>`);
-
-    /* --- eyes --- */
-    const iris = PALETTES.eye_color[p.eye_color];
-    const uy = eh * e.lidUp;
-    const ly = eh * 0.8 * e.lidLow;
-    [-1, 1].forEach((s) => {
-      const ox = cx + s * ex;
-      const rot = -s * p.eye_tilt * 10;
-      const almond = `M${f1(-ew)} 0 Q0 ${f1(-2 * uy)} ${f1(ew)} 0 Q0 ${f1(2 * ly)} ${f1(-ew)} 0 Z`;
-      const r = Math.min(eh * 0.95, ew * 0.5);
-      const gx = e.gaze * ew * 0.35;
-      const gy = e.gaze < 0 ? -eh * 0.25 : e.gaze > 0 ? eh * 0.2 : 0;
-      out.push(`<g transform="translate(${f1(ox)} ${f1(eyeY)}) rotate(${f1(rot)})">
-<clipPath id="${id}eye${s}"><path d="${almond}"/></clipPath>
-<path d="${almond}" fill="#f7f4ef"/>
-<g clip-path="url(#${id}eye${s})"><circle cx="${f1(gx)}" cy="${f1(gy + eh * 0.05)}" r="${f1(r)}" fill="${iris}"/><circle cx="${f1(gx)}" cy="${f1(gy + eh * 0.05)}" r="${f1(r)}" fill="none" stroke="${shade(iris, 0.45)}" stroke-width="1.2"/><circle cx="${f1(gx)}" cy="${f1(gy + eh * 0.05)}" r="${f1(r * 0.45)}" fill="#0b0b0b"/><circle cx="${f1(gx + r * 0.35)}" cy="${f1(gy - r * 0.3)}" r="${f1(r * 0.22)}" fill="#fff" opacity="0.9"/></g>
-<path d="M${f1(-ew - 1)} 0 Q0 ${f1(-2 * uy)} ${f1(ew + 1)} 0" fill="none" stroke="#1c1412" stroke-width="2.3" stroke-linecap="round"/>
-<path d="M${f1(-ew)} 0 Q0 ${f1(2 * ly)} ${f1(ew)} 0" fill="none" stroke="${skinLine}" stroke-width="1" opacity="0.6"/>
-</g>`);
-    });
-
-    /* --- brows --- */
-    const browBase = eyeY - eh - 13 - p.brow_height * 12;
-    [-1, 1].forEach((s) => {
-      const ix = cx + s * (ex - ew * 0.85);
-      const ox = cx + s * (ex + ew * 1.15);
-      const iy = browBase - e.browIn - e.browUp;
-      const oy = browBase - e.browUp - p.brow_angle * 7 + (p.expression === 'thinking' && s > 0 ? -5 : 0);
-      const my = Math.min(iy, oy) - 5;
-      out.push(`<path d="M${f1(ix)} ${f1(iy)} Q${f1((ix + ox) / 2)} ${f1(my)} ${f1(ox)} ${f1(oy)}" fill="none" stroke="${brow}" stroke-width="${f1(2.5 + p.brow_thickness * 6)}" stroke-linecap="round"/>`);
-    });
-
-    /* --- front hair --- */
-    const cap = (off, hairline, opacity = 1) =>
-      `<path d="M${f1(cx - rxC(off))} ${f1(capY)} A${f1(rxC(off))} ${f1(ryC(off))} 0 0 1 ${f1(cx + rxC(off))} ${f1(capY)} ${hairline} Z" fill="${hair}" stroke="${hairLine}" stroke-width="1.5" opacity="${opacity}"/>`;
-    const L = (x, y) => `${f1(cx + x)} ${f1(y)}`;
-    switch (p.hair_style) {
-      case 'buzz':
-        out.push(cap(1, `L${L(W * 0.97, hl + 26)} Q${L(W * 0.6, hl - 2)} ${L(0, hl + 2)} Q${L(-W * 0.6, hl - 2)} ${L(-W * 0.97, hl + 26)}`, 0.55));
-        break;
-      case 'short':
-        out.push(cap(9, `L${L(W + 4, hl + 34)} Q${L(W * 0.75, hl + 4)} ${L(W * 0.4, hl + 10)} Q${L(W * 0.2, hl - 2)} ${L(0, hl + 8)} Q${L(-W * 0.25, hl - 2)} ${L(-W * 0.45, hl + 8)} Q${L(-W * 0.8, hl + 2)} ${L(-W - 4, hl + 34)}`));
-        break;
-      case 'side_part':
-        out.push(cap(11, `L${L(W + 4, hl + 36)} Q${L(W * 0.5, hl - 8)} ${L(-W * 0.3, hl + 18)} Q${L(-W * 0.75, hl + 26)} ${L(-W - 4, hl + 42)}`));
-        out.push(`<path d="M${L(-W * 0.32, cy - Ht - 8)} Q${L(-W * 0.4, hl - 10)} ${L(-W * 0.3, hl + 12)}" fill="none" stroke="${hairLine}" stroke-width="2" opacity="0.7"/>`);
-        break;
-      case 'curly':
-        out.push(cap(10, `L${L(W + 4, hl + 30)} Q${L(0, hl - 6)} ${L(-W - 4, hl + 30)}`));
-        for (let i = 0; i <= 9; i += 1) {
-          const t = i / 9;
-          out.push(`<circle cx="${f1(cx - W * 0.92 + t * W * 1.84)}" cy="${f1(hl + 6 + Math.abs(t - 0.5) * 30)}" r="15" fill="${hair}" stroke="${hairLine}" stroke-width="1.2"/>`);
-        }
-        break;
-      case 'long':
-        out.push(cap(10, `L${L(W + 8, cy + 30)} L${L(W - 6, cy + 30)} Q${L(W * 0.7, hl + 10)} ${L(0, hl - 6)} Q${L(-W * 0.7, hl + 10)} ${L(-W + 6, cy + 30)} L${L(-W - 8, cy + 30)}`));
-        out.push(`<path d="M${L(0, cy - Ht - 6)} L${L(0, hl - 4)}" stroke="${hairLine}" stroke-width="1.6" opacity="0.6"/>`);
-        break;
-      case 'bob':
-        out.push(cap(14, `L${L(W + 10, cy + 20)} L${L(W - 2, cy + 20)} L${L(W * 0.85, hl + 22)} L${L(-W * 0.85, hl + 22)} L${L(-W + 2, cy + 20)} L${L(-W - 10, cy + 20)}`));
-        break;
-      case 'bun':
-      case 'ponytail':
-        out.push(cap(4, `L${L(W * 0.98, hl + 26)} Q${L(W * 0.6, hl - 4)} ${L(0, hl)} Q${L(-W * 0.6, hl - 4)} ${L(-W * 0.98, hl + 26)}`));
-        out.push(`<path d="M${L(-W * 0.5, hl + 4)} Q${L(0, cy - Ht - 2)} ${L(W * 0.5, hl + 4)}" fill="none" stroke="${hairLine}" stroke-width="1.2" opacity="0.5"/>`);
-        break;
-      case 'mohawk': {
-        out.push(cap(1, `L${L(W * 0.97, hl + 26)} Q${L(W * 0.6, hl - 2)} ${L(0, hl + 2)} Q${L(-W * 0.6, hl - 2)} ${L(-W * 0.97, hl + 26)}`, 0.25));
-        let d = `M${L(-16, hl + 6)}`;
-        for (let i = 0; i < 5; i += 1) {
-          const y = hl - 6 - i * ((Ht * 0.55) / 4);
-          d += ` L${L(-26 - i * 2, y - 14)} L${L(-12, y - 8)}`;
-        }
-        d += ` L${L(0, cy - Ht - 46)}`;
-        for (let i = 4; i >= 0; i -= 1) {
-          const y = hl - 6 - i * ((Ht * 0.55) / 4);
-          d += ` L${L(12, y - 8)} L${L(26 + i * 2, y - 14)}`;
-        }
-        d += ` L${L(16, hl + 6)} Z`;
-        out.push(`<path d="${d}" fill="${hair}" stroke="${hairLine}" stroke-width="1.5" stroke-linejoin="round"/>`);
-        break;
-      }
-      default:
-        out.push(`<ellipse cx="${f1(cx - W * 0.3)}" cy="${f1(cy - Ht * 0.72)}" rx="${f1(W * 0.28)}" ry="${f1(Ht * 0.12)}" fill="#fff" opacity="0.08"/>`);
-    }
-
-    /* --- glasses --- */
-    if (p.glasses !== 'none') {
-      const fr = [];
-      const gr = ew + 9;
-      [-1, 1].forEach((s) => {
-        const ox = cx + s * ex;
-        if (p.glasses === 'round') fr.push(`<circle cx="${f1(ox)}" cy="${f1(eyeY)}" r="${f1(gr)}"/>`);
-        else if (p.glasses === 'rectangle') fr.push(`<rect x="${f1(ox - gr)}" y="${f1(eyeY - eh - 9)}" width="${f1(gr * 2)}" height="${f1((eh + 9) * 2 - 2)}" rx="5"/>`);
-        else fr.push(`<path d="M${f1(ox - s * gr)} ${f1(eyeY - eh - 8)} L${f1(ox + s * gr)} ${f1(eyeY - eh - 8)} Q${f1(ox + s * (gr + 2))} ${f1(eyeY + eh + 14)} ${f1(ox)} ${f1(eyeY + eh + 13)} Q${f1(ox - s * (gr + 1))} ${f1(eyeY + eh + 10)} ${f1(ox - s * gr)} ${f1(eyeY - eh - 8)} Z"/>`);
-        fr.push(`<path d="M${f1(ox + s * gr)} ${f1(eyeY - 4)} L${f1(cx + s * W * 0.97)} ${f1(eyeY + 2)}" fill="none"/>`);
-      });
-      fr.push(`<path d="M${f1(cx - ex + gr)} ${f1(eyeY - 3)} Q${cx} ${f1(eyeY - 10)} ${f1(cx + ex - gr)} ${f1(eyeY - 3)}" fill="none"/>`);
-      out.push(`<g fill="rgba(180,210,255,0.13)" stroke="#16181d" stroke-width="2.6" stroke-linejoin="round">${fr.join('')}</g>`);
-    }
-
-    out.push('</svg>');
-    return out.join('\n');
-  }
-
-  /* =====================================================================
-   * Natural-language description
-   * ===================================================================== */
-
-  const lvl = (v, words) => (v < 0.33 ? words[0] : v < 0.67 ? words[1] : words[2]);
-  const sgn = (v, words) => (v < -0.33 ? words[0] : v > 0.33 ? words[2] : words[1]);
-  const nice = (s) => s.replace(/_/g, ' ');
-
-  function describeFace(p) {
-    const hair =
-      p.hair_style === 'bald'
-        ? 'Bald'
-        : `${nice(p.hair_color)} hair in a ${p.hair_style === 'long' || p.hair_style === 'short' || p.hair_style === 'curly' ? `${p.hair_style} style` : nice(p.hair_style)}`;
-    const extras = [];
-    if (p.facial_hair !== 'none') extras.push(nice(p.facial_hair));
-    if (p.freckles > 0.05) extras.push(`${lvl(p.freckles, ['a few', 'some', 'lots of'])} freckles`);
-    if (p.blush > 0.15) extras.push(`${lvl(p.blush, ['faint', 'rosy', 'strongly flushed'])} cheeks`);
-    if (p.glasses !== 'none') extras.push(`${p.glasses} glasses`);
-    return [
-      `A ${lvl(p.face_width, ['narrow', 'medium-width', 'wide'])} ${p.face_shape} face with a ${lvl(p.jaw_width, ['tapered', 'moderate', 'broad'])} jaw, a ${lvl(p.chin_length, ['short', 'medium', 'long'])} chin, ${lvl(p.ear_size, ['small', 'medium', 'large'])} ears and ${nice(p.skin_tone)} skin.`,
-      `${hair.charAt(0).toUpperCase()}${hair.slice(1)}.`,
-      `${lvl(p.eye_size, ['Small', 'Medium', 'Large'])}, ${lvl(p.eye_spacing, ['close-set', 'evenly spaced', 'wide-set'])} ${p.eye_color} eyes ${sgn(p.eye_tilt, ['tilted down at the outer corners', 'level', 'tilted up at the outer corners'])}.`,
-      `${lvl(p.brow_thickness, ['Thin', 'Medium', 'Thick'])}, ${lvl(p.brow_height, ['low-set', 'mid-height', 'high-set'])} brows ${sgn(p.brow_angle, ['angled down at the ends', 'that are fairly flat', 'arched up at the ends'])}.`,
-      `A ${lvl(p.nose_length, ['short', 'medium-length', 'long'])}, ${lvl(p.nose_width, ['narrow', 'medium-width', 'broad'])} ${p.nose_shape} nose.`,
-      `A ${lvl(p.mouth_width, ['small', 'medium', 'wide'])} mouth with ${lvl(p.lip_fullness, ['thin', 'medium', 'full'])} ${p.lip_color === 'natural' ? 'natural-coloured' : p.lip_color} lips.`,
-      `Looks ${lvl(p.age, ['young', 'middle-aged', 'older'])}${extras.length ? `, with ${extras.join(', ')}` : ''}.`,
-      `Expression: ${p.expression}. Wearing a ${p.outfit_color} top against a ${p.background} background.`,
-    ].join(' ');
-  }
-
-  /* =====================================================================
-   * Simulator state, tasks, scoring
-   * ===================================================================== */
-
-  function similarity(a, b) {
-    let total = 0;
-    P.forEach((p) => {
-      total += p.type === 'number' ? 1 - Math.abs(a[p.name] - b[p.name]) / (p.max - p.min) : a[p.name] === b[p.name] ? 1 : 0;
-    });
-    return total / P.length;
-  }
-
-  const TASKS = {
-    self_portrait: 'Design the face you, the model, would choose to have. Then call set_identity with a name and a short statement of why, and submit. Score is not computed: the result is an avatar card.',
-    free: 'Design any face. submit ends the episode.',
-    match: 'Recreate the target face from its text description. Every action returns reward = change in similarity; submit returns the final similarity (0..1).',
-  };
-
-  const state = {
-    seed: 1,
-    task: 'self_portrait',
-    step: 0,
-    params: defaults(),
-    target: null,
-    done: false,
-    score: null,
-    identity: { name: '', statement: '' },
-    undo: [],
-    log: [],
-    lastError: null,
-  };
-  let rngEp = mulberry32(1);
-
-  function snapshotObs(opts = {}) {
-    const o = {
-      episode: { seed: state.seed, task: state.task, step: state.step, done: state.done },
-      instructions: TASKS[state.task],
-      params: { ...state.params },
-      description: describeFace(state.params),
-    };
-    if (state.task === 'self_portrait' || state.identity.name || state.identity.statement) o.identity = { ...state.identity };
-    if (state.task === 'match') {
-      o.task = { target_description: describeFace(state.target), similarity: round4(similarity(state.params, state.target)) };
-      if (state.done) o.task.target_params = { ...state.target };
-    }
-    if (state.done && state.score != null) o.final_score = state.score;
-    if (state.lastError) o.last_error = state.lastError;
-    if (opts.include_svg) o.svg = render(state.params, { idPrefix: 'o' });
-    return o;
-  }
-  const round4 = (v) => Math.round(v * 10000) / 10000;
-
-  function coerce(p, value) {
-    if (p.type === 'number') {
-      const v = typeof value === 'string' ? Number(value) : value;
-      if (typeof v !== 'number' || !Number.isFinite(v)) return { error: `${p.name} must be a number in [${p.min}, ${p.max}]` };
-      const c = Math.max(p.min, Math.min(p.max, v));
-      return { value: round4(c), warning: c !== v ? `${p.name} clamped to ${c}` : null };
-    }
-    const s = String(value).trim().toLowerCase().replace(/[\s-]+/g, '_');
-    if (!p.options.includes(s)) return { error: `${p.name} must be one of: ${p.options.join(', ')}` };
-    return { value: s };
-  }
-
-  function applyValues(values, warnings, errors) {
-    const next = { ...state.params };
-    Object.entries(values || {}).forEach(([k, v]) => {
-      const p = BY_NAME[k];
-      if (!p) {
-        errors.push(`unknown parameter "${k}"; call describe() for the list`);
-        return;
-      }
-      const r = coerce(p, v);
-      if (r.error) errors.push(r.error);
-      else {
-        next[k] = r.value;
-        if (r.warning) warnings.push(r.warning);
-      }
-    });
-    return next;
-  }
-
-  /** Parse "set eye_color blue", "randomize hair", "undo", "submit", "observe", "describe", "reset 42 match" or JSON. */
-  function parseCommand(text) {
-    const t = String(text).trim();
-    if (!t) return null;
-    if (t.startsWith('{') || t.startsWith('[')) return JSON.parse(t);
-    const parts = t.split(/\s+/);
-    const cmd = parts[0].toLowerCase();
-    if (cmd === 'set' && parts.length >= 3) return { type: 'set', param: parts[1], value: parts.slice(2).join(' ') };
-    if (cmd === 'randomize') return { type: 'randomize', group: parts[1] };
-    if (cmd === 'name' || cmd === 'statement') return { type: 'set_identity', [cmd]: t.slice(cmd.length).trim() };
-    if (cmd === 'reset') return { method: 'reset', seed: parts[1] != null ? Number(parts[1]) : undefined, task: parts[2] };
-    if (['observe', 'describe', 'log', 'svg'].includes(cmd)) return { method: cmd };
-    if (['undo', 'submit', 'reset_face'].includes(cmd)) return { type: cmd };
-    if (cmd === 'expression' && parts[1]) return { type: 'set', param: 'expression', value: parts[1] };
-    throw new Error(`could not parse "${t}". Try: set <param> <value> · randomize [group] · undo · submit · observe · describe · reset <seed> <task> · or a JSON action`);
-  }
-
-  function act(action, source = 'agent') {
-    if (typeof action === 'string') {
-      try {
-        action = parseCommand(action);
-      } catch (err) {
-        return finish(source, { type: 'invalid' }, { ok: false, error: err.message });
-      }
-    }
-    if (!action || typeof action !== 'object') return finish(source, { type: 'invalid' }, { ok: false, error: 'action must be an object or a command string' });
-    if (Array.isArray(action)) {
-      const results = action.map((a) => act(a, source));
-      return { ok: results.every((r) => r.ok), results, observation: snapshotObs() };
-    }
-    if (action.method) return callMethod(action.method, action);
-
-    const warnings = [];
-    const errors = [];
-    const before = state.task === 'match' ? similarity(state.params, state.target) : 0;
-    const TYPES = ['set', 'set_many', 'randomize', 'reset_face', 'undo', 'set_identity', 'submit'];
-    if (!TYPES.includes(action.type)) {
-      return finish(source, action, { ok: false, error: `unknown action type "${action.type}". Types: ${TYPES.join(', ')}` });
-    }
-    const allowedAfterDone = ['set_identity'];
-    if (state.done && !allowedAfterDone.includes(action.type) && action.type !== 'set' && action.type !== 'set_many') {
-      return finish(source, action, { ok: false, error: 'episode is done; call reset() to start a new one' });
-    }
-    if (state.done && state.task === 'match' && (action.type === 'set' || action.type === 'set_many')) {
-      return finish(source, action, { ok: false, error: 'episode is done; call reset() to start a new one' });
-    }
-
-    let next = null;
-    switch (action.type) {
-      case 'set':
-        if (!action.param) errors.push('set needs "param" and "value"');
-        else next = applyValues({ [action.param]: action.value }, warnings, errors);
-        break;
-      case 'set_many':
-        if (!action.values || typeof action.values !== 'object') errors.push('set_many needs "values": { param: value, ... }');
-        else next = applyValues(action.values, warnings, errors);
-        break;
-      case 'randomize': {
-        const grp = action.group && action.group !== 'all' ? [action.group] : null;
-        if (grp && !GROUPS.includes(grp[0])) errors.push(`unknown group "${action.group}"; groups: ${GROUPS.join(', ')}, all`);
-        else next = randomParams(rngEp, state.params, grp);
-        break;
-      }
-      case 'reset_face':
-        next = defaults();
-        break;
-      case 'undo':
-        if (!state.undo.length) errors.push('nothing to undo');
-        else {
-          state.params = state.undo.pop();
-          state.step += 1;
-        }
-        break;
-      case 'set_identity':
-        if (action.name != null) state.identity.name = String(action.name).slice(0, 40);
-        if (action.statement != null) state.identity.statement = String(action.statement).slice(0, 280);
-        if (action.name == null && action.statement == null) errors.push('set_identity needs "name" and/or "statement"');
-        else state.step += 1;
-        break;
-      case 'submit':
-        state.done = true;
-        state.step += 1;
-        if (state.task === 'match') state.score = round4(similarity(state.params, state.target));
-        if (state.task === 'self_portrait' && !state.identity.name) warnings.push('submitted without a name; set_identity is still allowed after submit');
-        break;
-      default:
-        errors.push(`unknown action type "${action.type}". Types: set, set_many, randomize, reset_face, undo, set_identity, submit`);
-    }
-
-    if (next && (errors.length === 0 || action.type === 'set_many')) {
-      const changed = P.some((p) => next[p.name] !== state.params[p.name]);
-      if (changed) {
-        state.undo.push({ ...state.params });
-        if (state.undo.length > 200) state.undo.shift();
-        state.params = next;
-      }
-      state.step += 1;
-    }
-    const after = state.task === 'match' ? similarity(state.params, state.target) : 0;
-    const result = {
-      ok: errors.length === 0,
-      error: errors.length ? errors.join('; ') : undefined,
-      warnings: warnings.length ? warnings : undefined,
-      reward: state.task === 'match' ? (action.type === 'submit' ? state.score : round4(after - before)) : 0,
-      done: state.done,
-    };
-    return finish(source, action, result);
-  }
-
-  function finish(source, action, result) {
-    state.lastError = result.ok ? null : result.error;
-    state.log.push({ step: state.step, source, action, ok: result.ok, error: result.error, reward: result.reward });
-    if (state.log.length > 1000) state.log.shift();
-    result.observation = snapshotObs();
-    update(source, action, result);
-    return result;
-  }
-
-  function reset(seed, task) {
-    const s = seed == null || Number.isNaN(Number(seed)) ? state.seed : Math.floor(Math.abs(Number(seed)));
-    const t = task && TASKS[task] ? task : task ? null : state.task;
-    if (!t) return { ok: false, error: `unknown task "${task}"; tasks: ${Object.keys(TASKS).join(', ')}` };
-    state.seed = s;
-    state.task = t;
-    state.step = 0;
-    state.done = false;
-    state.score = null;
-    state.undo = [];
-    state.log = [];
-    state.lastError = null;
-    state.identity = { name: '', statement: '' };
-    rngEp = mulberry32(s * 2654435761 + 17);
-    if (t === 'match') {
-      state.target = randomParams(mulberry32(s + 1000), defaults());
-      state.params = defaults();
-    } else {
-      state.target = null;
-      state.params = t === 'free' ? randomParams(mulberry32(s), defaults()) : defaults();
-    }
-    update('system', { type: 'reset' }, null);
-    return { ok: true, observation: snapshotObs() };
-  }
-
-  function describeApi() {
-    return {
-      name: 'phygineer-face-designer',
-      version: '1.0.0',
-      summary: 'A character creator for language models: design your own face with typed parameters, read back structured state and an English description. Rendering is deterministic SVG.',
-      how_to_use: [
-        'Call reset(seed, task) to start an episode. Tasks: ' + Object.keys(TASKS).join(', ') + '.',
-        'Call observe() to read params, a description and task info (observe({include_svg:true}) adds the SVG).',
-        'Call act(action) with one of the actions below (or an array of them). Each returns {ok, error?, warnings?, reward, done, observation}.',
-        'In self_portrait, finish with set_identity {name, statement} and submit. In match, submit returns the final similarity.',
-        'Expression can be changed at any time with {"type":"set","param":"expression","value":"happy"} to react live.',
-      ],
-      interfaces: {
-        javascript: 'window.sim.describe() · reset(seed, task) · observe(opts) · act(action) · svg() · png() (Promise<dataURL>) · log() · identity_card()',
-        post_message: 'parent.postMessage-style: send {sim_call: <id>, method: "act", args: [action]} to this frame; it replies {sim_result: <id>, result} or {sim_result: <id>, error}.',
-        dom: 'Type a command into #console-input and click #console-run; read #console-output and #sim-state (live observation JSON).',
-        text_commands: ['set <param> <value>', 'expression <name>', 'randomize [group|all]', 'undo', 'reset_face', 'name <text>', 'statement <text>', 'submit', 'observe', 'describe', 'reset <seed> <task>'],
-      },
-      tasks: TASKS,
-      actions: [
-        { type: 'set', fields: { param: 'string', value: 'number|string' }, example: { type: 'set', param: 'eye_color', value: 'green' } },
-        { type: 'set_many', fields: { values: 'object' }, example: { type: 'set_many', values: { hair_style: 'curly', age: 0.6 } } },
-        { type: 'randomize', fields: { group: `optional: ${GROUPS.join(' | ')} | all` }, example: { type: 'randomize', group: 'hair' } },
-        { type: 'reset_face', fields: {}, example: { type: 'reset_face' } },
-        { type: 'undo', fields: {}, example: { type: 'undo' } },
-        { type: 'set_identity', fields: { name: 'string <= 40', statement: 'string <= 280' }, example: { type: 'set_identity', name: 'Quill', statement: 'Calm and curious.' } },
-        { type: 'submit', fields: {}, example: { type: 'submit' } },
-      ],
-      groups: GROUPS,
-      parameters: P.map((p) => ({ ...p })),
-      observation_fields: {
-        episode: '{seed, task, step, done}',
-        params: 'current value of every parameter',
-        description: 'plain-English description of the current face',
-        identity: '{name, statement} (self_portrait)',
-        task: 'match only: {target_description, similarity}; target_params appear after submit',
-        final_score: 'after submit in match',
-        last_error: 'error from the previous action, if any',
-        svg: 'only with observe({include_svg:true})',
-      },
-      scoring: 'similarity = mean over parameters of (1 - |a-b|/range) for numbers, (a==b ? 1 : 0) for choices',
-      determinism: 'Same seed + task => same start state and target. randomize uses an episode-seeded RNG.',
-    };
-  }
-
-  function identityCard() {
-    return {
-      format: 'phygineer-face@1',
-      name: state.identity.name,
-      statement: state.identity.statement,
-      params: { ...state.params },
-      description: describeFace(state.params),
-      seed: state.seed,
-      task: state.task,
-      steps: state.step,
-      svg: render(state.params, { idPrefix: 'c' }),
-    };
-  }
-
-  function png(scale = 2) {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => {
-        try {
-          const cv = document.createElement('canvas');
-          cv.width = 400 * scale;
-          cv.height = 460 * scale;
-          cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-          resolve(cv.toDataURL('image/png'));
-        } catch (err) {
-          reject(err);
-        }
-      };
-      img.onerror = () => reject(new Error('could not rasterize SVG'));
-      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(render(state.params, { idPrefix: 'p' }))}`;
-    });
-  }
-
-  function callMethod(method, a = {}) {
-    switch (method) {
-      case 'describe':
-        return describeApi();
-      case 'observe':
-        return snapshotObs(a);
-      case 'reset':
-        return reset(a.seed, a.task);
-      case 'log':
-        return state.log.slice();
-      case 'svg':
-        return render(state.params, { idPrefix: 's' });
-      case 'identity_card':
-        return identityCard();
-      default:
-        return { ok: false, error: `unknown method "${method}"` };
-    }
-  }
-
-  const sim = Object.freeze({
-    describe: describeApi,
-    reset: (seed, task) => reset(seed, task),
-    observe: (opts) => snapshotObs(opts || {}),
-    act: (action) => act(action, 'agent'),
-    svg: () => render(state.params, { idPrefix: 's' }),
-    png,
-    log: () => state.log.slice(),
-    identity_card: identityCard,
-    render: (params) => {
-      const errors = [];
-      const p = { ...defaults() };
-      Object.entries(params || {}).forEach(([k, v]) => {
-        const d = BY_NAME[k];
-        if (!d) return errors.push(`unknown parameter "${k}"`);
-        const r = coerce(d, v);
-        if (r.error) errors.push(r.error);
-        else p[k] = r.value;
-      });
-      if (errors.length) throw new Error(errors.join('; '));
-      return render(p, { idPrefix: 'r' });
-    },
-  });
-  window.sim = sim;
-  window.simulator = sim;
-
-  window.addEventListener('message', (ev) => {
-    const msg = ev.data;
-    if (!msg || typeof msg !== 'object' || msg.sim_call == null || !ev.source) return;
-    const reply = (payload) => ev.source.postMessage({ sim_result: msg.sim_call, ...payload }, '*');
-    try {
-      const fn = sim[msg.method];
-      if (typeof fn !== 'function') throw new Error(`unknown method "${msg.method}"`);
-      Promise.resolve(fn(...(Array.isArray(msg.args) ? msg.args : []))).then(
-        (result) => reply({ result }),
-        (err) => reply({ error: String(err && err.message ? err.message : err) }),
-      );
-    } catch (err) {
-      reply({ error: String(err.message || err) });
-    }
-  });
-
-  /* =====================================================================
-   * Human UI
-   * ===================================================================== */
-
-  const $ = (id) => document.getElementById(id);
-  const faceEl = $('face');
-  const controls = {};
-  const COLOR_ENUMS = ['skin_tone', 'hair_color', 'eye_color', 'lip_color', 'outfit_color', 'background'];
-
-  function swatchColor(name, opt) {
-    const v = PALETTES[name][opt];
-    if (Array.isArray(v)) return `linear-gradient(${v[0]}, ${v[1]})`;
-    return v || mix(PALETTES.skin_tone[state.params.skin_tone], '#b5555a', 0.45);
-  }
-
-  function buildControls() {
-    const root = $('groups');
-    GROUPS.forEach((g, gi) => {
-      const det = document.createElement('details');
-      det.className = 'group';
-      if (gi < 2 || g === 'expression') det.open = true;
-      const sum = document.createElement('summary');
-      sum.textContent = g;
-      const body = document.createElement('div');
-      body.className = 'group-body';
-      det.append(sum, body);
-      P.filter((p) => p.group === g).forEach((p) => {
-        const wrap = document.createElement('div');
-        wrap.className = 'control';
-        const label = document.createElement('label');
-        const nameSpan = document.createElement('span');
-        nameSpan.textContent = p.name;
-        const val = document.createElement('output');
-        label.append(nameSpan, val);
-        wrap.append(label);
-        wrap.title = p.description;
-        if (p.type === 'number') {
-          const input = document.createElement('input');
-          input.type = 'range';
-          input.id = `p-${p.name}`;
-          label.htmlFor = input.id;
-          input.min = p.min;
-          input.max = p.max;
-          input.step = 0.01;
-          input.addEventListener('input', () => act({ type: 'set', param: p.name, value: Number(input.value) }, 'human'));
-          wrap.append(input);
-          controls[p.name] = { input, val };
-        } else if (COLOR_ENUMS.includes(p.name)) {
-          const box = document.createElement('div');
-          box.className = 'swatches';
-          const buttons = {};
-          p.options.forEach((opt) => {
-            const b = document.createElement('button');
-            b.type = 'button';
-            b.title = nice(opt);
-            b.setAttribute('aria-label', `${p.name} ${opt}`);
-            b.addEventListener('click', () => act({ type: 'set', param: p.name, value: opt }, 'human'));
-            buttons[opt] = b;
-            box.append(b);
-          });
-          wrap.append(box);
-          controls[p.name] = { buttons, val };
-        } else {
-          const sel = document.createElement('select');
-          sel.id = `p-${p.name}`;
-          label.htmlFor = sel.id;
-          p.options.forEach((opt) => {
-            const o = document.createElement('option');
-            o.value = opt;
-            o.textContent = nice(opt);
-            sel.append(o);
-          });
-          sel.addEventListener('change', () => act({ type: 'set', param: p.name, value: sel.value }, 'human'));
-          wrap.append(sel);
-          controls[p.name] = { sel, val };
-        }
-        body.append(wrap);
-      });
-      root.append(det);
-    });
-  }
-
-  function syncControls() {
-    P.forEach((p) => {
-      const c = controls[p.name];
-      const v = state.params[p.name];
-      if (p.type === 'number') {
-        if (Number(c.input.value) !== v) c.input.value = v;
-        c.val.textContent = v.toFixed(2);
-      } else if (c.buttons) {
-        Object.entries(c.buttons).forEach(([opt, b]) => {
-          b.style.background = swatchColor(p.name, opt);
-          b.classList.toggle('on', opt === v);
-        });
-        c.val.textContent = nice(v);
-      } else {
-        if (c.sel.value !== v) c.sel.value = v;
-        c.val.textContent = '';
-      }
-    });
-    if (document.activeElement !== $('id-name-input')) $('id-name-input').value = state.identity.name;
-    if (document.activeElement !== $('id-statement-input')) $('id-statement-input').value = state.identity.statement;
-  }
-
-  let pendingFrame = 0;
-  function update(source, action, result) {
-    if (source !== 'system' || action.type === 'reset') appendLog(source, action, result);
-    if (pendingFrame) return;
-    pendingFrame = requestAnimationFrame(() => {
-      pendingFrame = 0;
-      draw();
-    });
-  }
-
-  function draw() {
-    faceEl.innerHTML = render(state.params, { idPrefix: 'v' });
-    syncControls();
-    const match = state.task === 'match';
-    $('target-card').hidden = !match;
-    if (match) {
-      $('target-text').textContent = describeFace(state.target);
-      const s = similarity(state.params, state.target);
-      $('sim-meter').style.width = `${(s * 100).toFixed(1)}%`;
-      $('sim-label').textContent = state.done ? `final score ${state.score.toFixed(4)}` : `similarity ${s.toFixed(4)}`;
-    }
-    const showId = Boolean(state.identity.name || state.identity.statement);
-    $('identity').hidden = !showId;
-    $('id-name').textContent = state.identity.name;
-    $('id-statement').textContent = state.identity.statement;
-    $('ep-badge').textContent = `seed ${state.seed} · ${state.task} · step ${state.step}${state.done ? ' · done' : ''}`;
-    $('task').value = state.task;
-    $('seed').value = state.seed;
-    $('obs-step').textContent = `step ${state.step}`;
-    $('sim-state').textContent = JSON.stringify(snapshotObs(), null, 2);
-  }
-
-  function appendLog(source, action, result) {
-    const box = $('action-log');
-    const row = document.createElement('div');
-    row.className = source === 'agent' ? 'agent' : '';
-    const who = document.createElement('b');
-    who.textContent = `${source} `;
-    const what = document.createElement('span');
-    let text = action.type === 'reset' ? `reset seed=${state.seed} task=${state.task}` : JSON.stringify(action);
-    if (text.length > 140) text = `${text.slice(0, 140)}…`;
-    what.textContent = text;
-    row.append(who, what);
-    if (result && !result.ok) {
-      const err = document.createElement('div');
-      err.className = 'err';
-      err.textContent = `  ✗ ${result.error}`;
-      row.append(err);
-    } else if (result && state.task === 'match' && typeof result.reward === 'number' && result.reward !== 0) {
-      const r = document.createElement('span');
-      r.textContent = `  reward ${result.reward > 0 ? '+' : ''}${result.reward.toFixed(4)}`;
-      row.append(r);
-    }
-    box.prepend(row);
-    while (box.children.length > 150) box.lastChild.remove();
-  }
-
-  function runConsole() {
-    const text = $('console-input').value;
-    const outEl = $('console-output');
-    const lines = text.trim().startsWith('{') || text.trim().startsWith('[') ? [text] : text.split('\n').filter((l) => l.trim());
-    let last;
-    try {
-      lines.forEach((line) => {
-        const a = parseCommand(line);
-        if (!a) return;
-        last = a.method ? callMethod(a.method, a) : act(a, 'agent');
-      });
-    } catch (err) {
-      last = { ok: false, error: err.message };
-    }
-    outEl.textContent = last === undefined ? '—' : typeof last === 'string' ? last : JSON.stringify(last, null, 2);
-  }
-
-  function download(name, text, type) {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([text], { type }));
-    a.download = name;
-    document.body.append(a);
-    a.click();
-    setTimeout(() => {
-      URL.revokeObjectURL(a.href);
-      a.remove();
-    }, 1000);
-  }
-
-  function wire() {
-    buildControls();
-    $('new-episode').addEventListener('click', () => reset($('seed').value, $('task').value));
-    $('task').addEventListener('change', () => reset($('seed').value, $('task').value));
-    $('randomize').addEventListener('click', () => act({ type: 'randomize' }, 'human'));
-    $('undo').addEventListener('click', () => act({ type: 'undo' }, 'human'));
-    $('submit').addEventListener('click', () => act({ type: 'submit' }, 'human'));
-    $('export').addEventListener('click', () => {
-      const card = identityCard();
-      const base = (card.name || 'face').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'face';
-      download(`${base}.json`, JSON.stringify(card, null, 2), 'application/json');
-    });
-    let idTimer = 0;
-    const idInput = () => {
-      clearTimeout(idTimer);
-      idTimer = setTimeout(() => act({ type: 'set_identity', name: $('id-name-input').value, statement: $('id-statement-input').value }, 'human'), 400);
-    };
-    $('id-name-input').addEventListener('input', idInput);
-    $('id-statement-input').addEventListener('input', idInput);
-    $('console-run').addEventListener('click', runConsole);
-    $('console-input').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) runConsole();
-    });
-    $('console-describe').addEventListener('click', () => {
-      $('console-output').textContent = JSON.stringify(describeApi(), null, 2);
-    });
-    $('console-observe').addEventListener('click', () => {
-      $('console-output').textContent = JSON.stringify(snapshotObs(), null, 2);
-    });
-    document.querySelectorAll('.tab-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('on', b === btn));
-        document.querySelectorAll('.tab').forEach((t) => {
-          t.hidden = t.id !== btn.dataset.tab;
-        });
-      });
-    });
-  }
-
-  wire();
-  reset(1, 'self_portrait');
-})();
-</script>
+<script type="module" src="sim.js"></script>
 <script>
 /* Mobile layer. Canvases marked data-drag pass vertical swipes to the page on touch screens
 until the reader switches on drag mode, so the page can always be scrolled. */

@@ -1069,7 +1069,7 @@ export class FaceScene {
       if (cov > 0.35 && this.clothW[a] < 0.5) scalp.push({ p: pcen, n: nn, cov, area, size, up: R.up[a], front: R.front[a] });
       const brow = R.brow[a];
       const beard = { mustache: B.mustache[a], goatee: B.goatee[a], jaw: B.jaw[a], cheek: B.cheek[a], neck: B.neck[a], sideburn: B.sideburn[a], full: B.full[a] };
-      if (brow > 0.15 || Object.values(beard).some((v) => v > 0.5)) face.push({ p: pcen, n: nn, area, size, brow, beard, i: a });
+      if (brow > 0.15 || Object.values(beard).some((v) => v > 0.5)) face.push({ p: pcen, n: nn, area, size, brow, beard, i: a, tri: [pa, pb, pc] });
     }
     return { scalp, face };
   }

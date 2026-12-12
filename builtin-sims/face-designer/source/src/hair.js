@@ -393,27 +393,52 @@ const HAIR_SEEDS = Object.fromEntries(Object.keys(STYLES).map((k, i) => [k, i * 
 export function browStrands(prm, roots, F) {
   const rng = mulberry32(4242);
   const out = [];
-  const thr = 0.62 - prm.brow_thickness * 0.38;
+  const thr = 0.4 - prm.brow_thickness * 0.3;
   const cand = roots.filter((r) => r.brow > thr);
   if (!cand.length) return out;
-  const count = Math.round((700 + prm.brow_density * 1600) * (0.6 + prm.brow_thickness * 0.8));
+  // area-weighted sampling, so hairs spread evenly instead of clumping per triangle
+  const cum = [];
+  let tot = 0;
+  for (const r of cand) {
+    const w = Math.min(1, r.brow);
+    tot += r.area * w * w * w;
+    cum.push(tot);
+  }
+  const pick = () => {
+    const x = rng() * tot;
+    let lo = 0, hi = cum.length - 1;
+    while (lo < hi) {
+      const m = (lo + hi) >> 1;
+      if (cum[m] < x) lo = m + 1;
+      else hi = m;
+    }
+    return cand[lo];
+  };
+  const count = Math.round((800 + prm.brow_density * 1900) * (0.6 + prm.brow_thickness * 0.8));
+  const tmp = new THREE.Vector3();
   for (let s = 0; s < count; s += 1) {
-    const r = cand[Math.floor(rng() * cand.length)];
-    const side = Math.sign(r.p.x - F.center.x) || 1;
-    const along = Math.min(1, Math.abs(r.p.x - F.center.x) / (F.radii.x * 0.75)); // 0 inner .. 1 tail
-    const p0 = r.p.clone().addScaledVector(r.n, 0.003);
-    p0.x += (rng() - 0.5) * r.size;
-    p0.y += (rng() - 0.5) * r.size;
-    const dir = new THREE.Vector3(side * (0.35 + along * 0.8), 0.9 - along * 1.15, 0.1);
+    const r = pick();
+    // random point inside the triangle
+    let u = rng(), v = rng();
+    if (u + v > 1) { u = 1 - u; v = 1 - v; }
+    const [a, b, c] = r.tri;
+    const p0 = a.clone().multiplyScalar(1 - u - v).addScaledVector(b, u).addScaledVector(c, v).addScaledVector(r.n, 0.0012);
+    const side = Math.sign(p0.x - F.center.x) || 1;
+    const along = Math.min(1, Math.abs(p0.x - F.center.x) / (F.radii.x * 0.75)); // 0 inner .. 1 tail
+    // inner hairs point up and out, the body sweeps outward, the tail slopes down
+    const ang = (1.25 - along * 1.55) + (rng() - 0.5) * 0.45;
+    const dir = new THREE.Vector3(side * Math.cos(Math.max(-0.6, ang) ), Math.sin(ang), 0);
     dir.addScaledVector(r.n, -dir.dot(r.n)).normalize();
-    const L = (0.022 + rng() * 0.02) * (0.8 + prm.brow_thickness * 0.4);
+    const L = (0.03 + rng() * 0.03) * (0.75 + prm.brow_thickness * 0.5) * (1 - along * 0.3);
     const pts = [p0];
     const p = p0.clone();
-    for (let k = 1; k <= 3; k += 1) {
-      p.addScaledVector(dir, L / 3).addScaledVector(r.n, 0.0025 - k * 0.002);
+    const bend = (rng() - 0.5) * 0.5;
+    for (let k = 1; k <= 4; k += 1) {
+      tmp.copy(dir).applyAxisAngle(r.n, bend * k * 0.25);
+      p.addScaledVector(tmp, L / 4).addScaledVector(r.n, k === 1 ? 0.0012 : -0.0009);
       pts.push(p.clone());
     }
-    out.push({ pts, width: 0.0028, color: strandColor(rng, prm.browHex, prm.hair_gray * 0.6, 0), rand: rng(), n: r.n, root: r.i, rest: r.p.clone() });
+    out.push({ pts, width: 0.0014 * (0.75 + rng() * 0.5), color: strandColor(rng, prm.browHex, prm.hair_gray * 0.6, 0), rand: rng(), n: r.n, root: r.i, rest: r.p.clone() });
   }
   return out;
 }

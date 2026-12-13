@@ -8,6 +8,7 @@ import { createBundleStore } from './bundles.js';
 import { checkDb as defaultCheckDb } from './db.js';
 import { createRepository } from './repository.js';
 import { createMcpRouter } from './mcp.js';
+import { createSessionHub, createSessionMcpRouter, isSessionPath } from './session-mcp.js';
 import { createApiRouter } from './routes/api.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -65,6 +66,7 @@ export function createApp({
   bundleBackup = createPocketBaseBackup(),
   builtinSims = createBuiltinSims(),
   mcp = {},
+  sessionHub = createSessionHub(),
 } = {}) {
   const app = express();
   const bundleService = createBundleService({ repo, bundles, backup: bundleBackup });
@@ -73,6 +75,9 @@ export function createApp({
   app.set('trust proxy', 1);
   // /mcp carries base64 simulation uploads, so it gets a larger JSON limit than the rest.
   app.use('/mcp', express.json({ limit: '32mb' }));
+  // Session pages post tool results back, and those can carry rendered images.
+  const sessionJson = express.json({ limit: '24mb' });
+  app.use((req, res, next) => (isSessionPath(req.path) ? sessionJson(req, res, next) : next()));
   app.use(express.json());
   app.use(express.static(publicDir));
 
@@ -97,6 +102,9 @@ export function createApp({
   restApp.use((_req, res) => res.status(404).json({ error: 'Not found' }));
   restApp.use(handleError);
   app.use(createMcpRouter({ restApp, loginAdmin, ...mcp }));
+
+  // Live MCP sessions of experiments: /experiments/<slug>/s/<guid>, and the helper at /mcp/sessions.
+  app.use(createSessionMcpRouter({ repo, builtinSims, hub: sessionHub, publicDir }));
 
   app.get('/admin', (_req, res) => {
     res.sendFile(path.join(publicDir, 'admin.html'));

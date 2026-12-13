@@ -1,11 +1,13 @@
 import { mountOscillator } from './oscillator.js';
+import { mountSessionPanel, parseExperimentPath } from './session-bridge.js';
 import { escapeHtml, refreshHealth, renderIcon } from './ui.js';
 
 const EXPERIMENT_MODULES = {
   'damped-harmonic-oscillator': (root) => mountOscillator(root, { fullScreen: true }),
 };
 
-const slug = decodeURIComponent(window.location.pathname.split('/').filter(Boolean).pop() || '');
+// /experiments/<slug>, or /experiments/<slug>/s/<guid> for a live MCP session.
+const { slug, guid: sessionGuid } = parseExperimentPath(window.location.pathname);
 const breadcrumbEl = document.getElementById('exp-breadcrumb');
 const detailEl = document.getElementById('exp-detail');
 const workspaceEl = document.getElementById('exp-workspace');
@@ -48,6 +50,7 @@ function mountBundle(exp, entry = exp.bundle_entry) {
   frame.allowFullscreen = true;
   workspaceEl.classList.add('has-sim');
   workspaceEl.replaceChildren(frame);
+  return frame;
 }
 
 async function loadExperiment() {
@@ -96,7 +99,9 @@ async function loadExperiment() {
       mountBundle(exp);
     } else if (exp.builtin_sim) {
       // Ships with the site in builtin-sims/<slug>/ and is served sandboxed like an upload.
-      mountBundle(exp, 'index.html');
+      const frame = mountBundle(exp, 'index.html');
+      // builtin-sims/<slug>/mcp.json makes the page an MCP server for one AI session.
+      if (exp.mcp_enabled) mountSessionPanel({ container: detailEl, exp, frame, guid: sessionGuid });
     } else {
       workspaceEl.innerHTML = `
         <div class="placeholder-lab fs-placeholder">

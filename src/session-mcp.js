@@ -47,21 +47,39 @@ function sameSecret(given, expected) {
 }
 
 /**
- * In-memory registry of open session pages. One page per GUID: a page that connects with a GUID
- * already in use takes it over (a reload reconnects before the old stream is noticed as closed),
- * and the old page is told it was replaced.
+ * In-memory registry of open session pages, one page per GUID.
+ *
+ * Phones freeze background tabs and cut their connections (iOS does this as soon as you switch
+ * apps), and a CDN may keep the server's half of a dead stream open, so a page often reconnects
+ * before its old stream is noticed as gone. Each page load therefore sends a tab id: when the
+ * same tab reconnects, calls still waiting are sent to it again, and when its stream closes the
+ * session is held for a grace period, queueing new calls, in case the tab comes back. A page with
+ * a different tab id takes the session over; the old page is told, and its waiting calls fail.
  */
 export function createSessionHub({
   callTimeoutMs = 60_000,
   maxPending = 4,
   callsPerMinute = 120,
   keepAliveMs = 25_000,
+  graceMs = 45_000,
 } = {}) {
   const sessions = new Map();
   let seq = 0;
 
-  function drop(session, reason) {
-    clearInterval(session.keepAlive);
+  const write = (conn, event, data) => {
+    if (conn && !conn.res.writableEnded) conn.res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+
+  function closeConn(conn) {
+    if (!conn) return;
+    clearInterval(conn.keepAlive);
+    if (!conn.res.writableEnded) conn.res.end();
+  }
+
+  function remove(session, reason) {
+    clearTimeout(session.graceTimer);
+    closeConn(session.conn);
+    session.conn = null;
     for (const [, waiting] of session.pending) {
       clearTimeout(waiting.timer);
       waiting.reject(new SessionError('offline', reason));
@@ -70,36 +88,49 @@ export function createSessionHub({
     if (sessions.get(session.guid) === session) sessions.delete(session.guid);
   }
 
-  /** Register an SSE response as the page for guid. Returns the session (with its reply token). */
-  function attach(guid, slug, res) {
-    const previous = sessions.get(guid);
-    if (previous) {
-      previous.send('replaced', { reason: 'This session was opened in another tab.' });
-      drop(previous, 'The session page was reopened in another tab; call the tool again.');
-      previous.res.end();
+  /**
+   * Register an SSE response as the page for guid. hello(token) gives the first event's data;
+   * calls still waiting for this tab are sent after it. Returns { token, detach }.
+   */
+  function attach(guid, slug, res, { tab = null, hello = () => ({}) } = {}) {
+    let session = sessions.get(guid);
+    const sameTab = Boolean(session && tab && session.tab === tab && session.slug === slug);
+    if (session && !sameTab) {
+      write(session.conn, 'replaced', { reason: 'This session was opened in another tab.' });
+      remove(session, 'The session page was reopened in another tab; call the tool again.');
+      session = null;
+    }
+    if (!session) {
+      session = { guid, slug, tab, pending: new Map(), recent: [], lastCallAt: null, conn: null, graceTimer: null };
+      sessions.set(guid, session);
+    } else {
+      clearTimeout(session.graceTimer);
+      session.graceTimer = null;
+      closeConn(session.conn); // the same tab's previous, dead stream
     }
 
-    const session = {
-      guid,
-      slug,
-      res,
-      token: randomBytes(24).toString('base64url'),
-      pending: new Map(),
-      recent: [],
-      connectedAt: Date.now(),
-      lastCallAt: null,
-      send(event, data) {
-        res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    const conn = { res, keepAlive: setInterval(() => !res.writableEnded && res.write(': keep-alive\n\n'), keepAliveMs) };
+    conn.keepAlive.unref?.();
+    session.conn = conn;
+    session.token = randomBytes(24).toString('base64url');
+    session.connectedAt = Date.now();
+
+    write(conn, 'hello', { token: session.token, ...hello(session.token) });
+    for (const [id, waiting] of session.pending) write(conn, 'call', { id, method: waiting.method, args: waiting.args });
+
+    return {
+      token: session.token,
+      detach() {
+        if (session.conn !== conn) return; // already replaced by a newer stream
+        clearInterval(conn.keepAlive);
+        session.conn = null;
+        if (!session.tab) return remove(session, 'The session page was closed.');
+        // Hold the session (and its calls) in case the tab comes back, as phones do.
+        session.graceTimer = setTimeout(() => remove(session, 'The session page was closed.'), graceMs);
+        session.graceTimer.unref?.();
+        return undefined;
       },
     };
-    session.keepAlive = setInterval(() => res.write(': keep-alive\n\n'), keepAliveMs);
-    session.keepAlive.unref?.();
-    sessions.set(guid, session);
-    return session;
-  }
-
-  function detach(session) {
-    drop(session, 'The session page was closed.');
   }
 
   /** Run method(...args) in the page that holds guid and resolve with its result. */
@@ -124,10 +155,12 @@ export function createSessionHub({
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         session.pending.delete(id);
-        reject(new SessionError('timeout', `The page did not answer within ${Math.round(callTimeoutMs / 1000)} s.`));
+        const away = session.conn ? '' : ' The page is in the background or offline; it must be in front to answer.';
+        reject(new SessionError('timeout', `The page did not answer within ${Math.round(callTimeoutMs / 1000)} s.${away}`));
       }, callTimeoutMs);
-      session.pending.set(id, { resolve, reject, timer });
-      session.send('call', { id, method, args });
+      session.pending.set(id, { resolve, reject, timer, method, args });
+      // While the tab is away the call waits here and is sent when it reconnects.
+      write(session.conn, 'call', { id, method, args });
     });
   }
 
@@ -148,7 +181,8 @@ export function createSessionHub({
     const session = sessions.get(guid);
     if (!session) return { connected: false };
     return {
-      connected: true,
+      connected: Boolean(session.conn),
+      ...(session.conn ? {} : { waiting_for_page: true, note: 'The page dropped its connection (for example a phone tab in the background); calls are queued until it comes back.' }),
       experiment: session.slug,
       connected_since: new Date(session.connectedAt).toISOString(),
       last_call_at: session.lastCallAt ? new Date(session.lastCallAt).toISOString() : null,
@@ -156,7 +190,7 @@ export function createSessionHub({
     };
   }
 
-  return { attach, detach, call, settle, status, get size() { return sessions.size; } };
+  return { attach, call, settle, status, get size() { return sessions.size; } };
 }
 
 const text = (value) => ({
@@ -348,15 +382,18 @@ export function createSessionMcpRouter({ repo, builtinSims, hub = createSessionH
         'X-Accel-Buffering': 'no',
       });
       res.flushHeaders?.();
-      res.write('retry: 3000\n\n');
-      const session = hub.attach(found.guid, found.exp.slug, res);
-      session.send('hello', {
-        token: session.token,
-        experiment: found.exp.slug,
-        url: sessionUrl(req, found.exp.slug, found.guid),
-        tools: found.manifest.tools.map((t) => t.name),
+      res.write('retry: 2000\n\n');
+      // One id per page load, so a reconnecting tab gets its waiting calls back.
+      const tab = /^[A-Za-z0-9-]{8,64}$/.test(String(req.query.tab ?? '')) ? String(req.query.tab) : null;
+      const handle = hub.attach(found.guid, found.exp.slug, res, {
+        tab,
+        hello: () => ({
+          experiment: found.exp.slug,
+          url: sessionUrl(req, found.exp.slug, found.guid),
+          tools: found.manifest.tools.map((t) => t.name),
+        }),
       });
-      req.on('close', () => hub.detach(session));
+      req.on('close', () => handle.detach());
       return undefined;
     } catch (err) {
       return next(err);

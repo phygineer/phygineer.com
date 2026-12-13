@@ -1847,3 +1847,13 @@ body.stage-page::after {
     animation: none;
   }
 }
+
+.session-phone {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .session-phone {
+    display: block;
+  }
+}

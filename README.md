@@ -107,6 +107,11 @@ reach the model as MCP image content.
 - **Anonymous.** The GUID is the only key: anyone with the link can drive that page while it is open.
   Session pages send `Referrer-Policy: no-referrer`, `Cache-Control: no-store` and `X-Robots-Tag: noindex`.
   A page reopened in another tab takes the session over, and the old tab is told.
+- **Phones.** iOS freezes a background tab and drops its connection as soon as you switch apps. Each page
+  load sends a tab id with its stream: when the same tab reconnects, calls that were waiting are sent to it
+  again (a call that already ran is answered from the page's kept result, never run twice), and when its
+  stream closes the session is held for 45 s, queueing new calls, in case it comes back. The page reopens
+  its stream as soon as it is back in front.
 - **Limits** per session: 4 calls at once, 120 a minute, 60 s per call; results up to 24 MB.
 - **One process.** The session map lives in the Node process, so run a single instance (as on Hostinger)
   or route each GUID to the same one. Hosting access logs record session URLs; mask

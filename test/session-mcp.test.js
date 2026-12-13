@@ -140,7 +140,7 @@ describe('session MCP routes', () => {
   let server;
   let baseUrl;
   let builtinDir;
-  const hub = createSessionHub({ callTimeoutMs: 400, maxPending: 2, callsPerMinute: 50 });
+  const hub = createSessionHub({ callTimeoutMs: 400, maxPending: 2, callsPerMinute: 50, graceMs: 250 });
   const streams = [];
 
   before(async () => {
@@ -173,10 +173,11 @@ describe('session MCP routes', () => {
   });
 
   /** Open the page's bridge stream, like the browser does. */
-  async function openBridge(guid = GUID, slug = 'toy-sim') {
+  async function openBridge(guid = GUID, slug = 'toy-sim', tab = null) {
     const controller = new AbortController();
     streams.push(controller);
-    const res = await fetch(`${baseUrl}/experiments/${slug}/s/${guid}/bridge`, {
+    const query = tab ? `?tab=${tab}` : '';
+    const res = await fetch(`${baseUrl}/experiments/${slug}/s/${guid}/bridge${query}`, {
       headers: { Accept: 'text/event-stream' },
       signal: controller.signal,
     });
@@ -342,6 +343,64 @@ describe('session MCP routes', () => {
     } finally {
       await client.close();
       first.close();
+    }
+  });
+
+  it('gives waiting calls back to the same tab when it reconnects (phone tab in the background)', async () => {
+    const guid = 'f47ac10b-58cc-4372-a567-0e02b2c3d479';
+    const tab = 'tab-aaaa-1111';
+    const first = await openBridge(guid, 'toy-sim', tab);
+    const client = await connect(guid);
+    try {
+      // The call reaches a stream the phone has already frozen; the same tab then reconnects.
+      const pending = client.callTool({ name: 'observe', arguments: { compact: true } });
+      const lost = await first.next();
+      const second = await openBridge(guid, 'toy-sim', tab);
+      const again = await second.next();
+      assert.equal(again.event, 'call');
+      assert.equal(again.data.id, lost.data.id);
+      assert.deepEqual(again.data.args, [{ compact: true }]);
+      assert.notEqual(second.token, first.token);
+      assert.equal((await reply(guid, { token: first.token, id: again.data.id, result: 1 })).status, 403);
+      await reply(guid, { token: second.token, id: again.data.id, result: { resumed: true } });
+      assert.deepEqual(JSON.parse((await pending).content[0].text), { resumed: true });
+      second.close();
+    } finally {
+      await client.close();
+      first.close();
+    }
+  });
+
+  it('holds the session of a closed tab for a grace period and queues calls until it returns', async () => {
+    const guid = '9b2e2a3c-6f1d-4c8e-8a7b-1d2c3e4f5a6b';
+    const tab = 'tab-bbbb-2222';
+    const first = await openBridge(guid, 'toy-sim', tab);
+    const client = await connect(guid);
+    try {
+      first.close();
+      await waitFor(() => !hub.status(guid).connected);
+      const away = hub.status(guid);
+      assert.equal(away.connected, false);
+      assert.equal(away.waiting_for_page, true);
+
+      // A call made while the tab is away waits, then runs when it comes back.
+      const queued = client.callTool({ name: 'observe', arguments: {} });
+      await new Promise((r) => setTimeout(r, 50));
+      const back = await openBridge(guid, 'toy-sim', tab);
+      const call = await back.next();
+      assert.equal(call.event, 'call');
+      await reply(guid, { token: back.token, id: call.data.id, result: { queued: true } });
+      assert.deepEqual(JSON.parse((await queued).content[0].text), { queued: true });
+      assert.equal(hub.status(guid).connected, true);
+
+      // Gone for longer than the grace period: the session ends.
+      back.close();
+      await new Promise((r) => setTimeout(r, 400));
+      assert.deepEqual(hub.status(guid), { connected: false });
+      const offline = await client.callTool({ name: 'observe', arguments: {} });
+      assert.match(offline.content[0].text, /not open/);
+    } finally {
+      await client.close();
     }
   });
 

@@ -91,30 +91,52 @@ export function createFrameCaller(frame) {
   };
 }
 
+/** One id per page load: the server gives calls that were waiting back to the same tab when it reconnects. */
+const TAB_ID = crypto.randomUUID();
+const KEEP_RESULTS = 50;
+
 /**
  * Hold the session open: receive calls on the SSE stream, run them, post results back.
  * onState gets { status: 'connecting' | 'live' | 'busy' | 'reconnecting' | 'replaced' | 'closed', … }.
+ *
+ * Phones freeze background tabs and drop their connections. When the tab comes back the stream is
+ * reopened at once with the same tab id, and the server re-sends calls that were waiting. A call
+ * that already ran is answered from the kept result, so it never runs twice.
  */
 export function startBridge({ slug, guid, caller, onState = () => {} }) {
   const base = sessionPath(slug, guid);
-  const source = new EventSource(`${base}/bridge`);
+  let source = null;
   let token = null;
-  let running = 0;
+  let stopped = false;
   let calls = 0;
   let last = null;
+  let hiddenAt = null;
+  const running = new Set();
+  const results = new Map(); // call id -> reply, for re-sent calls
 
   const report = (status) => onState({ status, calls, last });
-  report('connecting');
 
-  source.addEventListener('hello', (ev) => {
-    token = JSON.parse(ev.data).token;
-    report(running ? 'busy' : 'live');
-  });
+  async function post(id, reply) {
+    try {
+      // Always the newest token: the stream may have reconnected while the call ran.
+      const res = await fetch(`${base}/bridge`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, id, ...reply }),
+      });
+      return res.ok;
+    } catch {
+      return false; // offline: the server re-sends the call when the tab reconnects
+    }
+  }
 
-  source.addEventListener('call', async (ev) => {
-    const { id, method, args } = JSON.parse(ev.data);
-    const replyToken = token;
-    running += 1;
+  async function run(id, method, args) {
+    if (running.has(id)) return; // still running; it answers when done
+    if (results.has(id)) {
+      await post(id, results.get(id));
+      return;
+    }
+    running.add(id);
     calls += 1;
     last = { method, at: Date.now() };
     report('busy');
@@ -124,33 +146,64 @@ export function startBridge({ slug, guid, caller, onState = () => {} }) {
     } catch (err) {
       reply = { error: String(err?.message || err) };
     }
-    try {
-      await fetch(`${base}/bridge`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: replyToken, id, ...reply }),
-      });
-    } catch {
-      // The server times the call out if the reply cannot be delivered.
-    }
-    running -= 1;
+    results.set(id, reply);
+    if (results.size > KEEP_RESULTS) results.delete(results.keys().next().value);
+    running.delete(id);
+    await post(id, reply);
     last = { method, at: Date.now(), error: reply.error };
-    report(running ? 'busy' : 'live');
-  });
+    report(running.size ? 'busy' : 'live');
+  }
 
-  source.addEventListener('replaced', () => {
-    source.close();
-    report('replaced');
-  });
+  function connect() {
+    source?.close();
+    report('connecting');
+    const es = new EventSource(`${base}/bridge?tab=${encodeURIComponent(TAB_ID)}`);
+    source = es;
+    es.addEventListener('hello', (ev) => {
+      token = JSON.parse(ev.data).token;
+      report(running.size ? 'busy' : 'live');
+    });
+    es.addEventListener('call', (ev) => {
+      const { id, method, args } = JSON.parse(ev.data);
+      run(id, method, args);
+    });
+    es.addEventListener('replaced', () => {
+      stopped = true;
+      es.close();
+      report('replaced');
+    });
+    es.onerror = () => {
+      if (es !== source) return;
+      if (es.readyState === EventSource.CLOSED) {
+        // The browser gave up (e.g. an error status); try again shortly.
+        report('reconnecting');
+        setTimeout(() => !stopped && es === source && connect(), 3000);
+      } else {
+        report('reconnecting');
+      }
+    };
+  }
 
-  source.onerror = () => {
-    if (source.readyState === EventSource.CLOSED) report('closed');
-    else report('reconnecting');
-  };
+  function onVisibility() {
+    if (document.hidden) {
+      hiddenAt = Date.now();
+      return;
+    }
+    // Back in front: a stream that sat frozen for a while may look open but be dead, so reopen it.
+    const away = hiddenAt ? Date.now() - hiddenAt : 0;
+    hiddenAt = null;
+    if (!stopped && (away > 3000 || source?.readyState !== EventSource.OPEN)) connect();
+  }
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('online', () => !stopped && connect());
+
+  connect();
 
   return {
     stop() {
-      source.close();
+      stopped = true;
+      document.removeEventListener('visibilitychange', onVisibility);
+      source?.close();
       report('closed');
     },
   };
@@ -213,6 +266,9 @@ export function mountSessionPanel({ container, exp, frame, guid: initialGuid = n
       <p class="session-help">
         Add this URL as a custom MCP connector (Streamable HTTP, no sign-in) in Claude or any MCP client,
         then ask it to work here. Keep this tab open. Anyone with the link can control this page while it is open.
+      </p>
+      <p class="session-help session-phone">
+        On a phone, calls wait while this tab is in the background and run when you come back to it.
       </p>`;
     panel.querySelector('.session-url').value = url;
     panel.querySelector('.session-copy').addEventListener('click', async (ev) => {

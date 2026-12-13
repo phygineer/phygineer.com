@@ -6,7 +6,8 @@
 self-contained simulation you can perturb, pause and inspect in the browser. This repository
 is the whole site: a Node.js/Express server with a MySQL catalog of topics and experiments,
 an admin console with PocketBase sign-in, sandboxed simulation uploads, zip import/export,
-and an MCP endpoint for managing the catalog from Claude.
+an MCP endpoint for managing the catalog from Claude, and live MCP sessions that turn an
+experiment page into its own MCP server.
 
 - **Stack:** Node.js 24+ (26 LTS recommended), Express 5, MySQL, PocketBase (admin auth and upload backups), vanilla JS front end with no build step
 - **License:** [MIT](LICENSE) · **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) · **Security:** [SECURITY.md](SECURITY.md)
@@ -81,6 +82,66 @@ Connect Claude Code:
 claude mcp add --transport http phygineer-site https://phygineer.com/mcp \
   --header "Authorization: Bearer $MCP_API_KEY"
 ```
+
+## Live MCP sessions (an experiment page as its own MCP server)
+
+A built-in simulation can turn its page into an MCP server for one anonymous session:
+
+```
+https://phygineer.com/experiments/<slug>/s/<guid>
+```
+
+is the page in a browser and, for an MCP client, a Streamable HTTP MCP endpoint (no authentication).
+On an MCP-enabled experiment the page shows **Connect an AI**, which makes a random v4 GUID, moves the
+address bar to the session URL and shows it with a copy button. Opening a session URL connects straight away.
+
+How it works: the page keeps a server-sent events stream open at `…/s/<guid>/bridge`. Each MCP tool call is
+pushed down that stream, run by the page against the simulation in its iframe with the existing
+`postMessage` protocol (`{sim_call, method, args}` → `{sim_result, result | error}`), and posted back to
+`…/bridge`. Image data URLs in a result (a bare `png()` result, or a field such as `observation.image`)
+reach the model as MCP image content.
+
+- **Nothing is stored.** The server holds, in memory only, which GUID has an open page and the calls
+  waiting for it. No database rows or files. A GUID nobody has open is offline: its tools are still
+  listed, and calls explain how to open the page. Closing the tab or **End session** ends it.
+- **Anonymous.** The GUID is the only key: anyone with the link can drive that page while it is open.
+  Session pages send `Referrer-Policy: no-referrer`, `Cache-Control: no-store` and `X-Robots-Tag: noindex`.
+  A page reopened in another tab takes the session over, and the old tab is told.
+- **Limits** per session: 4 calls at once, 120 a minute, 60 s per call; results up to 24 MB.
+- **One process.** The session map lives in the Node process, so run a single instance (as on Hostinger)
+  or route each GUID to the same one. Hosting access logs record session URLs; mask
+  `/experiments/*/s/*` there if you want no trace at all.
+
+### Enabling an experiment: `builtin-sims/<slug>/mcp.json`
+
+Only built-in simulations can be MCP-enabled, and an uploaded simulation for the same experiment turns it
+off again. `GET /rest/experiments/:slug` reports `mcp_enabled`. The manifest declares the tools and how each
+maps to a method the simulation answers over `postMessage`:
+
+```json
+{
+  "format": "phygineer-session-mcp@1",
+  "enabled": true,
+  "instructions": "How a model should use this simulator.",
+  "tools": [
+    { "name": "observe", "description": "Read the state.", "method": "observe", "args": ["$"], "readOnly": true,
+      "inputSchema": { "type": "object", "properties": { "compact": { "type": "boolean" } } } },
+    { "name": "reset", "description": "New episode.", "method": "reset", "args": ["seed", "task"],
+      "inputSchema": { "type": "object", "properties": { "seed": { "type": "integer" }, "task": { "type": "string" } } } }
+  ]
+}
+```
+
+`args` lists the method's positional arguments: an input property name, or `"$"` for the whole input object.
+`inputSchema` is JSON Schema (default: no input). `session_status` is added to every session. The
+simulation must answer `{sim_call}` messages from its parent frame (see `builtin-sims/face-designer`);
+an unknown method must still reply with an error, which the page uses to tell when the simulation is ready.
+
+### Session helper MCP: `/mcp/sessions`
+
+One fixed URL to add once (Streamable HTTP, no authentication), with `list_experiments`,
+`create_session(experiment)` (returns a new session URL; it comes alive when someone opens it) and
+`session_status(session)`.
 
 ## Hostinger Node.js Deployment
 

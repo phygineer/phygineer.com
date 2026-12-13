@@ -437,7 +437,10 @@ export function createApiRouter(
         includeHidden: req.includeHidden,
       });
       if (!experiment) return res.status(404).json({ error: 'Experiment not found' });
-      return res.json({ ...experiment, builtin_sim: builtinSims.has(experiment.slug) });
+      const builtin = builtinSims.has(experiment.slug);
+      // Only built-in simulations can be MCP-enabled (builtin-sims/<slug>/mcp.json), and an upload replaces them.
+      const mcpEnabled = builtin && !experiment.bundle_entry && Boolean(builtinSims.mcp?.(experiment.slug));
+      return res.json({ ...experiment, builtin_sim: builtin, mcp_enabled: mcpEnabled });
     } catch (err) {
       return next(err);
     }

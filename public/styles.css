@@ -1767,3 +1767,83 @@ body.stage-page::after {
     display: none;
   }
 }
+
+/* Live MCP session panel (experiment page) */
+.session-panel {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.74rem;
+  min-width: 0;
+  max-width: 34rem;
+}
+
+.session-panel[data-status='idle'] {
+  display: flex;
+}
+
+.session-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.session-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.session-panel[data-status='live'] .session-dot {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.session-panel[data-status='busy'] .session-dot {
+  background: var(--accent);
+  animation: session-pulse 0.9s ease-in-out infinite;
+}
+
+.session-panel[data-status='connecting'] .session-dot,
+.session-panel[data-status='reconnecting'] .session-dot {
+  background: var(--warn);
+}
+
+.session-panel[data-status='replaced'] .session-dot,
+.session-panel[data-status='closed'] .session-dot {
+  background: var(--err);
+}
+
+.session-status {
+  color: var(--muted);
+}
+
+.session-url {
+  flex: 1 1 16rem;
+  min-width: 0;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.34rem 0.5rem;
+}
+
+.session-help {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+@keyframes session-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .session-panel[data-status='busy'] .session-dot {
+    animation: none;
+  }
+}

@@ -1,4 +1,5 @@
-import { escapeHtml, refreshHealth } from './ui.js';
+import { ICON_NAMES } from './icons.js';
+import { escapeHtml, refreshHealth, renderIcon } from './ui.js';
 
 const TOKEN_KEY = 'phygineer_pb_admin_token';
 
@@ -153,10 +154,42 @@ async function uploadBundle(id, file) {
   });
 }
 
+// Icon fields: a text input (icon name, image URL or /path) with a live preview and a grid of
+// the built-in icons. Call syncIconField after setting the input's value from code.
+function setupIconField(prefix) {
+  const input = document.getElementById(`${prefix}-icon`);
+  const grid = document.getElementById(`${prefix}-icon-grid`);
+  grid.innerHTML = ICON_NAMES.map(
+    (name) => `<button type="button" class="icon-choice" data-icon="${name}" title="${name}" aria-label="${name}" aria-pressed="false">
+        ${renderIcon(name)}<span class="mono">${name}</span>
+      </button>`,
+  ).join('');
+  grid.addEventListener('click', (event) => {
+    const choice = event.target.closest('[data-icon]');
+    if (!choice) return;
+    input.value = choice.dataset.icon;
+    syncIconField(prefix);
+  });
+  input.addEventListener('input', () => syncIconField(prefix));
+  syncIconField(prefix);
+}
+
+function syncIconField(prefix) {
+  const value = document.getElementById(`${prefix}-icon`).value.trim();
+  document.getElementById(`${prefix}-icon-preview`).innerHTML = value ? renderIcon(value) : '';
+  for (const choice of document.querySelectorAll(`#${prefix}-icon-grid [data-icon]`)) {
+    choice.setAttribute('aria-pressed', String(choice.dataset.icon === value));
+  }
+}
+
+setupIconField('cat');
+setupIconField('exp');
+
 function resetCategoryForm() {
   catForm.reset();
   document.getElementById('cat-id').value = '';
   document.getElementById('cat-icon').value = 'atom';
+  syncIconField('cat');
   document.getElementById('cat-enabled').checked = true;
   setCategoryColor('#22c55e');
   document.getElementById('cat-order').value = '0';
@@ -168,6 +201,7 @@ function resetExperimentForm() {
   expForm.reset();
   document.getElementById('exp-id').value = '';
   document.getElementById('exp-icon').value = 'wave';
+  syncIconField('exp');
   document.getElementById('exp-status').value = 'active';
   document.getElementById('exp-difficulty').value = 'intermediate';
   document.getElementById('exp-order').value = '0';
@@ -554,6 +588,7 @@ catList.addEventListener('click', async (event) => {
     document.getElementById('cat-slug').value = cat.slug;
     document.getElementById('cat-title').value = cat.title;
     document.getElementById('cat-icon').value = cat.icon;
+    syncIconField('cat');
     setCategoryColor(cat.accent);
     document.getElementById('cat-order').value = String(cat.sort_order ?? 0);
     document.getElementById('cat-desc').value = cat.description ?? '';
@@ -609,6 +644,7 @@ expList.addEventListener('click', async (event) => {
     document.getElementById('exp-title').value = exp.title;
     document.getElementById('exp-slug').value = exp.slug;
     document.getElementById('exp-icon').value = exp.icon;
+    syncIconField('exp');
     document.getElementById('exp-status').value = exp.status;
     document.getElementById('exp-difficulty').value = exp.difficulty;
     document.getElementById('exp-equation').value = exp.equation ?? '';

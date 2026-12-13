@@ -4,6 +4,7 @@ import inject from 'light-my-request';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
+import { ICON_NAMES } from '../public/icons.js';
 import { extractBearerToken, loginPocketBaseAdmin } from './auth.js';
 
 /**
@@ -15,8 +16,6 @@ import { extractBearerToken, loginPocketBaseAdmin } from './auth.js';
  * PocketBase superuser token obtained from POCKETBASE_ADMIN_EMAIL / POCKETBASE_ADMIN_PASSWORD,
  * falling back to ADMIN_API_KEY (which cannot store upload backups in PocketBase).
  */
-
-const ICONS = ['atom', 'flask', 'dna', 'sigma', 'wave', 'orbit', 'cpu', 'gamepad', 'phi', 'compass'];
 
 function keysMatch(given, expected) {
   const a = Buffer.from(String(given));
@@ -70,7 +69,7 @@ const categoryFields = {
   title: z.string().optional().describe('Display title, e.g. "Classical & Quantum Mechanics"'),
   slug: z.string().optional().describe('URL slug; derived from name when left out on create'),
   description: z.string().nullable().optional(),
-  icon: z.string().optional().describe(`One of: ${ICONS.join(', ')}`),
+  icon: z.string().optional().describe(`Built-in icon name, one of: ${ICON_NAMES.join(', ')}. An image URL or /path also works.`),
   accent: z.string().optional().describe('Accent colour, e.g. #22c55e'),
   sort_order: z.number().int().optional(),
   enabled: z.boolean().optional().describe('false hides the category and all its experiments'),
@@ -81,7 +80,7 @@ const experimentFields = {
   title: z.string().optional(),
   slug: z.string().optional().describe('URL slug; derived from title when left out on create'),
   summary: z.string().nullable().optional(),
-  icon: z.string().optional().describe(`One of: ${ICONS.join(', ')}`),
+  icon: z.string().optional().describe(`Built-in icon name, one of: ${ICON_NAMES.join(', ')}. An image URL or /path also works.`),
   status: z.enum(['active', 'draft', 'archived']).optional(),
   difficulty: z.enum(['foundational', 'intermediate', 'advanced']).optional(),
   equation: z.string().nullable().optional().describe('Headline equation shown on the card'),

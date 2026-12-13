@@ -76,10 +76,17 @@
                 <span class="mono">Title</span>
                 <input id="cat-title" required placeholder="Mechanics, Waves & Fields" />
               </label>
-              <label class="field">
-                <span class="mono">Icon (atom, flask, dna, sigma, cpu, gamepad, phi, compass, wave, orbit)</span>
-                <input id="cat-icon" value="atom" />
-              </label>
+              <div class="field field-wide icon-field">
+                <label for="cat-icon" class="mono">Icon</label>
+                <div class="icon-input-row">
+                  <span class="icon-preview" id="cat-icon-preview" aria-hidden="true"></span>
+                  <input id="cat-icon" value="atom" placeholder="Icon name, image URL or /path" autocomplete="off" />
+                </div>
+                <details class="icon-browser">
+                  <summary class="mono">Browse icons</summary>
+                  <div class="icon-grid" id="cat-icon-grid" role="group" aria-label="Choose an icon"></div>
+                </details>
+              </div>
               <div class="field">
                 <label for="cat-accent-picker" class="mono">Accent Color</label>
                 <div class="color-picker-wrap">
@@ -150,10 +157,17 @@
                 <span class="mono">Slug</span>
                 <input id="exp-slug" placeholder="coupled-oscillators (auto)" />
               </label>
-              <label class="field">
-                <span class="mono">Icon</span>
-                <input id="exp-icon" value="wave" />
-              </label>
+              <div class="field field-wide icon-field">
+                <label for="exp-icon" class="mono">Icon</label>
+                <div class="icon-input-row">
+                  <span class="icon-preview" id="exp-icon-preview" aria-hidden="true"></span>
+                  <input id="exp-icon" value="wave" placeholder="Icon name, image URL or /path" autocomplete="off" />
+                </div>
+                <details class="icon-browser">
+                  <summary class="mono">Browse icons</summary>
+                  <div class="icon-grid" id="exp-icon-grid" role="group" aria-label="Choose an icon"></div>
+                </details>
+              </div>
               <label class="field">
                 <span class="mono">Status</span>
                 <select id="exp-status">

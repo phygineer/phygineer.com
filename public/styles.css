@@ -667,6 +667,20 @@ h1 {
   animation-duration: 7.5s;
 }
 
+.ico-swing {
+  transform-origin: 24px 7px;
+  animation: swing 2.8s ease-in-out infinite;
+}
+
+@keyframes swing {
+  0%, 100% {
+    transform: rotate(16deg);
+  }
+  50% {
+    transform: rotate(-16deg);
+  }
+}
+
 .ico-pulse {
   animation: pulse-soft 2.6s ease-in-out infinite;
 }
@@ -694,6 +708,7 @@ h1 {
   .topic-card,
   .exp-card,
   .ico-spin,
+  .ico-swing,
   .ico-pulse,
   .ico-draw,
   .ico-float-a,
@@ -1185,6 +1200,77 @@ h1 {
 
 .field-wide {
   grid-column: 1 / -1;
+}
+
+.icon-input-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.icon-preview {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--accent);
+}
+
+.icon-preview svg,
+.icon-preview img {
+  width: 26px;
+  height: 26px;
+}
+
+.icon-browser summary {
+  cursor: pointer;
+  width: fit-content;
+  color: var(--accent);
+}
+
+.icon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.icon-choice {
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  padding: 0.45rem 0.25rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.64rem;
+}
+
+.icon-choice svg {
+  width: 26px;
+  height: 26px;
+}
+
+.icon-choice:hover,
+.icon-choice:focus-visible {
+  color: var(--text);
+  border-color: var(--accent);
+  outline: 0;
+}
+
+.icon-choice[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface-2));
 }
 
 .form-actions {

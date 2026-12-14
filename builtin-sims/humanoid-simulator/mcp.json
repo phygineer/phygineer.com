@@ -1,0 +1,111 @@
+{
+  "format": "phygineer-session-mcp@1",
+  "enabled": true,
+  "instructions": "You are driving a live humanoid robot simulator open in someone's browser. Start with describe to learn every parameter, action and task. Call reset with a seed and a task (walk_to, grasp, balance, pose_match, design_brief, self_design or free), then observe to read the task goal, the robot's design and specs, and its state (pose, balance, power, battery, grip, target, object). Drive it with act: one action, a list of actions, or a text command such as \"walk_to 2.9 1.3\". Each act returns {ok, error?, events, reward, score, done, observation}; read events and observation.state.balance to see why a move failed or the robot fell, and use get_up after a fall. Design actions (set, set_many) change the body at once; driving actions (walk, walk_to, reach, grip, lift_foot, wait) run simulated time. Coordinates are metres in the world frame, z up; the robot starts at the origin facing +x with +y on its left. Stop when done is true, or call act with {\"type\":\"submit\"} on design and pose tasks. screenshot shows the robot so you can check a pose. The person can watch every move live.",
+  "tools": [
+    {
+      "name": "describe",
+      "title": "Describe the simulator",
+      "description": "Full API description: every design parameter with its range or options, every action type with an example, text commands, tasks and scoring. Call this first.",
+      "method": "describe",
+      "args": [],
+      "readOnly": true
+    },
+    {
+      "name": "reset",
+      "title": "Start an episode",
+      "description": "Start a new episode and return the first observation. Tasks: walk_to (walk to a marker and stop within 0.3 m), grasp (lift a box 15 cm off a table and hold it 2 s), balance (survive six growing pushes), pose_match (match a target pose), design_brief (design a robot that meets a brief, then submit), self_design (design your own body, show it stands on one foot and walks 2 m, then submit), free (no score). The same seed and task give the same start.",
+      "method": "reset",
+      "args": ["seed", "task"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "seed": { "type": "integer", "minimum": 0, "description": "Episode seed; the same seed and task give the same start." },
+          "task": { "type": "string", "enum": ["walk_to", "grasp", "balance", "pose_match", "design_brief", "self_design", "free"] }
+        }
+      }
+    },
+    {
+      "name": "observe",
+      "title": "Read the current state",
+      "description": "Task goal and progress, design parameters, specs, state (pelvis, joints, feet, balance, heavy joints, power, battery, grip, object, table, target), events since the last read and a plain-English description. compact lists only parameters that differ from the defaults; include_image attaches a rendered picture.",
+      "method": "observe",
+      "args": ["$"],
+      "readOnly": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "compact": { "type": "boolean" },
+          "peek": { "type": "boolean", "description": "Read without clearing the pending events." },
+          "include_image": { "type": "boolean" },
+          "camera": { "type": "string", "enum": ["three_quarter", "front", "side", "back", "top", "face", "wide"] }
+        }
+      }
+    },
+    {
+      "name": "act",
+      "title": "Design or drive the robot",
+      "description": "Apply one action, a list of up to 50 actions, or a text command (one per line). Examples: {\"type\":\"walk_to\",\"x\":2.9,\"y\":1.3}, {\"type\":\"reach\",\"hand\":\"right\",\"target\":\"object\"}, {\"type\":\"grip\"}, {\"type\":\"lift_foot\",\"foot\":\"right\",\"height\":0.1}, {\"type\":\"set_many\",\"values\":{\"leg_actuator\":\"qdd\"}}, {\"type\":\"wait\",\"seconds\":2}, {\"type\":\"submit\"}, or the text \"walk 1.2\". Call describe for every action type. Returns {ok, error?, warnings?, events, reward, score, done, observation}.",
+      "method": "act",
+      "args": ["action"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "description": "An action object with a \"type\" field, an array of them applied in order, or a text command.",
+            "anyOf": [
+              { "type": "object", "properties": { "type": { "type": "string" } }, "required": ["type"] },
+              { "type": "array", "items": { "type": "object" } },
+              { "type": "string" }
+            ]
+          }
+        },
+        "required": ["action"]
+      }
+    },
+    {
+      "name": "screenshot",
+      "title": "Render a picture",
+      "description": "Render the robot and its scene as a PNG image so you can see it. Optional size (pixels) and camera preset.",
+      "method": "png",
+      "args": ["$"],
+      "readOnly": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "width": { "type": "integer", "minimum": 64, "maximum": 1536 },
+          "height": { "type": "integer", "minimum": 64, "maximum": 1536 },
+          "camera": { "type": "string", "enum": ["three_quarter", "front", "side", "back", "top", "face", "wide"] }
+        }
+      }
+    },
+    {
+      "name": "contact_sheet",
+      "title": "Render four angles",
+      "description": "One PNG with four views of the robot: three-quarter, front, side and face.",
+      "method": "contact_sheet",
+      "args": ["$"],
+      "readOnly": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": { "size": { "type": "integer", "minimum": 128, "maximum": 768, "description": "Size of each view in pixels (default 320)." } }
+      }
+    },
+    {
+      "name": "action_log",
+      "title": "Read the action log",
+      "description": "The actions run in this page so far, with who ran them (agent, person or system), whether each worked, and the simulated time.",
+      "method": "log",
+      "args": [],
+      "readOnly": true
+    },
+    {
+      "name": "export_design",
+      "title": "Export the design",
+      "description": "Export the robot (format humanoid-simulator) with its identity, every design parameter, the task, the seed and the episode's action log.",
+      "method": "export_design",
+      "args": [],
+      "readOnly": true
+    }
+  ]
+}

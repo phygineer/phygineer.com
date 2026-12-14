@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -121,6 +121,33 @@ describe('session MCP manifests', () => {
     for (const name of ['describe', 'reset', 'observe', 'act', 'screenshot']) {
       assert.ok(face.tools.some((t) => t.name === name), name);
     }
+  });
+
+  it('ships a valid manifest for the humanoid simulator that matches its page', async () => {
+    const sims = createBuiltinSims();
+    assert.ok(sims.list().includes('humanoid-simulator'));
+    const robot = sims.mcp('humanoid-simulator');
+    assert.ok(robot, 'humanoid-simulator/mcp.json should be enabled');
+    for (const name of ['describe', 'reset', 'observe', 'act', 'screenshot']) {
+      assert.ok(robot.tools.some((t) => t.name === name), name);
+    }
+
+    // Every tool's method must be on the page's window.sim, which answers {sim_call} messages.
+    const html = await readFile(sims.resolve('humanoid-simulator', 'index.html'), 'utf8');
+    assert.match(html, /window\.addEventListener\("message"/);
+    const api = /let v=Object\.freeze\(\{(.*?)\}\);window\.sim=v/s.exec(html);
+    assert.ok(api, 'window.sim object not found');
+    for (const tool of robot.tools) {
+      assert.match(api[1], new RegExp(`(^|,)${tool.method}:`), `window.sim.${tool.method} (tool ${tool.name})`);
+    }
+
+    // The page checks its own app script against this build stamp; keep them in step.
+    const stamp = JSON.parse(/window\.__SIM_INTEGRITY=(\{.*?\});/.exec(html)[1]);
+    const app = /<script data-app>([\s\S]*?)<\/script>/.exec(html)[1];
+    let hash = 2166136261;
+    for (let i = 0; i < app.length; i++) hash = Math.imul(hash ^ app.charCodeAt(i), 16777619) >>> 0;
+    assert.equal(app.length, stamp.chars);
+    assert.equal(hash.toString(16).padStart(8, '0'), stamp.fnv1a);
   });
 });
 

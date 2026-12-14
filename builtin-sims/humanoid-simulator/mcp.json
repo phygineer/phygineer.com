@@ -1,7 +1,7 @@
 {
   "format": "phygineer-session-mcp@1",
   "enabled": true,
-  "instructions": "You are driving a live humanoid robot simulator open in someone's browser. Start with describe to learn every parameter, action and task. Call reset with a seed and a task (walk_to, grasp, balance, pose_match, design_brief, self_design or free), then observe to read the task goal, the robot's design and specs, and its state (pose, balance, power, battery, grip, target, object). Drive it with act: one action, a list of actions, or a text command such as \"walk_to 2.9 1.3\". Each act returns {ok, error?, events, reward, score, done, observation}; read events and observation.state.balance to see why a move failed or the robot fell, and use get_up after a fall. Design actions (set, set_many) change the body at once; driving actions (walk, walk_to, reach, grip, lift_foot, wait) run simulated time. Coordinates are metres in the world frame, z up; the robot starts at the origin facing +x with +y on its left. Stop when done is true, or call act with {\"type\":\"submit\"} on design and pose tasks. screenshot shows the robot so you can check a pose. The person can watch every move live.",
+  "instructions": "You are driving a live humanoid robot simulator open in someone's browser. Start with describe to learn every parameter, action and task. Call reset with a seed and a task (walk_to, grasp, balance, pose_match, design_brief, self_design or free), then observe to read the task goal, the robot's design and specs, and its state (pose, balance, power, battery, grip, target, object). Drive it with act: one action, a list of actions, or a text command such as \"walk_to 2.9 1.3\". Each act returns {ok, error?, events, reward, score, done, observation}; read events and observation.state.balance to see why a move failed or the robot fell, and use get_up after a fall. Design actions (set, set_many) change the body at once; driving actions (walk, walk_to, reach, grip, lift_foot, wait) run simulated time. Coordinates are metres in the world frame, z up; the robot starts at the origin facing +x with +y on its left. Stop when done is true, or call act with {\"type\":\"submit\"} on design and pose tasks. screenshot shows the robot so you can check a pose. The person can watch every move live. To dance, call dance with a routine (sway, groove, robot, celebrate, twist) or your own keyframes: each keyframe sets arm, waist and neck angles and a pelvis offset that move together, and the legs follow so the feet stay planted. dances lists the built-in routines to copy and change. To make a video clip, call record_routine with the actions to film (for example \"dance groove\"), or record with action start, then act or dance, then record with action stop. The clip is recorded in the browser and shown on the session page with a Download button for the person; it is never sent to you or to a server, so tell the person it is ready to download there. To repeat moves without sending them again, save them once with save_sequence, then play_sequence with repeat (or \"forever\" until stop_sequence); add record: true to film the whole loop as one clip.",
   "tools": [
     {
       "name": "describe",
@@ -16,12 +16,30 @@
       "title": "Start an episode",
       "description": "Start a new episode and return the first observation. Tasks: walk_to (walk to a marker and stop within 0.3 m), grasp (lift a box 15 cm off a table and hold it 2 s), balance (survive six growing pushes), pose_match (match a target pose), design_brief (design a robot that meets a brief, then submit), self_design (design your own body, show it stands on one foot and walks 2 m, then submit), free (no score). The same seed and task give the same start.",
       "method": "reset",
-      "args": ["seed", "task"],
+      "args": [
+        "seed",
+        "task"
+      ],
       "inputSchema": {
         "type": "object",
         "properties": {
-          "seed": { "type": "integer", "minimum": 0, "description": "Episode seed; the same seed and task give the same start." },
-          "task": { "type": "string", "enum": ["walk_to", "grasp", "balance", "pose_match", "design_brief", "self_design", "free"] }
+          "seed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Episode seed; the same seed and task give the same start."
+          },
+          "task": {
+            "type": "string",
+            "enum": [
+              "walk_to",
+              "grasp",
+              "balance",
+              "pose_match",
+              "design_brief",
+              "self_design",
+              "free"
+            ]
+          }
         }
       }
     },
@@ -30,15 +48,35 @@
       "title": "Read the current state",
       "description": "Task goal and progress, design parameters, specs, state (pelvis, joints, feet, balance, heavy joints, power, battery, grip, object, table, target), events since the last read and a plain-English description. compact lists only parameters that differ from the defaults; include_image attaches a rendered picture.",
       "method": "observe",
-      "args": ["$"],
+      "args": [
+        "$"
+      ],
       "readOnly": true,
       "inputSchema": {
         "type": "object",
         "properties": {
-          "compact": { "type": "boolean" },
-          "peek": { "type": "boolean", "description": "Read without clearing the pending events." },
-          "include_image": { "type": "boolean" },
-          "camera": { "type": "string", "enum": ["three_quarter", "front", "side", "back", "top", "face", "wide"] }
+          "compact": {
+            "type": "boolean"
+          },
+          "peek": {
+            "type": "boolean",
+            "description": "Read without clearing the pending events."
+          },
+          "include_image": {
+            "type": "boolean"
+          },
+          "camera": {
+            "type": "string",
+            "enum": [
+              "three_quarter",
+              "front",
+              "side",
+              "back",
+              "top",
+              "face",
+              "wide"
+            ]
+          }
         }
       }
     },
@@ -47,20 +85,445 @@
       "title": "Design or drive the robot",
       "description": "Apply one action, a list of up to 50 actions, or a text command (one per line). Examples: {\"type\":\"walk_to\",\"x\":2.9,\"y\":1.3}, {\"type\":\"reach\",\"hand\":\"right\",\"target\":\"object\"}, {\"type\":\"grip\"}, {\"type\":\"lift_foot\",\"foot\":\"right\",\"height\":0.1}, {\"type\":\"set_many\",\"values\":{\"leg_actuator\":\"qdd\"}}, {\"type\":\"wait\",\"seconds\":2}, {\"type\":\"submit\"}, or the text \"walk 1.2\". Call describe for every action type. Returns {ok, error?, warnings?, events, reward, score, done, observation}.",
       "method": "act",
-      "args": ["action"],
+      "args": [
+        "action"
+      ],
       "inputSchema": {
         "type": "object",
         "properties": {
           "action": {
             "description": "An action object with a \"type\" field, an array of them applied in order, or a text command.",
             "anyOf": [
-              { "type": "object", "properties": { "type": { "type": "string" } }, "required": ["type"] },
-              { "type": "array", "items": { "type": "object" } },
-              { "type": "string" }
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              {
+                "type": "string"
+              }
             ]
           }
         },
-        "required": ["action"]
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "dance",
+      "title": "Dance",
+      "method": "dance",
+      "args": [
+        "$"
+      ],
+      "readOnly": false,
+      "description": "Dance: arms, waist, neck and pelvis move together through timed keyframes while the feet stay planted. Give a routine name, or your own keyframes (up to 32, looped with repeat). Built-in routines end in the neutral pose. Returns the same result as act, with sim_time_s and keyframes; a weak design can lose balance, as with any move.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "routine": {
+            "type": "string",
+            "enum": [
+              "sway",
+              "groove",
+              "robot",
+              "celebrate",
+              "twist"
+            ],
+            "description": "A built-in routine"
+          },
+          "keyframes": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "object",
+              "properties": {
+                "duration": {
+                  "type": "number",
+                  "minimum": 0.2,
+                  "maximum": 10,
+                  "description": "Seconds to reach this keyframe (default 0.5)"
+                },
+                "joints": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "description": "Arm, waist and neck joint angles in degrees, e.g. {\"l_shoulder_pitch\":90,\"r_elbow\":60,\"waist_yaw\":15}. Leg joints are not allowed; joints left out hold their angle."
+                },
+                "pelvis": {
+                  "type": "object",
+                  "properties": {
+                    "forward": {
+                      "type": "number",
+                      "minimum": -0.3,
+                      "maximum": 0.3
+                    },
+                    "left": {
+                      "type": "number",
+                      "minimum": -0.3,
+                      "maximum": 0.3
+                    },
+                    "up": {
+                      "type": "number",
+                      "minimum": -0.5,
+                      "maximum": 0.2
+                    },
+                    "turn": {
+                      "type": "number",
+                      "minimum": -40,
+                      "maximum": 40
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "Pelvis offset in metres (turn in degrees) from where the dance started; values carry over until changed"
+                }
+              },
+              "additionalProperties": false
+            },
+            "description": "Your own routine, used when routine is not given"
+          },
+          "repeat": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16,
+            "description": "How many times to loop the keyframes"
+          },
+          "tempo": {
+            "type": "number",
+            "minimum": 0.25,
+            "maximum": 4,
+            "description": "Speed multiplier: 2 plays twice as fast"
+          },
+          "end": {
+            "type": "string",
+            "enum": [
+              "stand"
+            ],
+            "description": "Finish custom keyframes in the neutral pose"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "dances",
+      "title": "List dance routines",
+      "method": "dances",
+      "args": [],
+      "readOnly": true,
+      "description": "The built-in dance routines with their keyframes, to copy and change.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "record",
+      "title": "Record a video clip",
+      "method": "record",
+      "args": [
+        "$"
+      ],
+      "readOnly": false,
+      "description": "Record the live 3D view as a video clip in the person's browser (MP4 where the browser supports it, otherwise WebM). action start begins recording, stop ends it, status reports, discard removes the finished clip. After stop the clip appears on the session page with a Download button for the person; the clip is not sent to you. The session tab must be in front while recording.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "start",
+              "stop",
+              "status",
+              "discard"
+            ]
+          },
+          "fps": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 60,
+            "description": "Frames per second (default 30), with start"
+          },
+          "max_seconds": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 300,
+            "description": "Stop automatically after this long (default 60), with start"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "record_routine",
+      "title": "Film a routine",
+      "method": "record_routine",
+      "args": [
+        "$"
+      ],
+      "readOnly": false,
+      "description": "Record a clip while actions play: starts recording, runs the actions (one action, a list of up to 50, or text commands such as \"dance groove\"), waits for the playback to finish (up to 45 s), then stops. Returns the action results and the clip's length, size and format. The clip appears on the session page with a Download button for the person; it is not sent to you.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "actions": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              },
+              {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                }
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "What to film, as for act"
+          },
+          "fps": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 60
+          },
+          "tail_seconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5,
+            "description": "Seconds to keep recording after the playback ends (default 0.8)"
+          }
+        },
+        "required": [
+          "actions"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "save_sequence",
+      "title": "Save a sequence",
+      "method": "save_sequence",
+      "args": [
+        "$"
+      ],
+      "readOnly": false,
+      "description": "Save a named list of up to 50 actions in the page so it can be played again and again with play_sequence without resending it. Actions are as for act: one action, a list, or text commands separated by \";\" or new lines (e.g. \"dance groove; turn 30\"). Saving under an existing name replaces it. Up to 30 sequences; they last until the page reloads.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,40}$"
+          },
+          "actions": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              },
+              {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                }
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "The actions to save"
+          }
+        },
+        "required": [
+          "name",
+          "actions"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_sequences",
+      "title": "List sequences",
+      "method": "sequences",
+      "args": [],
+      "readOnly": true,
+      "description": "The saved sequences with their actions, whether one is playing now (with loops done), and how the last run ended.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "play_sequence",
+      "title": "Play a sequence in a loop",
+      "method": "play_sequence",
+      "args": [
+        "$"
+      ],
+      "readOnly": false,
+      "description": "Play a saved sequence (or actions given here) repeat times, each loop starting when the last one has played back on screen. repeat \"forever\" loops until stop_sequence or max_loops (default 200). A loop stops early if an action fails or the robot falls. With record: true the whole run is filmed as one clip that appears on the session page with a Download button for the person (not sent to you). A finite run answers when it ends (or after 50 s, carrying on in the page); forever answers at once. One sequence plays at a time.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "A saved sequence"
+          },
+          "actions": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              },
+              {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                }
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "Actions to loop, when no name is given"
+          },
+          "repeat": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "forever"
+                ]
+              }
+            ],
+            "description": "How many loops (default 1), or \"forever\""
+          },
+          "max_loops": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Upper limit for forever (default 200)"
+          },
+          "record": {
+            "type": "boolean",
+            "description": "Film the whole run as one clip"
+          },
+          "wait": {
+            "type": "boolean",
+            "description": "false answers at once instead of when a finite run ends"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "stop_sequence",
+      "title": "Stop the loop",
+      "method": "stop_sequence",
+      "args": [],
+      "readOnly": false,
+      "description": "Stop the sequence that is playing after its current loop (and finish its clip, if it was recording).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "delete_sequence",
+      "title": "Delete a sequence",
+      "method": "delete_sequence",
+      "args": [
+        "$"
+      ],
+      "readOnly": false,
+      "description": "Delete a saved sequence by name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
       }
     },
     {
@@ -68,14 +531,35 @@
       "title": "Render a picture",
       "description": "Render the robot and its scene as a PNG image so you can see it. Optional size (pixels) and camera preset.",
       "method": "png",
-      "args": ["$"],
+      "args": [
+        "$"
+      ],
       "readOnly": true,
       "inputSchema": {
         "type": "object",
         "properties": {
-          "width": { "type": "integer", "minimum": 64, "maximum": 1536 },
-          "height": { "type": "integer", "minimum": 64, "maximum": 1536 },
-          "camera": { "type": "string", "enum": ["three_quarter", "front", "side", "back", "top", "face", "wide"] }
+          "width": {
+            "type": "integer",
+            "minimum": 64,
+            "maximum": 1536
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 64,
+            "maximum": 1536
+          },
+          "camera": {
+            "type": "string",
+            "enum": [
+              "three_quarter",
+              "front",
+              "side",
+              "back",
+              "top",
+              "face",
+              "wide"
+            ]
+          }
         }
       }
     },
@@ -84,11 +568,20 @@
       "title": "Render four angles",
       "description": "One PNG with four views of the robot: three-quarter, front, side and face.",
       "method": "contact_sheet",
-      "args": ["$"],
+      "args": [
+        "$"
+      ],
       "readOnly": true,
       "inputSchema": {
         "type": "object",
-        "properties": { "size": { "type": "integer", "minimum": 128, "maximum": 768, "description": "Size of each view in pixels (default 320)." } }
+        "properties": {
+          "size": {
+            "type": "integer",
+            "minimum": 128,
+            "maximum": 768,
+            "description": "Size of each view in pixels (default 320)."
+          }
+        }
       }
     },
     {

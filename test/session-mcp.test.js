@@ -128,7 +128,7 @@ describe('session MCP manifests', () => {
     assert.ok(sims.list().includes('humanoid-simulator'));
     const robot = sims.mcp('humanoid-simulator');
     assert.ok(robot, 'humanoid-simulator/mcp.json should be enabled');
-    for (const name of ['describe', 'reset', 'observe', 'act', 'screenshot']) {
+    for (const name of ['describe', 'reset', 'observe', 'act', 'screenshot', 'dance', 'record', 'record_routine', 'save_sequence', 'play_sequence', 'stop_sequence']) {
       assert.ok(robot.tools.some((t) => t.name === name), name);
     }
 
@@ -140,6 +140,11 @@ describe('session MCP manifests', () => {
     for (const tool of robot.tools) {
       assert.match(api[1], new RegExp(`(^|,)${tool.method}:`), `window.sim.${tool.method} (tool ${tool.name})`);
     }
+
+    // Clips are recorded in the browser and downloaded by hand from the page; nothing is sent anywhere.
+    for (const id of ['tool-record', 'clip-panel', 'clip-download', 'loop-stop']) assert.match(html, new RegExp(`id="${id}"`), id);
+    const appScript = /<script data-app>([\s\S]*?)<\/script>/.exec(html)[1];
+    assert.doesNotMatch(appScript, /\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket\(/);
 
     // The page checks its own app script against this build stamp; keep them in step.
     const stamp = JSON.parse(/window\.__SIM_INTEGRITY=(\{.*?\});/.exec(html)[1]);

@@ -91,6 +91,9 @@ export function createFrameCaller(frame) {
   };
 }
 
+/** Reopen the bridge stream this often, under the 120 s request limit of shared hosts. */
+const ROTATE_MS = 100_000;
+
 /** One id per page load: the server gives calls that were waiting back to the same tab when it reconnects. */
 const TAB_ID = crypto.randomUUID();
 const KEEP_RESULTS = 50;
@@ -106,6 +109,7 @@ const KEEP_RESULTS = 50;
 export function startBridge({ slug, guid, caller, onState = () => {} }) {
   const base = sessionPath(slug, guid);
   let source = null;
+  let rotateTimer = null;
   let token = null;
   let stopped = false;
   let calls = 0;
@@ -154,11 +158,15 @@ export function startBridge({ slug, guid, caller, onState = () => {} }) {
     report(running.size ? 'busy' : 'live');
   }
 
-  function connect() {
+  function connect({ quiet = false } = {}) {
+    clearTimeout(rotateTimer);
     source?.close();
-    report('connecting');
+    if (!quiet) report('connecting');
     const es = new EventSource(`${base}/bridge?tab=${encodeURIComponent(TAB_ID)}`);
     source = es;
+    // Shared hosts (Hostinger) cut any request at 120 s, so reopen the stream ourselves first.
+    // The server knows this tab id and re-sends any call still waiting, so nothing is lost.
+    rotateTimer = setTimeout(() => !stopped && es === source && connect({ quiet: true }), ROTATE_MS);
     es.addEventListener('hello', (ev) => {
       token = JSON.parse(ev.data).token;
       report(running.size ? 'busy' : 'live');
@@ -202,6 +210,7 @@ export function startBridge({ slug, guid, caller, onState = () => {} }) {
   return {
     stop() {
       stopped = true;
+      clearTimeout(rotateTimer);
       document.removeEventListener('visibilitychange', onVisibility);
       source?.close();
       report('closed');

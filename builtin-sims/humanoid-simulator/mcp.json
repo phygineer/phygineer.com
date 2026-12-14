@@ -1,7 +1,7 @@
 {
   "format": "phygineer-session-mcp@1",
   "enabled": true,
-  "instructions": "You are driving a live humanoid robot simulator open in someone's browser. Start with describe to learn every parameter, action and task. Call reset with a seed and a task (walk_to, grasp, balance, pose_match, design_brief, self_design or free), then observe to read the task goal, the robot's design and specs, and its state (pose, balance, power, battery, grip, target, object). Drive it with act: one action, a list of actions, or a text command such as \"walk_to 2.9 1.3\". Each act returns {ok, error?, events, reward, score, done, observation}; read events and observation.state.balance to see why a move failed or the robot fell, and use get_up after a fall. Design actions (set, set_many) change the body at once; driving actions (walk, walk_to, reach, grip, lift_foot, wait) run simulated time. Coordinates are metres in the world frame, z up; the robot starts at the origin facing +x with +y on its left. Stop when done is true, or call act with {\"type\":\"submit\"} on design and pose tasks. screenshot shows the robot so you can check a pose. The person can watch every move live. To dance, call dance with a routine (sway, groove, robot, celebrate, twist) or your own keyframes: each keyframe sets arm, waist and neck angles and a pelvis offset that move together, and the legs follow so the feet stay planted. dances lists the built-in routines to copy and change. To make a video clip, call record_routine with the actions to film (for example \"dance groove\"), or record with action start, then act or dance, then record with action stop. The clip is recorded in the browser and shown on the session page with a Download button for the person; it is never sent to you or to a server, so tell the person it is ready to download there. To repeat moves without sending them again, save them once with save_sequence, then play_sequence with repeat (or \"forever\" until stop_sequence); add record: true to film the whole loop as one clip.",
+  "instructions": "You are driving a live humanoid robot simulator open in someone's browser. Start with describe to learn every parameter, action and task. Call reset with a seed and a task (walk_to, grasp, balance, pose_match, design_brief, self_design or free), then observe to read the task goal, the robot's design and specs, and its state (pose, balance, power, battery, grip, target, object). Drive it with act: one action, a list of actions, or a text command such as \"walk_to 2.9 1.3\". Each act returns {ok, error?, events, reward, score, done, observation}; read events and observation.state.balance to see why a move failed or the robot fell, and use get_up after a fall. Design actions (set, set_many) change the body at once; driving actions (walk, walk_to, reach, grip, lift_foot, wait) run simulated time. Coordinates are metres in the world frame, z up; the robot starts at the origin facing +x with +y on its left. Stop when done is true, or call act with {\"type\":\"submit\"} on design and pose tasks. screenshot shows the robot so you can check a pose. The person can watch every move live. To dance, call dance with a routine (sway, groove, robot, celebrate, twist) or your own keyframes: each keyframe sets arm, waist and neck angles and a pelvis offset that move together, and the legs follow so the feet stay planted. dances lists the built-in routines to copy and change. To make a video clip, call record_routine with the actions to film (for example \"dance groove\"), or record with action start, then act or dance, then record with action stop. The clip is recorded in the browser and shown on the session page with a Download button for the person; it is never sent to you or to a server, so tell the person it is ready to download there. To repeat moves without sending them again, save them once with save_sequence, then play_sequence with repeat (or \"forever\" until stop_sequence); add record: true to film the whole loop as one clip. To jump or flip, use act with {\"type\":\"jump\",\"height_m\":0.3} (add forward_m to jump forward), {\"type\":\"backflip\"} or {\"type\":\"frontflip\"}; these run full rigid-body dynamics, so the robot really leaves the ground, spins, and lands or crashes, and the result says why. The default body is too heavy and slow to flip: load {\"type\":\"design_preset\",\"name\":\"stunt\"} first, or design your own light, short, strong body. For low-level control of every joint under the same physics, use {\"type\":\"drive\",\"keyframes\":[...]}.",
   "tools": [
     {
       "name": "describe",
@@ -14,7 +14,7 @@
     {
       "name": "reset",
       "title": "Start an episode",
-      "description": "Start a new episode and return the first observation. Tasks: walk_to (walk to a marker and stop within 0.3 m), grasp (lift a box 15 cm off a table and hold it 2 s), balance (survive six growing pushes), pose_match (match a target pose), design_brief (design a robot that meets a brief, then submit), self_design (design your own body, show it stands on one foot and walks 2 m, then submit), free (no score). The same seed and task give the same start.",
+      "description": "Start a new episode and return the first observation. Tasks: walk_to (walk to a marker and stop within 0.3 m), grasp (lift a box 15 cm off a table and hold it 2 s), balance (survive six growing pushes), pose_match (match a target pose), design_brief (design a robot that meets a brief, then submit), self_design (design your own body, show it stands on one foot and walks 2 m, then submit), jump_height (jump as high as possible and land), jump_distance (jump as far forward as possible and land), backflip (land a standing backflip), free (no score). The same seed and task give the same start.",
       "method": "reset",
       "args": [
         "seed",
@@ -37,6 +37,9 @@
               "pose_match",
               "design_brief",
               "self_design",
+              "jump_height",
+              "jump_distance",
+              "backflip",
               "free"
             ]
           }
@@ -46,7 +49,7 @@
     {
       "name": "observe",
       "title": "Read the current state",
-      "description": "Task goal and progress, design parameters, specs, state (pelvis, joints, feet, balance, heavy joints, power, battery, grip, object, table, target), events since the last read and a plain-English description. compact lists only parameters that differ from the defaults; include_image attaches a rendered picture.",
+      "description": "Task goal and progress, design parameters, specs, state (pelvis, joints, feet, balance, heavy joints, power, battery, grip, IMU reading, hot actuators, last jump, object, table, target), events since the last read and a plain-English description. compact lists only parameters that differ from the defaults; include_image attaches a rendered picture.",
       "method": "observe",
       "args": [
         "$"
@@ -83,7 +86,7 @@
     {
       "name": "act",
       "title": "Design or drive the robot",
-      "description": "Apply one action, a list of up to 50 actions, or a text command (one per line). Examples: {\"type\":\"walk_to\",\"x\":2.9,\"y\":1.3}, {\"type\":\"reach\",\"hand\":\"right\",\"target\":\"object\"}, {\"type\":\"grip\"}, {\"type\":\"lift_foot\",\"foot\":\"right\",\"height\":0.1}, {\"type\":\"set_many\",\"values\":{\"leg_actuator\":\"qdd\"}}, {\"type\":\"wait\",\"seconds\":2}, {\"type\":\"submit\"}, or the text \"walk 1.2\". Call describe for every action type. Returns {ok, error?, warnings?, events, reward, score, done, observation}.",
+      "description": "Apply one action, a list of up to 50 actions, or a text command (one per line). Examples: {\"type\":\"walk_to\",\"x\":2.9,\"y\":1.3}, {\"type\":\"reach\",\"hand\":\"right\",\"target\":\"object\"}, {\"type\":\"grip\"}, {\"type\":\"lift_foot\",\"foot\":\"right\",\"height\":0.1}, {\"type\":\"set_many\",\"values\":{\"leg_actuator\":\"qdd\"}}, {\"type\":\"wait\",\"seconds\":2}, {\"type\":\"jump\",\"height_m\":0.3}, {\"type\":\"design_preset\",\"name\":\"stunt\"}, {\"type\":\"backflip\"}, {\"type\":\"submit\"}, or the text \"walk 1.2\". Call describe for every action type. Returns {ok, error?, warnings?, events, reward, score, done, observation}.",
       "method": "act",
       "args": [
         "action"

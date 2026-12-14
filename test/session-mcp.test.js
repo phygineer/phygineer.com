@@ -135,10 +135,10 @@ describe('session MCP manifests', () => {
     // Every tool's method must be on the page's window.sim, which answers {sim_call} messages.
     const html = await readFile(sims.resolve('humanoid-simulator', 'index.html'), 'utf8');
     assert.match(html, /window\.addEventListener\("message"/);
-    const api = /let v=Object\.freeze\(\{(.*?)\}\);window\.sim=v/s.exec(html);
+    const api = /(?:\b(?:let|const|var) |,)([\w$]+)=Object\.freeze\(\{(.*?)\}\);window\.sim=\1\b/s.exec(html);
     assert.ok(api, 'window.sim object not found');
     for (const tool of robot.tools) {
-      assert.match(api[1], new RegExp(`(^|,)${tool.method}:`), `window.sim.${tool.method} (tool ${tool.name})`);
+      assert.match(api[2], new RegExp(`(^|,)${tool.method}:`), `window.sim.${tool.method} (tool ${tool.name})`);
     }
 
     // Clips are recorded in the browser and downloaded by hand from the page; nothing is sent anywhere.

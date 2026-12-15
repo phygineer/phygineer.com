@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Detective Simulator</title>
+<style>/*CSS*/</style>
+</head>
+<body>
+<div id="top">
+  <h1>🕵 Detective <span>Simulator</span></h1>
+  <div class="tabs"><button data-view="investigate" class="on">Investigation</button><button data-view="studio">Case Studio</button><button data-view="compare">Compare</button></div>
+  <div class="tool-row">
+    <select id="casepick" title="Case on the table"></select>
+    <select id="levelpick" title="Difficulty"><option value="1">1 Rookie</option><option value="2">2 Detective</option><option value="3">3 Inspector</option><option value="4">4 Sherlock</option></select>
+    <input id="quickcode" placeholder="or code D2-1234" size="11" title="A quick case code: D{level}-{seed}">
+    <button class="primary" data-act="deal">Deal</button>
+    <button data-act="import" title="Import a case or run file (or drop it on the table)">⬆ Import</button>
+    <button data-act="export-case" title="Download this case as a file">⬇ Case</button>
+    <button data-act="download-run" title="Download this run for Compare">⬇ Run</button>
+  </div>
+  <div class="grow"></div>
+  <div class="tool-row">
+    <input id="modelname" placeholder="detective's name" size="12" title="Shown on the run file">
+    <label class="small"><input type="checkbox" id="playmode"> You play</label>
+    <label class="small"><input type="checkbox" id="truth"> Truth view</label>
+  </div>
+  <input type="file" id="file" accept=".json,application/json" multiple hidden>
+</div>
+<div id="app">
+  <div id="investigate" class="view" data-tab="suspects">
+    <div class="col">
+      <div class="panel" id="brief" data-ptab="suspects evidence places timeline map"></div>
+      <div class="panel" id="rooms" data-ptab="places"></div>
+      <div class="panel" id="deck" data-ptab="places"></div>
+      <div class="panel inspector hidden" id="inspector" data-ptab="suspects evidence places"></div>
+    </div>
+    <div class="col" id="table">
+      <div id="narr"></div>
+      <div class="panel" id="board" data-ptab="suspects"></div>
+      <div class="panel" id="evidence" data-ptab="evidence"></div>
+      <div class="panel" id="timeline" data-ptab="timeline"></div>
+    </div>
+    <div class="col">
+      <div class="panel" id="theory" data-ptab="suspects map"></div>
+      <div class="panel" id="map" data-ptab="map"><h3>🗺 The road to the answer</h3><div class="map"></div></div>
+      <div class="panel" id="feed" data-ptab="timeline"></div>
+    </div>
+    <div id="bottom">
+      <button id="pause" data-act="pause">⏸ Pause</button>
+      <select id="speed" title="Pace"><option value="slow">slow</option><option value="normal">normal</option><option value="fast">fast</option><option value="instant">instant</option></select>
+      <input type="range" id="scrub" min="0" max="0" value="0" title="Replay any step">
+      <span id="stepinfo" class="small muted"></span>
+      <span id="livepill" class="pill live" data-act="golive" style="cursor:pointer">LIVE</span>
+    </div>
+  </div>
+  <div id="studio" class="view hidden">
+    <div class="col">
+      <div class="panel" id="st-head"></div>
+      <div class="panel" id="st-cards"></div>
+    </div>
+    <div class="col">
+      <div class="panel" id="st-edit"></div>
+      <div class="panel" id="st-solver"></div>
+      <div class="panel" id="st-map"><h3>🗺 Every way to the answer</h3><div class="map"></div></div>
+      <div class="panel" id="st-people"></div>
+      <details class="panel"><summary>Advanced: edit the case outside the cards (JSON)</summary><textarea id="st-json-all" rows="14"></textarea><button data-act="st-apply-json">Apply</button></details>
+    </div>
+  </div>
+  <div id="compare" class="view hidden">
+    <div class="col"><div class="panel" id="cmp-runs"></div><div class="panel" id="cmp-lanes"></div></div>
+    <div class="col"><div class="panel" id="cmp-map"><h3>🗺 Routes</h3><div class="map"></div></div></div>
+  </div>
+</div>
+<div id="phonetabs"><button data-ptab-btn="suspects" class="on">Suspects</button><button data-ptab-btn="evidence">Evidence</button><button data-ptab-btn="places">Places</button><button data-ptab-btn="timeline">Timeline</button><button data-ptab-btn="map">Map</button></div>
+<div id="reveal" class="hidden"></div>
+<div id="drop" class="hidden">Drop a case or run file</div>
+<script>/*JS*/</script>
+</body>
+</html>

@@ -380,6 +380,7 @@ html, body { height: auto; min-height: 100%; }
         <button id="replay-log" role="menuitem" title="Load an exported JSON, re-run its actions and watch the whole run">Replay a log…</button>
       </div>
     </details>
+    <button type="button" class="icon panel-btn" id="panel-toggle" aria-pressed="false" aria-label="Hide the side panel" title="Hide the side panel (P)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M15 4v16"/><path class="pt-arrow" d="M10 10l2 2-2 2"/></svg></button>
     <button type="button" class="icon fs-btn" data-phy-fullscreen data-phy-icon aria-label="Full screen" title="Full screen"></button>
     <input id="replay-file" type="file" accept=".json,application/json" hidden />
     <input id="import-file" type="file" accept=".json,application/json" hidden />
@@ -683,6 +684,35 @@ box.className = 'm-err';
 box.textContent = `Something went wrong: ${e.message}`;
 document.body.appendChild(box);
 });
+})();
+</script>
+<style>
+/* Side panel collapse: the 3D view takes the whole width. */
+body.panel-off .layout { grid-template-columns: minmax(0, 1fr) 0 !important; }
+body.panel-off .controls { display: none !important; }
+.panel-btn .pt-arrow { transition: transform 0.2s; transform-origin: 11px 12px; }
+.panel-btn[aria-pressed="true"] { color: #3ddc84; border-color: rgba(61, 220, 132, 0.5); }
+.panel-btn[aria-pressed="true"] .pt-arrow { transform: rotate(180deg); }
+</style>
+<script>
+(() => {
+  const btn = document.getElementById('panel-toggle');
+  const set = (off) => {
+    document.body.classList.toggle('panel-off', off);
+    btn.setAttribute('aria-pressed', String(off));
+    const label = off ? 'Show the side panel (P)' : 'Hide the side panel (P)';
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+    try { localStorage.setItem('humanoid-panel-off', off ? '1' : ''); } catch { /* sandboxed */ }
+    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+  };
+  btn.addEventListener('click', () => set(!document.body.classList.contains('panel-off')));
+  document.addEventListener('keydown', (e) => {
+    if ((e.key === 'p' || e.key === 'P') && !e.target.closest('input, textarea, select, [contenteditable]') && !e.metaKey && !e.ctrlKey && !e.altKey) set(!document.body.classList.contains('panel-off'));
+  });
+  let saved = '';
+  try { saved = localStorage.getItem('humanoid-panel-off') || ''; } catch { /* sandboxed */ }
+  if (saved) set(true);
 })();
 </script>
 </body>

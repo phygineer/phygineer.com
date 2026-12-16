@@ -13,20 +13,71 @@ const detailEl = document.getElementById('exp-detail');
 const workspaceEl = document.getElementById('exp-workspace');
 const fsBtn = document.getElementById('fullscreen-btn');
 
-if (document.fullscreenEnabled && fsBtn) {
-  fsBtn.hidden = false;
-  fsBtn.addEventListener('click', async () => {
-    if (document.fullscreenElement) {
-      await document.exitFullscreen();
-    } else {
-      await document.documentElement.requestFullscreen();
-    }
-  });
+/*
+ * Full screen for every experiment. "Focus" hides the site header and title bar so the
+ * simulation fills the window (this works everywhere, including iPhone, which has no element
+ * Fullscreen API); where the browser allows it, the page also goes truly full screen.
+ * Simulations built on the lab kit ask for it with postMessage({ phy: 'fullscreen', on }).
+ */
+const focusExit = document.createElement('button');
+focusExit.type = 'button';
+focusExit.className = 'focus-exit';
+focusExit.setAttribute('aria-label', 'Exit full screen');
+focusExit.innerHTML =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+document.body.append(focusExit);
 
-  document.addEventListener('fullscreenchange', () => {
-    fsBtn.textContent = document.fullscreenElement ? 'Exit Fullscreen' : 'Fullscreen';
-  });
+let simWindow = null;
+
+function isFocused() {
+  return document.body.classList.contains('is-focus');
 }
+
+function tellSim() {
+  simWindow?.postMessage({ phy: 'fullscreen-state', on: isFocused() }, '*');
+}
+
+async function setFocus(on) {
+  document.body.classList.toggle('is-focus', on);
+  if (fsBtn) {
+    fsBtn.textContent = on ? 'Exit full screen' : 'Full screen';
+    fsBtn.setAttribute('aria-pressed', String(on));
+  }
+  try {
+    if (on && document.fullscreenEnabled && !document.fullscreenElement) {
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    } else if (!on && document.fullscreenElement) {
+      await document.exitFullscreen();
+    }
+  } catch {
+    /* Focus mode alone is fine. */
+  }
+  tellSim();
+}
+
+if (fsBtn) {
+  fsBtn.hidden = false;
+  fsBtn.textContent = 'Full screen';
+  fsBtn.addEventListener('click', () => setFocus(!isFocused()));
+}
+focusExit.addEventListener('click', () => setFocus(false));
+
+document.addEventListener('fullscreenchange', () => {
+  // Leaving browser full screen (Esc, swipe) also leaves focus mode.
+  if (!document.fullscreenElement && isFocused()) setFocus(false);
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && isFocused() && !document.fullscreenElement) setFocus(false);
+});
+
+window.addEventListener('message', (event) => {
+  if (!simWindow || event.source !== simWindow || !event.data || typeof event.data !== 'object') return;
+  if (event.data.phy === 'fullscreen') setFocus(event.data.on ?? !isFocused());
+  if (event.data.phy === 'hello') {
+    document.body.classList.add('sim-has-kit');
+    tellSim();
+  }
+});
 
 /**
  * Show a built-in simulation in a sandboxed iframe. No allow-same-origin: its scripts get an
@@ -45,6 +96,7 @@ function mountSim(exp) {
   frame.allowFullscreen = true;
   workspaceEl.classList.add('has-sim');
   workspaceEl.replaceChildren(frame);
+  simWindow = frame.contentWindow;
   return frame;
 }
 

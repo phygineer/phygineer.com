@@ -150,6 +150,10 @@
     $('screen-setup').classList.toggle('active', name === 'setup');
     $('screen-game').classList.toggle('active', name === 'game');
     $('overlay').classList.remove('show');
+    // In a game the toolbar shows the players; on the setup screen, its name.
+    $('chips').hidden = name !== 'game';
+    $('barTitle').hidden = name === 'game';
+    if (name === 'game') $('history').textContent = '';
   }
 
   /* ---------- setup screen ---------- */
@@ -248,6 +252,7 @@
     boardEl.textContent = '';
 
     const gSquares = el('g', {}, boardEl);
+    const labels = [];
     for (let n = 1; n <= 100; n++) {
       const { row, col } = Rules.rc(n);
       const x = col * 10;
@@ -257,12 +262,7 @@
         fill: (row + col) % 2 ? '#0d131b' : '#111a24',
         stroke: 'rgba(230,237,243,0.05)', 'stroke-width': 0.12,
       }, gSquares);
-      const label = el('text', {
-        x: x + 1.05, y: y + 3.1, 'font-size': 2.35,
-        fill: n === 100 ? 'rgba(34,197,94,0.95)' : 'rgba(139,148,158,0.7)',
-        'font-weight': n === 100 ? 700 : 400,
-      }, gSquares);
-      label.textContent = n;
+      labels.push({ n, x, y });
     }
     // goal glow
     el('rect', {
@@ -273,6 +273,18 @@
     const gArt = el('g', {}, boardEl);
     state.layout.ladders.forEach(([foot, top]) => drawLadder(gArt, foot, top));
     state.layout.snakes.forEach(([head, tail], i) => drawSnake(gArt, head, tail, i));
+
+    // Square numbers sit above the snakes and ladders, outlined so they stay readable.
+    const gLabels = el('g', { 'pointer-events': 'none' }, boardEl);
+    for (const { n, x, y } of labels) {
+      const label = el('text', {
+        x: x + 1.05, y: y + 3.1, 'font-size': 2.35,
+        fill: n === 100 ? 'rgba(34,197,94,0.95)' : 'rgba(200,209,218,0.82)',
+        'font-weight': n === 100 ? 700 : 500,
+        stroke: '#0b1017', 'stroke-width': 0.7, 'stroke-linejoin': 'round', 'paint-order': 'stroke',
+      }, gLabels);
+      label.textContent = n;
+    }
     buildTokens();
   }
 
@@ -408,6 +420,11 @@
 
   function setLog(text) {
     $('log').textContent = text;
+    const item = document.createElement('li');
+    item.textContent = text;
+    const history = $('history');
+    history.prepend(item);
+    while (history.children.length > 80) history.lastChild.remove();
   }
 
   /* ---------- dice ---------- */

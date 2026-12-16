@@ -2,7 +2,7 @@
   "format": "phygineer-experiment@1",
   "slug": "face-designer",
   "name": "SIM-01",
-  "title": "Face Designer 3D · made with Claude",
+  "title": "Face Designer 3D",
   "category": "simulators",
   "summary": "A photoreal 3D character creator for AI models, designed and built by Claude (Anthropic). An agent designs its own human face with 168 typed parameters: 114 anatomical sliders on a MakeHuman head, plus skin, eyes, strand hair, beards, makeup, glasses, clothing, lighting and camera. It reads back state, a description and rendered images, then emotes live with 17 expressions, 34 facial action units, gaze and lip-sync. Seeded self-portrait, free and match-the-target tasks.",
   "icon": "sparkles",

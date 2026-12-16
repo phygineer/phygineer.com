@@ -1,0 +1,807 @@
+/*
+ * Phygineer lab kit: the one design language every built-in experiment uses.
+ *
+ *   <link rel="stylesheet" href="/kit/phy.css">
+ *   <script src="/kit/phy.js" defer></script>
+ *
+ * Experiments run inside the experiment page, which already shows the title, code and
+ * category. So a sim never repeats its title: it starts with its own toolbar (.phy-bar),
+ * then a stage (.phy-stage) and a control panel (.phy-panel) laid out by .phy-layout.
+ *
+ * Layout by screen:
+ *   desktop / landscape tablet (≥ 900 px wide): stage left, panel on the right (340 px)
+ *   phone / portrait tablet: stage on top, panel below as a scrollable sheet
+ *   .phy-layout--game: the panel becomes a slim dock under the stage on small screens
+ *
+ * Labs are instruments, so the kit is always dark (like the site in dark mode).
+ */
+
+:root {
+  color-scheme: dark;
+  --phy-bg: #070a0f;
+  --phy-bg-2: #0b1017;
+  --phy-surface: #11161d;
+  --phy-surface-2: #161c25;
+  --phy-surface-3: #1d2530;
+  --phy-glass: linear-gradient(145deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.018));
+  --phy-glass-border: rgba(255, 255, 255, 0.12);
+  --phy-glass-edge: rgba(255, 255, 255, 0.2);
+  --phy-text: #e6edf3;
+  --phy-muted: #8b949e;
+  --phy-faint: #5d6672;
+  --phy-border: rgba(230, 237, 243, 0.11);
+  --phy-accent: var(--accent, #22c55e);
+  --phy-accent-soft: color-mix(in srgb, var(--phy-accent) 16%, transparent);
+  --phy-accent-ink: #04210e;
+  --phy-warn: #f59e0b;
+  --phy-err: #ef4444;
+  --phy-info: #38bdf8;
+  /* Series colours for plots, tokens and players. */
+  --phy-c1: #38bdf8;
+  --phy-c2: #f59e0b;
+  --phy-c3: #22c55e;
+  --phy-c4: #a855f7;
+  --phy-c5: #ef4444;
+  --phy-c6: #ec4899;
+  --phy-c7: #94a3b8;
+  --phy-radius: 14px;
+  --phy-radius-sm: 10px;
+  --phy-gap: 12px;
+  --phy-panel-w: 340px;
+  --phy-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --phy-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --phy-tap: 44px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body.phy {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background-color: var(--phy-bg);
+  background-image:
+    radial-gradient(1200px 600px at 85% -10%, color-mix(in srgb, var(--phy-accent) 9%, transparent), transparent 60%),
+    radial-gradient(rgba(230, 237, 243, 0.06) 1px, transparent 1px);
+  background-size: auto, 22px 22px;
+  color: var(--phy-text);
+  font-family: var(--phy-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.phy-mono {
+  font-family: var(--phy-mono);
+}
+
+.phy-muted {
+  color: var(--phy-muted);
+}
+
+/* ------------------------------------------------------------------ toolbar */
+
+.phy-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--phy-border);
+  background: linear-gradient(180deg, rgba(17, 22, 29, 0.92), rgba(11, 16, 23, 0.82));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  position: relative;
+  z-index: 3;
+}
+
+.phy-bar-title {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.phy-bar-title strong {
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.phy-kicker {
+  font-family: var(--phy-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--phy-accent);
+}
+
+.phy-spacer {
+  flex: 1;
+}
+
+.phy-bar-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Toolbars scroll sideways instead of wrapping into a wall of buttons on phones. */
+.phy-bar-scroll {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
+}
+
+.phy-bar-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* ------------------------------------------------------------------- layout */
+
+.phy-layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--phy-panel-w);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.phy-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--phy-gap);
+  overflow: hidden;
+}
+
+/* A square board or canvas that always fills the largest square the stage allows. */
+.phy-fit-square {
+  aspect-ratio: 1;
+  width: min(100%, var(--phy-fit-h, 100%));
+  max-height: 100%;
+  height: auto;
+}
+
+.phy-stage > canvas,
+.phy-stage > svg.phy-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.phy-panel {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-left: 1px solid var(--phy-border);
+  background: rgba(11, 16, 23, 0.72);
+  padding: var(--phy-gap);
+  display: flex;
+  flex-direction: column;
+  gap: var(--phy-gap);
+  scrollbar-width: thin;
+  scrollbar-color: var(--phy-surface-3) transparent;
+}
+
+@media (max-width: 899px), (max-height: 520px) and (max-width: 1100px) {
+  .phy-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .phy-panel {
+    border-left: 0;
+    border-top: 1px solid var(--phy-border);
+    max-height: 46dvh;
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.35);
+    background: rgba(13, 18, 25, 0.96);
+  }
+
+  .phy-panel::before {
+    content: "";
+    align-self: center;
+    flex: 0 0 auto;
+    width: 38px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--phy-surface-3);
+    margin: -4px 0 0;
+  }
+
+  .phy-panel[data-collapsed="true"] {
+    max-height: 64px;
+    overflow: hidden;
+  }
+
+  /* Games: stage gets the room; the dock holds only the main action and status. */
+  .phy-layout--game .phy-panel {
+    max-height: none;
+    border-radius: 0;
+    box-shadow: none;
+    background: rgba(11, 16, 23, 0.9);
+  }
+
+  .phy-layout--game .phy-panel::before {
+    display: none;
+  }
+}
+
+/* Landscape phones: side panel again, but narrower, so the stage keeps its height. */
+@media (max-height: 520px) and (min-width: 600px) {
+  .phy-layout {
+    grid-template-columns: minmax(0, 1fr) 260px;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .phy-panel {
+    border-top: 0;
+    border-left: 1px solid var(--phy-border);
+    max-height: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .phy-panel::before {
+    display: none;
+  }
+}
+
+/* --------------------------------------------------------------- cards etc */
+
+.phy-card {
+  background: var(--phy-glass);
+  border: 1px solid var(--phy-glass-border);
+  border-radius: var(--phy-radius);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.phy-card > h2,
+.phy-card > h3,
+.phy-section-title {
+  margin: 0;
+  font-family: var(--phy-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--phy-muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.phy-note {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--phy-muted);
+}
+
+.phy-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.phy-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* ---------------------------------------------------------------- controls */
+
+.phy-btn,
+.phy select,
+.phy input[type="number"],
+.phy input[type="text"],
+.phy textarea {
+  font: inherit;
+  color: var(--phy-text);
+}
+
+.phy-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--phy-radius-sm);
+  border: 1px solid var(--phy-border);
+  background: var(--phy-surface-2);
+  font-size: 0.86rem;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease, box-shadow 0.15s ease;
+}
+
+.phy-btn:hover {
+  background: var(--phy-surface-3);
+  border-color: var(--phy-glass-edge);
+}
+
+.phy-btn:active {
+  transform: scale(0.97);
+}
+
+.phy-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+  transform: none;
+}
+
+.phy-btn:focus-visible,
+.phy-seg button:focus-visible,
+.phy-tabs button:focus-visible,
+.phy input:focus-visible,
+.phy select:focus-visible {
+  outline: 2px solid var(--phy-accent);
+  outline-offset: 2px;
+}
+
+.phy-btn--primary {
+  background: var(--phy-accent);
+  border-color: var(--phy-accent);
+  color: var(--phy-accent-ink);
+  font-weight: 700;
+  box-shadow: 0 6px 22px color-mix(in srgb, var(--phy-accent) 28%, transparent);
+}
+
+.phy-btn--primary:hover {
+  background: color-mix(in srgb, var(--phy-accent) 88%, white);
+  border-color: transparent;
+}
+
+.phy-btn--ghost {
+  background: transparent;
+}
+
+.phy-btn--danger {
+  color: #fecaca;
+  border-color: rgba(239, 68, 68, 0.4);
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.phy-btn--lg {
+  min-height: 52px;
+  padding: 0 20px;
+  font-size: 1rem;
+  border-radius: var(--phy-radius);
+}
+
+.phy-btn--block {
+  width: 100%;
+}
+
+.phy-icon-btn {
+  width: var(--phy-tap);
+  height: var(--phy-tap);
+  min-height: 0;
+  padding: 0;
+  flex: 0 0 auto;
+}
+
+.phy-icon-btn svg,
+.phy-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.phy-btn[aria-pressed="true"] {
+  color: var(--phy-accent);
+  border-color: color-mix(in srgb, var(--phy-accent) 50%, transparent);
+  background: var(--phy-accent-soft);
+}
+
+/* Segmented choice */
+.phy-seg {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--phy-bg-2);
+  border: 1px solid var(--phy-border);
+}
+
+.phy-seg button {
+  flex: 1;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--phy-muted);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 550;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.phy-seg button[aria-pressed="true"],
+.phy-seg button[aria-selected="true"] {
+  background: var(--phy-accent-soft);
+  color: var(--phy-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--phy-accent) 35%, transparent);
+}
+
+/* Tabs (panel sections) */
+.phy-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--phy-bg-2);
+  border: 1px solid var(--phy-border);
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: 0 0 auto;
+}
+
+.phy-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.phy-tabs button {
+  flex: 1 0 auto;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--phy-muted);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.phy-tabs button[aria-selected="true"] {
+  background: var(--phy-surface-3);
+  color: var(--phy-text);
+}
+
+/* Slider: label and live value on one line, the track below. */
+.phy-field {
+  display: grid;
+  gap: 6px;
+}
+
+.phy-field-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.84rem;
+}
+
+.phy-field-head output,
+.phy-field-head .phy-value {
+  font-family: var(--phy-mono);
+  font-size: 0.8rem;
+  color: var(--phy-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.phy input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  background: transparent;
+  margin: 0;
+  touch-action: pan-y;
+  --fill: 50%;
+}
+
+.phy input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--phy-accent) var(--fill), var(--phy-surface-3) var(--fill));
+}
+
+.phy input[type="range"]::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--phy-surface-3);
+}
+
+.phy input[type="range"]::-moz-range-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--phy-accent);
+}
+
+.phy input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -8px;
+  border-radius: 50%;
+  background: var(--phy-text);
+  border: 3px solid var(--phy-accent);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+.phy input[type="range"]::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--phy-text);
+  border: 3px solid var(--phy-accent);
+}
+
+.phy select,
+.phy input[type="number"],
+.phy input[type="text"],
+.phy textarea {
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: var(--phy-radius-sm);
+  border: 1px solid var(--phy-border);
+  background: var(--phy-bg-2);
+  width: 100%;
+}
+
+.phy textarea {
+  padding: 10px;
+  min-height: 88px;
+  resize: vertical;
+}
+
+/* Switch: <label class="phy-switch"><span>Label</span><input type="checkbox"><i></i></label> */
+.phy-switch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: var(--phy-tap);
+  padding: 0 12px;
+  border-radius: 12px;
+  background: var(--phy-bg-2);
+  border: 1px solid var(--phy-border);
+  cursor: pointer;
+  font-size: 0.88rem;
+}
+
+.phy-switch input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.phy-switch i {
+  position: relative;
+  flex: 0 0 auto;
+  width: 42px;
+  height: 25px;
+  border-radius: 13px;
+  background: var(--phy-surface-3);
+  transition: background 0.15s ease;
+}
+
+.phy-switch i::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--phy-muted);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.phy-switch input:checked + i {
+  background: color-mix(in srgb, var(--phy-accent) 55%, transparent);
+}
+
+.phy-switch input:checked + i::after {
+  transform: translateX(17px);
+  background: var(--phy-text);
+}
+
+.phy-switch input:focus-visible + i {
+  outline: 2px solid var(--phy-accent);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------- readouts */
+
+.phy-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.phy-stat {
+  padding: 8px 10px;
+  border-radius: var(--phy-radius-sm);
+  background: var(--phy-bg-2);
+  border: 1px solid var(--phy-border);
+  min-width: 0;
+}
+
+.phy-stat dt,
+.phy-stat .phy-stat-label {
+  font-family: var(--phy-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--phy-muted);
+}
+
+.phy-stat dd,
+.phy-stat .phy-stat-value {
+  margin: 2px 0 0;
+  font-family: var(--phy-mono);
+  font-size: 1rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.phy-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--phy-border);
+  background: var(--phy-surface);
+  font-size: 0.8rem;
+  color: var(--phy-muted);
+  white-space: nowrap;
+}
+
+.phy-chip[aria-current="true"],
+.phy-chip.is-current {
+  color: var(--phy-text);
+  border-color: color-mix(in srgb, var(--phy-accent) 60%, transparent);
+  box-shadow: 0 0 0 3px var(--phy-accent-soft);
+}
+
+.phy-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.phy-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--phy-mono);
+  font-size: 0.7rem;
+  background: var(--phy-accent-soft);
+  color: var(--phy-accent);
+}
+
+/* Event / tool-call log */
+.phy-log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--phy-mono);
+  font-size: 0.76rem;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.phy-log li {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--phy-bg-2);
+  border: 1px solid var(--phy-border);
+  overflow-wrap: anywhere;
+}
+
+/* Floating hint over the stage */
+.phy-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(17, 22, 29, 0.92);
+  border: 1px solid var(--phy-glass-border);
+  font-size: 0.84rem;
+  pointer-events: none;
+  backdrop-filter: blur(10px);
+}
+
+/* Full-screen overlay card (results, menus) */
+.phy-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(4, 6, 10, 0.72);
+  backdrop-filter: blur(6px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.phy-overlay.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.phy-overlay > .phy-card {
+  width: min(100%, 380px);
+  padding: 20px;
+  background: linear-gradient(160deg, #18202b, #11161d);
+  transform: translateY(12px) scale(0.98);
+  transition: transform 0.2s ease;
+}
+
+.phy-overlay.is-open > .phy-card {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phy-btn,
+  .phy-overlay,
+  .phy-overlay > .phy-card,
+  .phy-switch i,
+  .phy-switch i::after {
+    transition-duration: 0.01s;
+  }
+}

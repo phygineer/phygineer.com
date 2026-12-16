@@ -1,0 +1,140 @@
+/*
+ * Phygineer lab kit behaviour. Load with <script src="/kit/phy.js" defer></script>.
+ *
+ * - Range inputs get a filled track (--fill).
+ * - [data-phy-fullscreen] buttons toggle full screen. Inside the experiment page they ask the
+ *   page (postMessage), which hides its own header and, where the browser allows, goes truly
+ *   full screen; opened on its own, the sim uses the Fullscreen API directly.
+ * - [data-phy-tabs] groups: buttons with aria-controls show one panel at a time.
+ * - window.Phy.fitSquare(el, box): keep el the largest square that fits in box.
+ */
+(function () {
+  const embedded = window.parent !== window;
+
+  function paintRange(input) {
+    const min = Number(input.min || 0);
+    const max = Number(input.max || 100);
+    const pct = max > min ? ((Number(input.value) - min) / (max - min)) * 100 : 0;
+    input.style.setProperty('--fill', `${pct}%`);
+  }
+
+  function initRanges(root) {
+    for (const input of root.querySelectorAll('input[type="range"]')) paintRange(input);
+  }
+
+  document.addEventListener('input', (event) => {
+    if (event.target instanceof HTMLInputElement && event.target.type === 'range') paintRange(event.target);
+  });
+
+  /* Full screen ------------------------------------------------------------------------- */
+  let fullscreen = false;
+  const listeners = new Set();
+
+  function setState(on) {
+    fullscreen = Boolean(on);
+    document.documentElement.toggleAttribute('data-phy-fullscreen', fullscreen);
+    for (const btn of document.querySelectorAll('[data-phy-fullscreen]')) {
+      btn.setAttribute('aria-pressed', String(fullscreen));
+      btn.setAttribute('aria-label', fullscreen ? 'Exit full screen' : 'Full screen');
+      btn.title = fullscreen ? 'Exit full screen' : 'Full screen';
+    }
+    for (const fn of listeners) fn(fullscreen);
+  }
+
+  async function toggleFullscreen() {
+    if (embedded) {
+      window.parent.postMessage({ phy: 'fullscreen', on: !fullscreen }, '*');
+      return;
+    }
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      /* not allowed here */
+    }
+  }
+
+  window.addEventListener('message', (event) => {
+    if (event.source === window.parent && event.data && event.data.phy === 'fullscreen-state') setState(event.data.on);
+  });
+  document.addEventListener('fullscreenchange', () => {
+    if (!embedded) setState(Boolean(document.fullscreenElement));
+  });
+
+  document.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-phy-fullscreen]');
+    if (btn) toggleFullscreen();
+  });
+
+  const ICON_EXPAND =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+  const ICON_SHRINK =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+
+  function paintFullscreenIcons(on) {
+    for (const btn of document.querySelectorAll('[data-phy-fullscreen][data-phy-icon]')) {
+      btn.innerHTML = on ? ICON_SHRINK : ICON_EXPAND;
+    }
+  }
+  listeners.add(paintFullscreenIcons);
+
+  /* Tabs -------------------------------------------------------------------------------- */
+  function initTabs(root) {
+    for (const group of root.querySelectorAll('[data-phy-tabs]')) {
+      const tabs = [...group.querySelectorAll('button[aria-controls]')];
+      const select = (tab) => {
+        for (const t of tabs) {
+          const on = t === tab;
+          t.setAttribute('aria-selected', String(on));
+          const panel = document.getElementById(t.getAttribute('aria-controls'));
+          if (panel) panel.hidden = !on;
+        }
+        group.dispatchEvent(new CustomEvent('phy-tab', { detail: tab.getAttribute('aria-controls') }));
+      };
+      group.setAttribute('role', 'tablist');
+      for (const t of tabs) {
+        t.setAttribute('role', 'tab');
+        t.type = 'button';
+        t.addEventListener('click', () => select(t));
+      }
+      select(tabs.find((t) => t.getAttribute('aria-selected') === 'true') || tabs[0]);
+    }
+  }
+
+  /* Square fitting ---------------------------------------------------------------------- */
+  function fitSquare(el, box = el.parentElement, onFit) {
+    const fit = () => {
+      const cs = getComputedStyle(box);
+      const w = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const h = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      const size = Math.max(80, Math.floor(Math.min(w, h)));
+      el.style.width = `${size}px`;
+      el.style.height = `${size}px`;
+      if (onFit) onFit(size);
+    };
+    new ResizeObserver(fit).observe(box);
+    fit();
+    return fit;
+  }
+
+  function init() {
+    document.body.classList.add('phy');
+    initRanges(document);
+    initTabs(document);
+    paintFullscreenIcons(false);
+    if (embedded) window.parent.postMessage({ phy: 'hello' }, '*');
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+
+  window.Phy = {
+    fitSquare,
+    initRanges,
+    initTabs,
+    paintRange,
+    isFullscreen: () => fullscreen,
+    onFullscreen: (fn) => listeners.add(fn),
+    toggleFullscreen,
+  };
+})();

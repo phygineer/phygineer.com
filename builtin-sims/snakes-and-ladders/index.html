@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <title>Snakes &amp; Ladders</title>
+    <link rel="stylesheet" href="/kit/phy.css" />
     <style>
       :root {
         --bg: #070a0f;
@@ -63,8 +64,6 @@
       #app {
         position: relative;
         height: 100%;
-        max-width: 520px;
-        margin: 0 auto;
         display: flex;
         flex-direction: column;
         padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
@@ -363,13 +362,56 @@
         .dicebtn.tumbling svg { animation: none; }
       }
 
-      /* Landscape: board beside the controls */
-      @media (min-width: 720px) and (min-height: 500px) {
-        #screen-game { flex-direction: row; gap: 1.25rem; }
-        #screen-game .board-wrap { flex: 1; min-width: 0; }
-        #screen-game .side-panel { flex: 0 0 240px; display: flex; flex-direction: column; justify-content: flex-end; }
-        #screen-game .play-row { flex-direction: column-reverse; align-items: center; gap: 0.4rem; }
-        #screen-game .turn-info { width: 100%; }
+      /* ---- Lab kit layout ------------------------------------------------ */
+      .topbar { min-height: 60px; border-bottom: 1px solid var(--border); background: rgba(11, 16, 23, 0.85); backdrop-filter: blur(12px); }
+      .topbar .title { text-align: left; font-size: 0.98rem; }
+      .topbar .players-bar { flex: 1; min-width: 0; }
+      #screen-setup { width: 100%; max-width: 560px; margin: 0 auto; left: 0; right: 0; padding-top: 1rem; }
+      .setup-card { display: grid; gap: 1rem; }
+
+      #screen-game { padding: 0; gap: 0; }
+      .board-wrap { position: relative; }
+      .board-box { padding: clamp(8px, 2.2vmin, 22px); }
+      #board {
+        border-radius: 14px;
+        background: linear-gradient(160deg, #141b24, #0d1218);
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 20px 60px rgba(0, 0, 0, 0.55),
+          0 0 80px rgba(34, 197, 94, 0.06);
+      }
+      .side-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 12px;
+        border-top: 1px solid var(--border);
+        background: rgba(11, 16, 23, 0.92);
+      }
+      .play-row { min-height: 0; }
+      .history { display: none; }
+
+      /* Wide screens: board on the left, a game panel on the right. */
+      @media (min-width: 760px) and (min-height: 480px) {
+        #screen-game { flex-direction: row; }
+        .side-panel {
+          flex: 0 0 300px;
+          border-top: 0;
+          border-left: 1px solid var(--border);
+          padding: 16px;
+        }
+        .play-row { flex-direction: column; align-items: stretch; gap: 14px; }
+        .dicebtn { width: 100%; height: 112px; order: -1; }
+        .dicebtn svg { width: 72px; height: 72px; }
+        .logline { white-space: normal; }
+        .history { display: flex; flex: 1; min-height: 0; }
+        .history .phy-log { max-height: none; flex: 1; }
+        .topbar .players-bar { justify-content: flex-start; }
+      }
+      /* Landscape phones: slim panel beside the board. */
+      @media (max-height: 479px) and (min-width: 560px) {
+        #screen-game { flex-direction: row; }
+        .side-panel { flex: 0 0 220px; border-top: 0; border-left: 1px solid var(--border); justify-content: center; }
+        .play-row { flex-direction: column; align-items: stretch; }
+        .dicebtn { width: 100%; height: 72px; order: -1; }
       }
     </style>
   </head>
@@ -381,13 +423,15 @@
             <path d="M15 18 9 12l6-6" />
           </svg>
         </button>
-        <h1 class="title">Snakes &amp; Ladders</h1>
+        <h1 class="title" id="barTitle">New game</h1>
+        <div class="players-bar" id="chips" hidden></div>
         <button id="btnSound" class="iconbtn" aria-pressed="false" aria-label="Toggle sound">
           <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M11 5 6 9H2v6h4l5 4z" />
             <path id="soundWaves" d="M15.5 8.5a5 5 0 0 1 0 7" />
           </svg>
         </button>
+        <button class="iconbtn" data-phy-fullscreen data-phy-icon aria-label="Full screen"></button>
       </header>
 
       <main id="screens">
@@ -422,7 +466,6 @@
         <!-- Game -->
         <section id="screen-game" class="screen" aria-label="Game">
           <div class="board-wrap">
-            <div class="players-bar" id="chips"></div>
             <div class="board-box">
               <svg id="board" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Snakes and ladders board"></svg>
             </div>
@@ -436,6 +479,10 @@
               <button id="btnRoll" class="dicebtn" aria-label="Roll the dice">
                 <svg id="dice" viewBox="0 0 46 46" aria-hidden="true"></svg>
               </button>
+            </div>
+            <div class="history phy-card">
+              <h3>Moves</h3>
+              <ol class="phy-log" id="history" reversed></ol>
             </div>
           </div>
         </section>
@@ -455,6 +502,7 @@
       </div>
     </div>
 
+    <script src="/kit/phy.js"></script>
     <script src="rules.js"></script>
     <script src="app.js"></script>
   </body>

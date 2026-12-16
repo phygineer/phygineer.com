@@ -2,7 +2,7 @@
   "format": "phygineer-experiment@1",
   "slug": "atomic-clock",
   "name": "SIM-04",
-  "title": "Atomic Clock Simulator · made with Claude",
+  "title": "Atomic Clock Simulator",
   "category": "simulators",
   "summary": "Swap between 14 real clock atoms, from hydrogen and cesium to strontium and aluminum ions, and run a Ramsey clock loop. Watch the same formulas set how steady each clock is and how far gravity, motion and heat shift its tick, race two clocks, and see how close subatomic theory gets to the measured tick. Every constant names its source.",
   "icon": "clock",

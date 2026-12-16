@@ -1021,7 +1021,17 @@ h1 {
   background: var(--surface);
 }
 
+.footer-credit a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.footer-credit a:hover {
+  text-decoration: underline;
+}
+
 .site-footer {
+  flex-wrap: wrap;
   max-width: 980px;
   width: 100%;
   margin: 0 auto;
@@ -1110,9 +1120,58 @@ h1 {
 .sim-frame {
   flex: 1;
   width: 100%;
-  min-height: 60vh;
+  min-height: 0;
   border: 0;
-  background: #fff;
+  background: #070a0f;
+  display: block;
+}
+
+/* Experiment page focus / full screen: the simulation takes the whole window. */
+.focus-exit {
+  display: none;
+}
+
+body.lab-fullscreen.is-focus .site-header,
+body.lab-fullscreen.is-focus .fs-bar {
+  display: none;
+}
+
+body.lab-fullscreen.is-focus .fs-stage {
+  padding: 0;
+  gap: 0;
+}
+
+body.lab-fullscreen.is-focus .fs-workspace {
+  border: 0;
+  border-radius: 0;
+}
+
+/* Simulations without the lab kit have no exit button of their own. */
+body.lab-fullscreen.is-focus:not(.sim-has-kit) .focus-exit {
+  display: grid;
+  place-items: center;
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top));
+  right: calc(10px + env(safe-area-inset-right));
+  z-index: 50;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(17, 22, 29, 0.82);
+  color: #e6edf3;
+  backdrop-filter: blur(10px);
+  cursor: pointer;
+}
+
+.focus-exit svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .fs-canvas-wrap {
@@ -1826,14 +1885,31 @@ body.stage-page::after {
   .admin-toolbar {
     grid-template-columns: 1fr;
   }
-  .lab-fullscreen {
-    height: auto;
-    min-height: 100dvh;
-    overflow: auto;
-  }
-
   .fs-nav .breadcrumb {
     display: none;
+  }
+
+  .fs-stage {
+    padding: 0.5rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom));
+    gap: 0.5rem;
+  }
+
+  .fs-bar .exp-meta-row,
+  .fs-bar .session-panel .session-url {
+    display: none;
+  }
+
+  .fs-bar h1 {
+    font-size: 1.05rem;
+  }
+
+  .fs-icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  .fs-workspace {
+    border-radius: 10px;
   }
 
   .topics-grid,

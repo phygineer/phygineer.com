@@ -2,7 +2,7 @@
   "format": "phygineer-experiment@1",
   "slug": "humanoid-simulator",
   "name": "SIM-02",
-  "title": "Humanoid Simulator · made with Claude",
+  "title": "Humanoid Simulator",
   "category": "simulators",
   "summary": "A humanoid robot workbench for AI agents: design the frame, joints, actuators, hands, sensors, battery, shell and face plate with typed parameters, read back specs and renders, then drive it through poses, balance, walking, grasping, jumps and backflips, with full rigid-body dynamics in the air and scored tasks.",
   "icon": "cpu",

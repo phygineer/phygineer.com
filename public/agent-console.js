@@ -126,8 +126,8 @@ export function mountAgentConsole({ host, toggle, exp, frame, guid: initialGuid 
       <ol class="ac-log" aria-live="polite"></ol>
       <div class="ac-empty">
         <div class="ac-empty-icon">${ICONS.bolt}</div>
-        <p><strong>No tool calls yet.</strong></p>
-        <p>Connect an AI and every call it makes shows up here live: the tool, its input, how long it took and what came back.</p>
+        <p><strong>No tool calls yet</strong></p>
+        <p>Connect an AI to watch its calls here, live.</p>
         <button type="button" class="ac-btn ac-btn--primary ac-connect">Connect an AI</button>
       </div>
     </section>
@@ -135,21 +135,47 @@ export function mountAgentConsole({ host, toggle, exp, frame, guid: initialGuid 
       <ul class="ac-tools">
         ${tools
           .map(
-            (t) => `<li>
-              <div class="ac-tool-head"><code>${escapeHtml(t.name)}</code>${
-                t.read_only ? '<span class="ac-badge">read-only</span>' : '<span class="ac-badge ac-badge--act">acts</span>'
-              }</div>
+            (t) => `<li><details>
+              <summary class="ac-tool-head"><code>${escapeHtml(t.name)}</code>${
+                t.read_only ? '<span class="ac-badge">reads</span>' : '<span class="ac-badge ac-badge--act">acts</span>'
+              }</summary>
               <p>${escapeHtml(t.description)}</p>
-            </li>`,
+            </details></li>`,
           )
           .join('')}
-        <li><div class="ac-tool-head"><code>session_status</code><span class="ac-badge">read-only</span></div><p>Whether this page is open, and its URL.</p></li>
+        <li><details><summary class="ac-tool-head"><code>session_status</code><span class="ac-badge">reads</span></summary><p>Whether this page is open, and its URL.</p></details></li>
       </ul>
     </section>
     <section class="ac-pane" data-pane="connect" hidden>
       <div class="ac-connect-body"></div>
     </section>`;
   host.append(root);
+
+  // Drag the left edge to resize the docked console; the width is remembered.
+  const grip = document.createElement('div');
+  grip.className = 'ac-grip';
+  grip.setAttribute('aria-hidden', 'true');
+  root.prepend(grip);
+  const saved = Number(localStorage.getItem('ac-width'));
+  if (saved) root.style.setProperty('--ac-w', `${saved}px`);
+  grip.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    grip.setPointerCapture(e.pointerId);
+    const x0 = e.clientX;
+    const w0 = root.getBoundingClientRect().width;
+    document.body.classList.add('ac-resizing');
+    const move = (ev) => {
+      const w = Math.round(Math.max(320, Math.min(window.innerWidth * 0.6, w0 + x0 - ev.clientX)));
+      root.style.setProperty('--ac-w', `${w}px`);
+    };
+    const up = () => {
+      grip.removeEventListener('pointermove', move);
+      document.body.classList.remove('ac-resizing');
+      localStorage.setItem('ac-width', String(Math.round(root.getBoundingClientRect().width)));
+    };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', up, { once: true });
+  });
 
   const $ = (sel) => root.querySelector(sel);
   const logEl = $('.ac-log');
@@ -276,12 +302,12 @@ export function mountAgentConsole({ host, toggle, exp, frame, guid: initialGuid 
   function renderConnect() {
     if (!guid) {
       connectBody.innerHTML = `
-        <p class="ac-lead">Turn this page into an MCP server for one AI session. The model gets ${tools.length} tools to drive this experiment, and you watch every call in Activity.</p>
+        <p class="ac-lead">Give an AI ${tools.length} tools to drive this page.</p>
         <button type="button" class="ac-btn ac-btn--primary ac-btn--block ac-connect">Connect an AI</button>
         <ol class="ac-steps">
-          <li>Click <strong>Connect an AI</strong> to make a private session URL.</li>
-          <li>Add it as a custom MCP connector (Streamable HTTP, no sign-in) in Claude or any MCP client.</li>
-          <li>Ask the model to work here, and keep this tab open.</li>
+          <li>Copy the session URL.</li>
+          <li>Add it to your AI as a custom MCP connector.</li>
+          <li>Keep this tab open.</li>
         </ol>`;
       return;
     }
@@ -292,8 +318,7 @@ export function mountAgentConsole({ host, toggle, exp, frame, guid: initialGuid 
         <input id="ac-url" class="ac-url mono" type="text" readonly />
         <button type="button" class="ac-btn ac-copy">${ICONS.copy}<span>Copy</span></button>
       </div>
-      <p class="ac-note">Add this URL as a custom MCP connector (Streamable HTTP, no sign-in). Anyone with the link can drive this page while it is open, so share it only with the AI you are using.</p>
-      <p class="ac-note">On a phone, calls wait while this tab is in the background and run when you come back.</p>
+      <p class="ac-note">Add it as a custom MCP connector (Streamable HTTP). Anyone with the link can drive this page, so keep it private.</p>
       <button type="button" class="ac-btn ac-btn--danger ac-btn--block ac-end">End session</button>`;
     connectBody.querySelector('.ac-url').value = url;
     connectBody.querySelector('.ac-copy').addEventListener('click', async (ev) => {

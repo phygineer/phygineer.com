@@ -1856,8 +1856,9 @@ body.stage-page::after {
   --ac-red: #ef4444;
   --ac-blue: #38bdf8;
   display: none;
-  flex: 0 0 380px;
-  width: 380px;
+  position: relative;
+  flex: 0 0 var(--ac-w, 420px);
+  width: var(--ac-w, 420px);
   min-height: 0;
   flex-direction: column;
   background:
@@ -2062,6 +2063,49 @@ body.stage-page::after {
   padding: 0.05rem 0.4rem;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.07);
+}
+
+.agent-console [hidden] {
+  display: none !important;
+}
+
+.ac-grip {
+  position: absolute;
+  left: -4px;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 3;
+}
+
+.ac-grip::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  width: 2px;
+  height: 40px;
+  margin-top: -20px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.14);
+  transition: background 0.15s, height 0.15s;
+}
+
+.ac-grip:hover::after {
+  background: var(--ac-green);
+  height: 64px;
+  margin-top: -32px;
+}
+
+body.ac-resizing,
+body.ac-resizing * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+
+body.ac-resizing iframe {
+  pointer-events: none;
 }
 
 .ac-pane {
@@ -2315,8 +2359,37 @@ body.stage-page::after {
 }
 
 .ac-tools li {
-  padding: 0.7rem 0.85rem;
   border-bottom: 1px solid var(--ac-line);
+}
+
+.ac-tools summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 0.6rem 0.85rem;
+}
+
+.ac-tools summary::-webkit-details-marker {
+  display: none;
+}
+
+.ac-tools summary:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.ac-tools summary code::before {
+  content: '▸';
+  display: inline-block;
+  width: 1em;
+  color: var(--ac-muted);
+  transition: transform 0.15s;
+}
+
+.ac-tools details[open] summary code::before {
+  transform: rotate(90deg);
+}
+
+.ac-tools details > p {
+  padding: 0 0.85rem 0.7rem 1.85rem;
 }
 
 .ac-tool-head {
@@ -2332,7 +2405,7 @@ body.stage-page::after {
 }
 
 .ac-tools p {
-  margin: 0.3rem 0 0;
+  margin: 0;
   color: var(--ac-muted);
   line-height: 1.45;
 }
@@ -2509,6 +2582,10 @@ body.stage-page::after {
 
   .ac-head {
     padding-top: 1rem;
+  }
+
+  .ac-grip {
+    display: none;
   }
 }
 

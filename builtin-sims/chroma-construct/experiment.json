@@ -1,0 +1,18 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "chroma-construct",
+  "name": "SIM-05",
+  "title": "Chroma Construct: Layered Colour Storage",
+  "category": "simulators",
+  "summary": "Fold any file or image into a 3D world of colour, save it as a construct picture, and unfold it back exact to the last bit. Each block's neighbours set a guide colour (closeness, distance, direction) that steers a prediction for every bit; add layers until one stops paying and see why no layer can shrink everything. Runs in your browser: nothing is uploaded.",
+  "icon": "palette",
+  "status": "active",
+  "difficulty": "advanced",
+  "equation": "cost = −log₂ p(bit | guide colour)",
+  "key_idea": {
+    "plain": "Data with patterns can be guessed, and good guesses cost almost nothing to store.",
+    "explain": "Each block looks at the neighbours it already knows and turns them into a guide colour. That colour steers a probability for every next bit; an arithmetic coder then stores the real bit for −log₂ p bits, so well-predicted bits are nearly free. Once one layer has used up the patterns its output looks like noise, so further layers stop shrinking it: there are simply more possible files than shorter constructs to hold them."
+  },
+  "sort_order": 5,
+  "enabled": true
+}

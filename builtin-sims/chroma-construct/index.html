@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chroma Construct: layered colour storage</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div id="app">
+  <aside class="panel" aria-label="Controls">
+    <header>
+      <div class="kicker">SIM-05 · Simulators</div>
+      <h1>Chroma Construct</h1>
+      <p class="sub">Fold any file into a world of colour, save it as a construct, and unfold it back, exact to the last bit.
+        Everything runs in this page: nothing is uploaded.</p>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button type="button" role="tab" class="tab on" data-tab="encode" aria-selected="true">Encode</button>
+      <button type="button" role="tab" class="tab" data-tab="decode" aria-selected="false">Decode</button>
+      <button type="button" role="tab" class="tab" data-tab="why" aria-selected="false">Why it stops</button>
+    </nav>
+
+    <!-- ENCODE -->
+    <section class="tabpanel" id="tab-encode">
+      <label class="drop" id="enc-drop">
+        <input type="file" id="enc-file" hidden />
+        <b>Choose a file or image</b>
+        <span>or drop it here · images up to 1.2 MP, files up to 3 MB</span>
+      </label>
+      <label class="check"><input type="checkbox" id="enc-asbytes" /> For images, store the exact file bytes instead of the pixels</label>
+      <div class="try">
+        <span>No file handy?</span>
+        <button type="button" class="link" data-demo="image">Try a sample image</button>
+        <button type="button" class="link" data-demo="text">Try sample text</button>
+        <button type="button" class="link" data-demo="noise">Try random noise</button>
+      </div>
+      <p class="msg" id="enc-msg" role="status"></p>
+
+      <div id="enc-work" hidden>
+        <div class="card">
+          <div class="row"><span class="k">Input</span><span class="v" id="enc-name">—</span></div>
+          <div class="row"><span class="k">Stored as</span><span class="v" id="enc-kind">—</span></div>
+          <div class="row"><span class="k">Raw size</span><span class="v" id="enc-raw">—</span></div>
+          <div class="row"><span class="k">Deflate (ZIP-style), for reference</span><span class="v" id="enc-deflate">—</span></div>
+          <div class="progress" id="enc-prog" hidden><i></i></div>
+        </div>
+
+        <h2>Layers</h2>
+        <p class="hint">Layer 1 predicts every bit from its neighbours' guide colour. Each new layer feeds the previous layer's output back in.</p>
+        <div class="layers" id="layers"></div>
+        <div class="btns">
+          <button type="button" id="btn-again" disabled>Compress again</button>
+          <button type="button" id="btn-auto" class="primary" disabled>Auto: stop when no gain</button>
+        </div>
+        <p class="msg" id="layer-msg" role="status"></p>
+
+        <h2>Save the construct</h2>
+        <p class="hint">The construct is a picture: its pixel colours <em>are</em> the stored bits. Keep the original file: apps that recompress images (chats, social sites) would change the colours and break it.</p>
+        <div class="btns">
+          <button type="button" id="btn-save-png" class="primary" disabled>Save construct (.png)</button>
+          <button type="button" id="btn-save-raw" disabled>Save as .chroma</button>
+        </div>
+        <img id="construct-preview" alt="The construct: the stored bits as coloured pixels" hidden />
+      </div>
+    </section>
+
+    <!-- DECODE -->
+    <section class="tabpanel" id="tab-decode" hidden>
+      <label class="drop" id="dec-drop">
+        <input type="file" id="dec-file" accept=".png,.chroma,image/png,application/octet-stream" hidden />
+        <b>Load a construct</b>
+        <span>a .construct.png or .chroma file made on this page</span>
+      </label>
+      <p class="msg" id="dec-msg" role="status"></p>
+      <div id="dec-work" hidden>
+        <div class="card">
+          <div class="row"><span class="k">Holds</span><span class="v" id="dec-name">—</span></div>
+          <div class="row"><span class="k">Kind</span><span class="v" id="dec-kind">—</span></div>
+          <div class="row"><span class="k">Layers</span><span class="v" id="dec-layers">—</span></div>
+          <div class="row"><span class="k">Construct check (CRC-32)</span><span class="v" id="dec-crc">—</span></div>
+          <div class="progress" id="dec-prog" hidden><i></i></div>
+          <ol class="unfold" id="dec-steps"></ol>
+        </div>
+        <div class="card verdict" id="dec-verdict" hidden></div>
+        <canvas id="dec-preview" hidden></canvas>
+        <div class="btns"><button type="button" id="btn-download" class="primary" hidden>Download the file</button></div>
+      </div>
+    </section>
+
+    <!-- WHY -->
+    <section class="tabpanel" id="tab-why" hidden>
+      <h2>Where should the layers stop?</h2>
+      <p>Each layer only shrinks data while there is a <b>pattern</b> left to predict. Layer 1 uses up most of it, so its
+        output looks like noise, and the guide colours in layer 2 turn uniform: nothing is left to guess.</p>
+      <p>So the stopping condition can be measured: <b>stop as soon as a layer is no smaller than the one before.</b>
+        <i>Auto</i> watches for exactly that and keeps the best layer, so the whole process runs on its own.</p>
+      <h2>Why no layer can shrink everything</h2>
+      <p>Count them. Every construct must unfold to exactly one file, so there can't be more files than constructs:</p>
+      <div class="card">
+        <label class="lab" for="why-n">File length <b id="why-n-v">32 bits</b></label>
+        <input type="range" id="why-n" min="8" max="64" value="32" />
+        <label class="lab" for="why-k">Shrink by at least <b id="why-k-v">4 bits</b></label>
+        <input type="range" id="why-k" min="1" max="16" value="4" />
+        <div class="count" id="why-out"></div>
+      </div>
+      <p>The layer number doesn't escape this: storing <i>n</i> costs about log₂ n bits, so even a million layers buy only 20 bits of room.
+        Chaining layers is still one function from files to constructs, and the count above applies to the whole chain.</p>
+      <p class="hint">The honest summary: a good predictor shrinks files with structure (text, photos, logs) once and by a lot.
+        Already-compressed files (JPEG, ZIP, MP4) and random noise have no structure left, so they stay the same size or grow by a few bytes.</p>
+      <h2>The guide colour</h2>
+      <ul class="legend-list">
+        <li><i style="background:#ff4d4d"></i><b>R · closeness</b>: how alike the nearest known neighbours are.</li>
+        <li><i style="background:#3ddc84"></i><b>G · distance</b>: how much the neighbourhood changes (edges, noise).</li>
+        <li><i style="background:#4d8bff"></i><b>B · direction</b>: which way it changes: across the row or down the column (for files: up, flat or down).</li>
+      </ul>
+      <p class="hint">The guide colour picks which learned weights blend seven context models into a probability for every bit, the bit's
+        "superposition". The real bit collapses it, and an arithmetic coder stores it for −log₂ p bits. The word is a metaphor: this is ordinary,
+        deterministic maths, not quantum computing.</p>
+    </section>
+  </aside>
+
+  <main class="stage">
+    <ol class="pipeline" id="pipeline" aria-label="Pipeline">
+      <li data-st="read">Read</li><li data-st="plot">Plot</li><li data-st="guide">Guide colour</li>
+      <li data-st="super">Superposition</li><li data-st="layers">Layers</li><li data-st="construct">Construct</li>
+    </ol>
+    <canvas id="world" aria-label="The data as a 3D world of colour. Drag to turn, scroll to zoom, click a block to inspect it."></canvas>
+    <div class="empty" id="empty">Choose a file to build its world</div>
+    <div class="toolbar">
+      <div class="seg" role="group" aria-label="Colour">
+        <span>Colour</span>
+        <button type="button" data-view="data" class="on">Data</button>
+        <button type="button" data-view="guide">Guide</button>
+        <button type="button" data-view="surprise">Surprise</button>
+      </div>
+      <div class="seg" role="group" aria-label="Height">
+        <span>Height</span>
+        <button type="button" data-height="surprise" class="on">Surprise</button>
+        <button type="button" data-height="value">Value</button>
+        <button type="button" data-height="flat">Flat</button>
+      </div>
+      <button type="button" id="btn-spin" class="on" aria-pressed="true">Spin</button>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="inspector" id="inspector" hidden>
+      <button type="button" class="close" id="insp-close" aria-label="Close">×</button>
+      <div id="insp-body"></div>
+    </div>
+  </main>
+</div>
+<script src="codec.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

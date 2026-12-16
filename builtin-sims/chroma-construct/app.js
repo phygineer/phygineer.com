@@ -1,0 +1,614 @@
+/* Chroma Construct: page logic (world view, layers, construct save/load). Codec: codec.js. */
+(() => {
+  'use strict';
+  const Codec = window.ChromaCodec;
+  const $ = (id) => document.getElementById(id);
+  const MAX_PIXELS = 1_200_000;
+  const MAX_BYTES = 3 * 1024 * 1024;
+  const MAX_LAYERS = 8;
+  const TARGET_POINTS = 22000;
+
+  const fmt = (n) => {
+    if (n < 1024) return `${n.toLocaleString()} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / 1048576).toFixed(2)} MB`;
+  };
+  const pct = (a, b) => `${((a / b) * 100).toFixed(1)}%`;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const baseName = (n) => String(n || 'file').replace(/\.[^.]+$/, '') || 'file';
+  function msg(el, text, kind = '') { el.textContent = text; el.className = `msg ${kind}`; }
+  function download(bytes, name, type = 'application/octet-stream') {
+    const url = URL.createObjectURL(new Blob([bytes], { type }));
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+  function setProgress(el, f) { el.hidden = f >= 1; el.firstElementChild.style.width = `${Math.round(f * 100)}%`; }
+
+  // ---------------- pipeline strip ----------------
+  const STAGES = ['read', 'plot', 'guide', 'super', 'layers', 'construct'];
+  function stage(name, reverse = false) {
+    const strip = $('pipeline');
+    strip.classList.toggle('rev', reverse);
+    const at = STAGES.indexOf(name);
+    for (const li of strip.children) {
+      const i = STAGES.indexOf(li.dataset.st);
+      const done = reverse ? i > at : i < at;
+      li.className = name === 'all' ? 'done' : i === at ? 'now' : done ? 'done' : '';
+    }
+  }
+
+  // ---------------- the world (3D view) ----------------
+  const S = { view: 'data', height: 'surprise', spin: true, yaw: -0.7, pitch: 0.95, zoom: 1, dirty: true, world: null, reveal: 1 };
+  const cv = $('world'), g = cv.getContext('2d');
+
+  /**
+   * kind 'image': src = RGBA, w x h pixels, C coded channels. kind 'bytes': src = bytes laid out in a square grid.
+   */
+  function buildWorld(kind, src, w, h, C) {
+    const n = kind === 'image' ? w * h : src.length;
+    const gw = kind === 'image' ? w : Codec.gridWidth(n);
+    const gh = kind === 'image' ? h : Math.ceil(n / gw);
+    const step = Math.max(1, Math.ceil(Math.sqrt((gw * gh) / TARGET_POINTS)));
+    const idx = [];
+    for (let y = 0; y < gh; y += step) for (let x = 0; x < gw; x += step) { const i = y * gw + x; if (i < n) idx.push(i); }
+    const m = idx.length, span = Math.max(gw, gh);
+    const W = { kind, src, w: gw, h: gh, n, C, step, idx: Int32Array.from(idx), m,
+      x: new Float32Array(m), z: new Float32Array(m), hgt: new Float32Array(m), styles: new Array(m),
+      sx: new Float32Array(m), sy: new Float32Array(m), dep: new Float32Array(m), order: new Uint32Array(m), drawn: 0,
+      cell: (step / span) * 2, cost: null, guide: null, samples: null };
+    for (let k = 0; k < m; k++) {
+      const i = idx[k];
+      W.x[k] = (((i % gw) - gw / 2) / span) * 2;
+      W.z[k] = ((Math.floor(i / gw) - gh / 2) / span) * 2;
+    }
+    S.world = W;
+    $('empty').hidden = true;
+    $('inspector').hidden = true;
+    restyle();
+    return W;
+  }
+  const HEAT = [[11, 29, 58], [31, 111, 235], [34, 197, 94], [250, 204, 21], [255, 243, 196]];
+  function heat(t) {
+    t = Math.max(0, Math.min(1, t)) * (HEAT.length - 1);
+    const i = Math.min(HEAT.length - 2, Math.floor(t)), f = t - i, a = HEAT[i], b = HEAT[i + 1];
+    return `rgb(${(a[0] + (b[0] - a[0]) * f) | 0},${(a[1] + (b[1] - a[1]) * f) | 0},${(a[2] + (b[2] - a[2]) * f) | 0})`;
+  }
+  const hueOf = (v) => `hsl(${Math.round((v * 360) / 256)},78%,${v === 0 ? 22 : 56}%)`;
+  function surpriseOf(W, i) { return W.cost ? W.cost[i] / (8 * (W.kind === 'image' ? W.C : 1)) : 0; }
+  function valueOf(W, i) {
+    if (W.kind === 'image') { const o = i * 4; return (W.src[o] + 2 * W.src[o + 1] + W.src[o + 2]) / 1020; }
+    return W.src[i] / 255;
+  }
+  function restyle() {
+    const W = S.world;
+    if (!W) return;
+    for (let k = 0; k < W.m; k++) {
+      const i = W.idx[k];
+      let st;
+      if (S.view === 'guide' && W.guide) st = `rgb(${W.guide[i * 3]},${W.guide[i * 3 + 1]},${W.guide[i * 3 + 2]})`;
+      else if (S.view === 'surprise' && W.cost) st = heat(surpriseOf(W, i));
+      else if (W.kind === 'image') { const o = i * 4; st = `rgb(${W.src[o]},${W.src[o + 1]},${W.src[o + 2]})`; }
+      else st = hueOf(W.src[i]);
+      W.styles[k] = st;
+      W.hgt[k] = S.height === 'flat' || (S.height === 'surprise' && !W.cost) ? 0
+        : S.height === 'surprise' ? Math.min(1, surpriseOf(W, i)) : valueOf(W, i);
+    }
+    legend();
+    S.dirty = true;
+  }
+  function legend() {
+    const W = S.world, el = $('legend');
+    if (!W) { el.innerHTML = ''; return; }
+    let h = '';
+    if (S.view === 'data') {
+      h = W.kind === 'image' ? '<b>Data</b>: each block is a pixel in its own colour.'
+        : '<b>Data</b>: each block is one byte; its value picks a hue on the colour wheel (0 → red … 255 → violet).';
+    } else if (S.view === 'guide') {
+      h = W.guide ? '<b>Guide colour</b>: R = closeness of neighbours, G = how much they change, B = direction of change. It steers each bit\'s prediction.'
+        : '<b>Guide colour</b> appears once layer 1 has run.';
+    } else {
+      h = W.cost ? `<b>Surprise</b>: bits spent per ${W.kind === 'image' ? 'pixel' : 'byte'} vs raw.<div class="ramp" style="background:linear-gradient(90deg,${HEAT.map((c) => `rgb(${c})`).join(',')})"></div><div class="ends"><span>0 · predicted</span><span>≥ raw · surprise</span></div>`
+        : '<b>Surprise</b> appears once layer 1 has run.';
+    }
+    if (S.height !== 'flat') h += `<br/>Height: ${S.height === 'surprise' ? 'surprise (bits spent)' : 'value'}.`;
+    el.innerHTML = h;
+  }
+
+  function resize() {
+    const r = cv.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(1, Math.round(r.width * d)), h = Math.max(1, Math.round(r.height * d));
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; S.dirty = true; }
+  }
+  function draw() {
+    resize();
+    const W = S.world, w = cv.width, h = cv.height;
+    g.fillStyle = '#070b14';
+    g.fillRect(0, 0, w, h);
+    if (!W) return;
+    const cy = Math.cos(S.yaw), sy = Math.sin(S.yaw), cp = Math.cos(S.pitch), sp = Math.sin(S.pitch);
+    const D = 3.1 / S.zoom, f = Math.min(w, h) * 0.95, ox = w / 2, oy = h * 0.54;
+    const count = Math.min(W.m, Math.ceil(W.m * S.reveal));
+    const amp = 0.55;
+    let k2 = 0;
+    for (let k = 0; k < count; k++) {
+      const X = W.x[k], Z = W.z[k], Y = W.hgt[k] * amp;
+      const xr = X * cy - Z * sy, zr = X * sy + Z * cy;
+      const yr = Y * cp + zr * sp, zz = -Y * sp + zr * cp;
+      const dep = zz + D;
+      if (dep < 0.1) continue;
+      const s = f / dep;
+      W.sx[k] = ox + xr * s; W.sy[k] = oy - yr * s; W.dep[k] = dep;
+      W.order[k2++] = k;
+    }
+    W.drawn = k2;
+    const ord = W.order.subarray(0, k2);
+    const dep = W.dep;
+    ord.sort((a, b) => dep[b] - dep[a]);
+    for (let j = 0; j < k2; j++) {
+      const k = ord[j], s = Math.max(1, (W.cell * f) / dep[k] * 1.08);
+      g.fillStyle = W.styles[k];
+      g.fillRect(W.sx[k] - s / 2, W.sy[k] - s / 2, s, s);
+    }
+    if (S.pick != null && S.pick < W.m) {
+      const k = S.pick, s = Math.max(6, (W.cell * f) / W.dep[k] * 2.2);
+      g.strokeStyle = '#fff'; g.lineWidth = 2;
+      g.strokeRect(W.sx[k] - s / 2, W.sy[k] - s / 2, s, s);
+    }
+  }
+  function frame() {
+    if (S.spin && S.world && !S.dragging) { S.yaw += 0.0025; S.dirty = true; }
+    if (S.dirty) { S.dirty = false; draw(); }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  window.addEventListener('resize', () => { S.dirty = true; });
+
+  // drag / zoom / pick
+  let down = null;
+  cv.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, yaw: S.yaw, pitch: S.pitch, moved: false }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', (e) => {
+    if (!down) return;
+    const dx = e.clientX - down.x, dy = e.clientY - down.y;
+    if (Math.abs(dx) + Math.abs(dy) > 4) { down.moved = true; S.dragging = true; cv.classList.add('drag'); }
+    if (down.moved) {
+      S.yaw = down.yaw + dx * 0.008;
+      S.pitch = Math.max(0.12, Math.min(1.5, down.pitch + dy * 0.006));
+      S.dirty = true;
+    }
+  });
+  cv.addEventListener('pointerup', (e) => {
+    if (down && !down.moved) pickAt(e);
+    down = null; S.dragging = false; cv.classList.remove('drag');
+  });
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); S.zoom = Math.max(0.5, Math.min(5, S.zoom * Math.exp(-e.deltaY * 0.0012))); S.dirty = true; }, { passive: false });
+
+  function pickAt(e) {
+    const W = S.world;
+    if (!W) return;
+    const r = cv.getBoundingClientRect(), d = cv.width / r.width;
+    const px = (e.clientX - r.left) * d, py = (e.clientY - r.top) * d;
+    let best = -1, bestD = Infinity;
+    const lim = (14 * d) ** 2;
+    for (let j = 0; j < W.drawn; j++) {
+      const k = W.order[j], dx = W.sx[k] - px, dy = W.sy[k] - py, dd = dx * dx + dy * dy;
+      if (dd < lim && (best < 0 || W.dep[k] < W.dep[best] - 0.02 || (Math.abs(W.dep[k] - W.dep[best]) <= 0.02 && dd < bestD))) { best = k; bestD = dd; }
+    }
+    if (best < 0) return;
+    S.pick = best; S.dirty = true;
+    inspect(W.idx[best]);
+  }
+
+  // ---------------- inspector ----------------
+  const word = { R: (v) => (v > 200 ? 'very alike' : v > 120 ? 'alike' : v > 50 ? 'different' : 'very different'),
+    G: (v) => (v < 8 ? 'flat' : v < 40 ? 'gentle' : v < 120 ? 'busy' : 'edge / noise') };
+  function bitsHtml(probs, off, value) {
+    let h = '<div class="bits">', cost = 0;
+    for (let b = 0; b < 8; b++) {
+      const p = probs[off + b], bit = (value >> (7 - b)) & 1, pAct = bit ? p : 4096 - p;
+      cost += Codec.COST[pAct];
+      h += `<div class="bit ${pAct < 2048 ? 'miss' : ''}" title="P(1) = ${(p / 4096).toFixed(3)} · real bit ${bit} · cost ${Codec.COST[pAct].toFixed(2)} bits"><div class="col"><i style="height:${(p / 40.96).toFixed(1)}%"></i></div><b>${bit}</b>${Codec.COST[pAct].toFixed(1)}</div>`;
+    }
+    return { html: `${h}</div>`, cost };
+  }
+  function inspect(i) {
+    const W = S.world, rec = W.samples && W.samples.get(i);
+    let h;
+    if (W.kind === 'image') {
+      const x = i % W.w, y = Math.floor(i / W.w), o = i * 4;
+      h = `<h3>Pixel (${x}, ${y}) <span class="sw" style="background:rgb(${W.src[o]},${W.src[o + 1]},${W.src[o + 2]})"></span></h3>`;
+      if (W.guide) {
+        const R = W.guide[i * 3], G = W.guide[i * 3 + 1], B = W.guide[i * 3 + 2];
+        h += `<p><span class="sw" style="background:rgb(${R},${G},${B})"></span><b>Guide colour</b> from the known neighbours:<br/>R ${R} closeness (${word.R(R)}) · G ${G} distance (${word.G(G)}) · B ${B} direction (${B > 170 ? 'changes across the row' : B < 85 ? 'changes down the column' : 'mixed'})</p>`;
+      }
+      if (rec) {
+        const names = ['Red', 'Green', 'Blue', 'Alpha'];
+        let total = 0;
+        for (let c = 0; c < W.C; c++) {
+          const v = rec.value[c], P = rec.pred[c], nb = rec.nb[c];
+          const s = ((v - P + 128) & 255) - 128, z = s >= 0 ? 2 * s : -2 * s - 1;
+          const b = bitsHtml(rec.probs, c * 8, z);
+          total += b.cost;
+          h += `<div class="ch"><b>${names[c]}</b>: neighbours W ${nb[0]} · N ${nb[1]} · NW ${nb[2]} · NE ${nb[3]} → predicted <b>${P}</b>, real <b>${v}</b> (miss ${s >= 0 ? '+' : ''}${s}).
+            The 8 bits of the miss code, each a superposition P(1) that the real bit collapses:${b.html}<span class="hint">${b.cost.toFixed(2)} bits instead of 8</span></div>`;
+        }
+        h += `<p><b>${total.toFixed(2)} bits</b> stored for this pixel instead of ${8 * W.C}.</p>`;
+      } else h += '<p class="hint">Bit-level detail is kept for the blocks shown; this one has none yet.</p>';
+    } else {
+      const v = W.src[i];
+      h = `<h3>Byte #${i.toLocaleString()} <span class="sw" style="background:${hueOf(v)}"></span></h3><p>Value <b>${v}</b> (0x${v.toString(16).padStart(2, '0')}${v >= 32 && v < 127 ? ` · "${esc(String.fromCharCode(v))}"` : ''})</p>`;
+      if (W.guide) {
+        const R = W.guide[i * 3], G = W.guide[i * 3 + 1], B = W.guide[i * 3 + 2];
+        h += `<p><span class="sw" style="background:rgb(${R},${G},${B})"></span><b>Guide colour</b> from the bytes before it: R ${R} closeness (repeats) · G ${G} distance (jump size) · B ${B} direction (${B > 200 ? 'rising' : B < 60 ? 'falling' : 'flat'})</p>`;
+      }
+      if (rec) {
+        const b = bitsHtml(rec.probs, 0, v);
+        h += `<div class="ch">Previous bytes ${rec.prev[1]}, ${rec.prev[0]} → the 8 bits of this byte, each a superposition P(1) that the real bit collapses:${b.html}<p><b>${b.cost.toFixed(2)} bits</b> stored instead of 8.</p></div>`;
+      }
+    }
+    $('insp-body').innerHTML = h;
+    $('inspector').hidden = false;
+  }
+  $('insp-close').addEventListener('click', () => { $('inspector').hidden = true; S.pick = null; S.dirty = true; });
+
+  // toolbar
+  document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
+    S.view = b.dataset.view;
+    document.querySelectorAll('[data-view]').forEach((x) => x.classList.toggle('on', x === b));
+    restyle();
+  }));
+  document.querySelectorAll('[data-height]').forEach((b) => b.addEventListener('click', () => {
+    S.height = b.dataset.height;
+    document.querySelectorAll('[data-height]').forEach((x) => x.classList.toggle('on', x === b));
+    restyle();
+  }));
+  $('btn-spin').addEventListener('click', (e) => {
+    S.spin = !S.spin;
+    e.currentTarget.classList.toggle('on', S.spin);
+    e.currentTarget.setAttribute('aria-pressed', String(S.spin));
+  });
+
+  // tabs
+  document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach((x) => { x.classList.toggle('on', x === t); x.setAttribute('aria-selected', String(x === t)); });
+    for (const p of document.querySelectorAll('.tabpanel')) p.hidden = p.id !== `tab-${t.dataset.tab}`;
+  }));
+
+  // ---------------- encode ----------------
+  let E = null; // current encode job
+  let busy = false;
+
+  async function readImage(file) {
+    const bmp = await createImageBitmap(file, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    let w = bmp.width, h = bmp.height, scaled = false;
+    if (w * h > MAX_PIXELS) {
+      const ok = window.confirm(`This image is ${w}×${h} (${((w * h) / 1e6).toFixed(1)} MP). The simulator works up to 1.2 MP.\n\nScale a copy down to fit? The construct will then hold the smaller copy's exact pixels, not the original's.`);
+      if (!ok) { bmp.close(); return null; }
+      const s = Math.sqrt(MAX_PIXELS / (w * h));
+      w = Math.max(1, Math.floor(w * s)); h = Math.max(1, Math.floor(h * s)); scaled = true;
+    }
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const cx = c.getContext('2d', { willReadFrequently: true });
+    cx.drawImage(bmp, 0, 0, w, h);
+    bmp.close();
+    const rgba = new Uint8Array(cx.getImageData(0, 0, w, h).data.buffer);
+    let C = 3;
+    for (let i = 3; i < rgba.length; i += 4) if (rgba[i] !== 255) { C = 4; break; }
+    return { w, h, rgba, C, scaled };
+  }
+
+  async function encodeInput(input) {
+    if (busy) return;
+    busy = true;
+    const em = $('enc-msg'), prog = $('enc-prog');
+    msg(em, '');
+    $('enc-work').hidden = false;
+    $('layers').innerHTML = '';
+    msg($('layer-msg'), '');
+    $('construct-preview').hidden = true;
+    for (const id of ['btn-again', 'btn-auto', 'btn-save-png', 'btn-save-raw']) $(id).disabled = true;
+    try {
+      stage('read');
+      E = { name: input.name, mime: input.mime || '', layers: [] };
+      if (input.image) {
+        Object.assign(E, { mode: 'image', w: input.image.w, h: input.image.h, C: input.image.C, data: input.image.rgba });
+        E.raw = E.w * E.h * E.C;
+        $('enc-kind').textContent = `${E.w}×${E.h} pixels · ${E.C === 4 ? 'RGBA' : 'RGB'}${input.image.scaled ? ' (scaled copy)' : ''}`;
+      } else {
+        if (input.bytes.length > MAX_BYTES) throw new Error(`This file is ${fmt(input.bytes.length)}; the simulator works up to ${fmt(MAX_BYTES)}.`);
+        if (input.bytes.length === 0) throw new Error('This file is empty.');
+        Object.assign(E, { mode: 'bytes', data: input.bytes, raw: input.bytes.length });
+        $('enc-kind').textContent = 'exact file bytes';
+      }
+      $('enc-name').textContent = E.name;
+      $('enc-raw').textContent = fmt(E.raw);
+      $('enc-deflate').textContent = '…';
+      const hashIn = Codec.hashInput(E.mode, E.data, E.C);
+      E.sha = await Codec.sha256(hashIn);
+      Codec.zlibDeflate(hashIn).then((z) => { $('enc-deflate').textContent = `${fmt(z.length)} (${pct(z.length, E.raw)})`; });
+
+      stage('plot');
+      const W = E.mode === 'image' ? buildWorld('image', E.data, E.w, E.h, E.C) : buildWorld('bytes', E.data);
+      S.reveal = 0;
+      await new Promise((r) => setTimeout(r, 250));
+
+      stage('guide');
+      const opt = { record: true, sampleStep: W.step, onProgress: (f) => {
+        S.reveal = f; S.dirty = true; setProgress(prog, f);
+        if (f > 0.05) stage('super');
+      } };
+      setProgress(prog, 0);
+      const t0 = performance.now();
+      const r = E.mode === 'image' ? await Codec.encodeImageLayer(E.data, E.w, E.h, E.C, opt) : await Codec.encodeByteLayer(E.data, opt);
+      E.l1ms = performance.now() - t0;
+      S.reveal = 1;
+      W.cost = r.cost; W.guide = r.guide; W.samples = r.samples;
+      if (S.view === 'data' && S.height === 'surprise') restyle(); else restyle();
+      E.layers.push({ size: r.bytes.length, bytes: r.bytes, inLen: E.mode === 'image' ? E.w * E.h : E.raw });
+      stage('layers');
+      renderLayers();
+      const per = (r.bytes.length * 8) / (E.mode === 'image' ? E.w * E.h : E.raw);
+      msg(em, `Layer 1 done in ${(E.l1ms / 1000).toFixed(1)} s: ${per.toFixed(2)} bits per ${E.mode === 'image' ? 'pixel' : 'byte'} (raw: ${E.mode === 'image' ? 8 * E.C : 8}). Click any block in the world to see its superposition.`, 'ok');
+      for (const id of ['btn-again', 'btn-auto', 'btn-save-png', 'btn-save-raw']) $(id).disabled = false;
+      await refreshConstruct();
+    } catch (err) {
+      msg(em, err.message || String(err), 'err');
+      setProgress(prog, 1);
+    } finally {
+      busy = false;
+    }
+  }
+
+  /** Best layer count (0 = store raw, bytes mode only). */
+  function bestCount() {
+    let best = E.mode === 'image' ? 1 : 0, size = E.mode === 'image' ? E.layers[0].size : E.raw;
+    E.layers.forEach((l, i) => { if (l.size < size) { size = l.size; best = i + 1; } });
+    return best;
+  }
+  function renderLayers() {
+    const el = $('layers'), best = bestCount();
+    const rows = [{ n: 'raw', size: E.raw }].concat(E.layers.map((l, i) => ({ n: `layer ${i + 1}`, size: l.size, i })));
+    const max = Math.max(...rows.map((r) => r.size));
+    el.innerHTML = rows.map((r, j) => {
+      const prev = j > 0 ? rows[j - 1].size : null;
+      const grew = prev != null && r.size >= prev;
+      const isBest = (j === 0 && best === 0) || (j > 0 && j === best);
+      const delta = prev == null ? 'input' : `${grew ? '+' : '−'}${fmt(Math.abs(r.size - prev))}`;
+      return `<div class="layer ${grew && j > 0 ? 'grew' : ''} ${isBest ? 'best' : ''}"><span class="n">${isBest ? '★ ' : ''}${r.n}</span><div class="bar"><i style="width:${((r.size / max) * 100).toFixed(1)}%"></i></div><span class="s">${fmt(r.size)}<small>${delta}</small></span></div>`;
+    }).join('');
+  }
+  async function addLayer() {
+    const prev = E.layers[E.layers.length - 1];
+    const prog = $('enc-prog');
+    stage('layers');
+    setProgress(prog, 0);
+    const r = await Codec.encodeByteLayer(prev.bytes, { onProgress: (f) => setProgress(prog, f) });
+    E.layers.push({ size: r.bytes.length, bytes: r.bytes, inLen: prev.bytes.length });
+    renderLayers();
+    return r.bytes.length < prev.size;
+  }
+  async function layerAction(auto) {
+    if (busy || !E) return;
+    busy = true;
+    $('btn-again').disabled = $('btn-auto').disabled = true;
+    const lm = $('layer-msg');
+    try {
+      if (E.layers.length >= MAX_LAYERS) { msg(lm, `The simulator stops at ${MAX_LAYERS} layers.`, 'warn'); return; }
+      if (!auto) {
+        const shrank = await addLayer();
+        const L = E.layers, last = L[L.length - 1], before = L[L.length - 2];
+        msg(lm, shrank ? `Layer ${L.length} found a little more pattern: ${fmt(before.size - last.size)} smaller.`
+          : `Layer ${L.length} grew by ${fmt(last.size - before.size)}: layer ${L.length - 1}'s output had no pattern left to predict.`, shrank ? 'ok' : 'warn');
+      } else {
+        msg(lm, 'Running layers until one stops paying…');
+        let shrank = true;
+        while (shrank && E.layers.length < MAX_LAYERS) shrank = await addLayer();
+        const L = E.layers, best = bestCount();
+        msg(lm, shrank ? `Reached ${MAX_LAYERS} layers.` : `Stopped automatically: layer ${L.length} was no smaller than layer ${L.length - 1}. The construct keeps the best, ${best === 0 ? 'the raw data' : `layer ${best}`}.`, 'ok');
+      }
+      await refreshConstruct();
+    } finally {
+      busy = false;
+      $('btn-again').disabled = $('btn-auto').disabled = E.layers.length >= MAX_LAYERS;
+    }
+  }
+  $('btn-again').addEventListener('click', () => layerAction(false));
+  $('btn-auto').addEventListener('click', () => layerAction(true));
+
+  function buildContainer() {
+    const n = bestCount();
+    const layerLens = E.layers.slice(0, n).map((l) => l.inLen);
+    const payload = n === 0 ? E.data : E.layers[n - 1].bytes;
+    return Codec.packConstruct({ mode: E.mode, name: E.name, mime: E.mime, origLen: E.raw, w: E.w || 0, h: E.h || 0, channels: E.C || 0, sha: E.sha, layerLens }, payload);
+  }
+  async function refreshConstruct() {
+    const cont = buildContainer();
+    E.container = cont;
+    E.png = await Codec.constructToPng(cont);
+    const img = $('construct-preview');
+    if (img.src) URL.revokeObjectURL(img.src);
+    img.src = URL.createObjectURL(new Blob([E.png], { type: 'image/png' }));
+    img.hidden = false;
+    stage('construct');
+    $('btn-save-png').textContent = `Save construct (.png, ${fmt(E.png.length)})`;
+    $('btn-save-raw').textContent = `Save as .chroma (${fmt(cont.length)})`;
+  }
+  $('btn-save-png').addEventListener('click', () => E && E.png && download(E.png, `${baseName(E.name)}.construct.png`, 'image/png'));
+  $('btn-save-raw').addEventListener('click', () => E && E.container && download(E.container, `${baseName(E.name)}.chroma`));
+
+  async function onEncodeFile(file) {
+    if (!file || busy) return;
+    const wantBytes = $('enc-asbytes').checked;
+    if (!wantBytes && file.type.startsWith('image/')) {
+      try {
+        const image = await readImage(file);
+        if (!image) return;
+        return encodeInput({ name: file.name, mime: file.type, image });
+      } catch {
+        msg($('enc-msg'), 'This browser could not read the image\'s pixels, so its exact bytes will be stored instead.', 'warn');
+      }
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    return encodeInput({ name: file.name, mime: file.type, bytes });
+  }
+  wireDrop($('enc-drop'), $('enc-file'), onEncodeFile);
+
+  // demos
+  function demoImage() {
+    const w = 640, h = 420, c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    const sky = x.createLinearGradient(0, 0, 0, h * 0.7);
+    sky.addColorStop(0, '#0b1d4a'); sky.addColorStop(0.6, '#e2627a'); sky.addColorStop(1, '#ffc46b');
+    x.fillStyle = sky; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#fff1c1'; x.beginPath(); x.arc(w * 0.68, h * 0.5, 46, 0, 7); x.fill();
+    const hills = [['#3a2350', 0.62, 40], ['#24173a', 0.72, 55], ['#140d24', 0.84, 30]];
+    for (const [col, base, amp] of hills) {
+      x.fillStyle = col; x.beginPath(); x.moveTo(0, h);
+      for (let i = 0; i <= w; i += 4) x.lineTo(i, h * base - Math.sin(i / 70 + amp) * amp - Math.sin(i / 23) * 6);
+      x.lineTo(w, h); x.fill();
+    }
+    const d = x.getImageData(0, 0, w, h);
+    let s = 7;
+    for (let i = 0; i < d.data.length; i += 4) {
+      s = (Math.imul(s, 1103515245) + 12345) | 0;
+      const n = ((s >>> 16) % 7) - 3;
+      for (let k = 0; k < 3; k++) d.data[i + k] = Math.max(0, Math.min(255, d.data[i + k] + n));
+    }
+    return { w, h, rgba: new Uint8Array(d.data.buffer), C: 3 };
+  }
+  function demoText() {
+    const lines = ['Chroma Construct folds data into a world of colour and back again, exact to the last bit.',
+      'Every block looks at the neighbours it already knows and mixes them into a guide colour:',
+      'red for how close they are, green for how far they move, blue for the direction they move in.',
+      'The guide colour steers a prediction for every bit; the real bit collapses it, and good guesses cost almost nothing.',
+      'Layer after layer the patterns run out, and the world turns into even, silent noise.'];
+    let t = '';
+    for (let i = 0; i < 220; i++) t += `${String(i + 1).padStart(3, '0')} · ${lines[i % lines.length]} ${lines[(i * 3) % lines.length].split(' ').slice(0, 1 + (i % 9)).join(' ')}\n`;
+    return new TextEncoder().encode(t);
+  }
+  document.querySelectorAll('[data-demo]').forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.demo;
+    if (k === 'image') encodeInput({ name: 'sunset-sample.png', mime: 'image/png', image: demoImage() });
+    else if (k === 'text') encodeInput({ name: 'sample.txt', mime: 'text/plain', bytes: demoText() });
+    else { const r = new Uint8Array(120000); for (let o = 0; o < r.length; o += 65536) crypto.getRandomValues(r.subarray(o, o + 65536)); encodeInput({ name: 'noise.bin', mime: 'application/octet-stream', bytes: r }); }
+  }));
+
+  // ---------------- decode ----------------
+  let D = null;
+  async function onDecodeFile(file) {
+    if (!file || busy) return;
+    busy = true;
+    const dm = $('dec-msg'), prog = $('dec-prog'), steps = $('dec-steps');
+    msg(dm, '');
+    $('dec-work').hidden = true;
+    $('dec-verdict').hidden = true;
+    $('dec-preview').hidden = true;
+    $('btn-download').hidden = true;
+    try {
+      stage('construct', true);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const meta = Codec.unpackConstruct(await Codec.readConstructFile(bytes));
+      $('dec-work').hidden = false;
+      $('dec-name').textContent = `${meta.name} · ${fmt(meta.origLen)}`;
+      $('dec-kind').textContent = meta.mode === 'image' ? `image ${meta.w}×${meta.h} · ${meta.channels === 4 ? 'RGBA' : 'RGB'}` : 'file bytes';
+      $('dec-layers').textContent = meta.layerLens.length ? `${meta.layerLens.length} (${fmt(meta.payload.length)} stored)` : 'none (stored raw)';
+      $('dec-crc').textContent = meta.crcOk ? 'intact ✓' : 'damaged ✗';
+      if (!meta.crcOk) throw new Error('The construct\'s colours have changed since it was saved (an app may have recompressed it), so it cannot be unfolded exactly.');
+      const n = meta.layerLens.length;
+      steps.innerHTML = '';
+      for (let i = n; i >= 1; i--) steps.insertAdjacentHTML('beforeend', `<li data-l="${i}">Layer ${i} → ${i === 1 ? (meta.mode === 'image' ? 'pixels' : 'file bytes') : `layer ${i - 1}`}</li>`);
+      steps.insertAdjacentHTML('beforeend', '<li data-l="0">Check the SHA-256 fingerprint</li>');
+      const mark = (l, cls) => { const li = steps.querySelector(`[data-l="${l}"]`); if (li) li.className = cls; };
+
+      let data = meta.payload, rec = null;
+      stage('layers', true);
+      for (let i = n; i >= 1; i--) {
+        mark(i, 'now');
+        const cb = (f) => setProgress(prog, f);
+        setProgress(prog, 0);
+        if (i === 1) {
+          stage('super', true);
+          const kind = meta.mode === 'image' ? 'image' : 'bytes';
+          const step = Math.max(1, Math.ceil(Math.sqrt((meta.mode === 'image' ? meta.w * meta.h : meta.layerLens[0]) / TARGET_POINTS)));
+          const opt = { record: true, sampleStep: step, onProgress: cb };
+          rec = kind === 'image' ? await Codec.decodeImageLayer(data, meta.w, meta.h, meta.channels, opt) : await Codec.decodeByteLayer(data, meta.layerLens[0], opt);
+          data = rec.bytes;
+        } else {
+          data = (await Codec.decodeByteLayer(data, meta.layerLens[i - 1], { onProgress: cb })).bytes;
+        }
+        mark(i, 'done');
+      }
+      setProgress(prog, 1);
+      stage('plot', true);
+      const W = meta.mode === 'image' ? buildWorld('image', data, meta.w, meta.h, meta.channels) : buildWorld('bytes', data);
+      if (rec) { W.cost = rec.cost; W.guide = rec.guide; W.samples = rec.samples; restyle(); }
+      S.reveal = 0;
+      const t0 = performance.now();
+      await new Promise((res) => { const tick = () => { S.reveal = Math.min(1, (performance.now() - t0) / 1200); S.dirty = true; if (S.reveal < 1) requestAnimationFrame(tick); else res(); }; tick(); });
+
+      mark(0, 'now');
+      const sha = await Codec.sha256(Codec.hashInput(meta.mode, data, meta.channels));
+      const good = sha === meta.sha;
+      mark(0, good ? 'done' : '');
+      stage('read', true);
+      const v = $('dec-verdict');
+      v.hidden = false;
+      v.className = `card verdict ${good ? 'good' : 'bad'}`;
+      v.innerHTML = good ? `<b>Exact match ✓</b> Every bit is back. SHA-256 of the result equals the one sealed in the construct:<br/><code>${sha}</code>`
+        : `<b>Mismatch ✗</b> The result's fingerprint differs from the sealed one.<br/><code>${sha}</code>`;
+      D = { meta, data };
+      if (meta.mode === 'image') {
+        const c = $('dec-preview');
+        c.width = meta.w; c.height = meta.h;
+        c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data.buffer, data.byteOffset, data.length), meta.w, meta.h), 0, 0);
+        c.hidden = false;
+        $('btn-download').textContent = 'Download the image (PNG, exact pixels)';
+      } else {
+        $('btn-download').textContent = `Download ${meta.name}`;
+      }
+      $('btn-download').hidden = false;
+      stage('all', true);
+    } catch (err) {
+      msg(dm, err.message || String(err), 'err');
+      setProgress(prog, 1);
+    } finally {
+      busy = false;
+    }
+  }
+  $('btn-download').addEventListener('click', async () => {
+    if (!D) return;
+    const { meta, data } = D;
+    if (meta.mode === 'image') {
+      let px = data;
+      if (meta.channels === 3) {
+        px = new Uint8Array(meta.w * meta.h * 3);
+        for (let i = 0, j = 0; i < data.length; i += 4) { px[j++] = data[i]; px[j++] = data[i + 1]; px[j++] = data[i + 2]; }
+      }
+      download(await Codec.pngEncode(px, meta.w, meta.h, meta.channels, true), `${baseName(meta.name)}.restored.png`, 'image/png');
+    } else download(data, meta.name, meta.mime || 'application/octet-stream');
+  });
+  wireDrop($('dec-drop'), $('dec-file'), onDecodeFile);
+
+  function wireDrop(zone, input, fn) {
+    input.addEventListener('change', () => { const f = input.files[0]; input.value = ''; fn(f); });
+    zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('over'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+    zone.addEventListener('drop', (e) => { e.preventDefault(); zone.classList.remove('over'); fn(e.dataTransfer.files[0]); });
+  }
+
+  // ---------------- why it stops: counting ----------------
+  function why() {
+    const n = +$('why-n').value, k = Math.min(+$('why-k').value, n);
+    $('why-n-v').textContent = `${n} bits`;
+    $('why-k-v').textContent = `${k} bits`;
+    const files = 2n ** BigInt(n), shorter = 2n ** BigInt(n - k) - 1n;
+    const share = Number(shorter) / Number(files);
+    $('why-out').innerHTML = `Files of ${n} bits: <b>${files.toLocaleString()}</b><br/>Constructs shorter than ${n - k} bits: <b>${shorter.toLocaleString()}</b><br/>So at most <b>${share < 1e-4 ? share.toExponential(2) : `${(share * 100).toFixed(share < 0.01 ? 4 : 2)}%`}</b> of all ${n}-bit files can shrink by ${k}+ bits; every other file stays the same size or grows.`;
+  }
+  $('why-n').addEventListener('input', why);
+  $('why-k').addEventListener('input', why);
+  why();
+})();

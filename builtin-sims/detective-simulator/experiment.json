@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "detective-simulator",
+  "name": "SIM-03",
+  "title": "Detective Simulator · made with Claude",
+  "category": "simulators",
+  "summary": "A card-table mystery for testing how a model reasons: search rooms, pull records, question suspects who may lie and watch events turn over, then name the culprit and rebuild what happened. Every case has one true story and several separate ways to prove it, shown as a level-map of the model's route. Includes a Case Studio to build cases with a model, and Compare for side-by-side runs.",
+  "icon": "key",
+  "status": "active",
+  "difficulty": "advanced",
+  "equation": "evidence → rule out stories → one true story",
+  "sort_order": 3,
+  "enabled": true
+}

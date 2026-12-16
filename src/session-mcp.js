@@ -263,8 +263,7 @@ export function createSessionMcpRouter({ repo, builtinSims, hub = createSessionH
   /** The experiment and its manifest, when it is visible and MCP-enabled; otherwise null. */
   async function mcpExperiment(slug) {
     const exp = await repo.getExperiment(slug);
-    // An uploaded simulation replaces the built-in one, and need not speak the protocol.
-    if (!exp || exp.bundle_entry) return null;
+    if (!exp) return null;
     const manifest = builtinSims.mcp?.(exp.slug);
     return manifest ? { exp, manifest } : null;
   }

@@ -4,53 +4,67 @@
 
 [phygineer.com](https://phygineer.com) is a solo research lab: each experiment is a small,
 self-contained simulation you can perturb, pause and inspect in the browser. This repository
-is the whole site: a Node.js/Express server with a MySQL catalog of topics and experiments,
-an admin console with PocketBase sign-in, sandboxed simulation uploads, zip import/export,
-an MCP endpoint for managing the catalog from Claude, and live MCP sessions that turn an
+is the whole site: a small Node.js/Express server that serves a catalog kept as JSON files in
+the repo, built-in simulations in sandboxed iframes, and live MCP sessions that turn an
 experiment page into its own MCP server.
 
-- **Stack:** Node.js 24+ (26 LTS recommended), Express 5, MySQL, PocketBase (admin auth and upload backups), vanilla JS front end with no build step
+There is no database, no admin console and no upload: every experiment ships in git, so what
+the site serves is exactly what is in the repository.
+
+- **Stack:** Node.js 24+ (26 LTS recommended), Express 5, vanilla JS front end with no build step
 - **License:** [MIT](LICENSE) · **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) · **Security:** [SECURITY.md](SECURITY.md)
 
 ## Local Development
 
 ```bash
 npm install
-cp .env.example .env   # set DB_* for a local MySQL; leave POCKETBASE_URL empty to skip admin auth locally
-npm run migrate
 npm run dev
 ```
 
-Run tests:
+The site runs at http://localhost:3000. Run tests with `npm test`; check the catalog alone with
+`npm run build`.
 
-```bash
-npm test
+## Content
+
+### Categories: `content/categories.json`
+
+```json
+{
+  "format": "phygineer-categories@1",
+  "categories": [
+    {
+      "slug": "physics",
+      "name": "Physics",
+      "title": "Mechanics, Waves & Fields",
+      "description": "Classical mechanics, oscillations, optics, and dynamical simulations.",
+      "icon": "atom",
+      "accent": "#22c55e",
+      "sort_order": 1,
+      "enabled": true
+    }
+  ]
+}
 ```
 
-## API, PocketBase Auth & SQL Migrations
+`slug`, `name` and `title` are required. `icon` is a name from `public/icons.js`.
+`enabled: false` hides the category and every experiment in it.
 
-- **Non-clashing API prefix:** Express routes are mounted under `/rest` so they do not collide with PocketBase (`/api/` and `/_/`).
-- **Health:** `GET /rest/health` (with `/health` redirecting to `/rest/health`)
-- **PocketBase Admin Auth:** `/admin` signs in against `${POCKETBASE_URL}/api/collections/_superusers/auth-with-password` (proxied via `POST /rest/auth/login`) and validates bearer tokens on `POST`, `PUT`, `PATCH`, and `DELETE` requests to `/rest/*`. Set `POCKETBASE_URL=` empty to disable PocketBase write auth locally, or set `ADMIN_API_KEY` for script access.
-- **Migrations:** Put numbered `.sql` files in `migrations/` and run `npm run migrate` (pending migrations also run on `npm run build` and server startup unless `AUTO_MIGRATE=false`).
-- **Categories CRUD:** `GET /rest/categories`, `GET /rest/categories/:slugOrId`, `POST /rest/categories`, `PATCH|PUT /rest/categories/:id`, `DELETE /rest/categories/:id`
-- **Experiments CRUD:** `GET /rest/experiments?category=&q=&status=&difficulty=&page=&limit=`, `GET /rest/experiments/:slugOrId`, `POST /rest/experiments`, `PATCH|PUT /rest/experiments/:id`, `DELETE /rest/experiments/:id`. Leave out `name` on create to get the category's next code (e.g. `BIO-02`).
-- **Visibility:** categories and experiments have `enabled`. Public reads hide disabled ones, and every experiment of a disabled category. Admins add `?include_hidden=1` (and `&visibility=visible|hidden` on the experiment list).
-- **Simulation uploads:** `PUT /rest/experiments/:id/bundle` (raw `.html`, or `.zip` with `index.html`, up to 20 MB), `DELETE /rest/experiments/:id/bundle`. Files are served sandboxed from `/experiments/:slug/sim/…` and shown in an iframe on the experiment page.
-- **Import / export:** `POST /rest/experiments/import[?category=idOrSlug]` takes a zip with an `experiment.json`; `GET /rest/experiments/:id/export` returns the same format.
+### Experiments: `builtin-sims/<slug>/`
 
-## Experiment Zips
+Each experiment is a folder named after its slug, holding the page and its catalog details:
 
-An importable zip holds the simulation files plus `experiment.json` (a wrapping folder is fine):
+- `index.html` plus any scripts, styles and assets, linked with relative paths
+- `experiment.json`, the catalog details:
 
 ```json
 {
   "format": "phygineer-experiment@1",
   "slug": "lotka-volterra-dynamics",
+  "name": "BIO-01",
   "title": "Predator–Prey Population Cycles",
   "category": "biology",
   "summary": "…",
-  "icon": "dna",
+  "icon": "leaf",
   "status": "active",
   "difficulty": "foundational",
   "equation": "dx/dt = αx − βxy",
@@ -59,29 +73,31 @@ An importable zip holds the simulation files plus `experiment.json` (a wrapping 
 }
 ```
 
-`title` and `category` (an existing category slug) are required. Leave out `name` and the experiment gets the category's next code. A zip whose `slug` already exists updates that experiment. Paths in the zip are relative to `index.html`. Uploaded pages run in a sandbox: they can load their own files and CDN scripts, but cannot use cookies, `localStorage` or the site's API.
+- `mcp.json` (optional) makes the page a live MCP session; see below.
 
-### Built-in simulations
+`category` must be a slug in `content/categories.json`, and `slug` (if given) must match the folder.
+`status` is `active`, `draft` or `archived`; `difficulty` is `foundational`, `intermediate` or
+`advanced`; `enabled: false` hides the experiment and stops its page being served.
 
-A simulation can also ship with the site: put it in `builtin-sims/<slug>/index.html` (plus any assets), where `<slug>` is the experiment's slug. It is served from `/experiments/<slug>/sim/…` with the same sandbox headers as an upload, only while the experiment is visible, and the API marks the experiment with `builtin_sim: true`. An uploaded simulation for the same experiment takes precedence, so a built-in one can be overridden from the admin console without a deploy.
+The catalog is read once at startup. A folder with `index.html` but no valid `experiment.json`, or
+an unknown category, fails `npm test` and `npm run build`, so a broken file stops a deploy rather
+than the live site.
 
-Sample experiments are kept locally in `sample-experiments/` (git-ignored). Run `npm run samples:pack` to build them into `sample-experiments/dist/*.zip`.
+Pages are served from `/experiments/<slug>/sim/…` and shown in an iframe with
+`sandbox="allow-scripts …"` and no `allow-same-origin`: they can load their own files and CDN
+scripts, but cannot use cookies, `localStorage` or the site's API. `experiment.json` and `mcp.json`
+are not served.
 
-## MCP (manage the catalog from Claude)
+## API
 
-`/mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) endpoint (Streamable HTTP) with tools to list, create, update and delete categories and experiments, bulk show/hide/delete, upload or remove simulations (HTML or base64 zip), and import/export experiment zips.
+Read-only JSON under `/rest` (the prefix the front end uses):
 
-Set on the server:
+- `GET /rest/health`: status, catalog counts, Node version and uptime (`/health` redirects here)
+- `GET /rest/categories?q=` and `GET /rest/categories/:slug`
+- `GET /rest/experiments?category=&q=&status=&difficulty=&page=&limit=` (limit up to 50)
+- `GET /rest/experiments/:slug`, with `builtin_sim` and `mcp_enabled`
 
-- `MCP_API_KEY`: the key clients send as `Authorization: Bearer <key>`. The endpoint returns 503 until it is set.
-- `POCKETBASE_ADMIN_EMAIL` / `POCKETBASE_ADMIN_PASSWORD`: the PocketBase superuser the endpoint signs in as. The token is cached and renewed before it expires. Without these it falls back to `ADMIN_API_KEY`, which works for edits but cannot store simulation backups in PocketBase.
-
-Connect Claude Code:
-
-```bash
-claude mcp add --transport http phygineer-site https://phygineer.com/mcp \
-  --header "Authorization: Bearer $MCP_API_KEY"
-```
+Hidden categories and experiments are never returned.
 
 ## Live MCP sessions (an experiment page as its own MCP server)
 
@@ -119,8 +135,7 @@ reach the model as MCP image content.
 
 ### Enabling an experiment: `builtin-sims/<slug>/mcp.json`
 
-Only built-in simulations can be MCP-enabled, and an uploaded simulation for the same experiment turns it
-off again. `GET /rest/experiments/:slug` reports `mcp_enabled`. The manifest declares the tools and how each
+`GET /rest/experiments/:slug` reports `mcp_enabled`. The manifest declares the tools and how each
 maps to a method the simulation answers over `postMessage`:
 
 ```json
@@ -152,9 +167,8 @@ One fixed URL to add once (Streamable HTTP, no authentication), with `list_exper
 
 - **Entry file:** `server.js`
 - **Start command:** `npm start`
-- **Build command:** `npm run build`
-- **Port:** Listens on `process.env.PORT` (defaults to `3000` locally), bound to `0.0.0.0` (override with `HOST`). The HTTP server starts before migrations, which run in the background, so a slow or unreachable database cannot cause a 503; check the logs for `Database migration failed`.
+- **Build command:** `npm run build` (validates the catalog)
+- **Port:** Listens on `process.env.PORT` (defaults to `3000` locally), bound to `0.0.0.0` (override with `HOST`). A named pipe or socket path in `PORT` is used as-is.
 - **Static files:** Served from `public/`
-- **Uploaded simulations:** The original upload of each experiment is stored in the PocketBase collection `experiment_bundles`, which the app creates on the first upload using the admin's PocketBase session. The unpacked copy visitors are served from lives in `experiments/` (git-ignored, or `EXPERIMENTS_DIR`). If a redeploy wipes that folder, each simulation is restored from PocketBase on its first request. Records are not listable; the app keeps each record id in MySQL. Uploads must come from a PocketBase admin session (an `ADMIN_API_KEY` request cannot upload), and with `POCKETBASE_URL` empty, files are kept on disk only.
-- **Database:** MySQL pool in `src/db.js` (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, optional `DB_SSL=true`, optional `DB_CONNECT_TIMEOUT_MS`, default 10000). Set `AUTO_MIGRATE=false` to skip startup migrations.
-- **Environment variables:** Copy `DB_HOST` exactly as hPanel's MySQL Databases page shows it (use `localhost` only if that is what it shows), and set `POCKETBASE_URL=https://phygineer.com` in Hostinger hPanel; for local dev against the same DB, copy `.env.example` to `.env`, enable Remote MySQL in hPanel for your IP, and use Hostinger's remote hostname as `DB_HOST`.
+- **Environment variables:** none are required.
+- **Publishing a change:** commit it and push to `main`; the next deploy serves it.

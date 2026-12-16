@@ -56,9 +56,8 @@ export function parseMcpManifest(raw) {
 }
 
 /**
- * Simulations that ship with the site in builtin-sims/<slug>/index.html.
- * They are served exactly like uploaded bundles (same sandbox headers), and an upload for the
- * same experiment takes precedence, so a built-in simulation can be overridden without a deploy.
+ * Simulations that ship with the site in builtin-sims/<slug>/index.html, described by
+ * builtin-sims/<slug>/experiment.json. They are served sandboxed from /experiments/<slug>/sim/….
  */
 export function createBuiltinSims({ rootDir = defaultRoot } = {}) {
   const root = path.resolve(rootDir);

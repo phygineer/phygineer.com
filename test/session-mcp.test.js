@@ -48,8 +48,6 @@ function experiment(id, slug, extra = {}) {
     sort_order: id,
     enabled: true,
     visible: true,
-    bundle_entry: null,
-    bundle_updated_at: null,
     ...extra,
   };
 }
@@ -60,7 +58,6 @@ function createRepo() {
     experiment(1, 'toy-sim'),
     experiment(2, 'plain-sim'),
     experiment(3, 'hidden-sim', { enabled: false, visible: false }),
-    experiment(4, 'uploaded-sim', { bundle_entry: 'index.html' }),
   ];
   return {
     async getExperiment(ref, { includeHidden = false } = {}) {
@@ -177,7 +174,7 @@ describe('session MCP routes', () => {
 
   before(async () => {
     builtinDir = await mkdtemp(path.join(os.tmpdir(), 'phygineer-session-'));
-    for (const slug of ['toy-sim', 'plain-sim', 'hidden-sim', 'uploaded-sim']) {
+    for (const slug of ['toy-sim', 'plain-sim', 'hidden-sim']) {
       await mkdir(path.join(builtinDir, slug));
       await writeFile(path.join(builtinDir, slug, 'index.html'), `<h1>${slug}</h1>`);
       if (slug !== 'plain-sim') await writeFile(path.join(builtinDir, slug, 'mcp.json'), JSON.stringify(manifest));
@@ -185,8 +182,6 @@ describe('session MCP routes', () => {
     const app = createApp({
       repo: createRepo(),
       builtinSims: createBuiltinSims({ rootDir: builtinDir }),
-      checkDb: async () => 'unconfigured',
-      checkDbReady: (_req, _res, next) => next(),
       sessionHub: hub,
     });
     await new Promise((resolve) => {
@@ -253,7 +248,6 @@ describe('session MCP routes', () => {
       `/experiments/toy-sim/s/0f8fad5b-d9cb-169f-a165-70867728950e`, // not version 4
       `/experiments/plain-sim/s/${GUID}`, // no mcp.json
       `/experiments/hidden-sim/s/${GUID}`, // hidden
-      `/experiments/uploaded-sim/s/${GUID}`, // an upload replaces the built-in simulation
       `/experiments/no-such/s/${GUID}`,
     ]) {
       assert.equal((await fetch(`${baseUrl}${url}`)).status, 404, url);
@@ -267,8 +261,6 @@ describe('session MCP routes', () => {
     assert.equal(toy.mcp_enabled, true);
     const plain = await (await fetch(`${baseUrl}/rest/experiments/plain-sim`)).json();
     assert.equal(plain.mcp_enabled, false);
-    const uploaded = await (await fetch(`${baseUrl}/rest/experiments/uploaded-sim`)).json();
-    assert.equal(uploaded.mcp_enabled, false);
   });
 
   it('lists the manifest tools while offline and explains how to bring the session online', async () => {
@@ -463,7 +455,7 @@ describe('session MCP routes', () => {
       assert.deepEqual(tools.map((t) => t.name).sort(), ['create_session', 'list_experiments', 'session_status']);
 
       const { items } = JSON.parse((await client.callTool({ name: 'list_experiments', arguments: {} })).content[0].text);
-      // Only visible built-ins with an enabled manifest and no upload.
+      // Only visible built-ins with an enabled manifest.
       assert.deepEqual(items.map((i) => i.slug), ['toy-sim']);
       assert.deepEqual(items[0].tools, ['observe', 'act', 'screenshot']);
 

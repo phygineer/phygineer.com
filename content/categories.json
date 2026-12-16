@@ -1,0 +1,105 @@
+{
+  "format": "phygineer-categories@1",
+  "categories": [
+    {
+      "slug": "games",
+      "name": "Games",
+      "title": "Games",
+      "description": null,
+      "icon": "gamepad",
+      "accent": "#22c55e",
+      "sort_order": 0,
+      "enabled": true
+    },
+    {
+      "slug": "physics",
+      "name": "Physics",
+      "title": "Mechanics, Waves & Fields",
+      "description": "Classical mechanics, oscillations, optics, and dynamical simulations.",
+      "icon": "atom",
+      "accent": "#22c55e",
+      "sort_order": 1,
+      "enabled": true
+    },
+    {
+      "slug": "chemistry",
+      "name": "Chemistry",
+      "title": "Reactions, Kinetics & Structure",
+      "description": "Thermodynamics, chemical kinetics, equilibrium, and molecular models.",
+      "icon": "flask",
+      "accent": "#38bdf8",
+      "sort_order": 2,
+      "enabled": true
+    },
+    {
+      "slug": "biology",
+      "name": "Biology",
+      "title": "Systems, Genetics & Biophysics",
+      "description": "Population dynamics, neural excitability, and cellular networks.",
+      "icon": "dna",
+      "accent": "#a855f7",
+      "sort_order": 3,
+      "enabled": true
+    },
+    {
+      "slug": "mathematics",
+      "name": "Mathematics",
+      "title": "Calculus, Topology & Signals",
+      "description": "Harmonic analysis, complex dynamics, and numerical geometry.",
+      "icon": "sigma",
+      "accent": "#f59e0b",
+      "sort_order": 4,
+      "enabled": true
+    },
+    {
+      "slug": "technology",
+      "name": "Technology",
+      "title": "Computing, Systems & Engineering",
+      "description": "Algorithms, hardware, networks, and applied engineering models.",
+      "icon": "cpu",
+      "accent": "#ef4444",
+      "sort_order": 5,
+      "enabled": true
+    },
+    {
+      "slug": "philosophy",
+      "name": "Philosophy",
+      "title": "Logic, Mind & Knowledge",
+      "description": "Formal logic, epistemology, philosophy of mind, and philosophy of science.",
+      "icon": "scales",
+      "accent": "#ec4899",
+      "sort_order": 6,
+      "enabled": true
+    },
+    {
+      "slug": "tools",
+      "name": "Tools",
+      "title": "Everyday Developer Utilities",
+      "description": "Handy general-purpose tools for dates and time zones, text, encoding and data formats. Everything runs in your browser.",
+      "icon": "wrench",
+      "accent": "#14b8a6",
+      "sort_order": 7,
+      "enabled": true
+    },
+    {
+      "slug": "electronics",
+      "name": "Electronics",
+      "title": "Circuits, Signals & Hardware",
+      "description": "Interactive circuits, Ohm's law, RC filters, rectifiers, and timer waveforms.",
+      "icon": "circuit",
+      "accent": "#f97316",
+      "sort_order": 8,
+      "enabled": true
+    },
+    {
+      "slug": "simulators",
+      "name": "Simulators",
+      "title": "Simulators",
+      "description": "Hands-on simulators of real-world systems you can drive, tune and break.",
+      "icon": "sliders",
+      "accent": "#06b6d4",
+      "sort_order": 9,
+      "enabled": true
+    }
+  ]
+}

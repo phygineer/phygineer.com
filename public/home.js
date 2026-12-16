@@ -100,7 +100,7 @@ async function loadHomeCatalog(query = '') {
     }
   } catch {
     topicsGrid.innerHTML =
-      '<div class="empty-state mono">Connect MySQL and run migrations to load research topics.</div>';
+      '<div class="empty-state mono">Unable to load research topics.</div>';
     renderExperimentMatches([], '');
   }
 }

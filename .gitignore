@@ -5,8 +5,5 @@ node_modules/
 .DS_Store
 *.log
 
-# Uploaded experiment bundles (HTML / extracted zips)
-/experiments/
-
 # Local sample experiments (not checked in)
 sample-experiments/

@@ -29,19 +29,14 @@ if (document.fullscreenEnabled && fsBtn) {
 }
 
 /**
- * Show an uploaded simulation in a sandboxed iframe. No allow-same-origin: its scripts get an
- * opaque origin and cannot read this site's storage or call the API with admin credentials.
+ * Show a built-in simulation in a sandboxed iframe. No allow-same-origin: its scripts get an
+ * opaque origin and cannot read this site's storage or call its API.
  */
-function mountBundle(exp, entry = exp.bundle_entry) {
-  const entryPath = entry.split('/').map(encodeURIComponent).join('/');
-  const version =
-    exp.bundle_entry && exp.bundle_updated_at
-      ? `?v=${encodeURIComponent(new Date(exp.bundle_updated_at).getTime())}`
-      : '';
+function mountSim(exp) {
   const frame = document.createElement('iframe');
   frame.className = 'sim-frame';
   frame.title = `${exp.title} simulation`;
-  frame.src = `/experiments/${encodeURIComponent(exp.slug)}/sim/${entryPath}${version}`;
+  frame.src = `/experiments/${encodeURIComponent(exp.slug)}/sim/index.html`;
   frame.setAttribute(
     'sandbox',
     'allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads',
@@ -95,11 +90,9 @@ async function loadExperiment() {
     const mount = EXPERIMENT_MODULES[exp.slug];
     if (mount) {
       mount(workspaceEl, exp);
-    } else if (exp.bundle_entry) {
-      mountBundle(exp);
     } else if (exp.builtin_sim) {
-      // Ships with the site in builtin-sims/<slug>/ and is served sandboxed like an upload.
-      const frame = mountBundle(exp, 'index.html');
+      // Ships with the site in builtin-sims/<slug>/ and is served sandboxed.
+      const frame = mountSim(exp);
       // builtin-sims/<slug>/mcp.json makes the page an MCP server for one AI session.
       if (exp.mcp_enabled) mountSessionPanel({ container: detailEl, exp, frame, guid: sessionGuid });
     } else {

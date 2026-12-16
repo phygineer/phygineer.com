@@ -14,8 +14,8 @@ phygineer.com runs.
 
 ## Scope
 
-In scope: this repository's code: the Express server, the `/rest` API, admin
-authentication, the `/mcp` endpoint, and how uploaded simulations are sandboxed.
+In scope: this repository's code: the Express server, the read-only `/rest` API,
+the live MCP session endpoints (`/experiments/<slug>/s/<guid>` and `/mcp/sessions`),
+and how built-in simulations are sandboxed.
 
-Out of scope: PocketBase itself, Hostinger infrastructure, and findings that
-need an admin's own credentials or `MCP_API_KEY`.
+Out of scope: Hostinger infrastructure.

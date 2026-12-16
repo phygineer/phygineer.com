@@ -7,12 +7,10 @@ are all welcome.
 
 ```bash
 npm install
-cp .env.example .env   # set DB_* for a local MySQL; leave POCKETBASE_URL empty to skip admin auth locally
-npm run migrate
 npm run dev
 ```
 
-The site runs at http://localhost:3000 and the admin console at `/admin`.
+The site runs at http://localhost:3000. Nothing else is needed: there is no database.
 
 ## Making a change
 
@@ -24,10 +22,10 @@ The site runs at http://localhost:3000 and the admin console at `/admin`.
 
 ## Contributing an experiment
 
-Experiments are zips with an `experiment.json` manifest plus an `index.html`
-and its assets; see **Experiment Zips** in the README for the format. Uploaded
-simulations run in a sandboxed iframe, so they cannot use cookies, storage or
-the site's API.
+Each experiment is a folder in `builtin-sims/<slug>/` with an `index.html`, its
+assets and an `experiment.json`; see **Content** in the README for the format.
+Simulations run in a sandboxed iframe, so they cannot use cookies, storage or
+the site's API. Open a pull request with the new folder.
 
 ## Reporting security issues
 

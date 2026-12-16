@@ -1,10 +1,15 @@
 import { ICON_SVGS } from './icons.js';
 
 const STATUS_LABELS = {
-  connected: 'DB connected',
-  unconfigured: 'DB unconfigured',
-  error: 'DB disconnected',
+  connected: 'Online',
+  error: 'Offline',
 };
+
+function catalogLabel(catalog) {
+  if (!catalog) return STATUS_LABELS.connected;
+  const n = catalog.experiments;
+  return `${n} experiment${n === 1 ? '' : 's'}`;
+}
 
 export function escapeHtml(value) {
   return String(value ?? '')
@@ -79,10 +84,6 @@ export function initHeaderMenu() {
         <span class="menu-item-title">GitHub ↗</span>
         <span class="menu-item-sub mono">Open source code</span>
       </a>
-      <a class="menu-item" href="/admin" role="menuitem" ${currentPath === '/admin' ? 'aria-current="page"' : ''}>
-        <span class="menu-item-title">Admin Login</span>
-        <span class="menu-item-sub mono">Manage catalog</span>
-      </a>
     </div>
   `;
 
@@ -126,10 +127,10 @@ export async function refreshHealth(onData) {
     const res = await fetch('/rest/health', { cache: 'no-store' });
     const elapsed = Math.max(1, Math.round(performance.now() - started));
     const data = await res.json();
-    const state = data.db && STATUS_LABELS[data.db] ? data.db : 'error';
+    const state = res.ok && data.status === 'ok' ? 'connected' : 'error';
 
     if (statusEl) statusEl.dataset.state = state;
-    if (labelEl) labelEl.textContent = STATUS_LABELS[state];
+    if (labelEl) labelEl.textContent = state === 'connected' ? catalogLabel(data.catalog) : STATUS_LABELS.error;
     if (rttEl) rttEl.textContent = `${elapsed} ms`;
     if (onData) onData({ ...data, state, elapsed });
   } catch {

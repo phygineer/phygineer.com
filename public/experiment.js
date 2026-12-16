@@ -1,5 +1,6 @@
 import { mountOscillator } from './oscillator.js';
-import { mountSessionPanel, parseExperimentPath } from './session-bridge.js';
+import { createConsoleToggle, mountAgentConsole } from './agent-console.js';
+import { parseExperimentPath } from './session-bridge.js';
 import { escapeHtml, refreshHealth, renderIcon } from './ui.js';
 
 const EXPERIMENT_MODULES = {
@@ -146,7 +147,13 @@ async function loadExperiment() {
       // Ships with the site in builtin-sims/<slug>/ and is served sandboxed.
       const frame = mountSim(exp);
       // builtin-sims/<slug>/mcp.json makes the page an MCP server for one AI session.
-      if (exp.mcp_enabled) mountSessionPanel({ container: detailEl, exp, frame, guid: sessionGuid });
+      if (exp.mcp_enabled) {
+        // MCP-enabled simulators get the IDE dock: the live log of every tool call a model makes.
+        const toggle = createConsoleToggle();
+        detailEl.querySelector('.exp-meta-row')?.append(toggle);
+        workspaceEl.classList.add('has-console');
+        mountAgentConsole({ host: workspaceEl, toggle, exp, frame, guid: sessionGuid });
+      }
     } else {
       workspaceEl.innerHTML = `
         <div class="placeholder-lab fs-placeholder">

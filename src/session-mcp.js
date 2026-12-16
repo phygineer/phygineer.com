@@ -56,6 +56,11 @@ function sameSecret(given, expected) {
  * session is held for a grace period, queueing new calls, in case the tab comes back. A page with
  * a different tab id takes the session over; the old page is told, and its waiting calls fail.
  */
+/** The SSE payload for one call: what to run, plus the tool name and input for the page's log. */
+function callEvent(id, waiting) {
+  return { id, method: waiting.method, args: waiting.args, tool: waiting.tool, input: waiting.input };
+}
+
 export function createSessionHub({
   callTimeoutMs = 60_000,
   maxPending = 4,
@@ -116,7 +121,7 @@ export function createSessionHub({
     session.connectedAt = Date.now();
 
     write(conn, 'hello', { token: session.token, ...hello(session.token) });
-    for (const [id, waiting] of session.pending) write(conn, 'call', { id, method: waiting.method, args: waiting.args });
+    for (const [id, waiting] of session.pending) write(conn, 'call', callEvent(id, waiting));
 
     return {
       token: session.token,
@@ -134,7 +139,8 @@ export function createSessionHub({
   }
 
   /** Run method(...args) in the page that holds guid and resolve with its result. */
-  function call(guid, slug, method, args) {
+  /** meta: { tool, input } so the page can show what the model asked for. */
+  function call(guid, slug, method, args, meta = {}) {
     const session = sessions.get(guid);
     if (!session || session.slug !== slug) {
       return Promise.reject(new SessionError('offline', 'The session page is not open.'));
@@ -158,9 +164,10 @@ export function createSessionHub({
         const away = session.conn ? '' : ' The page is in the background or offline; it must be in front to answer.';
         reject(new SessionError('timeout', `The page did not answer within ${Math.round(callTimeoutMs / 1000)} s.${away}`));
       }, callTimeoutMs);
-      session.pending.set(id, { resolve, reject, timer, method, args });
+      const waiting = { resolve, reject, timer, method, args, tool: meta.tool, input: meta.input };
+      session.pending.set(id, waiting);
       // While the tab is away the call waits here and is sent when it reconnects.
-      write(session.conn, 'call', { id, method, args });
+      write(session.conn, 'call', callEvent(id, waiting));
     });
   }
 
@@ -324,7 +331,7 @@ export function createSessionMcpRouter({ repo, builtinSims, hub = createSessionH
       const tool = manifest.tools.find((t) => t.name === params.name);
       if (!tool) return fail(`Unknown tool "${params.name}".`);
       try {
-        const result = await hub.call(guid, exp.slug, tool.method, methodArgs(tool, input));
+        const result = await hub.call(guid, exp.slug, tool.method, methodArgs(tool, input), { tool: tool.name, input });
         return { content: toToolContent(result) };
       } catch (err) {
         if (err.code === 'offline') {

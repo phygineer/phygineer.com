@@ -259,8 +259,13 @@ describe('session MCP routes', () => {
 
     const toy = await (await fetch(`${baseUrl}/rest/experiments/toy-sim`)).json();
     assert.equal(toy.mcp_enabled, true);
+    assert.deepEqual(
+      toy.mcp_tools.map((t) => [t.name, t.read_only]),
+      [['observe', true], ['act', false], ['screenshot', false]],
+    );
     const plain = await (await fetch(`${baseUrl}/rest/experiments/plain-sim`)).json();
     assert.equal(plain.mcp_enabled, false);
+    assert.deepEqual(plain.mcp_tools, []);
   });
 
   it('lists the manifest tools while offline and explains how to bring the session online', async () => {
@@ -301,6 +306,9 @@ describe('session MCP routes', () => {
       assert.equal(call.event, 'call');
       assert.equal(call.data.method, 'observe');
       assert.deepEqual(call.data.args, [{ compact: true }]);
+      // The page's agent console shows the tool name and the model's own input.
+      assert.equal(call.data.tool, 'observe');
+      assert.deepEqual(call.data.input, { compact: true });
 
       // Only the page holding the session can answer.
       assert.equal((await reply(GUID, { token: 'wrong', id: call.data.id, result: 1 })).status, 403);

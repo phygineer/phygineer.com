@@ -106,7 +106,7 @@ const KEEP_RESULTS = 50;
  * reopened at once with the same tab id, and the server re-sends calls that were waiting. A call
  * that already ran is answered from the kept result, so it never runs twice.
  */
-export function startBridge({ slug, guid, caller, onState = () => {} }) {
+export function startBridge({ slug, guid, caller, onState = () => {}, onActivity = () => {} }) {
   const base = sessionPath(slug, guid);
   let source = null;
   let rotateTimer = null;
@@ -134,7 +134,7 @@ export function startBridge({ slug, guid, caller, onState = () => {} }) {
     }
   }
 
-  async function run(id, method, args) {
+  async function run(id, method, args, tool, input) {
     if (running.has(id)) return; // still running; it answers when done
     if (results.has(id)) {
       await post(id, results.get(id));
@@ -142,14 +142,17 @@ export function startBridge({ slug, guid, caller, onState = () => {} }) {
     }
     running.add(id);
     calls += 1;
-    last = { method, at: Date.now() };
+    const startedAt = Date.now();
+    last = { method, tool, at: startedAt };
     report('busy');
+    onActivity({ phase: 'start', id, tool: tool || method, method, input: input ?? args, at: startedAt });
     let reply;
     try {
       reply = { result: await caller.call(method, args) };
     } catch (err) {
       reply = { error: String(err?.message || err) };
     }
+    onActivity({ phase: 'end', id, ms: Date.now() - startedAt, ...reply });
     results.set(id, reply);
     if (results.size > KEEP_RESULTS) results.delete(results.keys().next().value);
     running.delete(id);
@@ -172,8 +175,8 @@ export function startBridge({ slug, guid, caller, onState = () => {} }) {
       report(running.size ? 'busy' : 'live');
     });
     es.addEventListener('call', (ev) => {
-      const { id, method, args } = JSON.parse(ev.data);
-      run(id, method, args);
+      const { id, method, args, tool, input } = JSON.parse(ev.data);
+      run(id, method, args, tool, input);
     });
     es.addEventListener('replaced', () => {
       stopped = true;
@@ -216,141 +219,4 @@ export function startBridge({ slug, guid, caller, onState = () => {} }) {
       report('closed');
     },
   };
-}
-
-const STATUS_TEXT = {
-  connecting: 'Connecting…',
-  live: 'Live: waiting for the AI',
-  busy: 'AI is working…',
-  reconnecting: 'Reconnecting…',
-  replaced: 'Opened in another tab',
-  closed: 'Ended',
-};
-
-function ago(ms) {
-  const s = Math.max(0, Math.round(ms / 1000));
-  if (s < 60) return `${s}s ago`;
-  const m = Math.round(s / 60);
-  return m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
-}
-
-/**
- * The "Connect an AI" panel for an MCP-enabled experiment. Starts a session right away when the
- * page was opened at a session URL; otherwise offers a button that makes one.
- */
-export function mountSessionPanel({ container, exp, frame, guid: initialGuid = null }) {
-  const caller = createFrameCaller(frame);
-  const panel = document.createElement('div');
-  panel.className = 'session-panel mono';
-  container.append(panel);
-
-  let bridge = null;
-  let guid = null;
-  let state = { status: 'closed', calls: 0, last: null };
-  let ticker = null;
-
-  function renderIdle() {
-    panel.dataset.status = 'idle';
-    panel.innerHTML = `
-      <button type="button" class="btn btn-primary session-connect" title="Make this page an MCP server for one AI session">
-        🤖 Connect an AI
-      </button>`;
-    panel.querySelector('.session-connect').addEventListener('click', () => start(crypto.randomUUID(), true));
-  }
-
-  function renderLive() {
-    const url = `${window.location.origin}${sessionPath(exp.slug, guid)}`;
-    panel.dataset.status = state.status;
-    panel.innerHTML = `
-      <div class="session-row">
-        <span class="session-dot" aria-hidden="true"></span>
-        <strong>AI session</strong>
-        <span class="session-status" role="status"></span>
-      </div>
-      <div class="session-row">
-        <input class="session-url" type="text" readonly aria-label="Session MCP URL" />
-        <button type="button" class="btn session-copy">Copy URL</button>
-        <button type="button" class="btn btn-ghost session-end">End session</button>
-      </div>
-      <p class="session-help">
-        Add this URL as a custom MCP connector (Streamable HTTP, no sign-in) in Claude or any MCP client,
-        then ask it to work here. Keep this tab open. Anyone with the link can control this page while it is open.
-      </p>
-      <p class="session-help session-phone">
-        On a phone, calls wait while this tab is in the background and run when you come back to it.
-      </p>`;
-    panel.querySelector('.session-url').value = url;
-    panel.querySelector('.session-copy').addEventListener('click', async (ev) => {
-      const btn = ev.currentTarget;
-      try {
-        await navigator.clipboard.writeText(url);
-        btn.textContent = 'Copied';
-      } catch {
-        panel.querySelector('.session-url').select();
-        btn.textContent = 'Press Ctrl+C';
-      }
-      setTimeout(() => {
-        btn.textContent = 'Copy URL';
-      }, 1600);
-    });
-    panel.querySelector('.session-end').addEventListener('click', end);
-    updateStatus();
-  }
-
-  function updateStatus() {
-    const el = panel.querySelector('.session-status');
-    if (!el) return;
-    panel.dataset.status = state.status;
-    let line = STATUS_TEXT[state.status] ?? state.status;
-    if (state.last && (state.status === 'live' || state.status === 'busy')) {
-      line += ` · ${state.calls} call${state.calls === 1 ? '' : 's'}, last: ${state.last.method} ${ago(Date.now() - state.last.at)}`;
-      if (state.last.error) line += ' (failed)';
-    }
-    el.textContent = line;
-  }
-
-  function start(newGuid, push) {
-    bridge?.stop();
-    guid = newGuid;
-    if (push) history.pushState({ session: guid }, '', sessionPath(exp.slug, guid));
-    bridge = startBridge({
-      slug: exp.slug,
-      guid,
-      caller,
-      onState(next) {
-        state = next;
-        updateStatus();
-      },
-    });
-    renderLive();
-    clearInterval(ticker);
-    ticker = setInterval(updateStatus, 5000);
-  }
-
-  function stop() {
-    bridge?.stop();
-    bridge = null;
-    guid = null;
-    clearInterval(ticker);
-    renderIdle();
-  }
-
-  function end() {
-    stop();
-    history.pushState({}, '', `/experiments/${encodeURIComponent(exp.slug)}`);
-  }
-
-  window.addEventListener('pagehide', () => bridge?.stop());
-  // Back and forward move between the plain page and the session URL.
-  window.addEventListener('popstate', () => {
-    const next = parseExperimentPath(window.location.pathname).guid;
-    if (next === guid) return;
-    if (next) start(next, false);
-    else stop();
-  });
-
-  if (initialGuid) start(initialGuid, false);
-  else renderIdle();
-
-  return { end };
 }

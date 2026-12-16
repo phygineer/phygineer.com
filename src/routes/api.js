@@ -57,8 +57,16 @@ export function createApiRouter(repo, { builtinSims = { has: () => false } } = {
       const experiment = await repo.getExperiment(req.params.slug);
       if (!experiment) return res.status(404).json({ error: 'Experiment not found' });
       const builtin = builtinSims.has(experiment.slug);
-      const mcpEnabled = builtin && Boolean(builtinSims.mcp?.(experiment.slug));
-      return res.json({ ...experiment, builtin_sim: builtin, mcp_enabled: mcpEnabled });
+      const manifest = builtin ? builtinSims.mcp?.(experiment.slug) : null;
+      return res.json({
+        ...experiment,
+        builtin_sim: builtin,
+        mcp_enabled: Boolean(manifest),
+        // The tools a model gets in a live session, for the page's agent console.
+        mcp_tools: manifest
+          ? manifest.tools.map((t) => ({ name: t.name, title: t.title ?? null, description: t.description, read_only: t.readOnly }))
+          : [],
+      });
     } catch (err) {
       return next(err);
     }

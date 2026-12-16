@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atomic Clock Simulator</title>
+<style>/*CSS*/</style>
+</head>
+<body>
+<header id="top">
+  <h1>⏱ Atomic Clock <span>Simulator</span></h1>
+  <label class="pick">Atom <select id="atompick"></select></label>
+  <div class="grow"></div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="clock" class="on">Clock</button>
+    <button data-tab="shifts">Shifts</button>
+    <button data-tab="race">Race</button>
+    <button data-tab="theory">Theory vs real</button>
+    <button data-tab="sources">Sources</button>
+  </nav>
+</header>
+<main>
+  <section id="atomcard" class="card wide"></section>
+  <section id="custom" class="card wide hidden"></section>
+
+  <div class="tab" data-tab="clock">
+    <section class="card">
+      <h2>The clock loop</h2>
+      <canvas id="loopcv" width="520" height="190"></canvas>
+      <div class="row">
+        <button id="play" class="primary">▶ Run</button>
+        <button id="step">Step</button>
+        <button id="restart">Restart</button>
+        <label>Speed <input type="range" id="speed" min="1" max="200" value="20"></label>
+      </div>
+      <p class="muted small" id="loopnote"></p>
+    </section>
+    <section class="card">
+      <h2>Ramsey fringe</h2>
+      <canvas id="fringecv" width="520" height="210"></canvas>
+      <p class="muted small">Chance an atom flips: P = ½[1 + cos(2π·δ·T)]. The dots are where the loop probes, at ±1/(4T). A longer gap T makes the fringe narrower, so the same counting noise means a smaller frequency error.</p>
+    </section>
+    <section class="card">
+      <h2>Settings</h2>
+      <div class="grid" id="params"></div>
+      <p class="muted small">Starting values are example settings for this kind of clock, not a particular lab's.</p>
+    </section>
+    <section class="card">
+      <h2>How steady it is</h2>
+      <canvas id="stabcv" width="520" height="260"></canvas>
+      <p class="muted small" id="stabnote"></p>
+    </section>
+    <section class="card">
+      <h2>Oscillator error, cycle by cycle</h2>
+      <canvas id="tracecv" width="520" height="170"></canvas>
+      <p class="muted small">Fractional frequency error of the locked oscillator after each pair of probes.</p>
+    </section>
+  </div>
+
+  <div class="tab hidden" data-tab="shifts">
+    <section class="card">
+      <h2>Where the clock sits</h2>
+      <div class="grid" id="envctl"></div>
+    </section>
+    <section class="card wide">
+      <h2>Error budget</h2>
+      <div id="budget"></div>
+      <p class="muted small">Fractional shifts, Δν/ν. Labs measure these and subtract them; what is left is how well each one is known.</p>
+    </section>
+  </div>
+
+  <div class="tab hidden" data-tab="race">
+    <section class="card wide">
+      <h2>Clock race</h2>
+      <div class="grid" id="racectl"></div>
+      <div id="raceout"></div>
+      <canvas id="racecv" width="900" height="220"></canvas>
+    </section>
+  </div>
+
+  <div class="tab hidden" data-tab="theory">
+    <section class="card wide" id="theoryout"></section>
+    <section class="card wide">
+      <h2>The gap between calculation and clocks</h2>
+      <canvas id="gapcv" width="900" height="300"></canvas>
+      <p class="muted small">Fractional error on a log scale. Theory points are how far the calculated tick lands from the measured one; clock points are the best total systematic uncertainty reported.</p>
+    </section>
+  </div>
+
+  <div class="tab hidden" data-tab="sources">
+    <section class="card wide" id="sourcelist"></section>
+  </div>
+</main>
+<script>/*JS*/</script>
+</body>
+</html>

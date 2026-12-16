@@ -230,7 +230,7 @@
           const s = ((v - P + 128) & 255) - 128, z = s >= 0 ? 2 * s : -2 * s - 1;
           const b = bitsHtml(rec.probs, c * 8, z);
           total += b.cost;
-          h += `<div class="ch"><b>${names[c]}</b>: neighbours W ${nb[0]} · N ${nb[1]} · NW ${nb[2]} · NE ${nb[3]} → predicted <b>${P}</b>, real <b>${v}</b> (miss ${s >= 0 ? '+' : ''}${s}).
+          h += `<div class="ch"><b>${names[c]}</b>: neighbours W ${nb[0]} · N ${nb[1]} · NW ${nb[2]} · NE ${nb[3]} → blended prediction <b>${P}</b>, real <b>${v}</b> (miss ${s >= 0 ? '+' : ''}${s}).
             The 8 bits of the miss code, each a superposition P(1) that the real bit collapses:${b.html}<span class="hint">${b.cost.toFixed(2)} bits instead of 8</span></div>`;
         }
         h += `<p><b>${total.toFixed(2)} bits</b> stored for this pixel instead of ${8 * W.C}.</p>`;

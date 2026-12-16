@@ -115,9 +115,11 @@
         <li><i style="background:#3ddc84"></i><b>G · distance</b>: how much the neighbourhood changes (edges, noise).</li>
         <li><i style="background:#4d8bff"></i><b>B · direction</b>: which way it changes: across the row or down the column (for files: up, flat or down).</li>
       </ul>
-      <p class="hint">The guide colour picks which learned weights blend seven context models into a probability for every bit, the bit's
-        "superposition". The real bit collapses it, and an arithmetic coder stores it for −log₂ p bits. The word is a metaphor: this is ordinary,
-        deterministic maths, not quantum computing.</p>
+      <p class="hint">For images, eight predictors (gradient-adjusted, median, plane, averages, trends) each make a guess for every pixel,
+        and each is trusted by how well it did on the neighbours; a learned bias correction then nudges the result. The guide colour picks
+        which learned weights blend eleven context models into a probability for every bit, the bit's "superposition". A second blender
+        and two refiners check that probability, the real bit collapses it, and an arithmetic coder stores it for −log₂ p bits. The word is
+        a metaphor: this is ordinary, deterministic maths, not quantum computing.</p>
     </section>
   </aside>
 

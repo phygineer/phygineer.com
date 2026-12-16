@@ -7,9 +7,11 @@
  *   R = closeness   (how alike the nearest neighbours are)
  *   G = distance    (how much the neighbourhood changes)
  *   B = direction   (which way it changes)
- * The guide colour picks a set of learned weights that blend several context models into a
- * probability for each next bit: its "superposition". The real bit then "collapses" it, and a
- * binary arithmetic coder stores it at a cost of -log2 p bits. Well-guessed bits are almost free.
+ * For pixels, eight predictors each guess the value and are weighted by how well they did on the
+ * neighbours (green first; red and blue as their difference from green), plus a learned bias.
+ * The guide colour picks a set of learned weights that blend context models into a probability for
+ * each next bit: its "superposition". A second mixer and two adaptive probability maps refine it, the
+ * real bit "collapses" it, and a binary arithmetic coder stores it at a cost of -log2 p bits.
  *
  * Layer n+1 runs the byte model over layer n's output. Every step is integer-only, so a construct
  * made in one browser decodes identically in any other.
@@ -96,21 +98,46 @@
   // ---------- context-mixing engine ----------
   const TB = 22;
   const TS = 1 << TB;
-  const LIMIT = 60;
   const RT = new Int32Array(256);
   for (let n = 0; n < 256; n++) RT[n] = Math.floor(65536 / (n + 1.6));
   const WMAX = 1 << 22;
 
   /**
-   * nIn context inputs blended by a mixer whose weight set is chosen by (mixBase, bit position).
-   * The probability tables are one shared hashed table; every input salts its own hash.
+   * Adaptive probability map: learns how far to trust a probability in a given context
+   * ("a second opinion on the superposition"). Integer-only, after lpaq.
+   */
+  class APM {
+    constructor(n) {
+      this.t = new Uint16Array(n * 33);
+      for (let i = 0; i < n; i++) for (let j = 0; j < 33; j++) this.t[i * 33 + j] = squash((j - 16) * 128) * 16;
+      this.i = 0;
+    }
+    p(pr, cx) {
+      const s = STRETCH[pr] + 2048, lo = s >> 7, w = s & 127, i = cx * 33 + lo;
+      this.i = i + (w >> 6);
+      return (this.t[i] * (128 - w) + this.t[i + 1] * w) >> 11;
+    }
+    update(bit) {
+      const g = (bit << 16) + (bit << 7) - bit - bit;
+      this.t[this.i] += (g - this.t[this.i]) >> 7;
+    }
+  }
+
+  /**
+   * nIn context inputs, blended by two mixers (weight sets picked by two different contexts and the
+   * bit position), averaged, then refined by two APMs. Probability tables are one shared hashed table;
+   * every input salts its own hash.
    */
   class Engine {
-    constructor(nIn, nMixBase) {
+    constructor(nIn, nMixA, nMixB, nApmA, nApmB, limit) {
       this.n = nIn;
+      this.limit = limit;
       this.P = new Uint16Array(TS).fill(32768);
       this.N = new Uint8Array(TS);
-      this.W = new Int32Array(nMixBase * 8 * (nIn + 1)).fill(19660);
+      this.WA = new Int32Array(nMixA * 8 * (nIn + 1)).fill(Math.floor(65536 * 0.3));
+      this.WB = new Int32Array(nMixB * 256 * (nIn + 1)).fill(Math.floor(65536 * 0.3));
+      this.A1 = new APM(nApmA * 256);
+      this.A2 = new APM(nApmB * 256);
       this.h = new Int32Array(nIn);
       this.ix = new Int32Array(nIn);
       this.st = new Int32Array(nIn + 1);
@@ -120,43 +147,57 @@
     /** Set input i's context for the next symbol. */
     ctx(i, v) { this.h[i] = Math.imul((v ^ Math.imul(i + 1, 0x632be5ab)) | 0, 0x9e3779b1) ^ Math.imul(i + 7, 0x3c6ef372); }
     /**
-     * Code one byte, MSB first. enc: true to encode `value`, false to decode from `coder`.
-     * rec/recOff (optional): store the 8 bit probabilities (P(1), 12-bit) for the inspector.
+     * Code one byte, MSB first. enc: true to encode `value`, false to decode it from `coder`.
+     * mA, mB: mixer contexts. aA, aB: APM contexts. rec/recOff (optional): keep the 8 final P(1) for the inspector.
      */
-    code(coder, enc, value, mixBase, rec, recOff) {
-      const n = this.n, P = this.P, N = this.N, W = this.W, h = this.h, ix = this.ix, st = this.st, n1 = n + 1;
+    code(coder, enc, value, mA, mB, aA, aB, rec, recOff) {
+      const n = this.n, P = this.P, N = this.N, WA = this.WA, WB = this.WB, h = this.h, ix = this.ix, st = this.st, n1 = n + 1;
+      const lim = this.limit, A1 = this.A1, A2 = this.A2;
       let c0 = 1, cost = 0;
       for (let b = 7; b >= 0; b--) {
-        const wo = ((mixBase << 3) | (7 - b)) * n1;
+        const bp = 7 - b, oa = ((mA << 3) | bp) * n1, ob = ((mB << 8) | c0) * n1;
         const hc = Math.imul(c0, 0x5bd1e995);
-        let dot = 0;
+        let da = 0, db = 0;
         for (let i = 0; i < n; i++) {
           const k = Math.imul(h[i] ^ hc, 0x85ebca6b) >>> (32 - TB);
           ix[i] = k;
           const s = STRETCH[P[k] >>> 4];
           st[i] = s;
-          dot += s * W[wo + i];
+          da += s * WA[oa + i];
+          db += s * WB[ob + i];
         }
-        dot += 256 * W[wo + n];
-        let ps = Math.floor(dot / 65536);
-        if (ps > 2047) ps = 2047; else if (ps < -2047) ps = -2047;
-        let pr = squash(ps);
+        da += 256 * WA[oa + n];
+        db += 256 * WB[ob + n];
+        let pa = Math.floor(da / 65536), pb = Math.floor(db / 65536);
+        if (pa > 2047) pa = 2047; else if (pa < -2047) pa = -2047;
+        if (pb > 2047) pb = 2047; else if (pb < -2047) pb = -2047;
+        const sa = squash(pa), sb = squash(pb);
+        let p0 = squash((pa + pb) >> 1);
+        if (p0 < 1) p0 = 1; else if (p0 > 4095) p0 = 4095;
+        const q1 = A1.p(p0, (aA << 8) | c0), q2 = A2.p(p0, (aB << 8) | c0);
+        let pr = (2 * p0 + 3 * q1 + 3 * q2 + 4) >> 3;
         if (pr < 1) pr = 1; else if (pr > 4095) pr = 4095;
         let bit;
         if (enc) { bit = (value >> b) & 1; coder.encode(bit, pr); } else bit = coder.decode(pr);
         cost += COST[bit ? pr : 4096 - pr];
-        if (rec) rec[recOff + 7 - b] = pr;
-        const err = ((bit << 12) - pr) * 6;
+        if (rec) rec[recOff + bp] = pr;
+        const ea = ((bit << 12) - sa) * 10, eb = ((bit << 12) - sb) * 10;
         for (let i = 0; i < n1; i++) {
-          let w = W[wo + i] + Math.floor((st[i] * err) / 16384);
+          const s = st[i];
+          let w = WA[oa + i] + Math.floor((s * ea) / 16384);
           if (w > WMAX) w = WMAX; else if (w < -WMAX) w = -WMAX;
-          W[wo + i] = w;
+          WA[oa + i] = w;
+          w = WB[ob + i] + Math.floor((s * eb) / 16384);
+          if (w > WMAX) w = WMAX; else if (w < -WMAX) w = -WMAX;
+          WB[ob + i] = w;
         }
+        A1.update(bit);
+        A2.update(bit);
         const tgt = bit ? 65535 : 0;
         for (let i = 0; i < n; i++) {
           const k = ix[i], c = N[k], p = P[k];
           P[k] = p + (((tgt - p) * RT[c] / 65536) | 0);
-          if (c < LIMIT) N[k] = c + 1;
+          if (c < lim) N[k] = c + 1;
         }
         c0 = (c0 << 1) | bit;
       }
@@ -170,14 +211,35 @@
   const pause = () => new Promise((r) => setTimeout(r, 0));
   function q8(v) { return v === 0 ? 0 : v <= 2 ? 1 : v <= 5 ? 2 : v <= 10 ? 3 : v <= 20 ? 4 : v <= 40 ? 5 : v <= 80 ? 6 : 7; }
   function zq(z) { return z < 12 ? z : z < 20 ? 12 : z < 40 ? 13 : z < 90 ? 14 : 15; }
+  /** Signed log-ish bucket of a prediction difference, 0..30 (15 = zero). */
+  function qd(d) {
+    const a = d < 0 ? -d : d;
+    const m = a < 5 ? a : a < 7 ? 5 : a < 9 ? 6 : a < 13 ? 7 : a < 17 ? 8 : a < 25 ? 9 : a < 33 ? 10 : a < 49 ? 11 : a < 65 ? 12 : a < 97 ? 13 : a < 129 ? 14 : 15;
+    return d < 0 ? 15 - m : 15 + m;
+  }
   const zig = (s) => (s >= 0 ? 2 * s : -2 * s - 1);
   const unzig = (z) => (z & 1 ? -((z + 1) >> 1) : z >> 1);
+  const clamp8 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
   function med(w, n, nw) {
     const mx = w > n ? w : n, mn = w > n ? n : w;
     if (nw >= mx) return mn;
     if (nw <= mn) return mx;
     return w + n - nw;
   }
+  /** CALIC's gradient-adjusted prediction: leans toward the smoother direction. */
+  function gap(a, b, c, d, e, f, g) {
+    const dh = Math.abs(a - e) + Math.abs(b - c) + Math.abs(b - d);
+    const dv = Math.abs(a - c) + Math.abs(b - f) + Math.abs(d - g);
+    if (dv - dh > 80) return a;
+    if (dh - dv > 80) return b;
+    let t = (2 * (a + b) + d - c) / 4;
+    if (dv - dh > 32) t = (t + a) / 2;
+    else if (dv - dh > 8) t = (3 * t + a) / 4;
+    else if (dh - dv > 32) t = (t + b) / 2;
+    else if (dh - dv > 8) t = (3 * t + b) / 4;
+    return Math.round(t);
+  }
+  function aqOf(a, b, c, d, e, f) { return q8((Math.abs(a - c) + Math.abs(b - c) + Math.abs(b - d) + Math.abs(a - e) + Math.abs(b - f)) >> 2); }
   /** Grid width used to lay a byte stream out as a square-ish world. */
   const gridWidth = (n) => Math.max(1, Math.ceil(Math.sqrt(n)));
 
@@ -193,12 +255,12 @@
   const guideBucket = (R, G, B) => ((R >> 6) << 6) | (q8(G >> 1) << 3) | (B >> 5);
 
   // ---------- byte model (layer 1 for files, and every layer after the first) ----------
-  const BYTE_INPUTS = 8;
+  const BYTE_INPUTS = 9;
   const MATCH_BITS = 20, MATCH_MIN = 5;
   const isWordByte = (c) => (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c >= 128;
 
   async function runBytes(enc, src, n, opt = {}) {
-    const eng = new Engine(BYTE_INPUTS, 48);
+    const eng = new Engine(BYTE_INPUTS, 48, 16, 1, 256, 60);
     const coder = enc ? new Encoder() : new Decoder(src);
     const out = enc ? null : new Uint8Array(n);
     const cost = opt.record ? new Float32Array(n) : null;
@@ -209,10 +271,9 @@
     const hist = enc ? src : out;
     const mtab = new Int32Array(1 << MATCH_BITS);
     let mptr = 0, mlen = 0;
-    let c1 = 0, c2 = 0, c3 = 0, c4 = 0, wh = 0, last = now();
+    let c1 = 0, c2 = 0, c3 = 0, c4 = 0, c5 = 0, c6 = 0, wh = 0, last = now();
     for (let i = 0; i < n; i++) {
       const expect = mlen > 0 ? hist[mptr] : -1;
-      eng.ctx(7, expect < 0 ? 0 : (expect + 1) | (Math.min(15, mlen) << 9));
       const gd = c1 - c2, ad = gd < 0 ? -gd : gd;
       const sign = gd > 0 ? 2 : gd < 0 ? 0 : 1;
       const gb = sign * 8 + q8(ad);
@@ -223,12 +284,14 @@
       eng.ctx(4, c1 | (c2 << 8) | (c3 << 16) | (c4 << 24));
       eng.ctx(5, gb | ((c1 >> 4) << 5) | ((c2 >> 5) << 9));
       eng.ctx(6, wh);
+      eng.ctx(7, expect < 0 ? 0 : (expect + 1) | (Math.min(15, mlen) << 9));
+      eng.ctx(8, Math.imul(c1 | (c2 << 8) | (c3 << 16) | (c4 << 24), 0x2f0b3c4d) ^ (c5 | (c6 << 8)));
       let rec = null;
       if (samples && (i % gw) % step === 0 && Math.floor(i / gw) % step === 0) {
         rec = { probs: new Uint16Array(8), prev: [c1, c2], pred: null };
         samples.set(i, rec);
       }
-      const v = eng.code(coder, enc, enc ? src[i] : 0, gb * 2 + (expect < 0 ? 0 : 1), rec && rec.probs, 0);
+      const v = eng.code(coder, enc, enc ? src[i] : 0, gb * 2 + (expect < 0 ? 0 : 1), Math.min(15, mlen), 0, c1, rec && rec.probs, 0);
       if (rec) rec.value = [v];
       if (cost) {
         cost[i] = eng.cost;
@@ -246,7 +309,7 @@
         if (mlen === 0 && mtab[slot] > 0) { mptr = mtab[slot]; mlen = 1; }
         mtab[slot] = i + 1;
       }
-      c4 = c3; c3 = c2; c2 = c1; c1 = v;
+      c6 = c5; c5 = c4; c4 = c3; c3 = c2; c2 = c1; c1 = v;
       wh = isWordByte(v) ? Math.imul(wh ^ (v | 32), 0x01000193) + 1 : 0;
       if ((i & 2047) === 2047 && now() - last > 30) {
         if (opt.onProgress) opt.onProgress(i / n);
@@ -259,68 +322,124 @@
   }
 
   // ---------- pixel model (layer 1 for images) ----------
-  const PIX_INPUTS = 7;
+  const PIX_INPUTS = 11;
 
   /**
    * rgba: Uint8Array of w*h*4 (as from canvas). C: 3 (RGB) or 4 (RGBA) channels coded.
+   * Green is coded first; red and blue are then predicted as "green + how they differ from green nearby".
    * Decoding fills and returns a new RGBA buffer (alpha 255 when C is 3).
    */
   async function runPixels(enc, src, w, h, C, opt = {}) {
-    const eng = new Engine(PIX_INPUTS, 256 * 4);
+    const eng = new Engine(PIX_INPUTS, 256 * 4, 4 * 8, 4, 8 * 16 * 4, 255);
     const coder = enc ? new Encoder() : new Decoder(src);
     const px = enc ? src : new Uint8Array(w * h * 4);
     if (!enc && C === 3) for (let i = 3; i < px.length; i += 4) px[i] = 255;
     const Z = new Uint8Array(w * h * 4); // zigzag residuals
-    const npx = w * h;
+    const npx = w * h, W4 = w * 4;
     const cost = opt.record ? new Float32Array(npx) : null;
     const guide = opt.record ? new Uint8Array(npx * 3) : null;
     const step = opt.sampleStep || 0;
     const samples = step ? new Map() : null;
+    const order = C === 4 ? [1, 0, 2, 3] : [1, 0, 2];
+    // neighbour offsets (bytes) for W, N, NW, NE, WW, NN, NNE, filled per pixel with causal fallbacks
+    const off = new Int32Array(7);
+    const nv = new Int32Array(7), gv = new Int32Array(7);
+    // Blended prediction: every predictor's recent miss at W, N, NW, NE decides how much it is trusted here.
+    const NP = 8, preds = new Int32Array(NP);
+    const ERR = new Uint8Array(2 * w * 4 * NP); // two rows of per-pixel, per-channel, per-predictor misses
+    // Bias correction: each (guide, activity, channel) context learns its average miss.
+    const BS = new Int32Array(256 * 8 * 4), BN = new Int32Array(256 * 8 * 4);
     let last = now();
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const p = y * w + x, o = p * 4;
-        const oW = x > 0 ? o - 4 : -1, oN = y > 0 ? o - w * 4 : -1;
-        const oNW = x > 0 && y > 0 ? o - w * 4 - 4 : -1, oNE = y > 0 && x < w - 1 ? o - w * 4 + 4 : -1;
-        // luma of the known neighbours, for the guide colour
-        const lum = (q) => (q < 0 ? -1 : (px[q] + 2 * px[q + 1] + px[q + 2]) >> 2);
-        let lw = lum(oW), ln = lum(oN), lnw = lum(oNW), lne = lum(oNE);
-        if (ln < 0) ln = lw < 0 ? 0 : lw;
-        if (lw < 0) lw = ln;
-        if (lnw < 0) lnw = y > 0 ? ln : lw;
-        if (lne < 0) lne = ln;
-        const [R, G, B] = pixelGuide(lw, ln, lnw, lne);
+        const oW = x > 0 ? o - 4 : y > 0 ? o - W4 : -1;
+        const oN = y > 0 ? o - W4 : oW;
+        const oNW = x > 0 && y > 0 ? o - W4 - 4 : y > 0 ? oN : oW;
+        const oNE = y > 0 && x < w - 1 ? o - W4 + 4 : oN;
+        const oWW = x > 1 ? o - 8 : oW;
+        const oNN = y > 1 ? o - 2 * W4 : oN;
+        const oNNE = y > 1 && x < w - 1 ? o - 2 * W4 + 4 : oNE;
+        off[0] = oW; off[1] = oN; off[2] = oNW; off[3] = oNE; off[4] = oWW; off[5] = oNN; off[6] = oNNE;
+        const lum = (q) => (q < 0 ? 0 : (px[q] + 2 * px[q + 1] + px[q + 2]) >> 2);
+        const [R, G, B] = pixelGuide(lum(oW), lum(oN), lum(oNW), lum(oNE));
         const gb = guideBucket(R, G, B);
         let rec = null, pixCost = 0;
         if (samples && x % step === 0 && y % step === 0) {
           rec = { probs: new Uint16Array(C * 8), pred: [], value: [], guide: [R, G, B], nb: [] };
           samples.set(p, rec);
         }
-        for (let c = 0; c < C; c++) {
-          let vw = oW >= 0 ? px[oW + c] : -1, vn = oN >= 0 ? px[oN + c] : -1;
-          let vnw = oNW >= 0 ? px[oNW + c] : -1, vne = oNE >= 0 ? px[oNE + c] : -1;
-          if (vn < 0) vn = vw < 0 ? 0 : vw;
-          if (vw < 0) vw = vn;
-          if (vnw < 0) vnw = y > 0 ? vn : vw;
-          if (vne < 0) vne = vn;
-          const P = med(vw, vn, vnw);
-          const act = Math.abs(vw - vnw) + Math.abs(vn - vnw) + Math.abs(vn - vne);
-          const aq = q8(act >> 1);
+        let zFirst = 0, zPrev = 0;
+        for (let k = 0; k < C; k++) {
+          const c = order[k];
+          const diff = k > 0 && c !== 3; // red/blue: predict the difference from green
+          const gcur = px[o + 1];
+          for (let j = 0; j < 7; j++) {
+            const q = off[j];
+            const v = q < 0 ? 0 : px[q + c];
+            gv[j] = v;
+            nv[j] = diff ? (q < 0 ? 0 : v - px[q + 1]) : v;
+          }
+          const a = nv[0], b = nv[1], cc = nv[2], d = nv[3], e = nv[4], f = nv[5], g = nv[6];
+          const base = diff ? gcur : 0;
+          const pGap = clamp8(base + gap(a, b, cc, d, e, f, g));
+          const pMed = clamp8(base + med(a, b, cc));
+          const pGrad = clamp8(base + a + b - cc);
+          const pAvg = clamp8(base + ((a + d) >> 1));
+          const pN2 = clamp8(base + 2 * b - f);
+          const pW2 = clamp8(base + 2 * a - e);
+          preds[0] = pGap; preds[1] = pMed; preds[2] = pGrad; preds[3] = pAvg;
+          preds[4] = pN2; preds[5] = pW2; preds[6] = clamp8(base + a); preds[7] = clamp8(base + b);
+          const rc = (y & 1) * w, rp = ((y + 1) & 1) * w;
+          const eW = x > 0 ? ((rc + x - 1) * 4 + c) * NP : -1;
+          const eN = y > 0 ? ((rp + x) * 4 + c) * NP : -1;
+          const eNW = x > 0 && y > 0 ? ((rp + x - 1) * 4 + c) * NP : -1;
+          const eNE = x < w - 1 && y > 0 ? ((rp + x + 1) * 4 + c) * NP : -1;
+          let num = 0, den = 0;
+          for (let i = 0; i < NP; i++) {
+            let sErr = 1;
+            if (eW >= 0) sErr += 2 * ERR[eW + i];
+            if (eN >= 0) sErr += 2 * ERR[eN + i];
+            if (eNW >= 0) sErr += ERR[eNW + i];
+            if (eNE >= 0) sErr += ERR[eNE + i];
+            const wt = Math.floor(16777216 / (sErr * sErr));
+            num += wt * preds[i]; den += wt;
+          }
+          const pBlend = Math.floor((num + (den >> 1)) / den);
+          const bctx = ((gb << 3) | aqOf(a, b, cc, d, e, f)) << 2 | c;
+          const bn = BN[bctx];
+          const bias = bn > 0 ? Math.round(BS[bctx] / bn) : 0;
+          const P = clamp8(pBlend + bias);
+          const rawGap = diff ? clamp8(gap(gv[0], gv[1], gv[2], gv[3], gv[4], gv[5], gv[6])) : clamp8((gv[0] + gv[3] + 2 * gv[1]) >> 2);
+          const act = Math.abs(a - cc) + Math.abs(b - cc) + Math.abs(b - d) + Math.abs(a - e) + Math.abs(b - f);
+          const aq = q8(act >> 2);
           const zW = oW >= 0 ? Z[oW + c] : 0, zN = oN >= 0 ? Z[oN + c] : 0, zNW = oNW >= 0 ? Z[oNW + c] : 0;
-          eng.ctx(0, c);
-          eng.ctx(1, (gb << 2) | c);
-          eng.ctx(2, (((aq << 3) | (zq(zW) >> 1)) << 3 | (zq(zN) >> 1)) << 2 | c);
-          eng.ctx(3, c === 0 ? (P >> 2) << 2 : (1 << 20) | (zq(Z[o]) << 8) | (zq(Z[o + c - 1]) << 4) | c);
-          eng.ctx(4, (((P >> 3) << 4) | aq) << 2 | c);
-          eng.ctx(5, (zq(zW) << 12) | (zq(zN) << 8) | (zq(zNW) << 4) | c);
-          eng.ctx(6, (c > 0 ? zq(Z[o + c - 1]) : 16) << 12 | (gb << 2) | c);
+          eng.ctx(0, (gb << 2) | c);
+          eng.ctx(1, (((aq << 4) | (zq(zW) >> 1)) << 4 | (zq(zN) >> 1)) << 2 | c);
+          eng.ctx(2, (qd(pMed - P) << 7 | qd(pGrad - P) << 2) | c);
+          eng.ctx(3, (qd(gv[0] - P) << 7 | qd(gv[1] - P) << 2) | c);
+          eng.ctx(4, (qd(gv[3] - P) << 7 | qd(pAvg - P) << 2) | c);
+          eng.ctx(5, (qd(pN2 - P) << 7 | qd(pW2 - P) << 2) | c);
+          eng.ctx(6, k === 0 ? (P >> 2) << 2 : (1 << 20) | (zq(zFirst) << 8) | (zq(zPrev) << 4) | c);
+          eng.ctx(7, (((P >> 3) << 4) | aq) << 2 | c);
+          eng.ctx(8, (zq(zW) << 12) | (zq(zN) << 8) | (zq(zNW) << 4) | c);
+          eng.ctx(9, (zW << 18) | (zN << 10) | (k > 0 ? zq(zPrev) : 16) << 2 | c);
+          eng.ctx(10, (qd(rawGap - P) << 12) | (gb << 2) | c);
           let z = 0;
           if (enc) z = zig((((px[o + c] - P + 128) & 255) - 128));
-          z = eng.code(coder, enc, z, (gb << 2) | c, rec && rec.probs, c * 8);
+          z = eng.code(coder, enc, z, (gb << 2) | c, (aq << 2) | c, c, (((aq << 4) | zq(zW)) << 2) | c, rec && rec.probs, c * 8);
           Z[o + c] = z;
           if (!enc) px[o + c] = (P + unzig(z)) & 255;
+          {
+            const v = px[o + c], eo = ((rc + x) * 4 + c) * NP;
+            for (let i = 0; i < NP; i++) { const m = v - preds[i]; ERR[eo + i] = m < 0 ? (m < -255 ? 255 : -m) : (m > 255 ? 255 : m); }
+            BS[bctx] += v - pBlend; BN[bctx]++;
+            if (BN[bctx] >= 255) { BS[bctx] = Math.trunc(BS[bctx] / 2); BN[bctx] = 127; }
+          }
           pixCost += eng.cost;
-          if (rec) { rec.pred.push(P); rec.value.push(px[o + c]); rec.nb.push([vw, vn, vnw, vne]); }
+          if (k === 0) zFirst = z;
+          zPrev = z;
+          if (rec) { rec.pred[c] = P; rec.value[c] = px[o + c]; rec.nb[c] = [gv[0], gv[1], gv[2], gv[3]]; }
         }
         if (cost) { cost[p] = pixCost; guide[p * 3] = R; guide[p * 3 + 1] = G; guide[p * 3 + 2] = B; }
       }

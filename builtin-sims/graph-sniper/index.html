@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Graph Sniper</title>
   <link rel="stylesheet" href="style.css">
+<style>
+/* Full-screen button (the icon comes from /kit/phy.js). */
+.fs-btn { display: inline-grid; place-items: center; min-width: 38px; }
+.fs-btn svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+<script src="/kit/phy.js" defer></script>
 </head>
 <body>
   <div class="app">
@@ -23,6 +29,7 @@
         <div class="hud-item"><span class="hud-label">Shots</span><span id="hudShots" class="hud-value">0</span></div>
         <div class="hud-item"><span class="hud-label">Stars</span><span id="hudStars" class="hud-value">0 / 24</span></div>
         <button id="menuBtn" class="btn ghost" type="button">Ranges</button>
+        <button type="button" class="fs-btn btn ghost" data-phy-fullscreen data-phy-icon aria-label="Full screen" title="Full screen"></button>
       </div>
     </header>
 

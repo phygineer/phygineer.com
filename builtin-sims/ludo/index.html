@@ -259,6 +259,12 @@
       * { animation-duration: 0.01s !important; transition-duration: 0.05s !important; }
     }
   </style>
+<style>
+/* Full-screen button (the icon comes from /kit/phy.js). */
+.fs-btn { display: inline-grid; place-items: center; min-width: 38px; }
+.fs-btn svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+<script src="/kit/phy.js" defer></script>
 </head>
 <body>
   <main id="app">
@@ -320,6 +326,7 @@
         <button id="btn-menu" class="ghost" type="button">Menu</button>
         <button id="btn-finish" class="ghost" type="button" hidden aria-label="End the game and show results">Finish</button>
         <button id="btn-sound-game" class="ghost" type="button" aria-label="Toggle sound">🔊</button>
+        <button type="button" class="fs-btn ghost" data-phy-fullscreen data-phy-icon aria-label="Full screen" title="Full screen"></button>
       </header>
       <div class="stage">
         <div id="board-wrap">

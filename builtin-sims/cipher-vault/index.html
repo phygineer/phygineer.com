@@ -165,13 +165,20 @@
         *, *::before, *::after { animation: none !important; transition: none !important; }
       }
     </style>
-  </head>
+  <style>
+/* Full-screen button (the icon comes from /kit/phy.js). */
+.fs-btn { display: inline-grid; place-items: center; min-width: 38px; }
+.fs-btn svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+<script src="/kit/phy.js" defer></script>
+</head>
   <body>
     <header class="bar">
       <div class="title-lockup"><h1>Cipher Vault</h1><span class="lock-label" id="lock-label">Lock 1 / 6</span></div>
       <div class="actions">
         <button id="reset" type="button">Reset lock</button>
         <button id="next" class="primary" type="button" disabled>Next lock</button>
+        <button type="button" class="fs-btn" data-phy-fullscreen data-phy-icon aria-label="Full screen" title="Full screen"></button>
       </div>
     </header>
 

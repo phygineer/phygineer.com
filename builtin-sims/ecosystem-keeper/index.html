@@ -142,7 +142,13 @@
       }
       @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
     </style>
-  </head>
+  <style>
+/* Full-screen button (the icon comes from /kit/phy.js). */
+.fs-btn { display: inline-grid; place-items: center; min-width: 38px; }
+.fs-btn svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+<script src="/kit/phy.js" defer></script>
+</head>
   <body>
     <header class="bar">
       <div class="title-line">
@@ -157,6 +163,7 @@
         </div>
         <button id="play" class="primary" type="button">Start</button>
         <button id="restart" type="button">Restart</button>
+        <button type="button" class="fs-btn" data-phy-fullscreen data-phy-icon aria-label="Full screen" title="Full screen"></button>
       </div>
     </header>
 

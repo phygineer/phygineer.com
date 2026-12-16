@@ -88,6 +88,22 @@ Pages are served from `/experiments/<slug>/sim/…` and shown in an iframe with
 scripts, but cannot use cookies, `localStorage` or the site's API. `experiment.json` and `mcp.json`
 are not served.
 
+### The lab kit
+
+Simulations can share the site's look with two files served at fixed paths (absolute URLs work
+from the sandboxed iframe):
+
+- `/kit/phy.js`: range-slider fill, tabs, and `[data-phy-fullscreen]` buttons (add `data-phy-icon`
+  for the expand/shrink icon). Inside the experiment page a full-screen button asks the page for its
+  focus mode (`postMessage({ phy: 'fullscreen', on })`), which hides the site chrome and uses the
+  browser's full screen where it can; the page answers with `{ phy: 'fullscreen-state', on }`.
+- `/kit/phy.css`: the dark lab kit (`.phy-bar`, `.phy-layout`, `.phy-panel`, `.phy-btn`, `.phy-tabs`,
+  `.phy-stats`, `.phy-log`, …), used by Snakes & Ladders. `/kit/studio.css` is the shared layer of the
+  3D agent simulators (Humanoid, Face Designer).
+
+Every experiment page also has its own **Full screen** button, so simulations without the kit get the
+same focus mode.
+
 ## API
 
 Read-only JSON under `/rest` (the prefix the front end uses):
@@ -95,7 +111,8 @@ Read-only JSON under `/rest` (the prefix the front end uses):
 - `GET /rest/health`: status, catalog counts, Node version and uptime (`/health` redirects here)
 - `GET /rest/categories?q=` and `GET /rest/categories/:slug`
 - `GET /rest/experiments?category=&q=&status=&difficulty=&page=&limit=` (limit up to 50)
-- `GET /rest/experiments/:slug`, with `builtin_sim` and `mcp_enabled`
+- `GET /rest/experiments/:slug`, with `builtin_sim`, `mcp_enabled` and `mcp_tools` (name, title,
+  description, read_only)
 
 Hidden categories and experiments are never returned.
 
@@ -108,8 +125,13 @@ https://phygineer.com/experiments/<slug>/s/<guid>
 ```
 
 is the page in a browser and, for an MCP client, a Streamable HTTP MCP endpoint (no authentication).
-On an MCP-enabled experiment the page shows **Connect an AI**, which makes a random v4 GUID, moves the
-address bar to the session URL and shows it with a copy button. Opening a session URL connects straight away.
+On an MCP-enabled experiment the page docks an **Agent console** beside the simulation (a bottom sheet on
+phones). Its **Connect an AI** button makes a random v4 GUID, moves the address bar to the session URL and
+shows it with a copy button; opening a session URL connects straight away. The console shows the session's
+status dot (grey off, amber connecting, green live, pulsing while a tool runs), call counts and timing, and
+a live log of every tool call: the tool, the model's input, the duration, and the result, with returned
+images as thumbnails and errors in red. Its Tools tab lists what the model can call. The log lives only in
+that browser tab.
 
 How it works: the page keeps a server-sent events stream open at `…/s/<guid>/bridge`. Each MCP tool call is
 pushed down that stream, run by the page against the simulation in its iframe with the existing

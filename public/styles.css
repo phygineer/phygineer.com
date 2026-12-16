@@ -39,11 +39,6 @@
   box-sizing: border-box;
 }
 
-/* The hidden attribute must win over component display rules (e.g. .admin-console). */
-[hidden] {
-  display: none !important;
-}
-
 @keyframes orb-drift {
   0%, 100% {
     transform: translate3d(0, 0, 0) scale(1);
@@ -1194,22 +1189,6 @@ body.lab-fullscreen.is-focus:not(.sim-has-kit) .focus-exit {
   gap: 0.5rem;
 }
 
-/* Admin Console */
-.admin-console {
-  display: grid;
-  gap: 1.5rem;
-}
-
-.admin-form,
-.admin-grid-form {
-  display: grid;
-  gap: 0.85rem;
-}
-
-.admin-grid-form {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
 .field {
   display: grid;
   gap: 0.32rem;
@@ -1344,71 +1323,12 @@ body.lab-fullscreen.is-focus:not(.sim-has-kit) .focus-exit {
   color: var(--accent);
 }
 
-.admin-list {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.admin-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.65rem 0.85rem;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  font-size: 0.88rem;
-}
-
-.admin-row > div:first-child {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.55rem;
-}
-
-.admin-row-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.45rem;
-}
-
 .panel-head .form-msg {
   margin-left: auto;
 }
 
 .panel-head .form-msg:empty {
   display: none;
-}
-
-/* Collapsible create/edit forms */
-.admin-editor {
-  border: 1px dashed var(--border);
-  border-radius: 10px;
-  padding: 0.6rem 0.85rem;
-}
-
-.admin-editor[open] {
-  border-style: solid;
-  padding-bottom: 1rem;
-}
-
-.admin-editor > summary {
-  cursor: pointer;
-  font-size: 0.8rem;
-  color: var(--accent);
-  list-style: none;
-}
-
-.admin-editor > summary::-webkit-details-marker {
-  display: none;
-}
-
-.admin-editor[open] > summary {
-  margin-bottom: 0.85rem;
 }
 
 .check-field {
@@ -1423,24 +1343,6 @@ body.lab-fullscreen.is-focus:not(.sim-has-kit) .focus-exit {
   accent-color: var(--accent);
   width: 16px;
   height: 16px;
-}
-
-/* Experiment filters */
-.admin-toolbar {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
-  gap: 0.75rem;
-  padding-top: 0.25rem;
-  scroll-margin-top: 5rem;
-}
-
-/* Hidden rows */
-.admin-row.is-hidden > div:first-child {
-  opacity: 0.55;
-}
-
-.admin-row.is-hidden {
-  border-style: dashed;
 }
 
 .color-dot.inline {

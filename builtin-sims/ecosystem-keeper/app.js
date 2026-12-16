@@ -15,7 +15,7 @@ const ui = Object.fromEntries(
     'result', 'result-title', 'result-copy', 'result-button', 'level-name', 'level-briefing',
     'message', 'day', 'care', 'capacity', 'value-R', 'value-H', 'value-P',
     'target-R', 'target-H', 'target-P', 'goal-R', 'goal-H', 'goal-P',
-  ].map((id)a=> [id, document.getElementById(id)]),
+  ].map((id) => [id, document.getElementById(id)]),
 );
 const actionButtons = [...document.querySelectorAll('[data-action]')];
 const speedButtons = [...document.querySelectorAll('[data-speed]')];
@@ -287,8 +287,8 @@ function drawChart() {
     for (const key of keys) yMax = Math.max(yMax, item[key] / level.targets[key]);
   }
   yMax = Math.ceil(yMax * 2) / 2;
-  const x = (d)a=> margin.left + (d / level.duration) * plotW;
-  const y = (value)a=> margin.top + plotH - (value / yMax) * plotH;
+  const x = (d) => margin.left + (d / level.duration) * plotW;
+  const y = (value) => margin.top + plotH - (value / yMax) * plotH;
 
   cctx.font = '10px ui-monospace, monospace';
   cctx.fillStyle = '#92a89b';

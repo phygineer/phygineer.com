@@ -21,6 +21,7 @@ button{cursor:pointer;touch-action:manipulation}button.on,button.pri{background:
 .stage canvas{display:block;width:100%;height:100%;touch-action:pan-y}
 .stage canvas.editing{touch-action:none}
 .side{padding:.85rem;display:grid;gap:.9rem;border-left:1px solid var(--bd);background:var(--s1);min-height:calc(100vh - 60px);align-content:start}
+.side{min-width:0;grid-template-columns:minmax(0,1fr)}.side>*{min-width:0}.side select{width:100%;min-width:0;max-width:100%}.stage{min-width:0}
 .ctl{display:grid;gap:.25rem}.ctl label{display:flex;justify-content:space-between;gap:.5rem;font:.74rem var(--mono);color:var(--mu)}.ctl output{color:var(--tx)}
 input[type=range]{width:100%;height:34px;margin:0;accent-color:var(--ac)}
 .seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(80px,1fr));gap:.3rem}
@@ -30,7 +31,7 @@ dl.ro dt{color:var(--mu)}dl.ro dd{margin:0;text-align:right}
 details{border:1px solid var(--bd);border-radius:10px;padding:.55rem .7rem;background:var(--s2)}summary{cursor:pointer;font:600 .76rem var(--mono);color:var(--mu);min-height:28px;display:flex;align-items:center}
 .note{margin:.45rem 0 0;font-size:.82rem;line-height:1.55;color:var(--mu)}.note b{color:var(--tx)}.eq{font-family:var(--mono);color:var(--tx);white-space:nowrap}
 .lbl{font:600 .7rem var(--mono);color:var(--mu);letter-spacing:.05em;text-transform:uppercase}
-@media(max-width:760px){.lay{grid-template-columns:1fr}.stage{position:relative;height:68vh;min-height:340px;max-height:620px}.side{border-left:0;border-top:1px solid var(--bd);min-height:0}}
+@media(max-width:760px){.lay{grid-template-columns:minmax(0,1fr)}.stage{position:relative;height:68vh;min-height:340px;max-height:620px}.side{border-left:0;border-top:1px solid var(--bd);min-height:0}}
 </style>
 </head>
 <body>

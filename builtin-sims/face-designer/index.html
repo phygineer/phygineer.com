@@ -3,8 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Face Designer 3D — Agent Simulator · made with Claude</title>
-<meta name="generator" content="Claude (Anthropic)" />
+<title>Face Designer 3D — Agent Simulator</title>
 <style>
 :root {
 --bg: #070a0f;
@@ -132,14 +131,6 @@ font-size: 0.75rem;
 #face canvas.view { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; cursor: grab; }
 #face canvas.view:active { cursor: grabbing; }
 #loading { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--mono); font-size: 0.8rem; color: var(--muted); z-index: 3; }
-.made-with {
-  position: absolute; right: 10px; top: 10px; z-index: 5; display: inline-flex; align-items: center; gap: 0.4rem;
-  padding: 0.32rem 0.62rem 0.32rem 0.45rem; border-radius: 99px; border: 1px solid rgba(217, 119, 87, 0.55);
-  background: rgba(20, 14, 12, 0.78); color: #f3d6cb; font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.02em;
-  text-decoration: none; backdrop-filter: blur(6px);
-}
-.made-with svg { width: 15px; height: 15px; }
-.made-with b { color: #e8916f; font-weight: 600; }
 .expr-bar {
   position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 4; display: flex; gap: 0.3rem; flex-wrap: nowrap;
   overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; justify-content: safe center;
@@ -275,29 +266,47 @@ html, body { height: auto; min-height: 100%; }
 .bar h1 { font-size: 0.98rem; }
 }
 </style>
+<link rel="stylesheet" href="/kit/studio.css" />
+<script src="/kit/phy.js" defer></script>
 </head>
 <body>
 <header class="bar">
-  <div>
-    <div class="kicker">SIMULATORS · AGENT ENVIRONMENT</div>
-    <h1>Face Designer <span style="color:var(--muted);font-weight:400">3D</span></h1>
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3c-4 0-6.5 3-6.5 7.5 0 3.2 1.4 6 3.4 7.7L9.5 21h5l.6-2.8c2-1.7 3.4-4.5 3.4-7.7C18.5 6 16 3 12 3z"/><path d="M9.5 10.5h.01M14.5 10.5h.01M10 15c1.2.8 2.8.8 4 0"/></svg></span>
+    <div>
+      <div class="kicker"><span class="live-dot" aria-hidden="true"></span>Agent environment</div>
+      <h1>Face Designer <span>3D</span></h1>
+    </div>
   </div>
   <div class="actions">
-    <select id="task" aria-label="Task">
-      <option value="self_portrait">Task: self-portrait</option>
-      <option value="free">Task: free design</option>
-      <option value="match">Task: match target</option>
-    </select>
-    <input id="seed" type="number" min="0" step="1" value="1" aria-label="Seed" />
-    <button id="new-episode" class="primary">New episode</button>
-    <button id="randomize">Randomize</button>
-    <button id="undo" title="Undo (Ctrl/Cmd+Z)">Undo</button>
-    <button id="redo" title="Redo (Ctrl/Cmd+Shift+Z or Ctrl+Y)">Redo</button>
-    <button id="submit">Submit</button>
-    <button id="snap">Save PNG</button>
-    <button id="sheet">Contact sheet</button>
-    <button id="export" title="Download this face (with saved versions) as JSON">Export JSON</button>
-    <button id="import" title="Load a face JSON (or drop one on the face)">Import</button>
+    <div class="episode" role="group" aria-label="Episode">
+      <select id="task" aria-label="Task">
+        <option value="self_portrait">Self-portrait</option>
+        <option value="free">Free design</option>
+        <option value="match">Match a target</option>
+      </select>
+      <label class="seed"><span>seed</span><input id="seed" type="number" min="0" step="1" value="1" aria-label="Seed" /></label>
+      <button id="new-episode" class="primary" title="Start a new episode with this task and seed">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><span>New episode</span></button>
+    </div>
+    <div class="btn-group" role="group" aria-label="History">
+      <button id="undo" class="icon" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+      <button id="redo" class="icon" title="Redo (Ctrl/Cmd+Shift+Z or Ctrl+Y)" aria-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+    </div>
+    <button id="submit" class="submit" title="Submit the face for scoring"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><span>Submit</span></button>
+    <details class="menu">
+      <summary title="More actions"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>More</span></summary>
+      <div class="menu-list" role="menu">
+        <button id="randomize" role="menuitem">Randomize the face</button>
+        <hr />
+        <button id="snap" role="menuitem">Save PNG</button>
+        <button id="sheet" role="menuitem">Contact sheet</button>
+        <hr />
+        <button id="export" role="menuitem" title="Download this face (with saved versions) as JSON">Export JSON</button>
+        <button id="import" role="menuitem" title="Load a face JSON (or drop one on the face)">Import JSON…</button>
+      </div>
+    </details>
+    <button type="button" class="icon fs-btn" data-phy-fullscreen data-phy-icon aria-label="Full screen" title="Full screen"></button>
     <input id="import-file" type="file" accept=".json,application/json" hidden />
   </div>
 </header>
@@ -312,9 +321,6 @@ html, body { height: auto; min-height: 100%; }
     <div id="stage-bg"></div>
     <div id="face" role="img" aria-label="Rendered 3D face"><canvas id="view" class="view" data-drag></canvas></div>
     <div id="loading">Loading…</div>
-    <a class="made-with" href="https://www.anthropic.com/claude" target="_blank" rel="noopener" title="This simulator was designed and built by Claude, an AI model by Anthropic">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#e8916f" d="M12 1.5l1.9 7.1 6.6-3.3-4.4 5.9 7.1 1.9-7.1 1.6 4.4 6-6.6-3.4L12 22.5l-1.9-7.2-6.6 3.4 4.4-6L.8 11.1l7.1-1.9-4.4-5.9 6.6 3.3z"/></svg>
-      made with <b>Claude</b></a>
     <div class="view-tools" role="toolbar" aria-label="View">
       <button type="button" id="tool-orbit" class="on" title="Rotate (drag)" aria-label="Rotate tool" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></button>
       <button type="button" id="tool-pan" title="Pan (drag) · also right-drag, shift-drag, arrow keys or two fingers" aria-label="Pan tool" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg></button>
@@ -328,7 +334,7 @@ html, body { height: auto; min-height: 100%; }
   <aside class="controls">
     <div class="tabs">
       <button class="tab-btn on" data-tab="tab-design">Design</button>
-      <button class="tab-btn" data-tab="tab-agent">Agent API</button>
+      <button class="tab-btn" data-tab="tab-agent">Console</button>
       <button class="tab-btn" data-tab="tab-about">About</button>
     </div>
 
@@ -407,8 +413,6 @@ html, body { height: auto; min-height: 100%; }
         <p class="note">114 continuous anatomical sliders (MakeHuman's head, face, ear, neck and feature modifiers), plus identity, skin, hair and style choices: 19 hair styles × 22 colours × 9 beards × 9 eye colours × 7 glasses × 17 expressions alone give over 70 million combinations before any slider moves. <b>Randomize</b> samples a plausible person from any seed.</p>
         <p class="section-title">History, versions, files</p>
         <p class="note"><b>Undo / Redo</b> (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z) step through every change. <b>Versions</b> save named snapshots you can restore at any time. <b>Export JSON</b> downloads the face with its versions; <b>Import</b> (or drop a .json file on the face) loads it back. Agents use <code>redo</code>, <code>save_version</code>, <code>restore_version</code>, <code>delete_version</code> and <code>import</code>.</p>
-        <p class="section-title">Made with Claude</p>
-        <p class="note">This simulator (the morph engine, skin and eye shaders, strand-hair generator, accessories, agent API and this page) was designed and written by <b>Claude</b>, an AI model made by Anthropic, for phygineer.com. It is built for models like Claude to use.</p>
         <p class="section-title">Credits</p>
         <ul class="credit-list">
           <li><b>Head mesh, shape and expression targets:</b> MakeHuman 1.x, CC0 1.0 (makehumancommunity.org)</li>

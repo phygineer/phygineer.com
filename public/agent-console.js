@@ -164,14 +164,14 @@ export function mountAgentConsole({ host, toggle, exp, frame, guid: initialGuid 
   const stats = { calls: 0, errors: 0, totalMs: 0, done: 0, lastAt: null };
 
   /* ---------- open / close ---------- */
-  const narrow = window.matchMedia('(max-width: 899px)');
   function setOpen(open) {
     host.classList.toggle('console-open', open);
     toggle.setAttribute('aria-expanded', String(open));
   }
   toggle.addEventListener('click', () => setOpen(!host.classList.contains('console-open')));
   $('.ac-close').addEventListener('click', () => setOpen(false));
-  setOpen(!narrow.matches || Boolean(initialGuid));
+  // Open by default only where the simulation keeps room to breathe; a connected AI opens it too.
+  setOpen(window.innerWidth >= 1500 || Boolean(initialGuid));
 
   /* ---------- tabs ---------- */
   function selectTab(name) {

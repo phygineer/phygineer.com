@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "sorting-algorithm-race",
+  "name": "TEC-01",
+  "title": "Sorting Algorithm Race",
+  "category": "technology",
+  "summary": "Six classic sorting algorithms race on the same input, counting every compare and write. Try random, nearly sorted, reversed and few-unique inputs to see why O(n log n) beats O(n²) as n grows, where insertion sort still wins, and how pivot choice and repeated keys affect quicksort.",
+  "icon": "sort",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": "O(n log n) vs O(n²)",
+  "sort_order": 1,
+  "enabled": true
+}

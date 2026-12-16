@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "color-contrast-css-toolkit",
+  "name": "TOO-07",
+  "title": "Color, Contrast & CSS Toolkit",
+  "category": "tools",
+  "summary": "Convert colors between HEX, RGB, HSL, HWB, OKLCH and CMYK, check WCAG contrast and jump to the nearest passing color, generate 50–950 shade scales, and build CSS gradients and shadows.",
+  "icon": "palette",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": "CR = (L₁ + 0.05) / (L₂ + 0.05) · HEX ↔ RGB ↔ HSL ↔ OKLCH",
+  "sort_order": 7,
+  "enabled": true
+}

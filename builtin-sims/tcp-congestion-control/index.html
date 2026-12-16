@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TCP Congestion Control (Reno vs. CUBIC)</title>
+<style>
+:root{--bg:#070a0f;--s1:#11161d;--s2:#18202b;--tx:#e6edf3;--mu:#8b949e;--bd:rgba(230,237,243,.13);--ac:#ef4444;--c1:#38bdf8;--c2:#f59e0b;--c3:#22c55e;--c4:#a855f7;--c5:#ef4444;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color-scheme:dark}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:hidden}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem .75rem;padding:.6rem .85rem;border-bottom:1px solid var(--bd)}
+h1{margin:0;font-size:1rem;font-weight:650}.k{font:600 .68rem var(--mono);color:var(--ac);letter-spacing:.05em}
+.acts{display:flex;flex-wrap:wrap;gap:.4rem}
+button,select{font:600 .8rem var(--mono);color:var(--tx);background:var(--s2);border:1px solid var(--bd);border-radius:8px;padding:.45rem .7rem;min-height:40px}
+button{cursor:pointer;touch-action:manipulation}button.on,button.pri{background:var(--ac);border-color:var(--ac);color:#111}
+@media(hover:hover){button:hover{border-color:var(--ac)}}
+.lay{display:grid;grid-template-columns:minmax(0,1fr) 340px;align-items:start}
+.stage{position:sticky;top:0;height:calc(100vh - 60px);min-height:340px}
+.stage canvas{display:block;width:100%;height:100%;touch-action:pan-y}
+.side{padding:.85rem;display:grid;gap:.9rem;border-left:1px solid var(--bd);background:var(--s1);min-height:calc(100vh - 60px);align-content:start}
+.ctl{display:grid;gap:.15rem}.ctl label{display:flex;justify-content:space-between;gap:.5rem;font:.74rem var(--mono);color:var(--mu)}.ctl output{color:var(--tx)}
+input[type=range]{width:100%;height:34px;margin:0;accent-color:var(--ac)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:.3rem}
+dl.ro{display:grid;grid-template-columns:auto 1fr;gap:.3rem .8rem;margin:0;padding:.7rem;border-radius:10px;background:var(--s2);font:.76rem var(--mono)}
+dl.ro dt{color:var(--mu)}dl.ro dd{margin:0;text-align:right}
+details{border:1px solid var(--bd);border-radius:10px;padding:.55rem .7rem;background:var(--s2)}summary{cursor:pointer;font:600 .76rem var(--mono);color:var(--mu);min-height:28px;display:flex;align-items:center}
+.note{margin:.45rem 0 0;font-size:.82rem;line-height:1.55;color:var(--mu)}.note b{color:var(--tx)}.eq{font-family:var(--mono);color:var(--tx);white-space:nowrap}
+.lbl{font:600 .7rem var(--mono);color:var(--mu);letter-spacing:.05em;text-transform:uppercase}
+@media(max-width:760px){.lay{grid-template-columns:1fr}.stage{position:relative;height:66vh;min-height:330px;max-height:600px}.side{border-left:0;border-top:1px solid var(--bd);min-height:0}}
+</style>
+</head>
+<body>
+<header>
+  <div><div class="k">TEC-04 · TECHNOLOGY</div><h1>TCP Congestion Control (Reno vs. CUBIC)</h1></div>
+  <div class="acts"><button id="pause">Pause</button><button id="drop">Drop a packet</button><button id="reset">Reset</button></div>
+</header>
+<div class="lay">
+  <div class="stage"><canvas id="cv" aria-label="Congestion window over time"></canvas></div>
+  <aside class="side">
+    <div class="ctl"><span class="lbl">Bottleneck</span><div class="seg"><button data-t="par" class="on">Separate links</button><button data-t="shared">Shared queue</button></div></div>
+    <div class="ctl"><label for="bw">Bottleneck bandwidth<output id="bwO"></output></label><input id="bw" type="range" min="1" max="100" step="1" value="20"></div>
+    <div class="ctl"><label for="rtt">Base RTT<output id="rttO"></output></label><input id="rtt" type="range" min="10" max="300" step="5" value="80"></div>
+    <div class="ctl"><label for="q">Router buffer<output id="qO"></output></label><input id="q" type="range" min="2" max="300" step="1" value="40"></div>
+    <div class="ctl"><label for="loss">Random link loss<output id="lossO"></output></label><input id="loss" type="range" min="0" max="20" step="1" value="0"></div>
+    <div class="ctl"><label for="spd">Simulation speed<output id="spdO"></output></label><input id="spd" type="range" min="0" max="6" step="1" value="2"></div>
+    <dl class="ro" id="ro"></dl>
+    <details open><summary>Reno and CUBIC in brief</summary><div class="note">
+      <b>Slow start:</b> cwnd starts at 10 packets and grows by 1 for each ACK, which doubles it every round trip, until the first loss or ssthresh.<br><br>
+      <b>Reno (AIMD):</b> in congestion avoidance, cwnd grows by 1/cwnd per ACK, about <b>+1 packet per RTT</b>. On a loss signalled by duplicate ACKs, <span class="eq">ssthresh = cwnd/2</span> and cwnd drops to ssthresh. After a loss on a large pipe, climbing back one packet per RTT takes a long time.<br><br>
+      <b>CUBIC (RFC 9438):</b> on loss, <span class="eq">W<sub>max</sub> = cwnd</span> and cwnd is cut to <span class="eq">β·W<sub>max</sub></span> with β = 0.7. Growth then follows real time, not ACK count: <span class="eq">W(t) = C(t − K)³ + W<sub>max</sub></span>, C = 0.4, <span class="eq">K = ∛(W<sub>max</sub>(1 − β)/C)</span> seconds. It rises fast, flattens near the old W<sub>max</sub>, then probes beyond it. A Reno-friendly estimate keeps it no slower than Reno on short-RTT paths.<br><br>
+      <b>The pipe:</b> the link is full when cwnd reaches the bandwidth-delay product <span class="eq">BDP = bandwidth × RTT</span>. Beyond that, packets wait in the router buffer (adding delay) until it overflows at about BDP + buffer, causing loss. In <b>shared queue</b> mode both flows compete for one bottleneck; CUBIC usually takes the larger share on long-RTT paths.<br><br>
+      This is a fluid model with 1 ms steps: packets are treated as a flow, and a loss is noticed one RTT after it happens.</div></details>
+  </aside>
+</div>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const SPEEDS=[0.25,0.5,1,2,4,8,16],MSS=1500*8,WIN=30; // bits per packet, seconds shown
+let topo='par',paused=false,t=0,flows,queues,hist=[],forceDrop=false;
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{topo=b.dataset.t;document.querySelectorAll('[data-t]').forEach(x=>x.classList.toggle('on',x===b));reset()});
+$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Play':'Pause'};
+$('drop').onclick=()=>{forceDrop=true};$('reset').onclick=reset;
+['bw','rtt','q','loss','spd'].forEach(id=>$(id).addEventListener('input',ui));
+function P(){const bw=+$('bw').value*1e6,rtt=+$('rtt').value/1000,B=+$('q').value,pl=+$('loss').value/1000;const cap=bw/MSS;return{bw,rtt,B,pl,cap,bdp:cap*rtt}}
+function ui(){const p=P();$('bwO').textContent=$('bw').value+' Mbit/s';$('rttO').textContent=$('rtt').value+' ms';$('qO').textContent=p.B+' pkts ('+(p.B/p.bdp).toFixed(2)+'×BDP)';$('lossO').textContent=(p.pl*100).toFixed(1)+'%';$('spdO').textContent='×'+SPEEDS[+$('spd').value]}
+function mkFlow(kind){return{kind,cwnd:10,ss:Infinity,inSS:true,wmax:0,wlastmax:0,epoch:0,K:0,west:0,pendingLoss:-1,recoverUntil:-1,delivered:0,gp:0,gpAcc:0,losses:0}}
+function reset(){t=0;lastSample=0;hist=[];flows=[mkFlow('reno'),mkFlow('cubic')];queues=[0,0];ui()}
+const Cc=0.4,BETA=0.7,ALPHA=3*(1-BETA)/(1+BETA);
+function onLoss(f,now){if(now<f.recoverUntil)return;f.losses++;
+  if(f.kind==='reno'){f.ss=Math.max(2,f.cwnd/2);f.cwnd=f.ss}
+  else{let w=f.cwnd;if(w<f.wlastmax)f.wlastmax=w,w=w*(1+BETA)/2;else f.wlastmax=w;f.wmax=w;f.cwnd=Math.max(2,f.cwnd*BETA);f.ss=f.cwnd;f.epoch=now;f.K=Math.cbrt(f.wmax*(1-BETA)/Cc);f.west=f.cwnd}
+  f.inSS=false;f.recoverUntil=now+f.rttEff}
+function onAck(f,acked,now){if(acked<=0)return;
+  if(f.inSS&&f.cwnd<f.ss){f.cwnd+=acked;if(f.cwnd>=f.ss)f.inSS=false;return}
+  f.inSS=false;
+  if(f.kind==='reno'){f.cwnd+=acked/f.cwnd;return}
+  if(f.epoch===0){f.epoch=now;f.wmax=Math.max(f.wmax,f.cwnd);f.K=Math.cbrt(Math.max(0,f.wmax-f.cwnd)/Cc);f.west=f.cwnd}
+  const tt=now-f.epoch+f.rttEff,target=Math.min(1.5*f.cwnd,Cc*Math.pow(tt-f.K,3)+f.wmax);f.west+=ALPHA*acked/f.cwnd;
+  const goal=Math.max(target,f.west);if(goal>f.cwnd)f.cwnd+=(goal-f.cwnd)*acked/f.cwnd;else f.cwnd+=0.01*acked/f.cwnd}
+function step(h,p){ // one fluid step of h seconds
+  const links=topo==='par'?[[0],[1]]:[[0,1]];
+  links.forEach((members,li)=>{const q=queues[li];const rtt=p.rtt+q/p.cap;let inRate=0;
+    members.forEach(i=>{const f=flows[i];f.rttEff=rtt;f.rate=f.cwnd/rtt;inRate+=f.rate});
+    let nq=q+(inRate-p.cap)*h;let dropFrac=0;if(nq>p.B){dropFrac=(nq-p.B)/Math.max(1e-9,inRate*h);nq=p.B}if(nq<0)nq=0;queues[li]=nq;
+    const served=Math.min(p.cap*h,q+inRate*h);
+    members.forEach(i=>{const f=flows[i];const share=inRate>0?f.rate/inRate:0;const sent=f.rate*h;const lost=sent*dropFrac;
+      if(lost>0.05&&f.pendingLoss<0)f.pendingLoss=t+rtt;
+      if(p.pl>0&&f.pendingLoss<0&&Math.random()<1-Math.pow(1-p.pl,sent))f.pendingLoss=t+rtt;
+      const del=served*share*(1-p.pl);f.delivered+=del;f.gpAcc+=del;onAck(f,del,t)})});
+  if(forceDrop){flows.forEach(f=>{if(f.pendingLoss<0)f.pendingLoss=t+f.rttEff});forceDrop=false}
+  flows.forEach(f=>{if(f.pendingLoss>=0&&t>=f.pendingLoss){f.pendingLoss=-1;onLoss(f,t)}});t+=h}
+let lastSample=0;
+function advance(simSec,p){const h=0.001;let n=Math.round(simSec/h);n=Math.min(n,4000);for(let i=0;i<n;i++){step(h,p);if(t-lastSample>=0.05){const iv=t-lastSample;lastSample=t;
+  flows.forEach(f=>{f.gp=f.gpAcc/iv*MSS/1e6;f.gpAcc=0});hist.push({t,w:flows.map(f=>f.cwnd),ss:flows.map(f=>f.ss),q:queues.slice(),gp:flows.map(f=>f.gp)})}}
+  while(hist.length&&hist[0].t<t-WIN)hist.shift()}
+const cv=$('cv'),ctx=cv.getContext('2d');let W=1,H=1;
+function size(){const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;W=Math.max(1,r.width||cv.clientWidth||600);H=Math.max(1,r.height||360);cv.width=Math.round(W*d);cv.height=Math.round(H*d);ctx.setTransform(d,0,0,d,0,0)}
+if(window.ResizeObserver)new ResizeObserver(size).observe(cv);window.addEventListener('resize',size);size();
+function txt(s,x,y,al,col,sz){ctx.fillStyle=col||'#e6edf3';ctx.font=(sz||11)+'px ui-monospace,Menlo,monospace';ctx.textAlign=al||'left';ctx.fillText(s,x,y)}
+const COL=['#f59e0b','#38bdf8'];
+function draw(p){ctx.clearRect(0,0,W,H);if(W<40)return;
+  // router/queue strip
+  const sh=56;const nq=topo==='par'?2:1;for(let i=0;i<nq;i++){const y=10+i*(sh/2-2),bw=Math.min(240,W*0.42),x=W-bw-12,fill=queues[i]/p.B;
+    txt(topo==='par'?(i?'CUBIC link queue':'Reno link queue'):'shared router queue',x-8,y+11,'right','#8b949e',10);ctx.strokeStyle='#334155';ctx.strokeRect(x,y,bw,16);ctx.fillStyle=fill>0.95?'#ef4444':fill>0.6?'#f59e0b':'#22c55e';ctx.fillRect(x+1,y+1,(bw-2)*fill,14);txt(Math.round(queues[i])+'/'+p.B,x+bw/2,y+12,'center','#e6edf3',10)}
+  const L=44,R=W-10,T=sh+24,B=H-30,pw=R-L,ph=B-T;const t1=Math.max(WIN,t),t0=t1-WIN;
+  let ymax=Math.max(p.bdp+p.B,20);hist.forEach(h=>h.w.forEach(w=>ymax=Math.max(ymax,w)));ymax*=1.12;
+  const X=tt=>L+(tt-t0)/WIN*pw,Y=v=>B-Math.min(v,ymax)/ymax*ph;
+  ctx.fillStyle='#0b1118';ctx.fillRect(L,T,pw,ph);ctx.strokeStyle='rgba(230,237,243,.07)';ctx.beginPath();for(let s=Math.ceil(t0/5)*5;s<=t1;s+=5){ctx.moveTo(X(s),T);ctx.lineTo(X(s),B)}ctx.stroke();
+  const guide=(v,col,l)=>{ctx.setLineDash([5,4]);ctx.strokeStyle=col;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(L,Y(v));ctx.lineTo(R,Y(v));ctx.stroke();ctx.setLineDash([]);txt(l,L+4,Y(v)-4,'left',col,10)};
+  const bdpLine=topo==='par'?p.bdp:p.bdp,cap=topo==='par'?p.bdp+p.B:p.bdp+p.B;
+  guide(bdpLine,'rgba(34,197,94,.7)','BDP '+Math.round(p.bdp)+(topo==='shared'?' (shared)':''));guide(cap,'rgba(239,68,68,.6)','BDP + buffer');
+  [0,1].forEach(i=>{ctx.strokeStyle=COL[i];ctx.lineWidth=2;ctx.beginPath();hist.forEach((h,j)=>{const x=X(h.t),y=Y(h.w[i]);j?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();
+    ctx.setLineDash([2,4]);ctx.lineWidth=1;ctx.beginPath();let st=false;hist.forEach(h=>{if(!isFinite(h.ss[i]))return;const x=X(h.t),y=Y(h.ss[i]);st?ctx.lineTo(x,y):ctx.moveTo(x,y);st=true});ctx.stroke();ctx.setLineDash([])});
+  for(let j=0;j<=4;j++){const v=ymax*j/4;txt(Math.round(v),L-4,Y(v)+3,'right','#8b949e',10)}
+  txt('cwnd (packets)',L,T-6,'left','#8b949e',10);txt('t = '+t.toFixed(1)+' s',R,B+14,'right','#8b949e',10);txt('last '+WIN+' s',L,B+14,'left','#8b949e',10);
+  let x=L+110;[['Reno','#f59e0b'],['CUBIC','#38bdf8'],['··· ssthresh','#8b949e']].forEach(([s,c])=>{txt(s,x,T-6,'left',c,10);x+=ctx.measureText(s).width+12})}
+function readout(p){const last=hist[hist.length-1];const f=flows;const sum=last?last.gp[0]+last.gp[1]:0;
+  const rows=[['BDP',Math.round(p.bdp)+' pkts'],['Reno cwnd / ssthresh',f[0].cwnd.toFixed(1)+' / '+(isFinite(f[0].ss)?f[0].ss.toFixed(1):'∞')],['CUBIC cwnd / ssthresh',f[1].cwnd.toFixed(1)+' / '+(isFinite(f[1].ss)?f[1].ss.toFixed(1):'∞')],
+    ['Reno throughput',last?last.gp[0].toFixed(1)+' Mbit/s':'…'],['CUBIC throughput',last?last.gp[1].toFixed(1)+' Mbit/s':'…'],['Loss events R / C',f[0].losses+' / '+f[1].losses],['Effective RTT',(f[0].rttEff*1000||p.rtt*1000).toFixed(0)+' ms']];
+  if(topo==='shared'&&sum>0)rows.push(['CUBIC share',(100*last.gp[1]/sum).toFixed(0)+'%']);
+  $('ro').innerHTML=rows.map(r=>'<dt>'+r[0]+'</dt><dd>'+r[1]+'</dd>').join('')}
+let last=performance.now(),k=0;
+function frame(n){const real=Math.min(0.05,(n-last)/1000);last=n;const p=P();if(!paused)advance(real*SPEEDS[+$('spd').value],p);draw(p);if((k++)%6===0)readout(p);requestAnimationFrame(frame)}
+window.__tcp={run:(sec)=>{const p=P();for(let i=0;i<sec*10;i++)advance(0.1,p);return{flows,hist,t,queues}},setTopo:v=>{topo=v;reset()}};
+reset();requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

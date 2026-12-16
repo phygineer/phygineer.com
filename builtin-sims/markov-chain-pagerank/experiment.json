@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "markov-chain-pagerank",
+  "name": "MAT-03",
+  "title": "Markov Chains & PageRank",
+  "category": "mathematics",
+  "summary": "Edit a directed graph of pages, release animated random surfers, adjust teleportation damping d, and watch the stationary distribution π converge.",
+  "icon": "graph",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": "πₜ₊₁ = πₜ·G,   PR(u) = (1−d)/N + d Σ PR(v)/L(v)",
+  "sort_order": 3,
+  "enabled": true
+}

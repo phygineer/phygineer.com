@@ -1,0 +1,1 @@
+Unit & Finance Calculator (phygineer.com TOO-11) uses no third-party libraries. All code is original to phygineer.com.

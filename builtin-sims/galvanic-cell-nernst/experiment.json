@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "galvanic-cell-nernst",
+  "name": "CHE-03",
+  "title": "Electrochemical Galvanic Cell",
+  "category": "chemistry",
+  "summary": "Watch electrons flow from anode to cathode, ions cross the salt bridge and electrode mass shift while you tune ion concentrations, temperature, load and internal resistance, and compare the Nernst EMF with the terminal voltage.",
+  "icon": "battery",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": "E_cell = E°_cell − (RT / nF) ln Q",
+  "sort_order": 3,
+  "enabled": true
+}

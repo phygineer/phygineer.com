@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <title>Snakes &amp; Ladders</title>
+    <style>
+      :root {
+        --bg: #070a0f;
+        --surface: #11161d;
+        --surface-2: #161c25;
+        --text: #e6edf3;
+        --muted: #8b949e;
+        --border: rgba(230, 237, 243, 0.12);
+        --accent: #22c55e;
+        --sky: #38bdf8;
+        --amber: #f59e0b;
+        --green: #22c55e;
+        --violet: #a855f7;
+        --danger: #ef4444;
+        --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color-scheme: dark;
+      }
+
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+      html, body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        overscroll-behavior: none;
+      }
+
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--sans);
+        font-size: 15px;
+        user-select: none;
+        -webkit-user-select: none;
+        touch-action: manipulation;
+      }
+
+      button, input {
+        font: inherit;
+        color: var(--text);
+        touch-action: manipulation;
+      }
+      button {
+        cursor: pointer;
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        min-height: 44px;
+      }
+      button:active { transform: scale(0.96); filter: brightness(1.25); }
+      button:disabled { opacity: 0.45; transform: none; filter: none; cursor: default; }
+      button:focus-visible, input:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      #app {
+        position: relative;
+        height: 100%;
+        max-width: 520px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+      }
+
+      /* Top bar */
+      .topbar {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        padding: 0.5rem 0.75rem;
+      }
+      .topbar .title {
+        flex: 1;
+        text-align: center;
+        font-size: 1.05rem;
+        font-weight: 650;
+        letter-spacing: -0.02em;
+        margin: 0;
+      }
+      .iconbtn {
+        width: 44px;
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        background: var(--surface);
+      }
+      .iconbtn svg { width: 21px; height: 21px; stroke: var(--muted); }
+      #btnSound[aria-pressed="true"] svg { stroke: var(--accent); }
+
+      /* Screens */
+      #screens { position: relative; flex: 1; min-height: 0; }
+      .screen {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        padding: 0.4rem 0.9rem 0.9rem;
+        opacity: 0;
+        transform: translateY(10px);
+        pointer-events: none;
+        transition: opacity 0.2s ease, transform 0.2s ease;
+      }
+      .screen.active {
+        opacity: 1;
+        transform: none;
+        pointer-events: auto;
+      }
+
+      /* Setup screen */
+      #screen-setup { overflow-y: auto; gap: 1rem; padding-bottom: 1.5rem; }
+      .lede { margin: 0; color: var(--muted); font-size: 0.92rem; line-height: 1.45; }
+
+      .fieldset { display: grid; gap: 0.4rem; }
+      .flabel {
+        font-size: 0.7rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .seg { display: flex; gap: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 4px; }
+      .seg button {
+        flex: 1;
+        min-height: 40px;
+        border: 0;
+        background: transparent;
+        border-radius: 8px;
+        color: var(--muted);
+        font-size: 0.88rem;
+        font-weight: 550;
+      }
+      .seg button[aria-pressed="true"] {
+        background: rgba(34, 197, 94, 0.16);
+        color: var(--accent);
+      }
+
+      .prow {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+      }
+      .prow .colordot {
+        flex: 0 0 auto;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        border: 2px solid rgba(7, 10, 15, 0.55);
+      }
+      .prow input[type="text"] {
+        flex: 1;
+        min-width: 0;
+        min-height: 44px;
+        padding: 0 0.55rem;
+        font-size: 0.9rem;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        user-select: text;
+        -webkit-user-select: text;
+      }
+      .prow .seg { flex: 0 0 118px; padding: 3px; }
+      .prow .seg button { font-size: 0.78rem; min-height: 38px; }
+
+      .switchrow {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.55rem 0.8rem;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        min-height: 44px;
+        cursor: pointer;
+      }
+      .switchrow input { position: absolute; opacity: 0; pointer-events: none; }
+      .switchrow .knob {
+        position: relative;
+        flex: 0 0 auto;
+        width: 42px;
+        height: 26px;
+        border-radius: 13px;
+        background: #232b36;
+        transition: background 0.15s ease;
+      }
+      .switchrow .knob::after {
+        content: "";
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: #8b949e;
+        transition: transform 0.15s ease, background 0.15s ease;
+      }
+      .switchrow input:checked + .knob { background: rgba(34, 197, 94, 0.5); }
+      .switchrow input:checked + .knob::after { transform: translateX(16px); background: #e6edf3; }
+      .switchrow input:focus-visible + .knob { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+      .primary {
+        margin-top: auto;
+        min-height: 50px;
+        border-radius: 14px;
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #05230f;
+        font-weight: 700;
+        font-size: 1rem;
+      }
+
+      /* Game screen */
+      #screen-game { padding-bottom: 0.6rem; gap: 0.15rem; }
+      .board-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+      .side-panel { flex: 0 0 auto; }
+      .players-bar {
+        flex: 0 0 auto;
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding-bottom: 2px;
+      }
+      .players-bar::-webkit-scrollbar { display: none; }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 9px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        background: var(--surface);
+        font-size: 0.78rem;
+        color: var(--muted);
+        white-space: nowrap;
+        transition: border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+      }
+      .chip.current {
+        border-color: var(--accent);
+        color: var(--text);
+        box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.35);
+      }
+      .chip .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+      .chip .pos { font-variant-numeric: tabular-nums; opacity: 0.8; }
+
+      .board-box {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 6px 2px 4px;
+      }
+      #board {
+        display: block;
+        border-radius: 10px;
+        background: var(--surface);
+        touch-action: manipulation;
+      }
+
+      .play-row {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        min-height: 88px;
+      }
+      .turn-info { flex: 1; min-width: 0; }
+      .status { font-weight: 650; font-size: 0.98rem; }
+      .status .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 7px; vertical-align: -1px; }
+      .logline {
+        margin-top: 4px;
+        font-size: 0.84rem;
+        color: var(--muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .dicebtn {
+        flex: 0 0 auto;
+        width: 84px;
+        height: 84px;
+        display: grid;
+        place-items: center;
+        border-radius: 20px;
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+      }
+      .dicebtn svg { width: 56px; height: 56px; }
+      .dicebtn:not(:disabled):active { transform: scale(0.93) rotate(-3deg); }
+
+      /* Result overlay */
+      #overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 5;
+        display: grid;
+        place-items: center;
+        padding: 1.25rem;
+        background: rgba(4, 6, 10, 0.72);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.22s ease;
+      }
+      #overlay.show { opacity: 1; pointer-events: auto; }
+      .result-card {
+        width: 100%;
+        max-width: 340px;
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        padding: 1.4rem 1.3rem 1.2rem;
+        transform: translateY(16px) scale(0.97);
+        transition: transform 0.22s ease;
+      }
+      #overlay.show .result-card { transform: none; }
+      .result-card h2 { margin: 0 0 0.2rem; font-size: 1.35rem; }
+      .result-card .sub { margin: 0 0 0.9rem; color: var(--muted); font-size: 0.88rem; }
+      .ranks { list-style: none; margin: 0 0 1.1rem; padding: 0; display: grid; gap: 6px; }
+      .ranks li {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 9px 11px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        font-size: 0.9rem;
+      }
+      .ranks li .medal { width: 20px; color: var(--muted); font-weight: 650; }
+      .ranks li .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; }
+      .ranks li .who { flex: 1; }
+      .ranks li .sq { color: var(--muted); font-variant-numeric: tabular-nums; }
+      .ranks li.winner { border-color: rgba(34, 197, 94, 0.5); }
+      .result-actions { display: grid; gap: 8px; }
+
+      /* Board artwork */
+      #board text { font-family: var(--sans); }
+      .token-ring { opacity: 0; transition: opacity 0.25s ease; }
+      .token.current .token-ring { opacity: 1; }
+
+      /* Dice tumble */
+      @keyframes tumble {
+        0% { transform: rotate(0deg) scale(1); }
+        30% { transform: rotate(-14deg) scale(1.08); }
+        60% { transform: rotate(11deg) scale(1.05); }
+        100% { transform: rotate(0deg) scale(1); }
+      }
+      .dicebtn.tumbling svg { animation: tumble 0.12s linear infinite; }
+      @media (prefers-reduced-motion: reduce) {
+        .screen, #overlay, .result-card, .chip, .switchrow .knob { transition-duration: 0.05s; }
+        .dicebtn.tumbling svg { animation: none; }
+      }
+
+      /* Landscape: board beside the controls */
+      @media (min-width: 720px) and (min-height: 500px) {
+        #screen-game { flex-direction: row; gap: 1.25rem; }
+        #screen-game .board-wrap { flex: 1; min-width: 0; }
+        #screen-game .side-panel { flex: 0 0 240px; display: flex; flex-direction: column; justify-content: flex-end; }
+        #screen-game .play-row { flex-direction: column-reverse; align-items: center; gap: 0.4rem; }
+        #screen-game .turn-info { width: 100%; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <button id="btnMenu" class="iconbtn" aria-label="Back to the menu">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 18 9 12l6-6" />
+          </svg>
+        </button>
+        <h1 class="title">Snakes &amp; Ladders</h1>
+        <button id="btnSound" class="iconbtn" aria-pressed="false" aria-label="Toggle sound">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5 6 9H2v6h4l5 4z" />
+            <path id="soundWaves" d="M15.5 8.5a5 5 0 0 1 0 7" />
+          </svg>
+        </button>
+      </header>
+
+      <main id="screens">
+        <!-- Setup -->
+        <section id="screen-setup" class="screen active" aria-label="Game setup">
+          <p class="lede">Climb the ladders, slide down the snakes. First to 100 wins.</p>
+          <div class="fieldset">
+            <span class="flabel">Players</span>
+            <div class="seg" id="segCount" role="group" aria-label="Number of players"></div>
+          </div>
+          <div id="prows" style="display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.55rem;"></div>
+          <div class="fieldset">
+            <span class="flabel">Board</span>
+            <div class="seg" id="segBoard">
+              <button type="button" aria-pressed="true">Classic</button>
+              <button type="button" aria-pressed="false">Random</button>
+            </div>
+          </div>
+          <label class="switchrow">
+            <span>Exact roll to finish</span>
+            <input id="ckExact" type="checkbox" checked />
+            <span class="knob"></span>
+          </label>
+          <label class="switchrow">
+            <span>Six rolls again</span>
+            <input id="ckSix" type="checkbox" checked />
+            <span class="knob"></span>
+          </label>
+          <button id="btnStart" class="primary">Start game</button>
+        </section>
+
+        <!-- Game -->
+        <section id="screen-game" class="screen" aria-label="Game">
+          <div class="board-wrap">
+            <div class="players-bar" id="chips"></div>
+            <div class="board-box">
+              <svg id="board" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Snakes and ladders board"></svg>
+            </div>
+          </div>
+          <div class="side-panel">
+            <div class="play-row">
+              <div class="turn-info">
+                <div id="status" class="status" aria-live="polite"></div>
+                <div id="log" class="logline"></div>
+              </div>
+              <button id="btnRoll" class="dicebtn" aria-label="Roll the dice">
+                <svg id="dice" viewBox="0 0 46 46" aria-hidden="true"></svg>
+              </button>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- Result -->
+      <div id="overlay" aria-live="polite">
+        <div class="result-card" role="dialog" aria-modal="true" aria-label="Game result">
+          <h2 id="resultTitle"></h2>
+          <p class="sub" id="resultSub"></p>
+          <ol class="ranks" id="ranks"></ol>
+          <div class="result-actions">
+            <button id="btnAgain" class="primary">Play again</button>
+            <button id="btnToMenu">Menu</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="rules.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

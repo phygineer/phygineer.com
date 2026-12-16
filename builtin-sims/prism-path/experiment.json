@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "prism-path",
+  "name": "GAM-03",
+  "title": "Prism Path",
+  "category": "games",
+  "summary": "Route violet, cyan and amber laser light through five optical puzzles. Tap, drag or use the touch pad to move and rotate double-sided mirrors until every matching photogate lights.",
+  "icon": "gamepad",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": "r = d − 2(d·n)n,   θᵢ = θᵣ",
+  "sort_order": 3,
+  "enabled": true
+}

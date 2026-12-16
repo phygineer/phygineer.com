@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "jigsaw-studio",
+  "name": "GAM-05",
+  "title": "Jigsaw Studio",
+  "category": "games",
+  "summary": "Turn any image into a hands-on jigsaw. Choose square, interlocking, or hybrid pieces, then drag and snap matching neighbors together across six to forty-eight pieces.",
+  "icon": "gamepad",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 5,
+  "enabled": true
+}

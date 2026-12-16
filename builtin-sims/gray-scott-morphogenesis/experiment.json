@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "gray-scott-morphogenesis",
+  "name": "BIO-02",
+  "title": "Reaction–Diffusion Morphogenesis",
+  "category": "biology",
+  "summary": "Paint chemical seeds directly onto a Gray–Scott reaction–diffusion canvas to grow Turing spots, coral stripes, and dividing cell-like solitons.",
+  "icon": "dna",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": "∂u/∂t = D_u∇²u − uv² + F(1−u),   ∂v/∂t = D_v∇²v + uv² − (F+k)v",
+  "sort_order": 2,
+  "enabled": true
+}

@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "ohms-law-led-circuit",
+  "name": "ELE-01",
+  "title": "Ohm's Law & LED Circuit Lab",
+  "category": "electronics",
+  "summary": "Set the supply voltage, an E12 series resistor and the LED colour, and watch the operating point land where the LED's exponential I–V curve meets the resistor's load line. Includes resistor and LED power, a 15 mA resistor suggestion, burnout above 30 mA, and a voltage divider with an optional load.",
+  "icon": "bulb",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": "V_s = I·R + V_LED(I),   P = I²·R,   V_out = V_s·(R₂‖R_L)/(R₁ + R₂‖R_L)",
+  "sort_order": 1,
+  "enabled": true
+}

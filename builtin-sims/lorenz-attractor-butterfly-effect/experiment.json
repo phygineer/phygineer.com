@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "lorenz-attractor-butterfly-effect",
+  "name": "MAT-04",
+  "title": "Lorenz Attractor — Butterfly Effect",
+  "category": "mathematics",
+  "summary": "Three sibling trajectories launched 10⁻³ apart. Drag to rotate, live-tune σ, ρ, β, and watch deterministic chaos tear them apart — with a divergence gauge and Lyapunov-exponent estimate.",
+  "icon": "infinity",
+  "status": "draft",
+  "difficulty": "intermediate",
+  "equation": "ẋ = σ(y−x), ẏ = x(ρ−z)−y, ż = xy−βz",
+  "sort_order": 0,
+  "enabled": true
+}

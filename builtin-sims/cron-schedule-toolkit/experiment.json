@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "cron-schedule-toolkit",
+  "name": "TOO-05",
+  "title": "Cron & Schedule Toolkit",
+  "category": "tools",
+  "summary": "Build and parse cron expressions (5 or 6 fields), read them in plain English, preview the next runs in any time zone with daylight-saving handling, and convert durations and rates.",
+  "icon": "clock",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": "* * * * *  (min · hour · dom · mon · dow)",
+  "sort_order": 5,
+  "enabled": true
+}

@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <title>Cups &amp; Ball</title>
+    <style>
+      :root {
+        --bg: #070a0f;
+        --surface: #11161d;
+        --surface-2: #161c25;
+        --text: #e6edf3;
+        --muted: #8b949e;
+        --border: rgba(230, 237, 243, 0.12);
+        --accent: #22c55e;
+        --danger: #ef4444;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        color-scheme: dark;
+      }
+
+      * { box-sizing: border-box; }
+
+      html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        -webkit-tap-highlight-color: transparent;
+        -webkit-touch-callout: none;
+        user-select: none;
+        -webkit-user-select: none;
+        touch-action: manipulation;
+      }
+
+      button {
+        font: inherit;
+        color: var(--text);
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      button:active { transform: translateY(1px); }
+      button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+      /* ---------- screens ---------- */
+      .screen {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        padding-top: env(safe-area-inset-top);
+        padding-bottom: env(safe-area-inset-bottom);
+        transition: opacity 0.2s ease;
+      }
+      .screen.off {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transition: opacity 0.2s ease, visibility 0s 0.2s;
+      }
+
+      /* ---------- menu ---------- */
+      #menu { align-items: center; justify-content: center; padding: 24px; }
+      .menu-card { width: min(380px, 100%); display: grid; gap: 12px; }
+      .menu-card h1 { margin: 2px 0 0; text-align: center; font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
+      .tagline { margin: 0 0 6px; text-align: center; color: var(--muted); font-size: 14px; line-height: 1.5; }
+      .big { min-height: 52px; width: 100%; font-size: 16px; font-weight: 600; }
+      .big small { display: block; font-size: 11px; font-weight: 400; opacity: 0.7; }
+      .primary { background: var(--accent); border-color: var(--accent); color: #04180a; }
+      .primary:active { filter: brightness(0.88); }
+      .ghost { background: transparent; min-height: 44px; }
+      .howto { margin: 4px 0 0; text-align: center; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+
+      .logo { position: relative; width: 96px; height: 74px; margin: 0 auto; }
+      .logo-cup {
+        position: absolute;
+        right: 6px;
+        bottom: 0;
+        width: 52px;
+        height: 62px;
+        clip-path: polygon(16% 0, 84% 0, 96% 100%, 4% 100%);
+        background: linear-gradient(90deg, #9c3527, #d3543f 55%, #ef8268 62%, #c8503c);
+        transform: rotate(7deg);
+      }
+      .logo-ball {
+        position: absolute;
+        left: 12px;
+        bottom: 5px;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 35% 30%, #ffe8a3, #f2b53c 55%, #a97817);
+        box-shadow: 0 3px 6px rgba(0, 0, 0, 0.5);
+      }
+
+      /* ---------- game ---------- */
+      #hud {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px;
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+      }
+      .hud-btn {
+        flex: 0 0 auto;
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0;
+        font-size: 16px;
+        border-radius: 999px;
+        white-space: nowrap;
+      }
+      #hud .icon { font-size: 20px; }
+      #chips { display: flex; align-items: center; gap: 4px; margin: 0 auto; min-width: 0; }
+      .chip {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 7px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        background: var(--surface-2);
+        font-family: var(--mono);
+        font-size: 10px;
+        white-space: nowrap;
+      }
+      .chip.lives { gap: 4px; }
+      .chip.lives i {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--danger);
+        transition: opacity 0.2s;
+      }
+      .chip.lives i.lost { opacity: 0.22; }
+
+      #stage { flex: 1; min-height: 0; position: relative; }
+      #board {
+        position: relative;
+        overflow: hidden;
+        width: min(100%, 560px);
+        height: 100%;
+        margin: 0 auto;
+        background: radial-gradient(120% 90% at 50% 15%, #0d1220 0%, var(--bg) 78%);
+      }
+      #table {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        top: 55%; /* the exact line is set from measure() so it sits under the cups */
+        background: linear-gradient(180deg, #151c28, #0b0f16);
+        border-top: 1px solid rgba(230, 237, 243, 0.09);
+      }
+
+      .cup {
+        position: absolute;
+        left: 0;
+        top: 0;
+        padding: 0;
+        background: transparent;
+        border: 0;
+        will-change: transform;
+      }
+      .cup.ready { cursor: pointer; }
+      .cup:focus-visible { outline-offset: 6px; border-radius: 12px; }
+      .cup-shadow {
+        position: absolute;
+        left: 4%;
+        right: 4%;
+        bottom: -7px;
+        height: 12px;
+        border-radius: 50%;
+        background: radial-gradient(50% 50% at 50% 50%, rgba(0, 0, 0, 0.5), transparent 70%);
+        transition: opacity 0.25s;
+      }
+      .cup.lifted .cup-shadow { opacity: 0; }
+      .cup-body {
+        position: absolute;
+        inset: 0;
+        clip-path: polygon(16% 0, 84% 0, 96% 100%, 4% 100%);
+        background: linear-gradient(90deg, #9c3527, #d3543f 55%, #ef8268 62%, #c8503c);
+        transition: filter 0.15s;
+      }
+      .cup-body::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, 0.2));
+      }
+      .cup.ready:hover .cup-body { filter: brightness(1.1); }
+      .cup:active .cup-body { filter: brightness(1.22); }
+      .cup-rim {
+        position: absolute;
+        left: -4%;
+        right: -4%;
+        bottom: -4%;
+        height: 12%;
+        border-radius: 50%;
+        background: linear-gradient(180deg, #8d3125, #5f1d15);
+      }
+
+      #ball {
+        position: absolute;
+        left: 0;
+        top: 0;
+        z-index: 1;
+        opacity: 0;
+        transition: opacity 0.18s;
+        will-change: transform;
+      }
+      #ball i {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        background: radial-gradient(circle at 35% 30%, #ffe8a3, #f2b53c 55%, #a97817);
+        box-shadow: 0 3px 6px rgba(0, 0, 0, 0.55), inset 0 -2px 4px rgba(0, 0, 0, 0.25);
+      }
+      #ball i.pop { animation: pop 0.45s ease; }
+      @keyframes pop {
+        0% { transform: scale(0.4); }
+        55% { transform: scale(1.25); }
+        100% { transform: scale(1); }
+      }
+
+      #status {
+        margin: 0;
+        min-height: 1.4em;
+        padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+        text-align: center;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      #status[data-tone="good"] { color: var(--accent); }
+      #status[data-tone="bad"] { color: var(--danger); }
+
+      /* ---------- result ---------- */
+      #result { align-items: center; justify-content: center; padding: 24px; }
+      .result-card {
+        width: min(340px, 100%);
+        padding: 28px 22px;
+        text-align: center;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-top: 2px solid var(--accent);
+        border-radius: 14px;
+        display: grid;
+        gap: 14px;
+      }
+      .result-card h2 { margin: 0; font-size: 24px; letter-spacing: -0.02em; }
+      .result-card dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }
+      .result-card dt { font-family: var(--mono); font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+      .result-card dd { margin: 4px 0 0; font-family: var(--mono); font-size: 22px; }
+
+      @media (min-width: 700px) {
+        #stage { padding-bottom: 12px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * { transition-duration: 0.05s !important; animation-duration: 0.05s !important; }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Menu -->
+    <div id="menu" class="screen" role="group" aria-label="Menu">
+      <div class="menu-card">
+        <div class="logo" aria-hidden="true"><span class="logo-ball"></span><span class="logo-cup"></span></div>
+        <h1>Cups &amp; Ball</h1>
+        <p class="tagline">Watch the ball go under a cup, follow the shuffle, then tap where it hides.</p>
+        <button id="btn-easy" class="primary big" type="button">Play · Easy</button>
+        <button id="btn-hard" class="big" type="button">Play · Hard<small>starts at level 5</small></button>
+        <button id="btn-sound-menu" class="ghost big" type="button" aria-pressed="false">Sound on</button>
+        <p class="howto">Three lives per game. Each level adds cups, swaps and speed — from level 5 some cups lift without swapping.</p>
+      </div>
+    </div>
+
+    <!-- Game -->
+    <div id="game" class="screen off">
+      <header id="hud">
+        <button id="btn-menu" class="hud-btn icon" type="button" aria-label="Menu">‹</button>
+        <div id="chips" aria-label="Game status">
+          <span class="chip" id="chip-level">Lv 1</span>
+          <span class="chip" id="chip-score">Score 0</span>
+          <span class="chip" id="chip-streak">Streak 0</span>
+          <span class="chip lives" id="chip-lives"><i></i><i></i><i></i></span>
+        </div>
+        <button id="btn-sound-hud" class="hud-btn icon" type="button" aria-label="Toggle sound" aria-pressed="false">🔊</button>
+      </header>
+      <div id="stage">
+        <div id="board" aria-label="Cups on a table. Tap a cup to guess where the ball is.">
+          <div id="table" aria-hidden="true"></div>
+          <div id="ball" aria-hidden="true"><i></i></div>
+        </div>
+      </div>
+      <p id="status" role="status" aria-live="polite"></p>
+    </div>
+
+    <!-- Result -->
+    <div id="result" class="screen off" role="dialog" aria-modal="true" aria-labelledby="result-title">
+      <div class="result-card">
+        <h2 id="result-title">Game over</h2>
+        <dl>
+          <div><dt>Score</dt><dd id="res-score">0</dd></div>
+          <div><dt>Best streak</dt><dd id="res-streak">0</dd></div>
+          <div><dt>Level</dt><dd id="res-level">1</dd></div>
+        </dl>
+        <button id="btn-again" class="primary big" type="button">Play again</button>
+        <button id="btn-result-menu" class="ghost" type="button">Menu</button>
+      </div>
+    </div>
+
+    <script src="rules.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

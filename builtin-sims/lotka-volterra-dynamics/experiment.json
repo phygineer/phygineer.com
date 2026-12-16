@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "lotka-volterra-dynamics",
+  "name": "BIO-01",
+  "title": "Predator–Prey Population Cycles",
+  "category": "biology",
+  "summary": "Rabbits and foxes in the Lotka–Volterra model. Tune birth, predation and death rates, add a carrying capacity, compare the measured cycle period with theory, and tap the phase plane to start from a new population.",
+  "icon": "leaf",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": "dx/dt = αx(1 − x/K) − βxy,  dy/dt = δxy − γy",
+  "sort_order": 1,
+  "enabled": true
+}

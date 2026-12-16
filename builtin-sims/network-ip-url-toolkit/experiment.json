@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "network-ip-url-toolkit",
+  "name": "TOO-06",
+  "title": "Network, IP & URL Toolkit",
+  "category": "tools",
+  "summary": "Calculate IPv4 and IPv6 subnets with a tap-to-flip bit view, split networks, check overlap, turn address ranges into CIDR blocks, edit URL query parameters, and look up HTTP status codes and ports.",
+  "icon": "network",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": "IPv4/CIDR · 2^(32−n) − 2 hosts · IPv6 · URL",
+  "sort_order": 6,
+  "enabled": true
+}

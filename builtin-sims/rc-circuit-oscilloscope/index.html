@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>RC Circuit &amp; Live Oscilloscope</title>
+<style>
+:root{--bg:#070a0f;--s1:#11161d;--s2:#18202b;--tx:#e6edf3;--mu:#8b949e;--bd:rgba(230,237,243,.13);--ac:#f97316;--c1:#38bdf8;--c2:#f59e0b;--c3:#22c55e;--c4:#a855f7;--c5:#ef4444;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color-scheme:dark}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:hidden}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem .75rem;padding:.6rem .85rem;border-bottom:1px solid var(--bd)}
+h1{margin:0;font-size:1rem;font-weight:650}.k{font:600 .68rem var(--mono);color:var(--ac);letter-spacing:.05em}
+.acts{display:flex;flex-wrap:wrap;gap:.4rem}
+button,select{font:600 .8rem var(--mono);color:var(--tx);background:var(--s2);border:1px solid var(--bd);border-radius:8px;padding:.45rem .75rem;min-height:40px}
+button{cursor:pointer;touch-action:manipulation}button.on{background:var(--ac);border-color:var(--ac);color:#111}
+@media(hover:hover){button:hover{border-color:var(--ac)}}
+.lay{display:grid;grid-template-columns:minmax(0,1fr) 330px;align-items:start}
+.stage{position:sticky;top:0;height:calc(100vh - 60px);min-height:340px}
+.stage canvas{display:block;width:100%;height:100%;touch-action:pan-y}
+.side{padding:.85rem;display:grid;gap:.9rem;border-left:1px solid var(--bd);background:var(--s1);min-height:calc(100vh - 60px);align-content:start}
+.ctl{display:grid;gap:.15rem}.ctl label{display:flex;justify-content:space-between;gap:.5rem;font:.74rem var(--mono);color:var(--mu)}.ctl output{color:var(--tx)}
+input[type=range]{width:100%;height:34px;margin:0;accent-color:var(--ac)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:.3rem}
+dl.ro{display:grid;grid-template-columns:auto 1fr;gap:.3rem .8rem;margin:0;padding:.7rem;border-radius:10px;background:var(--s2);font:.76rem var(--mono)}
+dl.ro dt{color:var(--mu)}dl.ro dd{margin:0;text-align:right}
+details{border:1px solid var(--bd);border-radius:10px;padding:.55rem .7rem;background:var(--s2)}summary{cursor:pointer;font:600 .76rem var(--mono);color:var(--mu);min-height:28px;display:flex;align-items:center}
+.note{margin:.45rem 0 0;font-size:.82rem;line-height:1.55;color:var(--mu)}.note b{color:var(--tx)}.eq{font-family:var(--mono);color:var(--tx);white-space:nowrap}
+.lbl{font:600 .7rem var(--mono);color:var(--mu);letter-spacing:.05em;text-transform:uppercase}
+@media(max-width:760px){.lay{grid-template-columns:1fr}.stage{position:relative;height:64vh;min-height:300px;max-height:560px}.side{border-left:0;border-top:1px solid var(--bd);min-height:0}}
+</style>
+</head>
+<body>
+<header>
+  <div><div class="k">ELE-02 · ELECTRONICS</div><h1>RC Circuit &amp; Live Oscilloscope</h1></div>
+  <div class="acts"><button id="sw" class="on">Switch: charge</button><button id="pause">Pause</button><button id="clr">Clear</button></div>
+</header>
+<div class="lay">
+  <div class="stage"><canvas id="cv" aria-label="Oscilloscope traces"></canvas></div>
+  <aside class="side">
+    <div class="ctl"><span class="lbl">Input</span><div class="seg"><button data-m="dc" class="on">DC switch</button><button data-m="sq">Square</button><button data-m="sine">Sine</button></div></div>
+    <div class="ctl"><span class="lbl">Output taken across</span><div class="seg"><button data-o="C" class="on">C (low-pass)</button><button data-o="R">R (high-pass)</button></div></div>
+    <div class="ctl"><label for="r">Resistance R<output id="rO"></output></label><input id="r" type="range" min="0" max="36" step="1" value="24"></div>
+    <div class="ctl"><label for="c">Capacitance C<output id="cO"></output></label><input id="c" type="range" min="0" max="30" step="1" value="28"></div>
+    <div class="ctl"><label for="v">Source amplitude V<sub>s</sub><output id="vO"></output></label><input id="v" type="range" min="1" max="12" step="0.5" value="5"></div>
+    <div class="ctl" id="fG" hidden><label for="f">Frequency f<output id="fO"></output></label><input id="f" type="range" min="0" max="60" step="1" value="8"></div>
+    <dl class="ro" id="ro"></dl>
+    <details open><summary>How an RC circuit behaves</summary><div class="note">
+      The capacitor current is <span class="eq">I = (V<sub>in</sub> − V<sub>C</sub>)/R</span>, so it charges fast when far from the input and slows as it gets close. That gives the exponential <span class="eq">V<sub>C</sub>(t) = V<sub>s</sub>(1 − e<sup>−t/τ</sup>)</span> with time constant <span class="eq">τ = R·C</span>: 63.2% after 1τ, 86.5% after 2τ, 99.3% after 5τ.<br><br>
+      For a sine input the capacitor voltage is a <b>low-pass</b> output: gain <span class="eq">|H| = 1/√(1+(f/f<sub>c</sub>)²)</span> and phase <span class="eq">φ = −arctan(f/f<sub>c</sub>)</span>, with cutoff <span class="eq">f<sub>c</sub> = 1/(2πRC)</span> where the gain is 0.707 (−3 dB). The resistor voltage is the matching <b>high-pass</b> output.<br><br>
+      The trace runs in slow motion when τ is short; the time scale is shown on the screen.</div></details>
+  </aside>
+</div>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const E12=[1,1.2,1.5,1.8,2.2,2.7,3.3,3.9,4.7,5.6,6.8,8.2],E6=[1,1.5,2.2,3.3,4.7,6.8];
+const Rv=i=>E12[i%12]*Math.pow(10,2+Math.floor(i/12));          // 100 Ω … 100 kΩ
+const Cv=i=>E6[i%6]*Math.pow(10,-9+Math.floor(i/6));             // 1 nF … 1000 µF
+const Fv=i=>Math.pow(10,-1+i/15);                                  // 0.1 Hz … 1 kHz (log)
+const fR=r=>r>=1e3?(+(r/1e3).toFixed(2))+' kΩ':(+r.toFixed(1))+' Ω';
+const fC=c=>c>=1e-6?(+(c*1e6).toPrecision(3))+' µF':(+(c*1e9).toPrecision(3))+' nF';
+const fT=s=>s>=1?(+s.toPrecision(3))+' s':s>=1e-3?(+(s*1e3).toPrecision(3))+' ms':(+(s*1e6).toPrecision(3))+' µs';
+const fF=f=>f>=1e3?(+(f/1e3).toPrecision(3))+' kHz':(+f.toPrecision(3))+' Hz';
+const fI=a=>Math.abs(a)>=1e-3?(a*1e3).toFixed(2)+' mA':(a*1e6).toFixed(1)+' µA';
+let swT=0,mode='dc',out='C',charging=true,paused=false,vc=0,simT=0,hist=[],lastSpan=0;
+function P(){const R=Rv(+$('r').value),C=Cv(+$('c').value),V=+$('v').value,f=Fv(+$('f').value),tau=R*C,fc=1/(2*Math.PI*tau);
+  const span=mode==='dc'?6*tau:3/f; return{R,C,V,f,tau,fc,span}}
+function vin(t,p){if(mode==='dc')return charging?p.V:0;const ph=(t*p.f)%1;if(mode==='sq')return ph<0.5?p.V:0;return p.V*Math.sin(2*Math.PI*p.f*t)}
+function ui(){const p=P();$('rO').textContent=fR(p.R);$('cO').textContent=fC(p.C);$('vO').textContent=p.V.toFixed(1)+' V';$('fO').textContent=fF(p.f);
+  $('fG').hidden=mode==='dc';$('sw').hidden=mode!=='dc';
+  if(Math.abs(p.span-lastSpan)/p.span>0.01){hist=[];lastSpan=p.span}
+}
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;document.querySelectorAll('[data-m]').forEach(x=>x.classList.toggle('on',x===b));hist=[];lastSpan=0;swT=simT;ui()});
+document.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{out=b.dataset.o;document.querySelectorAll('[data-o]').forEach(x=>x.classList.toggle('on',x===b))});
+$('sw').onclick=()=>{charging=!charging;swT=simT;$('sw').textContent='Switch: '+(charging?'charge':'discharge');$('sw').classList.toggle('on',charging)};
+$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Play':'Pause'};
+$('clr').onclick=()=>{hist=[]};
+['r','c','v','f'].forEach(id=>$(id).addEventListener('input',ui));
+// Exact step for constant input over h: vc → vin + (vc − vin)·e^(−h/τ). Sine uses many small sub-steps with the midpoint input.
+function step(h,p){const n=Math.max(1,Math.ceil(h/(p.span/2000)));const dh=h/n,k=Math.exp(-dh/p.tau);
+  for(let i=0;i<n;i++){const u=vin(simT+dh/2,p);vc=u+(vc-u)*k;simT+=dh;}}
+const cv=$('cv'),ctx=cv.getContext('2d');let W=1,H=1;
+function size(){const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;W=Math.max(1,r.width||cv.clientWidth||600);H=Math.max(1,r.height||360);cv.width=Math.round(W*d);cv.height=Math.round(H*d);ctx.setTransform(d,0,0,d,0,0)}
+if(window.ResizeObserver)new ResizeObserver(size).observe(cv);window.addEventListener('resize',size);size();
+function txt(s,x,y,al,col,sz){ctx.fillStyle=col||'#e6edf3';ctx.font=(sz||11)+'px ui-monospace,Menlo,monospace';ctx.textAlign=al||'left';ctx.fillText(s,x,y)}
+let meas={amp:0,lag:NaN};
+function measure(p){ // sine steady state: amplitude of output and phase lag from last full period of samples
+  if(mode!=='sine'||hist.length<50)return;const T=1/p.f,t1=hist[hist.length-1].t,pts=hist.filter(h=>h.t>t1-T);if(!pts.length||t1-pts[0].t<0.95*T)return;
+  let mx=-1e9,mn=1e9,tm=0,ti=0,mxi=-1e9;for(const h of pts){const o=out==='C'?h.vc:h.vin-h.vc;if(o>mx){mx=o;tm=h.t}if(o<mn)mn=o;if(h.vin>mxi){mxi=h.vin;ti=h.t}}
+  meas.amp=(mx-mn)/2;let lag=((tm-ti)/T)*360;lag=((lag%360)+540)%360-180;meas.lag=lag}
+function readout(p){const vr=vin(simT,p)-vc,I=vr/p.R,ratio=p.f/p.fc;
+  const H=out==='C'?1/Math.sqrt(1+ratio*ratio):ratio/Math.sqrt(1+ratio*ratio),ph=out==='C'?-Math.atan(ratio)*180/Math.PI:90-Math.atan(ratio)*180/Math.PI;
+  const rows=[['τ = R·C',fT(p.tau)],['Cutoff f_c',fF(p.fc)],['V_C now',vc.toFixed(3)+' V'],['V_R now',vr.toFixed(3)+' V'],['Current I',fI(I)]];
+  if(mode==='dc')rows.push(['Elapsed in τ',((simT-swT)/p.tau).toFixed(2)+' τ']);
+  if(mode==='sine'){rows.push(['Theory |H|',H.toFixed(3)+' ('+(20*Math.log10(H)).toFixed(1)+' dB)'],['Theory phase',ph.toFixed(1)+'°'],['Measured gain',meas.amp?(meas.amp/p.V).toFixed(3):'…'],['Measured phase',isNaN(meas.lag)?'…':(-meas.lag).toFixed(1)+'°'])}
+  if(mode==='sq')rows.push(['Half-period / τ',(0.5/p.f/p.tau).toFixed(2)]);
+  $('ro').innerHTML=rows.map(r=>'<dt>'+r[0]+'</dt><dd>'+r[1]+'</dd>').join('')}
+function draw(p){
+  ctx.clearRect(0,0,W,H);const L=44,R=W-12,T=30,B=H-34,pw=R-L,ph=B-T;
+  ctx.fillStyle='#0b1118';ctx.fillRect(L,T,pw,ph);ctx.strokeStyle='rgba(230,237,243,.08)';ctx.lineWidth=1;ctx.beginPath();
+  for(let i=0;i<=10;i++){const x=L+pw*i/10;ctx.moveTo(x,T);ctx.lineTo(x,B)}for(let j=0;j<=8;j++){const y=T+ph*j/8;ctx.moveTo(L,y);ctx.lineTo(R,y)}ctx.stroke();
+  const vmax=p.V*1.1,vmin=mode==='sine'?-p.V*1.1:(out==='R'?-p.V*1.1:-p.V*0.1);
+  const Y=v=>B-(v-vmin)/(vmax-vmin)*ph,t1=hist.length?hist[hist.length-1].t:0,t0=t1-p.span,X=t=>L+(t-t0)/p.span*pw;
+  ctx.strokeStyle='rgba(230,237,243,.3)';ctx.beginPath();ctx.moveTo(L,Y(0));ctx.lineTo(R,Y(0));ctx.stroke();
+  if(mode==='dc'){ctx.setLineDash([4,4]);ctx.strokeStyle='rgba(34,197,94,.45)';ctx.beginPath();ctx.moveTo(L,Y(0.632*p.V));ctx.lineTo(R,Y(0.632*p.V));ctx.stroke();ctx.setLineDash([]);txt('63.2%',R-4,Y(0.632*p.V)-4,'right','#22c55e',10)}
+  if(mode==='sine'&&out==='C'){const a=p.V/Math.sqrt(1+(p.f/p.fc)**2);ctx.setLineDash([3,5]);ctx.strokeStyle='rgba(56,189,248,.4)';ctx.beginPath();ctx.moveTo(L,Y(a));ctx.lineTo(R,Y(a));ctx.moveTo(L,Y(-a));ctx.lineTo(R,Y(-a));ctx.stroke();ctx.setLineDash([])}
+  const tr=(fn,col,w)=>{ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();let st=false;for(const h of hist){if(h.t<t0)continue;const x=X(h.t),y=Y(fn(h));st?ctx.lineTo(x,y):ctx.moveTo(x,y);st=true}ctx.stroke()};
+    tr(h=>h.vin,'rgba(245,158,11,.85)',1.5);
+  tr(h=>(h.vin-h.vc)*0.5,'rgba(168,85,247,.85)',1.3);
+  tr(h=>out==='C'?h.vc:h.vin-h.vc,'#38bdf8',2.4);
+  for(let j=0;j<=4;j++){const v=vmin+(vmax-vmin)*j/4;txt(v.toFixed(1),L-4,Y(v)+3,'right','#8b949e',10)}
+  txt('time/div '+fT(p.span/10),L,B+14,'left','#8b949e',10);
+  const sp=4/p.span;txt(sp>1.5?('slow motion ×'+Math.round(sp).toLocaleString()):sp<0.67?('fast-forward ×'+(1/sp).toFixed(1)):'about real time',R,B+14,'right','#8b949e',10);
+  let x=L;[['V_in','#f59e0b'],[out==='C'?'V_C (out)':'V_R (out)','#38bdf8'],['I×R/2','#a855f7']].forEach(([s,c])=>{ctx.fillStyle=c;ctx.fillRect(x,12,10,3);txt(s,x+14,17,'left',c,10);x+=ctx.measureText(s).width+30});
+  if(mode==='dc'){txt(charging?'charging toward V_s':'discharging toward 0 V',R,17,'right','#8b949e',10)}
+}
+let last=performance.now(),acc=0;
+function frame(n){const real=Math.min(0.05,(n-last)/1000);last=n;const p=P();
+  if(!paused){const h=real*p.span/4; // 4 real seconds per screen
+    const k=8;for(let i=0;i<k;i++){step(h/k,p);hist.push({t:simT,vin:vin(simT,p),vc});}
+    const cut=simT-p.span*1.05;while(hist.length&&hist[0].t<cut)hist.shift();measure(p)}
+  draw(p);readout(p);requestAnimationFrame(frame)}
+ui();requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

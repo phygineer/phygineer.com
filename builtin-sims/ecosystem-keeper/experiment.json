@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "ecosystem-keeper",
+  "name": "GAM-04",
+  "title": "Ecosystem Keeper",
+  "category": "games",
+  "summary": "Balance vegetation, grazers and predators through changing seasons in a three-level food-chain model. Spend limited care points on rewilding and habitat restoration so all three populations finish winter at or above their recovery targets.",
+  "icon": "gamepad",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": "Ṙ = rR(1 − R/K) − cRH/(R + h)",
+  "sort_order": 4,
+  "enabled": true
+}

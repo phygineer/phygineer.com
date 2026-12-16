@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Graph Sniper</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5" stroke="currentColor" stroke-width="2"/></svg>
+        </span>
+        <div>
+          <h1>Graph Sniper</h1>
+          <p class="tagline">Tune the function. Hit every target in one shot.</p>
+        </div>
+      </div>
+      <div class="hud">
+        <div class="hud-item"><span class="hud-label">Range</span><span id="hudLevel" class="hud-value">1 / 8</span></div>
+        <div class="hud-item"><span class="hud-label">Shots</span><span id="hudShots" class="hud-value">0</span></div>
+        <div class="hud-item"><span class="hud-label">Stars</span><span id="hudStars" class="hud-value">0 / 24</span></div>
+        <button id="menuBtn" class="btn ghost" type="button">Ranges</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="board-card">
+        <div class="board-head">
+          <div>
+            <h2 id="levelTitle">First Light</h2>
+            <p id="levelBrief" class="brief"></p>
+          </div>
+          <label class="toggle"><input id="coordsToggle" type="checkbox" checked> Coordinates</label>
+        </div>
+        <div class="board-wrap">
+          <canvas id="board" aria-label="Coordinate grid with targets and your aimed curve" role="img"></canvas>
+          <div id="banner" class="banner" hidden></div>
+        </div>
+        <p id="status" class="status" aria-live="polite">Aim with the sliders, then press Fire.</p>
+      </section>
+
+      <aside class="panel">
+        <div class="panel-block formula-block">
+          <div class="family-row">
+            <span id="familyName" class="chip">Line</span>
+            <span id="scopeChip" class="chip muted">Scope 100%</span>
+          </div>
+          <div id="formula" class="formula">y = m·x + b</div>
+          <div id="liveFormula" class="formula live">y = 0x + 0</div>
+        </div>
+
+        <div class="panel-block sliders-block">
+          <div id="paramTabs" class="param-tabs" role="tablist" aria-label="Parameter to tune"></div>
+          <div id="sliders" class="sliders"></div>
+        </div>
+
+        <div class="panel-block actions">
+          <button id="fireBtn" class="btn primary" type="button">Fire</button>
+          <button id="hintBtn" class="btn" type="button">Hint</button>
+          <button id="resetBtn" class="btn ghost" type="button">Reset aim</button>
+        </div>
+
+        <details class="panel-block tips">
+          <summary>How to read this family</summary>
+          <p id="tipText"></p>
+        </details>
+
+        <div class="panel-block legend">
+          <span><i class="dot target"></i>Target</span>
+          <span><i class="dot hit"></i>Hit</span>
+          <span><i class="line aim"></i>Aim</span>
+          <span><i class="line ghost"></i>Last shot</span>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <div id="menu" class="overlay" hidden>
+    <div class="modal">
+      <div class="modal-head">
+        <h2>Choose a range</h2>
+        <button id="closeMenu" class="btn ghost" type="button" aria-label="Close">Close</button>
+      </div>
+      <p class="muted-text">Three stars for one clean shot. Every hint costs a star. Practice ranges are random and endless.</p>
+      <div id="levelGrid" class="level-grid"></div>
+      <div class="modal-foot">
+        <button id="practiceBtn" class="btn" type="button">Random practice range</button>
+        <button id="resetProgress" class="btn ghost" type="button">Reset progress</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="result" class="overlay" hidden>
+    <div class="modal small">
+      <h2 id="resultTitle">Range cleared</h2>
+      <div id="resultStars" class="stars big" aria-hidden="true"></div>
+      <p id="resultText" class="muted-text"></p>
+      <div class="modal-foot">
+        <button id="retryBtn" class="btn ghost" type="button">Replay</button>
+        <button id="nextBtn" class="btn primary" type="button">Next range</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="levels.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

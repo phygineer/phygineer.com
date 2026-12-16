@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "qr-barcode-studio",
+  "name": "TOO-10",
+  "title": "QR & Barcode Studio",
+  "category": "tools",
+  "summary": "Make QR codes for links, text, Wi-Fi, contacts, UPI payments, email, SMS and locations with your own colours, save as PNG or SVG, make EAN-13, UPC-A, Code 128 and Code 39 barcodes, and read codes from a photo. Nothing leaves your device.",
+  "icon": "wrench",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": "QR · ECC L/M/Q/H · EAN-13 · Code 128",
+  "sort_order": 10,
+  "enabled": true
+}

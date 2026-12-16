@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "acid-base-titration",
+  "name": "CHE-02",
+  "title": "Buffer & Titration Curve",
+  "category": "chemistry",
+  "summary": "Add strong base drop-by-drop to a weak or strong acid, watch molecular proton transfers and indicator color change, and map the buffer and equivalence regions.",
+  "icon": "droplet",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": "pH = pKₐ + log₁₀([A⁻] / [HA])",
+  "sort_order": 2,
+  "enabled": true
+}

@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "tcp-congestion-control",
+  "name": "TEC-04",
+  "title": "TCP Congestion Control (Reno vs. CUBIC)",
+  "category": "technology",
+  "summary": "Compare TCP Reno's AIMD sawtooth with CUBIC's cubic recovery on separate links or competing for one shared router queue. Set bandwidth, RTT, buffer size and random loss, drop a packet by hand, and watch cwnd, ssthresh, queue depth and throughput against the bandwidth-delay product.",
+  "icon": "antenna",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": "W_cubic(t) = C·(t − K)³ + W_max,   K = ∛(W_max(1−β)/C),   Reno: +1 per RTT, ÷2 on loss",
+  "sort_order": 4,
+  "enabled": true
+}

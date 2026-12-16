@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "mandelbrot-escape-field",
+  "name": "MAT-02",
+  "title": "Mandelbrot & Julia Set Explorer",
+  "category": "mathematics",
+  "summary": "Zoom into the Mandelbrot boundary, move c to morph the linked Julia set in real time, and trace the complex iteration orbit z₀ → z₁ → z₂…",
+  "icon": "fractal",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": "zₙ₊₁ = zₙ² + c,   escape when |zₙ| > 2",
+  "sort_order": 2,
+  "enabled": true
+}

@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "brownian-random-walk",
+  "name": "PHY-04",
+  "title": "2D Brownian Motion & Diffusion",
+  "category": "physics",
+  "summary": "Observe a heavy Brownian particle jostled by thermal solvent collisions alongside an ensemble of random walkers and watch mean-squared displacement grow linearly with time.",
+  "icon": "atom",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": "⟨r²(t)⟩ = 4Dt,   D = k_B T / (6πηa)",
+  "sort_order": 4,
+  "enabled": true
+}

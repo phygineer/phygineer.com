@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "sir-epidemic-network",
+  "name": "BIO-03",
+  "title": "SIR / SEIR Epidemic & Herd Immunity",
+  "category": "biology",
+  "summary": "Simulate contagion spreading through moving or networked individuals, adjust vaccination above and below 1 − 1/R₀, and track S-I-R-V epidemic curves.",
+  "icon": "microbe",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": "dS/dt = −βSI/N,   dI/dt = βSI/N − γI,   p_c = 1 − 1/R₀",
+  "sort_order": 3,
+  "enabled": true
+}

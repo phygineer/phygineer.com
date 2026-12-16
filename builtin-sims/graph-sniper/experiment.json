@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "graph-sniper",
+  "name": "GAM-07",
+  "title": "Graph Sniper",
+  "category": "games",
+  "summary": "Clear eight firing ranges by tuning a function's parameters until one shot passes through every target. Lines, parabolas, absolute value, sine waves, exponentials and cubics, with a scope that fades as you level up.",
+  "icon": "gamepad",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": "y = a(x − h)² + k",
+  "sort_order": 7,
+  "enabled": true
+}

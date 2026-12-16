@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "timer-555-pwm-lab",
+  "name": "ELE-04",
+  "title": "555 Timer & PWM Wave Lab",
+  "category": "electronics",
+  "summary": "Pick R₁, R₂ and C for a 555 astable and watch the comparators, flip-flop and discharge pin drive the capacitor between ⅓V_CC and ⅔V_CC. Read frequency, duty cycle and average PWM voltage, compare NE555 and CMOS output levels, and add a diode across R₂ for duty cycles below 50%.",
+  "icon": "wave",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": "t_high = 0.693·(R₁ + R₂)·C,   t_low = 0.693·R₂·C,   f = 1.44 / ((R₁ + 2R₂)·C)",
+  "sort_order": 4,
+  "enabled": true
+}

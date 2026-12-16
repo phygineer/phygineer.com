@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "bridge-rectifier-filter",
+  "name": "ELE-03",
+  "title": "Bridge Rectifier & Ripple Filter",
+  "category": "electronics",
+  "summary": "Watch diode pairs take turns steering both AC half-cycles into DC, then compare full-wave and half-wave rectifiers, silicon and Schottky diodes, and 50 or 60 Hz mains. Tune the filter capacitor and load to see measured ripple next to the textbook estimate, plus diode conduction time and peak current.",
+  "icon": "bolt",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": "V_peak = V_p − 2·V_d,   ΔV_ripple ≈ I_load / (2·f·C)",
+  "sort_order": 3,
+  "enabled": true
+}

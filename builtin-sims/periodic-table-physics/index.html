@@ -1,0 +1,1137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Periodic Table &amp; Quantum Shell Explorer</title>
+<style>
+:root {
+--bg: #070a0f;
+--surface: #11161d;
+--surface-2: #161c25;
+--text: #e6edf3;
+--muted: #8b949e;
+--border: rgba(230, 237, 243, 0.12);
+--accent: #22c55e;
+--c1: #38bdf8;
+--c2: #f59e0b;
+--c3: #22c55e;
+--c4: #a855f7;
+--c5: #ef4444;
+--c6: #ec4899;
+--c7: #94a3b8;
+--sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+--mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+display: flex;
+flex-direction: column;
+background: var(--bg);
+color: var(--text);
+font-family: var(--sans);
+font-size: 14px;
+}
+.bar {
+display: flex;
+flex-wrap: wrap;
+align-items: center;
+justify-content: space-between;
+gap: 0.75rem;
+padding: 0.7rem 1rem;
+border-bottom: 1px solid var(--border);
+}
+.bar h1 { margin: 0; font-size: 1.05rem; font-weight: 600; }
+.kicker { font-family: var(--mono); font-size: 0.72rem; color: var(--accent); letter-spacing: 0.04em; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+button, select, input[type="number"] {
+font: inherit;
+font-family: var(--mono);
+font-size: 0.78rem;
+color: var(--text);
+background: var(--surface-2);
+border: 1px solid var(--border);
+border-radius: 6px;
+padding: 0.38rem 0.7rem;
+}
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { border-color: var(--accent); color: var(--accent); }
+.layout {
+flex: 1;
+min-height: 0;
+display: grid;
+grid-template-columns: minmax(0, 1fr) 290px;
+}
+.stage {
+position: relative;
+min-height: 320px;
+display: grid;
+gap: 1px;
+background: var(--border);
+}
+.stage canvas { display: block; width: 100%; height: 100%; background: var(--bg); }
+.controls {
+overflow-y: auto;
+padding: 1rem;
+border-left: 1px solid var(--border);
+background: var(--surface);
+display: grid;
+align-content: start;
+gap: 0.9rem;
+}
+.control { display: grid; gap: 0.3rem; }
+.control label {
+display: flex;
+justify-content: space-between;
+font-family: var(--mono);
+font-size: 0.72rem;
+color: var(--muted);
+}
+.control output { color: var(--text); }
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+.check { display: flex; align-items: center; gap: 0.45rem; font-size: 0.82rem; }
+.check input { accent-color: var(--accent); }
+.section-title {
+margin: 0.3rem 0 0;
+font-family: var(--mono);
+font-size: 0.7rem;
+color: var(--muted);
+letter-spacing: 0.06em;
+text-transform: uppercase;
+}
+.readout {
+display: grid;
+grid-template-columns: auto 1fr;
+gap: 0.25rem 0.75rem;
+padding: 0.7rem;
+border-radius: 8px;
+background: var(--surface-2);
+font-family: var(--mono);
+font-size: 0.75rem;
+}
+.readout dt { color: var(--muted); }
+.readout dd { margin: 0; text-align: right; }
+.note { margin: 0; font-size: 0.8rem; line-height: 1.5; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 0.35rem 0.8rem; font-family: var(--mono); font-size: 0.72rem; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 0.3rem; vertical-align: -1px; }
+@media (max-width: 760px) {
+.layout { grid-template-columns: 1fr; grid-template-rows: minmax(340px, 60vh) auto; }
+.controls { border-left: 0; border-top: 1px solid var(--border); }
+}
+</style>
+<style>
+:root { --accent: #22c55e; }
+body { overflow-x: hidden; }
+.layout { grid-template-columns: minmax(0, 1fr) 390px; }
+.main-pane {
+display: flex;
+flex-direction: column;
+min-width: 0;
+min-height: 0;
+overflow: hidden;
+background: var(--bg);
+}
+.toolbar {
+display: flex;
+flex-wrap: wrap;
+align-items: center;
+gap: 0.55rem 0.8rem;
+padding: 0.65rem 0.9rem;
+border-bottom: 1px solid var(--border);
+background: var(--surface);
+}
+.search-box {
+flex: 1 1 165px;
+min-width: 140px;
+padding: 0.4rem 0.65rem;
+border-radius: 6px;
+border: 1px solid var(--border);
+background: var(--surface-2);
+color: var(--text);
+font-family: var(--sans);
+font-size: 0.82rem;
+}
+.search-box:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
+.temp-wrap {
+display: flex;
+align-items: center;
+gap: 0.45rem;
+font-family: var(--mono);
+font-size: 0.72rem;
+color: var(--muted);
+flex: 1 1 200px;
+}
+.temp-wrap input[type="range"] { flex: 1; min-width: 90px; }
+.temp-wrap output { color: var(--text); min-width: 58px; text-align: right; }
+.view-toggle { display: inline-flex; gap: 0.25rem; }
+.view-toggle button.active, .tab-btn.active {
+border-color: var(--accent);
+color: var(--accent);
+background: rgba(34, 197, 94, 0.12);
+}
+.filter-row {
+display: flex;
+gap: 0.35rem;
+padding: 0.5rem 0.9rem;
+overflow-x: auto;
+border-bottom: 1px solid var(--border);
+background: rgba(17, 22, 29, 0.65);
+scrollbar-width: thin;
+}
+.chip {
+flex: 0 0 auto;
+display: inline-flex;
+align-items: center;
+gap: 0.35rem;
+padding: 0.26rem 0.55rem;
+border-radius: 999px;
+font-family: var(--mono);
+font-size: 0.68rem;
+border: 1px solid var(--border);
+background: var(--surface-2);
+color: var(--muted);
+cursor: pointer;
+white-space: nowrap;
+}
+.chip.active { color: var(--text); border-color: var(--accent); background: rgba(34, 197, 94, 0.12); }
+.chip-dot { width: 8px; height: 8px; border-radius: 50%; }
+.table-scroll {
+flex: 1;
+min-height: 0;
+overflow: auto;
+padding: 0.85rem;
+-webkit-overflow-scrolling: touch;
+}
+.pt-grid {
+display: grid;
+grid-template-columns: repeat(18, minmax(46px, 1fr));
+gap: 4px;
+min-width: 890px;
+}
+.pt-spacer { pointer-events: none; }
+.pt-gap-row { grid-column: 1 / -1; height: 8px; }
+.pt-series-label {
+display: flex;
+align-items: center;
+justify-content: flex-end;
+padding-right: 6px;
+font-family: var(--mono);
+font-size: 0.65rem;
+color: var(--muted);
+}
+.el-tile {
+position: relative;
+display: grid;
+gap: 1px;
+padding: 4px 5px;
+border-radius: 6px;
+border: 1px solid rgba(255, 255, 255, 0.11);
+background: var(--surface);
+color: var(--text);
+text-align: left;
+cursor: pointer;
+transition: transform 0.1s ease, border-color 0.12s ease, opacity 0.15s ease;
+min-height: 54px;
+}
+.el-tile:hover { transform: translateY(-1px); border-color: var(--cat-color, var(--accent)); z-index: 2; }
+.el-tile.selected {
+border-color: #ffffff;
+box-shadow: 0 0 0 2px var(--cat-color, var(--accent));
+z-index: 3;
+}
+.el-tile.dimmed { opacity: 0.18; }
+.el-top {
+display: flex;
+justify-content: space-between;
+align-items: baseline;
+font-family: var(--mono);
+font-size: 0.62rem;
+color: var(--muted);
+}
+.el-phase {
+width: 6px;
+height: 6px;
+border-radius: 50%;
+display: inline-block;
+}
+.el-sym {
+font-size: 0.98rem;
+font-weight: 700;
+line-height: 1.08;
+color: var(--cat-color, var(--text));
+}
+.el-name {
+font-size: 0.58rem;
+color: var(--muted);
+white-space: nowrap;
+overflow: hidden;
+text-overflow: ellipsis;
+}
+/* Card view (especially handy on phones) */
+.card-grid {
+display: grid;
+grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+gap: 0.55rem;
+}
+.el-card {
+display: grid;
+gap: 0.2rem;
+padding: 0.65rem;
+border-radius: 8px;
+border: 1px solid var(--border);
+border-left: 3px solid var(--cat-color, var(--accent));
+background: var(--surface);
+color: var(--text);
+text-align: left;
+cursor: pointer;
+}
+.el-card.selected { border-color: #fff; box-shadow: 0 0 0 1px var(--cat-color, var(--accent)); }
+.el-card-head { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 0.7rem; color: var(--muted); }
+.el-card-sym { font-size: 1.25rem; font-weight: 700; color: var(--cat-color, var(--text)); }
+.el-card-meta { font-family: var(--mono); font-size: 0.68rem; color: var(--muted); }
+/* Inspector pane */
+.inspector {
+overflow-y: auto;
+padding: 0.9rem;
+border-left: 1px solid var(--border);
+background: var(--surface);
+display: grid;
+align-content: start;
+gap: 0.75rem;
+}
+.ins-header {
+display: flex;
+align-items: flex-start;
+justify-content: space-between;
+gap: 0.6rem;
+padding: 0.75rem;
+border-radius: 10px;
+background: var(--surface-2);
+border: 1px solid var(--border);
+}
+.ins-badge {
+display: grid;
+place-items: center;
+width: 54px;
+height: 54px;
+border-radius: 10px;
+font-size: 1.45rem;
+font-weight: 800;
+border: 2px solid var(--cat-color, var(--accent));
+color: var(--cat-color, var(--accent));
+background: rgba(255, 255, 255, 0.03);
+flex-shrink: 0;
+}
+.ins-title-wrap { flex: 1; min-width: 0; }
+.ins-kicker { font-family: var(--mono); font-size: 0.68rem; color: var(--cat-color, var(--accent)); text-transform: uppercase; letter-spacing: 0.04em; }
+.ins-name { margin: 0.1rem 0 0.2rem; font-size: 1.12rem; font-weight: 700; }
+.ins-sub { font-family: var(--mono); font-size: 0.72rem; color: var(--muted); }
+.mobile-back { display: none; }
+.bohr-box {
+position: relative;
+height: 215px;
+border-radius: 10px;
+border: 1px solid var(--border);
+background: var(--bg);
+overflow: hidden;
+}
+.bohr-box canvas { display: block; width: 100%; height: 100%; }
+.bohr-caption {
+position: absolute;
+left: 0.6rem;
+bottom: 0.45rem;
+font-family: var(--mono);
+font-size: 0.67rem;
+color: var(--muted);
+pointer-events: none;
+}
+.tab-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+.tab-btn { width: 100%; padding: 0.42rem 0.5rem; font-size: 0.74rem; }
+.theory-box {
+display: grid;
+gap: 0.55rem;
+padding: 0.75rem;
+border-radius: 8px;
+background: var(--surface-2);
+font-size: 0.8rem;
+line-height: 1.5;
+color: var(--text);
+}
+.theory-box h3 {
+margin: 0;
+font-family: var(--mono);
+font-size: 0.7rem;
+text-transform: uppercase;
+letter-spacing: 0.05em;
+color: var(--accent);
+}
+.theory-box p { margin: 0; color: var(--muted); }
+.theory-box strong { color: var(--text); }
+.table-hint { display: none; }
+.sub-note { margin: 0; font-family: var(--mono); font-size: 0.68rem; color: var(--muted); }
+/* Phones and small tablets: the whole page scrolls (inside the site's frame), the table
+only scrolls sideways, so vertical swipes never get stuck inside a small box. */
+@media (max-width: 960px) {
+html, body { height: auto; min-height: 100%; }
+body { display: block; }
+.layout { display: block !important; }
+.main-pane { overflow: visible; }
+.table-scroll {
+flex: none;
+max-height: none;
+overflow-x: auto;
+overflow-y: hidden;
+padding: 0.6rem;
+overscroll-behavior-x: contain;
+}
+.table-hint {
+display: block;
+margin: 0.45rem 0.9rem 0;
+font-family: var(--mono);
+font-size: 0.68rem;
+color: var(--muted);
+}
+.pt-grid { grid-template-columns: repeat(18, minmax(36px, 1fr)); gap: 3px; min-width: 700px; }
+.el-tile { min-height: 44px; padding: 3px 4px; }
+.el-name { display: none; }
+.el-sym { font-size: 0.92rem; }
+.pt-series-label { font-size: 0.58rem; padding-right: 3px; }
+.inspector {
+border-left: 0;
+border-top: 1px solid var(--border);
+overflow: visible;
+}
+.bohr-box { height: 230px; }
+.mobile-back { display: inline-flex; }
+}
+@media (pointer: coarse) {
+.chip { min-height: 34px; padding: 0.35rem 0.7rem; }
+.search-box { min-height: 40px; font-size: 16px; }
+.el-tile:hover { transform: none; }
+}
+</style>
+<style>
+/* Mobile layer: the page scrolls inside the site's frame, canvases never trap swipes,
+and controls are sized for fingers. */
+body { overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+.layout { min-height: 0; }
+canvas.drag { touch-action: none; }
+.m-touch {
+position: absolute; right: 8px; top: 8px; z-index: 5;
+font-family: var(--mono); font-size: 0.72rem; line-height: 1;
+padding: 0.55rem 0.7rem; min-height: 36px; border-radius: 999px;
+background: rgba(7, 10, 15, 0.86); color: var(--muted); border: 1px solid var(--border);
+}
+.m-touch.on { color: var(--accent); border-color: var(--accent); background: rgba(34, 197, 94, 0.14); }
+.m-zoom { position: absolute; right: 8px; bottom: 8px; z-index: 5; display: flex; gap: 6px; }
+.m-zoom button { min-width: 38px; min-height: 38px; padding: 0; font-size: 1rem; background: rgba(7, 10, 15, 0.86); }
+.m-err {
+position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 50; padding: 0.6rem 0.8rem;
+font-family: var(--mono); font-size: 0.72rem; color: #fecaca; background: #3f0d0d;
+border: 1px solid #ef4444; border-radius: 8px;
+}
+@media (pointer: coarse) {
+button, select { min-height: 40px; padding: 0.5rem 0.8rem; }
+.tab-btn, .mode-btn, .preset-btn { min-height: 38px; }
+input[type="range"] { height: 30px; }
+.check { min-height: 34px; }
+.check input { width: 20px; height: 20px; }
+.tank-hud, .canvas-hint { display: none; }
+}
+@media (max-width: 900px) {
+html, body { height: auto; min-height: 100%; }
+.layout { display: block !important; }
+.stage { display: flex !important; flex-direction: column; gap: 1px; height: auto !important; min-height: 0 !important; }
+.stage > * { flex: none !important; min-height: 0 !important; }
+.controls { border-left: 0 !important; border-top: 1px solid var(--border); overflow: visible !important; }
+.bar { padding: 0.55rem 0.75rem; }
+.bar h1 { font-size: 0.98rem; }
+}
+</style>
+</head>
+<body>
+<header class="bar">
+<div>
+<div class="kicker">PHYSICS · ATOMIC &amp; NUCLEAR STRUCTURE</div>
+<h1>Periodic Table &amp; Quantum Shell Explorer</h1>
+</div>
+<div class="actions">
+<button id="prevBtn" type="button">← Prev Z</button>
+<button id="nextBtn" type="button">Next Z →</button>
+<button id="playBtn" class="primary" type="button">Pause Orbit</button>
+</div>
+</header>
+<div class="layout">
+<section class="main-pane" id="tableSection">
+<div class="toolbar">
+<input id="searchInput" class="search-box" type="search" placeholder="Search name, symbol, Z (e.g. Fe, 79, Gold)..." />
+<label class="temp-wrap" for="tempSlider">
+<span>T =</span>
+<input id="tempSlider" type="range" min="0" max="6000" step="10" value="293" />
+<output id="tempOut" for="tempSlider">293 K</output>
+</label>
+<div class="view-toggle">
+<button id="tableViewBtn" class="active" type="button">Table</button>
+<button id="cardViewBtn" type="button">Cards</button>
+</div>
+</div>
+<div class="filter-row" id="filterRow"></div>
+<p class="table-hint" id="tableHint">Swipe the table sideways to see every group. Tap an element to inspect it.</p>
+<div class="table-scroll" id="tableContainer"></div>
+</section>
+<aside class="inspector" id="inspectorPane">
+<div class="ins-header">
+<div id="insBadge" class="ins-badge">H</div>
+<div class="ins-title-wrap">
+<div id="insCategory" class="ins-kicker">Reactive Nonmetal</div>
+<h2 id="insName" class="ins-name">Hydrogen (Z = 1)</h2>
+<div id="insSub" class="ins-sub">1.008 u · s-block · Gas at 293 K</div>
+</div>
+<button id="backToTableBtn" class="mobile-back" type="button">↑ Table</button>
+</div>
+<div class="bohr-box">
+<canvas id="bohrCanvas"></canvas>
+<div id="bohrCaption" class="bohr-caption">Shells: 1 (1s¹)</div>
+</div>
+<div class="tab-row">
+<button id="tabPropsBtn" class="tab-btn active" type="button">Properties &amp; Thermal</button>
+<button id="tabTheoryBtn" class="tab-btn" type="button">Physics &amp; Quantum Theory</button>
+</div>
+<div id="propsPanel">
+<dl class="readout">
+<dt>Atomic Mass (A_r)</dt><dd id="dMass">—</dd>
+<dt>Electron Config</dt><dd id="dConfig">—</dd>
+<dt>Shell Population</dt><dd id="dShells">—</dd>
+<dt>Group / Period / Block</dt><dd id="dPos">—</dd>
+<dt>Phase at T (1 atm)</dt><dd id="dPhase">—</dd>
+<dt>Melting / Boiling (1 atm)</dt><dd id="dThermal">—</dd>
+<dt>1st Ionization Energy</dt><dd id="dIon">—</dd>
+<dt>Electronegativity (χ)</dt><dd id="dEn">—</dd>
+<dt>Discovered</dt><dd id="dYear">—</dd>
+</dl>
+<p class="sub-note" id="phaseNote"></p>
+</div>
+<div id="theoryPanel" hidden>
+<div class="theory-box">
+<h3>Valence Quantum State</h3>
+<p id="tQuantum">—</p>
+<h3>Nuclear &amp; Atomic Physics</h3>
+<p id="tNuclear">—</p>
+<h3>Physical Role &amp; Applications</h3>
+<p id="tTheory">—</p>
+<h3>About the shell picture</h3>
+<p>The ring diagram is a Bohr-style count of electrons per shell (K, L, M…), which is good for bookkeeping. Real electrons occupy orbitals, not orbits: a shell n holds at most 2n² electrons, and subshells fill roughly in order of n + ℓ (Madelung rule), with exceptions such as Cr, Cu, Pd and Au.</p>
+</div>
+</div>
+</aside>
+</div>
+<script>
+/* Small helpers shared by the sample experiments: HiDPI canvases, sliders and an animation loop. */
+(function () {
+const styles = getComputedStyle(document.documentElement);
+function color(name) {
+return styles.getPropertyValue(name).trim();
+}
+/** Keep a canvas sized to its box at device pixel ratio. Draw in CSS pixels via state.ctx. */
+function canvas(el, onResize) {
+const ctx = el.getContext('2d');
+const state = { ctx, width: 1, height: 1 };
+function resize(notify) {
+const rect = el.getBoundingClientRect();
+const dpr = window.devicePixelRatio || 1;
+state.width = Math.max(1, rect.width);
+state.height = Math.max(1, rect.height);
+el.width = Math.round(state.width * dpr);
+el.height = Math.round(state.height * dpr);
+ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+if (notify && onResize) onResize(state);
+}
+// Size now so drawing can start; the callback runs only on later resizes (the observer also
+// fires once right away, after the experiment's own setup code has run).
+resize(false);
+new ResizeObserver(() => resize(true)).observe(el);
+return state;
+}
+/** Bind a range input (and its <output for=id>). Returns a live accessor. */
+function slider(id, onInput, format) {
+const input = document.getElementById(id);
+const out = document.querySelector(`output[for="${id}"]`);
+const fmt = format || ((v) => String(v));
+const read = () => Number(input.value);
+const show = () => {
+if (out) out.textContent = fmt(read());
+};
+input.addEventListener('input', () => {
+show();
+if (onInput) onInput(read());
+});
+show();
+return {
+get value() {
+return read();
+},
+set value(v) {
+input.value = v;
+show();
+},
+};
+}
+/** requestAnimationFrame loop. step(dt) gets seconds since last frame (0 while paused). */
+function loop(step) {
+let last = performance.now();
+let running = true;
+function frame(now) {
+const dt = Math.min(0.05, (now - last) / 1000);
+last = now;
+step(running ? dt : 0);
+requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+return {
+get running() {
+return running;
+},
+toggle() {
+running = !running;
+last = performance.now();
+return running;
+},
+};
+}
+/** Wire a play/pause button to a loop. */
+function playButton(button, animation) {
+button.addEventListener('click', () => {
+button.textContent = animation.toggle() ? 'Pause' : 'Play';
+});
+}
+function gaussian() {
+let u = 0;
+let v = 0;
+while (u === 0) u = Math.random();
+while (v === 0) v = Math.random();
+return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+window.Lab = { color, canvas, slider, loop, playButton, gaussian };
+})();
+</script>
+<script>
+(function () {
+const $ = (id) => document.getElementById(id);
+const CATS = {
+'nonmetal': { label: 'Nonmetal', color: '#38bdf8' },
+'noble-gas': { label: 'Noble Gas', color: '#a855f7' },
+'alkali': { label: 'Alkali Metal', color: '#ef4444' },
+'alkaline': { label: 'Alkaline Earth', color: '#f59e0b' },
+'metalloid': { label: 'Metalloid', color: '#14b8a6' },
+'halogen': { label: 'Halogen', color: '#22c55e' },
+'transition': { label: 'Transition Metal', color: '#fb923c' },
+'post-transition': { label: 'Post-Transition', color: '#60a5fa' },
+'lanthanide': { label: 'Lanthanide', color: '#ec4899' },
+'actinide': { label: 'Actinide', color: '#f43f5e' },
+};
+// Tuple: [Z, sym, name, mass, cat, block, meltK, boilK, en, ie_eV, shells, cfg, year, note]
+const RAW_ELEMENTS = [
+[1,'H','Hydrogen',1.008,'nonmetal','s',14.0,20.3,2.20,13.598,[1],'1s¹',1766,'Simplest bound proton-electron system; its 13.6 eV ground-state binding energy is the textbook test of quantum mechanics, and fusing hydrogen (the pp chain) powers the Sun.'],
+[2,'He','Helium',4.0026,'noble-gas','s',0.95,4.22,null,24.587,[2],'1s²',1868,'Closed 1s² shell gives the highest ionization energy of any neutral atom; stays liquid to 0 K at 1 atm and becomes a superfluid below 2.17 K.'],
+[3,'Li','Lithium',6.94,'alkali','s',453.7,1603,0.98,5.392,[2,1],'[He] 2s¹',1817,'Lightest solid element; its loosely bound 2s¹ valence electron makes it ideal for high energy-density Li-ion intercalation cells.'],
+[4,'Be','Beryllium',9.0122,'alkaline','s',1560,2742,1.57,9.323,[2,2],'[He] 2s²',1798,'Low atomic number Z=4 makes X-ray windows nearly transparent while its stiff lattice yields an unusually high speed of sound (12.9 km/s).'],
+[5,'B','Boron',10.81,'metalloid','p',2349,4200,2.04,8.298,[2,3],'[He] 2s² 2p¹',1808,'Electron-deficient trivalent bonding creates ultrahard covalent lattices and serves as the classic p-type dopant in silicon semiconductors.'],
+[6,'C','Carbon',12.011,'nonmetal','p',3823,4098,2.55,11.260,[2,4],'[He] 2s² 2p²',-3750,'sp/sp²/sp³ orbital hybridization spans insulating diamond, Dirac-cone graphene, and organic molecules; 12C defines the unified atomic mass unit.'],
+[7,'N','Nitrogen',14.007,'nonmetal','p',63.15,77.36,3.04,14.534,[2,5],'[He] 2s² 2p³',1772,'Half-filled 2p³ subshell stabilizes N₂ with a 945 kJ/mol triple bond; liquid N₂ (77 K) cools superconductors and cryo-detectors.'],
+[8,'O','Oxygen',15.999,'nonmetal','p',54.36,90.20,3.44,13.618,[2,6],'[He] 2s² 2p⁴',1774,'Two unpaired π* electrons in O₂ make liquid oxygen visibly paramagnetic; 16O is a doubly magic nucleus forged in helium burning.'],
+[9,'F','Fluorine',18.998,'halogen','p',53.48,85.03,3.98,17.423,[2,7],'[He] 2s² 2p⁵',1886,'Highest Pauling electronegativity (3.98) of all elements because minimal inner shielding pulls the missing 2p⁶ electron tightly.'],
+[10,'Ne','Neon',20.180,'noble-gas','p',24.56,27.07,null,21.565,[2,8],'[He] 2s² 2p⁶',1898,'Filled n=2 octet resists chemical bonding; electrical discharge excites 2p⁵3p→2p⁵3s transitions yielding crisp orange-red emission lines.'],
+[11,'Na','Sodium',22.990,'alkali','s',370.9,1156,0.93,5.139,[2,8,1],'[Ne] 3s¹',1807,'Its 3p→3s doublet at 589.0/589.6 nm is a textbook spin-orbit fine-structure splitting benchmark in atomic spectroscopy.'],
+[12,'Mg','Magnesium',24.305,'alkaline','s',923,1363,1.31,7.646,[2,8,2],'[Ne] 3s²',1755,'Lightweight structural hcp metal; excess ²⁶Mg in meteorites, left by the decay of short-lived ²⁶Al, dates the earliest solids of the solar system.'],
+[13,'Al','Aluminium',26.982,'post-transition','p',933.5,2743,1.61,5.986,[2,8,3],'[Ne] 3s² 3p¹',1825,'Near-free-electron Fermi gas gives high thermal/electrical conductivity and broadband UV-to-IR mirror reflectance.'],
+[14,'Si','Silicon',28.085,'metalloid','p',1687,3538,1.90,8.152,[2,8,4],'[Ne] 3s² 3p²',1824,'1.12 eV indirect band gap in a diamond-cubic lattice underpins CMOS transistors, solar photovoltaics, and precision gravitational-wave optics.'],
+[15,'P','Phosphorus',30.974,'nonmetal','p',317.3,553.7,2.19,10.487,[2,8,5],'[Ne] 3s² 3p³',1669,'Standard n-type donor in silicon and core backbone of ATP/DNA energy chemistry.'],
+[16,'S','Sulfur',32.06,'nonmetal','p',388.4,717.8,2.58,10.360,[2,8,6],'[Ne] 3s² 3p⁴',-2000,'Forms diverse S₈ ring and chain allotropes; drives volcanic outgassing on Io and solid-state battery cathodes.'],
+[17,'Cl','Chlorine',35.45,'halogen','p',171.6,239.1,3.16,12.968,[2,8,7],'[Ne] 3s² 3p⁵',1774,'Strong electron affinity (3.61 eV released when Cl gains an electron) makes Cl⁻ ubiquitous in ionic crystals like NaCl rock-salt lattices.'],
+[18,'Ar','Argon',39.948,'noble-gas','p',83.81,87.30,null,15.760,[2,8,8],'[Ne] 3s² 3p⁶',1894,'Liquid argon serves as a primary scintillation and ionization medium in dark-matter WIMP detectors and neutrino TPCs.'],
+[19,'K','Potassium',39.098,'alkali','s',336.7,1032,0.82,4.341,[2,8,8,1],'[Ar] 4s¹',1807,'Large 4s¹ radius gives low work function; trace ⁴⁰K (1.25 Gyr half-life) powers geological radiometric dating and internal Earth heating.'],
+[20,'Ca','Calcium',40.078,'alkaline','s',1115,1757,1.00,6.113,[2,8,8,2],'[Ar] 4s²',1808,'Doubly magic ⁴⁰Ca and neutron-rich ⁴⁸Ca isotopes provide stringent tests of nuclear shell models and neutron-skin thickness.'],
+[21,'Sc','Scandium',44.956,'transition','d',1814,3109,1.36,6.561,[2,8,9,2],'[Ar] 3d¹ 4s²',1879,'First d-block element, marking the onset of 3d orbital filling below the outer 4s shell.'],
+[22,'Ti','Titanium',47.867,'transition','d',1941,3560,1.54,6.828,[2,8,10,2],'[Ar] 3d² 4s²',1791,'High strength-to-density ratio and Nb-Ti Type-II superconductivity (T_c ≈ 9.2 K) power MRI and LHC dipole magnets.'],
+[23,'V','Vanadium',50.942,'transition','d',2183,3680,1.63,6.746,[2,8,11,2],'[Ar] 3d³ 4s²',1801,'Multiple oxidation states enable redox flow batteries; VO₂ exhibits a sharp metal-insulator phase transition near 340 K.'],
+[24,'Cr','Chromium',51.996,'transition','d',2180,2944,1.66,6.767,[2,8,13,1],'[Ar] 3d⁵ 4s¹',1797,'Aufbau exception: promotes a 4s electron into 3d⁵ to achieve a symmetric half-filled subshell with minimal spin-pairing repulsion.'],
+[25,'Mn','Manganese',54.938,'transition','d',1519,2334,1.55,7.434,[2,8,13,2],'[Ar] 3d⁵ 4s²',1774,'Five unpaired 3d electrons give Mn²⁺ a strong 5/2 spin moment used in spintronic and magnetic oxide alloys.'],
+[26,'Fe','Iron',55.845,'transition','d',1811,3134,1.83,7.902,[2,8,14,2],'[Ar] 3d⁶ 4s²',-3500,'⁵⁶Fe/⁶²Ni sit at the peak of nuclear binding energy per nucleon; ferromagnetic below its 1043 K Curie temperature and core of terrestrial planets.'],
+[27,'Co','Cobalt',58.933,'transition','d',1768,3200,1.88,7.881,[2,8,15,2],'[Ar] 3d⁷ 4s²',1735,'High Curie point (1388 K) ferromagnet; ⁶⁰Co gamma decay famously demonstrated parity violation in the weak force (Wu experiment, 1957).'],
+[28,'Ni','Nickel',58.693,'transition','d',1728,3003,1.91,7.640,[2,8,16,2],'[Ar] 3d⁸ 4s²',1751,'⁶²Ni holds the highest nuclear binding energy per nucleon (~8.79 MeV); ferromagnetic catalyst and stainless alloy cornerstone.'],
+[29,'Cu','Copper',63.546,'transition','d',1358,2835,1.90,7.726,[2,8,18,1],'[Ar] 3d¹⁰ 4s¹',-9000,'Full 3d¹⁰ subshell leaves a single mobile 4s¹ conduction electron, making Cu second only to Ag in room-temperature conductivity.'],
+[30,'Zn','Zinc',65.38,'transition','d',692.7,1180,1.65,9.394,[2,8,18,2],'[Ar] 3d¹⁰ 4s²',1746,'Closed 3d¹⁰ 4s² configuration lowers melting point; ZnO is a wide-bandgap (3.37 eV) piezoelectric semiconductor.'],
+[31,'Ga','Gallium',69.723,'post-transition','p',302.9,2673,1.81,5.999,[2,8,18,3],'[Ar] 3d¹⁰ 4s² 4p¹',1875,'Melts in a warm hand (302.9 K); GaAs and GaN direct-bandgap semiconductors power blue LEDs, lasers, and high-frequency RF electronics.'],
+[32,'Ge','Germanium',72.630,'metalloid','p',1211,3106,2.01,7.900,[2,8,18,4],'[Ar] 3d¹⁰ 4s² 4p²',1886,'The first transistor (Bell Labs point-contact device, 1947) was made of germanium; high-purity Ge crystals deliver ultra-high-resolution gamma-ray spectroscopy.'],
+[33,'As','Arsenic',74.922,'metalloid','p',1090,887,2.18,9.789,[2,8,18,5],'[Ar] 3d¹⁰ 4s² 4p³',1250,'Classic n-type dopant in silicon and Group-V partner in III-V GaAs quantum wells and laser diodes.'],
+[34,'Se','Selenium',78.971,'nonmetal','p',494,958,2.55,9.752,[2,8,18,6],'[Ar] 3d¹⁰ 4s² 4p⁴',1817,'Strong photoconductivity (resistance drops under illumination) enabled early photoelectric sensors and CIGS thin-film solar cells.'],
+[35,'Br','Bromine',79.904,'halogen','p',265.8,332.0,2.96,11.814,[2,8,18,7],'[Ar] 3d¹⁰ 4s² 4p⁵',1826,'One of only two elements (with Hg) that is liquid at standard room temperature 293 K.'],
+[36,'Kr','Krypton',83.798,'noble-gas','p',115.8,119.9,3.00,14.000,[2,8,18,8],'[Ar] 3d¹⁰ 4s² 4p⁶',1898,'From 1960–1983, the orange-red ⁸⁶Kr emission line (605.78 nm) served as the international SI definition of the meter.'],
+[37,'Rb','Rubidium',85.468,'alkali','s',312.5,961,0.82,4.177,[2,8,18,8,1],'[Kr] 5s¹',1861,'⁸⁷Rb was the first element cooled into a Bose-Einstein condensate (1995) and drives compact Rb atomic clocks.'],
+[38,'Sr','Strontium',87.62,'alkaline','s',1050,1655,0.95,5.695,[2,8,18,8,2],'[Kr] 5s²',1790,'⁸⁷Sr optical lattice clocks achieve fractional uncertainty near 10⁻¹⁹, detecting millimeter-scale gravitational redshift.'],
+[39,'Y','Yttrium',88.906,'transition','d',1799,3609,1.22,6.217,[2,8,18,9,2],'[Kr] 4d¹ 5s²',1794,'Core cation in YBCO (YBa₂Cu₃O₇) high-T_c cuprate superconductors (93 K) and Nd:YAG solid-state lasers.'],
+[40,'Zr','Zirconium',91.224,'transition','d',2128,4682,1.33,6.634,[2,8,18,10,2],'[Kr] 4d² 5s²',1789,'Very low thermal neutron absorption cross-section makes Zircaloy essential for nuclear reactor fuel cladding.'],
+[41,'Nb','Niobium',92.906,'transition','d',2750,5017,1.60,6.759,[2,8,18,12,1],'[Kr] 4d⁴ 5s¹',1801,'Highest elemental superconducting critical temperature at 1 atm (9.25 K); forms SRF cavities in particle accelerators and SQUIDs.'],
+[42,'Mo','Molybdenum',95.95,'transition','d',2896,4912,2.16,7.092,[2,8,18,13,1],'[Kr] 4d⁵ 5s¹',1778,'Refractory d⁵s¹ transition metal; ⁹⁹Mo→⁹⁹ᵐTc generators supply the workhorse isotope of nuclear medical imaging.'],
+[43,'Tc','Technetium',98,'transition','d',2430,4538,1.90,7.28,[2,8,18,13,2],'[Kr] 4d⁵ 5s²',1937,'Lightest element with zero stable isotopes (Mattauch isobar rule); every nucleus below Z=83 except Tc and Pm has stable variants.'],
+[44,'Ru','Ruthenium',101.07,'transition','d',2607,4423,2.20,7.361,[2,8,18,15,1],'[Kr] 4d⁷ 5s¹',1844,'Used in perpendicular magnetic recording layers and robust oxidation catalysts.'],
+[45,'Rh','Rhodium',102.91,'transition','d',2237,3968,2.28,7.459,[2,8,18,16,1],'[Kr] 4d⁸ 5s¹',1803,'Corrosion-proof high-reflectance platinum-group metal essential to catalytic converters.'],
+[46,'Pd','Palladium',106.42,'transition','d',1828,3236,2.20,8.337,[2,8,18,18],'[Kr] 4d¹⁰',1803,'Unique ground state empties the 5s shell completely into a closed 4d¹⁰ shell; absorbs up to 900× its own volume of H₂ gas.'],
+[47,'Ag','Silver',107.87,'transition','d',1235,2435,1.93,7.576,[2,8,18,18,1],'[Kr] 4d¹⁰ 5s¹',-3000,'Highest electrical and thermal conductivity of any metal; iconic Stern-Gerlach beam demonstrated quantized electron spin ½ using Ag atoms.'],
+[48,'Cd','Cadmium',112.41,'transition','d',594.2,1040,1.69,8.994,[2,8,18,18,2],'[Kr] 4d¹⁰ 5s²',1817,'Massive thermal neutron capture cross-section (¹¹³Cd) makes it effective in reactor control rods and CdTe solar/X-ray detectors.'],
+[49,'In','Indium',114.82,'post-transition','p',429.7,2345,1.78,5.786,[2,8,18,18,3],'[Kr] 4d¹⁰ 5s² 5p¹',1863,'Indium tin oxide (ITO) combines optical transparency with electrical conductivity for flat-panel touchscreens.'],
+[50,'Sn','Tin',118.71,'post-transition','p',505.1,2875,1.96,7.344,[2,8,18,18,4],'[Kr] 4d¹⁰ 5s² 5p²',-3500,'Z=50 is a nuclear proton magic number giving Sn 10 stable isotopes—more than any other element!'],
+[51,'Sb','Antimony',121.76,'metalloid','p',903.8,1860,2.05,8.608,[2,8,18,18,5],'[Kr] 4d¹⁰ 5s² 5p³',-1600,'Key component in thermoelectric Bi-Sb alloys and topologically protected surface-state crystals.'],
+[52,'Te','Tellurium',127.60,'metalloid','p',722.7,1261,2.10,9.010,[2,8,18,18,6],'[Kr] 4d¹⁰ 5s² 5p⁴',1782,'Chalcogen semiconductor enabling CdTe photovoltaics and Bi₂Te₃ Peltier solid-state coolers.'],
+[53,'I','Iodine',126.90,'halogen','p',386.9,457.4,2.66,10.451,[2,8,18,18,7],'[Kr] 4d¹⁰ 5s² 5p⁵',1811,'Heavy halogen with strong spin-orbit coupling; ¹³¹I is used in targeted thyroid beta-radiotherapy.'],
+[54,'Xe','Xenon',131.29,'noble-gas','p',161.4,165.0,2.60,12.130,[2,8,18,18,8],'[Kr] 4d¹⁰ 5s² 5p⁶',1898,'High atomic mass and easy ionization suit Xe for spacecraft Hall-effect ion thrusters and deep underground dark-matter TPCs.'],
+[55,'Cs','Cesium',132.91,'alkali','s',301.7,944,0.79,3.894,[2,8,18,18,8,1],'[Xe] 6s¹',1860,'The ¹³³Cs ground-state hyperfine splitting at 9,192,631,770 Hz officially defines the SI second.'],
+[56,'Ba','Barium',137.33,'alkaline','s',1000,2170,0.89,5.212,[2,8,18,18,8,2],'[Xe] 6s²',1808,'High-Z radiopaque absorber; finding barium among neutron-irradiated uranium products (Hahn and Strassmann, 1938; explained by Meitner and Frisch) revealed nuclear fission.'],
+[57,'La','Lanthanum',138.91,'lanthanide','f',1193,3737,1.10,5.577,[2,8,18,18,9,2],'[Xe] 5d¹ 6s²',1839,'Starts the rare-earth lanthanide row; LaBr₃(Ce) crystals deliver ultra-fast scintillation gamma spectroscopy.'],
+[58,'Ce','Cerium',140.12,'lanthanide','f',1068,3716,1.12,5.539,[2,8,18,19,9,2],'[Xe] 4f¹ 5d¹ 6s²',1803,'First 4f electron occupies an inner compact orbital close in energy to 5d, allowing Ce³⁺/Ce⁴⁺ valence switching.'],
+[59,'Pr','Praseodymium',140.91,'lanthanide','f',1208,3403,1.13,5.473,[2,8,18,21,8,2],'[Xe] 4f³ 6s²',1885,'Sharp 4f optical transitions color glass yellow-green and block sodium D-line flare in glassblower goggles.'],
+[60,'Nd','Neodymium',144.24,'lanthanide','f',1297,3347,1.14,5.525,[2,8,18,22,8,2],'[Xe] 4f⁴ 6s²',1885,'Nd₂Fe₁₄B produces the strongest permanent magnets known; Nd³⁺ ions in YAG crystals power 1064 nm industrial/fusion lasers.'],
+[61,'Pm','Promethium',145,'lanthanide','f',1315,3273,1.13,5.582,[2,8,18,23,8,2],'[Xe] 4f⁵ 6s²',1945,'Radioactive lanthanide with no stable isotopes; ¹⁴⁷Pm beta decay powers miniature nuclear betavoltaic batteries.'],
+[62,'Sm','Samarium',150.36,'lanthanide','f',1345,2173,1.17,5.644,[2,8,18,24,8,2],'[Xe] 4f⁶ 6s²',1879,'SmCo₅ magnets retain ferromagnetism at high temperatures where Nd magnets demagnetize.'],
+[63,'Eu','Europium',151.96,'lanthanide','f',1099,1802,1.20,5.670,[2,8,18,25,8,2],'[Xe] 4f⁷ 6s²',1901,'Half-filled 4f⁷ orbital gives Eu²⁺/Eu³⁺ vibrant blue and red phosphor emission in LED lighting and anti-counterfeit euro ink.'],
+[64,'Gd','Gadolinium',157.25,'lanthanide','f',1585,3546,1.20,6.150,[2,8,18,25,9,2],'[Xe] 4f⁷ 5d¹ 6s²',1880,'Seven unpaired 4f electrons yield giant spin magnetic moment (used in MRI contrast) and the largest thermal neutron capture of any stable isotope (¹⁵⁷Gd).'],
+[65,'Tb','Terbium',158.93,'lanthanide','f',1629,3503,1.10,5.864,[2,8,18,27,8,2],'[Xe] 4f⁹ 6s²',1843,'Produces bright 545 nm green luminescence and exhibits giant magnetostriction in Terfenol-D acoustic transducers.'],
+[66,'Dy','Dysprosium',162.50,'lanthanide','f',1680,2840,1.22,5.939,[2,8,18,28,8,2],'[Xe] 4f¹⁰ 6s²',1886,'Extreme magnetic anisotropy raises coercivity in EV traction motor magnets operating at elevated temperatures.'],
+[67,'Ho','Holmium',164.93,'lanthanide','f',1734,2873,1.23,6.022,[2,8,18,29,8,2],'[Xe] 4f¹¹ 6s²',1878,'Possesses the highest magnetic moment of any naturally occurring atom (10.6 μ_B), concentrating ultra-high magnetic fields in pole pieces.'],
+[68,'Er','Erbium',167.26,'lanthanide','f',1802,3141,1.24,6.108,[2,8,18,30,8,2],'[Xe] 4f¹² 6s²',1843,'Er³⁺-doped optical fibers amplify 1550 nm telecom light directly across undersea fiber-optic cables without electronic repeaters.'],
+[69,'Tm','Thulium',168.93,'lanthanide','f',1818,2223,1.25,6.184,[2,8,18,31,8,2],'[Xe] 4f¹³ 6s²',1879,'Reactor-irradiated ¹⁷⁰Tm provides compact portable X-ray sources and 2 μm eye-safe surgical fiber lasers.'],
+[70,'Yb','Ytterbium',173.05,'lanthanide','f',1097,1469,1.10,6.254,[2,8,18,32,8,2],'[Xe] 4f¹⁴ 6s²',1878,'Closed 4f¹⁴ shell simplifies optical transitions for Yb⁺/Yb optical atomic clocks and ultra-high-power industrial fiber lasers.'],
+[71,'Lu','Lutetium',174.97,'lanthanide','d',1925,3675,1.27,5.426,[2,8,18,32,9,2],'[Xe] 4f¹⁴ 5d¹ 6s²',1907,'Densest lanthanide; LSO/LYSO scintillator crystals convert 511 keV positron-annihilation photons cleanly in PET medical scanners.'],
+[72,'Hf','Hafnium',178.49,'transition','d',2506,4876,1.30,6.825,[2,8,18,32,10,2],'[Xe] 4f¹⁴ 5d² 6s²',1923,'Poor 4f electron shielding ("lanthanide contraction") shrinks Hf to nearly Zr’s radius; HfO₂ serves as high-κ gate dielectric in modern CPUs.'],
+[73,'Ta','Tantalum',180.95,'transition','d',3290,5731,1.50,7.550,[2,8,18,32,11,2],'[Xe] 4f¹⁴ 5d³ 6s²',1802,'Extreme melting point (3290 K) and ultra-low microwave dielectric loss make Ta attractive for superconducting qubit resonators.'],
+[74,'W','Tungsten',183.84,'transition','d',3695,6203,2.36,7.864,[2,8,18,32,12,2],'[Xe] 4f¹⁴ 5d⁴ 6s²',1783,'Highest melting point of all pure metals (3695 K); faces extreme plasma heat loads in tokamak fusion divertors and X-ray anodes.'],
+[75,'Re','Rhenium',186.21,'transition','d',3459,5869,1.90,7.833,[2,8,18,32,13,2],'[Xe] 4f¹⁴ 5d⁵ 6s²',1925,'Resists creep at extreme jet-turbine temperatures; ¹⁸⁷Re beta decay has one of the lowest known Q-values (2.47 keV) for neutrino mass bounds.'],
+[76,'Os','Osmium',190.23,'transition','d',3306,5285,2.20,8.438,[2,8,18,32,14,2],'[Xe] 4f¹⁴ 5d⁶ 6s²',1803,'Densest naturally occurring element on Earth (22.59 g/cm³), a direct consequence of lanthanide contraction and relativistic orbital shrinkage.'],
+[77,'Ir','Iridium',192.22,'transition','d',2719,4403,2.20,8.967,[2,8,18,32,15,2],'[Xe] 4f¹⁴ 5d⁷ 6s²',1803,'Extreme corrosion resistance and high density; global K-Pg boundary iridium enrichment evidenced the Chicxulub asteroid impact.'],
+[78,'Pt','Platinum',195.08,'transition','d',2041,4098,2.28,8.959,[2,8,18,32,17,1],'[Xe] 4f¹⁴ 5d⁹ 6s¹',1735,'Relativistic 6s contraction boosts Pt’s work function and catalytic resilience in hydrogen fuel cells and precision Pt100 thermometry.'],
+[79,'Au','Gold',196.97,'transition','d',1337,3243,2.54,9.226,[2,8,18,32,18,1],'[Xe] 4f¹⁴ 5d¹⁰ 6s¹',-6000,'Scalar relativistic effects contract the 6s orbital and narrow the 5d→6s optical gap into blue wavelengths, giving gold its yellow color and inertness!'],
+[80,'Hg','Mercury',200.59,'transition','d',234.3,629.9,2.00,10.438,[2,8,18,32,18,2],'[Xe] 4f¹⁴ 5d¹⁰ 6s²',-1500,'Relativistic stabilization binds its outer 6s² pair tightly, weakening metallic bonding enough that Hg is liquid at 293 K!'],
+[81,'Tl','Thallium',204.38,'post-transition','p',577,1746,1.62,6.108,[2,8,18,32,18,3],'[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p¹',1861,'Named for its bright green 535 nm emission line; Tl-doped NaI crystals remain standard gamma-ray scintillators.'],
+[82,'Pb','Lead',207.2,'post-transition','p',600.6,2022,2.33,7.417,[2,8,18,32,18,4],'[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p²',-7000,'Doubly magic ²⁰⁸Pb (Z=82, N=126) is the heaviest stable nucleus, serving as endpoint of U/Th decay chains and dense radiation shielding.'],
+[83,'Bi','Bismuth',208.98,'post-transition','p',544.7,1837,2.02,7.286,[2,8,18,32,18,5],'[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p³',1400,'²⁰⁹Bi has a half-life of 1.9×10¹⁹ years (a billion times the age of the universe) and strong diamagnetism for magnetic levitation demos.'],
+[84,'Po','Polonium',209,'post-transition','p',527,1235,2.00,8.417,[2,8,18,32,18,6],'[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p⁴',1898,'Discovered by Marie & Pierre Curie; ²¹⁰Po intense alpha decay yields about 140 W/g of heat, used to keep the Soviet Lunokhod rovers warm through lunar nights.'],
+[85,'At','Astatine',210,'halogen','p',575,610,2.20,9.318,[2,8,18,32,18,7],'[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p⁵',1940,'Rarest naturally occurring element in Earth’s crust; relativistic spin-orbit effects likely make solid astatine metallic.'],
+[86,'Rn','Radon',222,'noble-gas','p',202,211.5,2.20,10.749,[2,8,18,32,18,8],'[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p⁶',1900,'Radioactive alpha-emitting noble gas produced continuously in subterranean uranium decay chains.'],
+[87,'Fr','Francium',223,'alkali','s',300,950,0.70,4.073,[2,8,18,32,18,8,1],'[Rn] 7s¹',1939,'Heaviest alkali metal (22 min max half-life); laser-trapped Fr atoms probe parity non-conservation in heavy nuclei.'],
+[88,'Ra','Radium',226,'alkaline','s',973,2010,0.90,5.278,[2,8,18,32,18,8,2],'[Rn] 7s²',1898,'Glowed faint blue via radioluminescence in the Curies’ lab; ²²³Ra targets bone metastases via alpha therapy.'],
+[89,'Ac','Actinium',227,'actinide','f',1323,3471,1.10,5.170,[2,8,18,32,18,9,2],'[Rn] 6d¹ 7s²',1899,'Eponymous start of the 5f actinide series; ²²⁵Ac is a leading alpha-particle emitter in nuclear oncology.'],
+[90,'Th','Thorium',232.04,'actinide','f',2115,5061,1.30,6.307,[2,8,18,32,18,10,2],'[Rn] 6d² 7s²',1828,'²³²Th (14 Gyr half-life) is fertile nuclear fuel breedable into fissile ²³³U; ²²⁹Th boasts a 8.4 eV nuclear clock transition!'],
+[91,'Pa','Protactinium',231.04,'actinide','f',1841,4300,1.50,5.890,[2,8,18,32,20,9,2],'[Rn] 5f² 6d¹ 7s²',1913,'Scarce radioactive intermediate in the ²³⁵U actinium decay series marking onset of occupied 5f orbitals.'],
+[92,'U','Uranium',238.03,'actinide','f',1405,4404,1.38,6.194,[2,8,18,32,21,9,2],'[Rn] 5f³ 6d¹ 7s²',1789,'²³⁵U undergoes sustained thermal-neutron fission releasing ~200 MeV per split, powering nuclear power and U-Pb Earth dating.'],
+[93,'Np','Neptunium',237,'actinide','f',917,4273,1.36,6.266,[2,8,18,32,22,9,2],'[Rn] 5f⁴ 6d¹ 7s²',1940,'First synthetic transuranium element produced by neutron capture on ²³⁸U followed by beta decay.'],
+[94,'Pu','Plutonium',244,'actinide','f',912.5,3505,1.28,6.026,[2,8,18,32,24,8,2],'[Rn] 5f⁶ 7s²',1940,'²³⁸Pu radioisotope thermoelectric generators (RTGs) power Voyager, Curiosity, and Perseverance far beyond sunlight.'],
+[95,'Am','Americium',243,'actinide','f',1449,2880,1.13,5.974,[2,8,18,32,25,8,2],'[Rn] 5f⁷ 7s²',1944,'²⁴¹Am alpha emitters ionize air inside millions of household ionization smoke detectors.'],
+[96,'Cm','Curium',247,'actinide','f',1613,3383,1.28,5.991,[2,8,18,32,25,9,2],'[Rn] 5f⁷ 6d¹ 7s²',1944,'²⁴⁴Cm powers Alpha Particle X-ray Spectrometers (APXS) analyzing Martian rocks on NASA rovers.'],
+[97,'Bk','Berkelium',247,'actinide','f',1259,2900,1.30,6.198,[2,8,18,32,27,8,2],'[Rn] 5f⁹ 7s²',1949,'²⁴⁹Bk targets fused with ⁴⁸Ca beams enabled the discovery of superheavy Tennessine (Z=117).'],
+[98,'Cf','Californium',251,'actinide','f',1173,1743,1.30,6.282,[2,8,18,32,28,8,2],'[Rn] 5f¹⁰ 7s²',1950,'²⁵²Cf decays partly by spontaneous fission, releasing about 2.3 million neutrons per second per microgram, a compact neutron source for starting reactors.'],
+[99,'Es','Einsteinium',252,'actinide','f',1133,1269,1.30,6.367,[2,8,18,32,29,8,2],'[Rn] 5f¹¹ 7s²',1952,'Discovered in 1952 thermonuclear test debris via rapid multi-neutron capture in microsecond timescales.'],
+[100,'Fm','Fermium',257,'actinide','f',1800,null,1.30,6.500,[2,8,18,32,30,8,2],'[Rn] 5f¹² 7s²',1952,'Heaviest element reachable by neutron bombardment alone; beyond Fm, heavy-ion accelerator fusion is required.'],
+[101,'Md','Mendelevium',258,'actinide','f',1100,null,1.30,6.580,[2,8,18,32,31,8,2],'[Rn] 5f¹³ 7s²',1955,'First element synthesized atom-by-atom via alpha-particle bombardment of ²⁵³Es at Berkeley.'],
+[102,'No','Nobelium',259,'actinide','f',1100,null,1.30,6.626,[2,8,18,32,32,8,2],'[Rn] 5f¹⁴ 7s²',1958,'Closed 5f¹⁴ shell makes No²⁺ more stable in solution than most earlier +3 actinides.'],
+[103,'Lr','Lawrencium',266,'actinide','d',1900,null,1.30,4.963,[2,8,18,32,32,8,3],'[Rn] 5f¹⁴ 7s² 7p¹',1961,'Relativistic effects pull its last electron into 7p¹ rather than 6d¹, lowering its ionization energy to alkali-like ~4.9 eV!'],
+[104,'Rf','Rutherfordium',267,'transition','d',null,null,null,6.01,[2,8,18,32,32,10,2],'[Rn] 5f¹⁴ 6d² 7s²',1964,'First transactinide superheavy element; short-lived alpha/fission isotopes probe Period 7 6d chemistry.'],
+[105,'Db','Dubnium',268,'transition','d',null,null,null,null,[2,8,18,32,32,11,2],'[Rn] 5f¹⁴ 6d³ 7s²',1968,'Synthesized by heavy-ion fusion at JINR Dubna and LBNL Berkeley.'],
+[106,'Sg','Seaborgium',269,'transition','d',null,null,null,null,[2,8,18,32,32,12,2],'[Rn] 5f¹⁴ 6d⁴ 7s²',1974,'Forms volatile hexacarbonyl Sg(CO)₆ like Mo and W, confirming Group 6 periodic behavior despite strong relativistic shifts.'],
+[107,'Bh','Bohrium',270,'transition','d',null,null,null,null,[2,8,18,32,32,13,2],'[Rn] 5f¹⁴ 6d⁵ 7s²',1981,'Named after Niels Bohr; synthesized at GSI Darmstadt using cold-fusion ²⁰⁹Bi + ⁵⁴Cr collisions.'],
+[108,'Hs','Hassium',277,'transition','d',null,null,null,null,[2,8,18,32,32,14,2],'[Rn] 5f¹⁴ 6d⁶ 7s²',1984,'Deformed nuclear shell closure around Z=108, N=162 extends half-lives of neutron-rich hassium isotopes into seconds.'],
+[109,'Mt','Meitnerium',278,'transition','d',null,null,null,null,[2,8,18,32,32,15,2],'[Rn] 5f¹⁴ 6d⁷ 7s²',1982,'Honors Lise Meitner, co-discoverer of nuclear fission; decays swiftly by alpha emission.'],
+[110,'Ds','Darmstadtium',281,'transition','d',null,null,null,null,[2,8,18,32,32,16,2],'[Rn] 5f¹⁴ 6d⁸ 7s² (predicted)',1994,'Expected Group-10 homolog of platinum with strong relativistic spin-orbit splitting.'],
+[111,'Rg','Roentgenium',282,'transition','d',null,null,null,null,[2,8,18,32,32,17,2],'[Rn] 5f¹⁴ 6d⁹ 7s² (predicted)',1994,'Honors Wilhelm Röntgen; relativistic orbital shifts are predicted to make Rg silvery rather than golden.'],
+[112,'Cn','Copernicium',285,'transition','d',null,null,null,null,[2,8,18,32,32,18,2],'[Rn] 5f¹⁴ 6d¹⁰ 7s²',1996,'Relativistic contraction of 7s² makes Cn far more volatile than Zn/Cd—potentially even noble-liquid or gaseous at room temperature.'],
+[113,'Nh','Nihonium',286,'post-transition','p',null,null,null,null,[2,8,18,32,32,18,3],'[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p¹',2004,'First element discovered in Asia (RIKEN, Japan) via ²⁰⁹Bi + ⁷⁰Zn fusion.'],
+[114,'Fl','Flerovium',289,'post-transition','p',null,null,null,null,[2,8,18,32,32,18,4],'[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p²',1999,'Predicted near the nuclear "Island of Stability" (Z=114, N≈184); closed 7p₁/₂ subshell creates quasi-noble-gas volatility.'],
+[115,'Mc','Moscovium',290,'post-transition','p',null,null,null,null,[2,8,18,32,32,18,5],'[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p³',2003,'Synthesized with ⁴⁸Ca beams on ²⁴³Am; rapid alpha decay chains map superheavy nuclear structure.'],
+[116,'Lv','Livermorium',293,'post-transition','p',null,null,null,null,[2,8,18,32,32,18,6],'[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p⁴',2000,'Heavy Group-16 chalcogen produced in hot-fusion ²⁴⁸Cm + ⁴⁸Ca reactions.'],
+[117,'Ts','Tennessine',294,'halogen','p',null,null,null,null,[2,8,18,32,32,18,7],'[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p⁵',2010,'Extreme spin-orbit splitting in the 7p shell likely strips Ts of classic halogen behavior, leaning toward metalloid or metallic character.'],
+[118,'Og','Oganesson',294,'noble-gas','p',null,null,null,null,[2,8,18,32,32,18,8],'[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p⁶',2002,'Heaviest known element; relativistic smearing flattens electron shells into a Thomas-Fermi-like electron gas—predicted solid & reactive at 293 K!']
+];
+// Fix typo check: make sure Z=3 name is cleanly 'Lithium'
+RAW_ELEMENTS[2][2] = 'Lithium';
+function getGridPos(Z) {
+if (Z === 1) return { row: 1, col: 1, group: 1, period: 1 };
+if (Z === 2) return { row: 1, col: 18, group: 18, period: 1 };
+if (Z <= 4) return { row: 2, col: Z - 2, group: Z - 2, period: 2 };
+if (Z <= 10) return { row: 2, col: Z + 8, group: Z + 8, period: 2 };
+if (Z <= 12) return { row: 3, col: Z - 10, group: Z - 10, period: 3 };
+if (Z <= 18) return { row: 3, col: Z, group: Z, period: 3 };
+if (Z <= 36) return { row: 4, col: Z - 18, group: Z - 18, period: 4 };
+if (Z <= 54) return { row: 5, col: Z - 36, group: Z - 36, period: 5 };
+if (Z <= 56) return { row: 6, col: Z - 54, group: Z - 54, period: 6 };
+if (Z >= 57 && Z <= 71) return { row: 9, col: Z - 53, group: 3, period: 6 };
+if (Z >= 72 && Z <= 86) return { row: 6, col: Z - 68, group: Z - 68, period: 6 };
+if (Z <= 88) return { row: 7, col: Z - 86, group: Z - 86, period: 7 };
+if (Z >= 89 && Z <= 103) return { row: 10, col: Z - 85, group: 3, period: 7 };
+return { row: 7, col: Z - 100, group: Z - 100, period: 7 };
+}
+const ELEMENTS = RAW_ELEMENTS.map((r) => {
+const pos = getGridPos(r[0]);
+return {
+Z: r[0], sym: r[1], name: r[2], mass: r[3], cat: r[4], block: r[5],
+meltK: r[6], boilK: r[7], en: r[8], ie: r[9], shells: r[10],
+cfg: r[11], year: r[12], note: r[13],
+row: pos.row, col: pos.col, group: pos.group, period: pos.period,
+};
+});
+let selectedZ = 1;
+let activeCat = 'all';
+let searchQuery = '';
+let viewMode = 'table';
+let simTime = 0;
+const tempSlider = Lab.slider('tempSlider', () => {
+renderTable();
+updateInspector();
+}, (v) => `${v} K`);
+// Phases are for a pressure of 1 atm. Melting points listed for He (0.95 K) and As (1090 K)
+// need extra pressure, and carbon and arsenic sublime (solid → gas) at 1 atm.
+const SUBLIMES = { 6: 3915, 33: 887 };
+const PHASE_NOTES = {
+2: 'Helium never freezes at 1 atm: it stays liquid down to 0 K and becomes a superfluid below 2.17 K. The 0.95 K melting point needs about 25 atm.',
+6: 'At 1 atm carbon sublimes (solid → gas) near 3915 K. Liquid carbon needs pressures above about 100 atm; 3823 K is the melting point under pressure.',
+33: 'At 1 atm grey arsenic sublimes (solid → gas) at 887 K. Its 1090 K melting point needs about 36 atm.',
+};
+function getPhase(el, T) {
+if (el.Z >= 104 && el.meltK == null) return { label: 'Unknown (Synthetic)', color: '#94a3b8' };
+if (el.Z === 2) {
+if (T >= el.boilK) return { label: 'Gas', color: '#38bdf8' };
+return { label: T < 2.17 ? 'Liquid (superfluid)' : 'Liquid', color: '#f59e0b' };
+}
+if (SUBLIMES[el.Z]) {
+return T >= SUBLIMES[el.Z] ? { label: 'Gas', color: '#38bdf8' } : { label: 'Solid', color: '#22c55e' };
+}
+if (el.boilK != null && T >= el.boilK) return { label: 'Gas', color: '#38bdf8' };
+if (el.meltK != null && T >= el.meltK) return { label: 'Liquid', color: '#f59e0b' };
+return { label: 'Solid', color: '#22c55e' };
+}
+function matchesFilter(el) {
+const catOk = activeCat === 'all' || el.cat === activeCat;
+if (!catOk) return false;
+if (!searchQuery) return true;
+const q = searchQuery.toLowerCase();
+return (
+el.name.toLowerCase().includes(q) ||
+el.sym.toLowerCase() === q ||
+el.sym.toLowerCase().includes(q) ||
+String(el.Z) === q
+);
+}
+function buildFilterChips() {
+const row = $('filterRow');
+row.innerHTML = '';
+const mkChip = (key, label, color) => {
+const btn = document.createElement('button');
+btn.type = 'button';
+btn.className = `chip${activeCat === key ? ' active' : ''}`;
+if (color) {
+const dot = document.createElement('span');
+dot.className = 'chip-dot';
+dot.style.background = color;
+btn.appendChild(dot);
+}
+btn.appendChild(document.createTextNode(label));
+btn.addEventListener('click', () => {
+activeCat = key;
+buildFilterChips();
+renderTable();
+});
+return btn;
+};
+row.appendChild(mkChip('all', 'All (118)', null));
+for (const [k, info] of Object.entries(CATS)) {
+row.appendChild(mkChip(k, info.label, info.color));
+}
+}
+function selectElement(z, scrollOnMobile) {
+selectedZ = Math.max(1, Math.min(118, z));
+renderTable();
+updateInspector();
+if (scrollOnMobile && window.innerWidth <= 960) {
+$('inspectorPane').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+}
+function renderTable() {
+const container = $('tableContainer');
+const T = tempSlider.value;
+container.innerHTML = '';
+if (viewMode === 'cards') {
+const grid = document.createElement('div');
+grid.className = 'card-grid';
+const visible = ELEMENTS.filter(matchesFilter);
+for (const el of visible) {
+const cat = CATS[el.cat];
+const phase = getPhase(el, T);
+const card = document.createElement('button');
+card.type = 'button';
+card.className = `el-card${el.Z === selectedZ ? ' selected' : ''}`;
+card.style.setProperty('--cat-color', cat.color);
+card.innerHTML = `
+<div class="el-card-head"><span>Z=${el.Z}</span><span style="color:${phase.color}">${phase.label.split(' ')[0]}</span></div>
+<div class="el-card-sym">${el.sym}</div>
+<div>${el.name}</div>
+<div class="el-card-meta">${el.mass} u · ${el.cfg}</div>
+`;
+card.addEventListener('click', () => selectElement(el.Z, true));
+grid.appendChild(card);
+}
+if (!visible.length) {
+const empty = document.createElement('p');
+empty.className = 'note';
+empty.textContent = 'No elements match this search or category filter.';
+container.appendChild(empty);
+} else {
+container.appendChild(grid);
+}
+return;
+}
+const grid = document.createElement('div');
+grid.className = 'pt-grid';
+// Series labels for Lanthanides / Actinides + group 3 placeholders
+const addLabel = (row, col, text, color) => {
+const div = document.createElement('div');
+div.className = 'pt-series-label';
+div.style.gridRow = String(row);
+div.style.gridColumn = String(col);
+if (color) div.style.color = color;
+div.textContent = text;
+grid.appendChild(div);
+};
+const addPlaceholder = (row, col, rangeText, catKey, targetZ) => {
+const btn = document.createElement('button');
+btn.type = 'button';
+btn.className = 'el-tile';
+btn.style.gridRow = String(row);
+btn.style.gridColumn = String(col);
+btn.style.setProperty('--cat-color', CATS[catKey].color);
+btn.innerHTML = `<div class="el-top"><span>${rangeText}</span></div><div class="el-sym" style="font-size:0.78rem">*</div><div class="el-name">${catKey === 'lanthanide' ? 'Lanthan.' : 'Actin.'}</div>`;
+btn.addEventListener('click', () => selectElement(targetZ, true));
+grid.appendChild(btn);
+};
+addPlaceholder(6, 3, '57–71', 'lanthanide', 57);
+addPlaceholder(7, 3, '89–103', 'actinide', 89);
+const gap = document.createElement('div');
+gap.className = 'pt-gap-row';
+gap.style.gridRow = '8';
+grid.appendChild(gap);
+addLabel(9, 3, '4f →', CATS.lanthanide.color);
+addLabel(10, 3, '5f →', CATS.actinide.color);
+for (const el of ELEMENTS) {
+const cat = CATS[el.cat];
+const phase = getPhase(el, T);
+const match = matchesFilter(el);
+const tile = document.createElement('button');
+tile.type = 'button';
+tile.className = `el-tile${el.Z === selectedZ ? ' selected' : ''}${match ? '' : ' dimmed'}`;
+tile.style.gridRow = String(el.row);
+tile.style.gridColumn = String(el.col);
+tile.style.setProperty('--cat-color', cat.color);
+tile.title = `${el.name} (${el.sym}), Z=${el.Z}`;
+tile.innerHTML = `
+<div class="el-top"><span>${el.Z}</span><span class="el-phase" style="background:${phase.color}"></span></div>
+<div class="el-sym">${el.sym}</div>
+<div class="el-name">${el.name}</div>
+`;
+tile.addEventListener('click', () => selectElement(el.Z, true));
+grid.appendChild(tile);
+}
+container.appendChild(grid);
+}
+function deriveValenceQuantumText(el) {
+const lMap = { s: 0, p: 1, d: 2, f: 3 };
+const shapeMap = { s: 'spherical (ℓ=0)', p: 'dumbbell (ℓ=1)', d: 'cloverleaf (ℓ=2)', f: 'multi-lobed (ℓ=3)' };
+// Find the subshell being filled from the configuration itself (La and Ac have no 4f/5f
+// electron yet, so fall back to their d electron).
+const toks = el.cfg.replace(/\[[A-Za-z]+\]/g, '').trim().split(/\s+/).filter((t) => /^\d[spdf]/.test(t));
+let tok = [...toks].reverse().find((t) => t[1] === el.block) || [...toks].reverse().find((t) => t[1] === 'd') || toks[toks.length - 1];
+const sub = tok ? tok[1] : el.block;
+const nVal = tok ? Number(tok[0]) : el.period;
+const lVal = lMap[sub];
+const shellNames = ['K', 'L', 'M', 'N', 'O', 'P', 'Q'];
+const outerPop = el.shells[el.shells.length - 1];
+const shellsLabeled = el.shells.map((c, idx) => `${shellNames[idx]}=${c}`).join(', ');
+return `The subshell being filled is ${nVal}${sub} (${shapeMap[sub]}): principal quantum number n = ${nVal}, ℓ = ${lVal}. Electron distribution across shells: ${shellsLabeled}. ${outerPop === 8 || (el.Z === 2 && outerPop === 2) ? 'Closed outer octet/duplet suppresses chemical reactivity.' : `${outerPop} outer-shell electron${outerPop > 1 ? 's drive' : ' drives'} bonding and spectral transitions.`}`;
+}
+function deriveNuclearPhysicsText(el) {
+const N = Math.max(0, Math.round(el.mass) - el.Z);
+const ratio = el.Z > 0 ? (N / el.Z).toFixed(2) : '—';
+let stability = 'Follows the nuclear valley of stability.';
+if (el.Z === 43 || el.Z === 61 || el.Z >= 84) {
+stability = 'Unstable against radioactive decay (alpha, beta, or spontaneous fission); zero stable isotopes exist.';
+} else if (el.Z === 83) {
+stability = 'Effectively stable: ²⁰⁹Bi does alpha-decay, but with a half-life of 1.9×10¹⁹ years, so every bismuth atom on Earth is still here.';
+} else if ([2, 8, 20, 28, 50, 82].includes(el.Z)) {
+stability = `Proton count Z = ${el.Z} is a nuclear magic number, conferring extra shell-closure binding stability.`;
+} else if (el.Z === 26 || el.Z === 28) {
+stability = 'Sits near the peak (~8.8 MeV/nucleon) of the nuclear binding energy curve—neither fusion nor fission yields net energy here.';
+}
+return `Z = ${el.Z} proton${el.Z > 1 ? 's' : ''} and, from the average mass, N ≈ ${N} neutrons (N/Z ≈ ${ratio}). ${stability}`;
+}
+function updateInspector() {
+const el = ELEMENTS[selectedZ - 1];
+const cat = CATS[el.cat];
+const T = tempSlider.value;
+const phase = getPhase(el, T);
+$('insBadge').textContent = el.sym;
+$('insBadge').style.setProperty('--cat-color', cat.color);
+$('insCategory').textContent = cat.label;
+$('insCategory').style.setProperty('--cat-color', cat.color);
+$('insName').textContent = `${el.name} (Z = ${el.Z})`;
+$('insSub').textContent = `${el.mass} u · ${el.block}-block · ${phase.label} at ${T} K`;
+$('bohrCaption').textContent = `Shells [${el.shells.join(', ')}] · ${el.cfg}`;
+$('dMass').textContent = `${el.mass} u`;
+$('dConfig').textContent = el.cfg;
+$('dShells').textContent = el.shells.join(' · ');
+const fInner = (el.Z >= 58 && el.Z <= 70) || (el.Z >= 90 && el.Z <= 102);
+$('dPos').textContent = `${fInner ? 'no group' : `G${el.group}`} / P${el.period} / ${el.block}`;
+$('dPhase').textContent = phase.label;
+$('dPhase').style.color = phase.color;
+$('dThermal').textContent = SUBLIMES[el.Z]
+? `sublimes at ${SUBLIMES[el.Z]} K`
+: el.Z === 2
+? `none at 1 atm / ${el.boilK} K`
+: `${el.meltK != null ? `${el.meltK} K` : '—'} / ${el.boilK != null ? `${el.boilK} K` : '—'}`;
+const est = [85, 87].includes(el.Z) || (el.Z >= 97 && el.Z <= 103) ? ' Values for this element are partly estimated, because only tiny amounts have been made.' : '';
+$('phaseNote').textContent = ((PHASE_NOTES[el.Z] || '') + est).trim();
+$('dIon').textContent = el.ie != null ? `${el.ie.toFixed(2)} eV` : '—';
+$('dEn').textContent = el.en != null ? el.en.toFixed(2) : '—';
+$('dYear').textContent = el.year < 0 ? `Ancient (~${Math.abs(el.year)} BCE)` : String(el.year);
+$('tQuantum').textContent = deriveValenceQuantumText(el);
+$('tNuclear').textContent = deriveNuclearPhysicsText(el);
+$('tTheory').textContent = el.note;
+}
+const cState = Lab.canvas($('bohrCanvas'), () => drawBohr());
+function drawBohr() {
+const { ctx, width: w, height: h } = cState;
+ctx.clearRect(0, 0, w, h);
+const el = ELEMENTS[selectedZ - 1];
+const cat = CATS[el.cat];
+const cx = w / 2;
+const cy = h / 2 - 4;
+const nShells = el.shells.length;
+const maxR = Math.min(w, h) * 0.43;
+const minR = Math.max(20, maxR * 0.25);
+// Subtle radial glow behind nucleus
+const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, minR * 1.4);
+glow.addColorStop(0, `${cat.color}66`);
+glow.addColorStop(1, 'transparent');
+ctx.fillStyle = glow;
+ctx.beginPath();
+ctx.arc(cx, cy, minR * 1.4, 0, Math.PI * 2);
+ctx.fill();
+// Nucleus
+ctx.beginPath();
+ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+ctx.fillStyle = cat.color;
+ctx.fill();
+ctx.fillStyle = '#070a0f';
+ctx.font = 'bold 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+ctx.textAlign = 'center';
+ctx.textBaseline = 'middle';
+ctx.fillText(el.sym, cx, cy);
+// Draw each electron shell
+el.shells.forEach((count, sIdx) => {
+const r = nShells === 1 ? maxR * 0.65 : minR + ((sIdx + 1) / nShells) * (maxR - minR);
+ctx.beginPath();
+ctx.arc(cx, cy, r, 0, Math.PI * 2);
+ctx.strokeStyle = sIdx === nShells - 1 ? `${cat.color}88` : 'rgba(230, 237, 243, 0.16)';
+ctx.lineWidth = sIdx === nShells - 1 ? 1.5 : 1;
+ctx.stroke();
+const speed = (sIdx % 2 === 0 ? 1 : -1) * (0.95 / (1 + sIdx * 0.45));
+for (let e = 0; e < count; e++) {
+const theta = simTime * speed + (e / count) * Math.PI * 2;
+const ex = cx + Math.cos(theta) * r;
+const ey = cy + Math.sin(theta) * r;
+ctx.beginPath();
+ctx.arc(ex, ey, sIdx === nShells - 1 ? 3.5 : 2.6, 0, Math.PI * 2);
+ctx.fillStyle = sIdx === nShells - 1 ? cat.color : '#38bdf8';
+ctx.fill();
+}
+});
+}
+const anim = Lab.loop((dt) => {
+simTime += dt;
+drawBohr();
+});
+Lab.playButton($('playBtn'), anim);
+$('prevBtn').addEventListener('click', () => selectElement(selectedZ > 1 ? selectedZ - 1 : 118, false));
+$('nextBtn').addEventListener('click', () => selectElement(selectedZ < 118 ? selectedZ + 1 : 1, false));
+$('backToTableBtn').addEventListener('click', () => {
+$('tableSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+$('searchInput').addEventListener('input', (e) => {
+searchQuery = e.target.value.trim();
+renderTable();
+});
+$('tableViewBtn').addEventListener('click', () => {
+viewMode = 'table';
+$('tableViewBtn').classList.add('active');
+$('cardViewBtn').classList.remove('active');
+renderTable();
+});
+$('cardViewBtn').addEventListener('click', () => {
+viewMode = 'cards';
+$('cardViewBtn').classList.add('active');
+$('tableViewBtn').classList.remove('active');
+renderTable();
+});
+$('tabPropsBtn').addEventListener('click', () => {
+$('tabPropsBtn').classList.add('active');
+$('tabTheoryBtn').classList.remove('active');
+$('propsPanel').hidden = false;
+$('theoryPanel').hidden = true;
+});
+$('tabTheoryBtn').addEventListener('click', () => {
+$('tabTheoryBtn').classList.add('active');
+$('tabPropsBtn').classList.remove('active');
+$('propsPanel').hidden = true;
+$('theoryPanel').hidden = false;
+});
+buildFilterChips();
+renderTable();
+updateInspector();
+})();
+</script>
+<script>
+/* Mobile layer. Canvases marked data-drag pass vertical swipes to the page on touch screens
+until the reader switches on drag mode, so the page can always be scrolled. */
+(function () {
+const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+document.querySelectorAll('canvas[data-drag]').forEach((cv) => {
+if (!coarse) {
+cv.classList.add('drag');
+return;
+}
+const btn = document.createElement('button');
+btn.type = 'button';
+btn.className = 'm-touch';
+let on = false;
+const set = (v) => {
+on = v;
+cv.classList.toggle('drag', on);
+cv.style.touchAction = on ? 'none' : 'pan-y';
+btn.classList.toggle('on', on);
+btn.setAttribute('aria-pressed', String(on));
+btn.textContent = on ? 'Drag on · tap to scroll' : 'Tap to drag';
+};
+set(false);
+btn.addEventListener('click', () => set(!on));
+cv.parentElement.appendChild(btn);
+});
+window.addEventListener('error', (e) => {
+if (document.querySelector('.m-err')) return;
+const box = document.createElement('div');
+box.className = 'm-err';
+box.textContent = `Something went wrong: ${e.message}`;
+document.body.appendChild(box);
+});
+})();
+</script>
+<span id="m-check" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)"></span><script data-check>(function(){function f(t){var h=0x811c9dc5;for(var i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0;}return h;}var h=0;document.querySelectorAll("style,script:not([data-check])").forEach(function(e){h=f(String(h)+e.textContent);});document.getElementById("m-check").textContent=(h===2536985760)?"integrity ok":"integrity mismatch "+h;})();</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "btree-database-index",
+  "name": "TEC-02",
+  "title": "B+ Tree Database Index",
+  "category": "technology",
+  "summary": "Insert, search, delete and range-scan keys in a live B+ tree of order 3 to 6. Step through page reads, leaf splits that copy a key up, internal splits that move one up, and borrow or merge on delete, then compare index page reads with a full scan of an unindexed table.",
+  "icon": "tree",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": "height ≈ log_F N,   point lookup = height page reads,   range scan = height + leaves walked",
+  "sort_order": 2,
+  "enabled": true
+}

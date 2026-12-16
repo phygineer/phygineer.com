@@ -1,0 +1,1230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Two-Source Wave Interference</title>
+<style>
+:root {
+--bg: #070a0f;
+--surface: #11161d;
+--surface-2: #161c25;
+--text: #e6edf3;
+--muted: #8b949e;
+--border: rgba(230, 237, 243, 0.12);
+--accent: #22c55e;
+--c1: #38bdf8;
+--c2: #f59e0b;
+--c3: #22c55e;
+--c4: #a855f7;
+--c5: #ef4444;
+--c6: #ec4899;
+--c7: #94a3b8;
+--sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+--mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+display: flex;
+flex-direction: column;
+background: var(--bg);
+color: var(--text);
+font-family: var(--sans);
+font-size: 14px;
+}
+.bar {
+display: flex;
+flex-wrap: wrap;
+align-items: center;
+justify-content: space-between;
+gap: 0.75rem;
+padding: 0.7rem 1rem;
+border-bottom: 1px solid var(--border);
+}
+.bar h1 { margin: 0; font-size: 1.05rem; font-weight: 600; }
+.kicker { font-family: var(--mono); font-size: 0.72rem; color: var(--accent); letter-spacing: 0.04em; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+button, select, input[type="number"] {
+font: inherit;
+font-family: var(--mono);
+font-size: 0.78rem;
+color: var(--text);
+background: var(--surface-2);
+border: 1px solid var(--border);
+border-radius: 6px;
+padding: 0.38rem 0.7rem;
+}
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { border-color: var(--accent); color: var(--accent); }
+.layout {
+flex: 1;
+min-height: 0;
+display: grid;
+grid-template-columns: minmax(0, 1fr) 290px;
+}
+.stage {
+position: relative;
+min-height: 320px;
+display: grid;
+gap: 1px;
+background: var(--border);
+}
+.stage canvas { display: block; width: 100%; height: 100%; background: var(--bg); }
+.controls {
+overflow-y: auto;
+padding: 1rem;
+border-left: 1px solid var(--border);
+background: var(--surface);
+display: grid;
+align-content: start;
+gap: 0.9rem;
+}
+.control { display: grid; gap: 0.3rem; }
+.control label {
+display: flex;
+justify-content: space-between;
+font-family: var(--mono);
+font-size: 0.72rem;
+color: var(--muted);
+}
+.control output { color: var(--text); }
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+.check { display: flex; align-items: center; gap: 0.45rem; font-size: 0.82rem; }
+.check input { accent-color: var(--accent); }
+.section-title {
+margin: 0.3rem 0 0;
+font-family: var(--mono);
+font-size: 0.7rem;
+color: var(--muted);
+letter-spacing: 0.06em;
+text-transform: uppercase;
+}
+.readout {
+display: grid;
+grid-template-columns: auto 1fr;
+gap: 0.25rem 0.75rem;
+padding: 0.7rem;
+border-radius: 8px;
+background: var(--surface-2);
+font-family: var(--mono);
+font-size: 0.75rem;
+}
+.readout dt { color: var(--muted); }
+.readout dd { margin: 0; text-align: right; }
+.note { margin: 0; font-size: 0.8rem; line-height: 1.5; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 0.35rem 0.8rem; font-family: var(--mono); font-size: 0.72rem; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 0.3rem; vertical-align: -1px; }
+@media (max-width: 760px) {
+.layout { grid-template-columns: 1fr; grid-template-rows: minmax(340px, 60vh) auto; }
+.controls { border-left: 0; border-top: 1px solid var(--border); }
+}
+</style>
+<style>
+.layout { grid-template-columns: minmax(0, 1fr) 310px; }
+.stage {
+grid-template-rows: minmax(280px, 1fr) 176px;
+background: var(--border);
+}
+.tank-wrap {
+position: relative;
+min-height: 240px;
+background: var(--bg);
+overflow: hidden;
+}
+.tank-wrap canvas {
+position: absolute;
+inset: 0;
+width: 100%;
+height: 100%;
+touch-action: none;
+cursor: crosshair;
+}
+.tank-hud {
+position: absolute;
+left: 10px;
+bottom: 8px;
+font-family: var(--mono);
+font-size: 0.68rem;
+color: var(--muted);
+background: rgba(7, 10, 15, 0.78);
+border: 1px solid var(--border);
+border-radius: 4px;
+padding: 2px 8px;
+pointer-events: none;
+}
+.inspector {
+display: flex;
+flex-direction: column;
+min-height: 0;
+background: var(--surface);
+}
+.tabs {
+display: flex;
+align-items: center;
+justify-content: space-between;
+gap: 0.5rem;
+padding: 0.4rem 0.85rem;
+border-bottom: 1px solid var(--border);
+background: var(--surface-2);
+flex-wrap: wrap;
+}
+.tab-buttons {
+display: flex;
+gap: 0.35rem;
+}
+.tab-btn {
+font-size: 0.73rem;
+padding: 0.25rem 0.65rem;
+border-radius: 5px;
+background: transparent;
+color: var(--muted);
+border: 1px solid transparent;
+}
+.tab-btn.active {
+color: var(--accent);
+background: rgba(34, 197, 94, 0.12);
+border-color: rgba(34, 197, 94, 0.45);
+}
+.probe-badge {
+font-family: var(--mono);
+font-size: 0.7rem;
+padding: 0.18rem 0.55rem;
+border-radius: 999px;
+border: 1px solid var(--border);
+background: var(--bg);
+color: var(--text);
+}
+.probe-badge.constructive {
+color: var(--c1);
+border-color: rgba(56, 189, 248, 0.45);
+}
+.probe-badge.destructive {
+color: var(--c2);
+border-color: rgba(245, 158, 11, 0.45);
+}
+.tab-panel {
+flex: 1;
+min-height: 0;
+position: relative;
+display: none;
+}
+.tab-panel.active {
+display: block;
+}
+.tab-panel canvas {
+display: block;
+width: 100%;
+height: 100%;
+background: var(--bg);
+}
+.theory {
+height: 100%;
+overflow-y: auto;
+padding: 0.7rem 1rem;
+display: grid;
+gap: 0.55rem;
+align-content: start;
+font-size: 0.8rem;
+line-height: 1.5;
+color: var(--muted);
+}
+.theory h2 {
+margin: 0;
+font-size: 0.82rem;
+color: var(--text);
+font-family: var(--mono);
+}
+.theory p {
+margin: 0;
+}
+.eq-box {
+font-family: var(--mono);
+font-size: 0.74rem;
+color: var(--text);
+background: var(--surface-2);
+border: 1px solid var(--border);
+border-radius: 6px;
+padding: 0.45rem 0.65rem;
+}
+@media (max-width: 900px) {
+.tank-wrap { height: clamp(250px, 56vh, 470px); }
+.inspector { height: auto; }
+.tab-panel.active { height: 170px; }
+#panel-theory.active { height: auto; }
+.theory { height: auto; overflow: visible; }
+}
+@media (max-width: 760px) {
+.layout {
+grid-template-columns: 1fr;
+grid-template-rows: minmax(420px, 68vh) auto;
+}
+.stage {
+grid-template-rows: minmax(250px, 1fr) 160px;
+}
+.controls {
+border-left: 0;
+border-top: 1px solid var(--border);
+}
+}
+</style>
+<style>
+/* Mobile layer: the page scrolls inside the site's frame, canvases never trap swipes,
+and controls are sized for fingers. */
+body { overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+.layout { min-height: 0; }
+canvas.drag { touch-action: none; }
+.m-touch {
+position: absolute; right: 8px; top: 8px; z-index: 5;
+font-family: var(--mono); font-size: 0.72rem; line-height: 1;
+padding: 0.55rem 0.7rem; min-height: 36px; border-radius: 999px;
+background: rgba(7, 10, 15, 0.86); color: var(--muted); border: 1px solid var(--border);
+}
+.m-touch.on { color: var(--accent); border-color: var(--accent); background: rgba(34, 197, 94, 0.14); }
+.m-zoom { position: absolute; right: 8px; bottom: 8px; z-index: 5; display: flex; gap: 6px; }
+.m-zoom button { min-width: 38px; min-height: 38px; padding: 0; font-size: 1rem; background: rgba(7, 10, 15, 0.86); }
+.m-err {
+position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 50; padding: 0.6rem 0.8rem;
+font-family: var(--mono); font-size: 0.72rem; color: #fecaca; background: #3f0d0d;
+border: 1px solid #ef4444; border-radius: 8px;
+}
+@media (pointer: coarse) {
+button, select { min-height: 40px; padding: 0.5rem 0.8rem; }
+.tab-btn, .mode-btn, .preset-btn { min-height: 38px; }
+input[type="range"] { height: 30px; }
+.check { min-height: 34px; }
+.check input { width: 20px; height: 20px; }
+.tank-hud, .canvas-hint { display: none; }
+}
+@media (max-width: 900px) {
+html, body { height: auto; min-height: 100%; }
+.layout { display: block !important; }
+.stage { display: flex !important; flex-direction: column; gap: 1px; height: auto !important; min-height: 0 !important; }
+.stage > * { flex: none !important; min-height: 0 !important; }
+.controls { border-left: 0 !important; border-top: 1px solid var(--border); overflow: visible !important; }
+.bar { padding: 0.55rem 0.75rem; }
+.bar h1 { font-size: 0.98rem; }
+}
+</style>
+</head>
+<body>
+<header class="bar">
+<div>
+<div class="kicker">PHYSICS</div>
+<h1>Two-Source Wave Interference</h1>
+</div>
+<div class="actions">
+<button id="play" class="primary">Pause</button>
+<button id="step">Step +T/12</button>
+<button id="reset">Reset</button>
+</div>
+</header>
+<main class="layout">
+<section class="stage">
+<div class="tank-wrap">
+<canvas id="tank" data-drag aria-label="2D coherent two-source ripple tank"></canvas>
+<div class="tank-hud" id="tank-hud">Drag S₁ or S₂ · tap or drag probe P</div>
+</div>
+<div class="inspector">
+<div class="tabs">
+<div class="tab-buttons" role="tablist">
+<button class="tab-btn active" id="tab-scope" role="tab" aria-selected="true">Probe Signal</button>
+<button class="tab-btn" id="tab-theory" role="tab" aria-selected="false">Theory</button>
+</div>
+<span class="probe-badge" id="probe-badge">A_net / A_max: 100%</span>
+</div>
+<div class="tab-panel active" id="panel-scope">
+<canvas id="scope" aria-label="Local wave oscillation at probe P"></canvas>
+</div>
+<div class="tab-panel" id="panel-theory">
+<div class="theory">
+<h2>Coherent Two-Source Superposition</h2>
+<p>
+Each emitter generates circular ripples of wavenumber k = 2π/λ and angular frequency ω.
+By linear superposition, the displacement ψ(r, t) at any point is the sum of both waves:
+</p>
+<div class="eq-box">ψ(r, t) = A₁ sin(kr₁ − ωt) + A₂ sin(kr₂ − ωt + Δφ)</div>
+<h2>Constructive &amp; Destructive Hyperbolas</h2>
+<p>
+The total phase difference is Δθ = k(r₂ − r₁) + Δφ. Points of constant path difference
+r₁ − r₂ trace confocal hyperbolas with foci at S₁ and S₂:
+</p>
+<div class="eq-box">
+Antinodes (max): r₁ − r₂ = (m + Δφ/2π) λ<br />
+Nodes (quiet): &nbsp;&nbsp;r₁ − r₂ = (m + ½ + Δφ/2π) λ
+</div>
+<p>
+Shifting Δφ steers the fringe pattern toward the leading emitter; when Δφ = ±180°, the
+central bisector flips from an antinode to a node. Increasing d/λ adds more nodal hyperbolas
+(for Δφ = 0 the count is 2⌊d/λ + ½⌋, because |r₁ − r₂| can never exceed d). Fringe contrast follows visibility V = 2A₁A₂ / (A₁² + A₂²),
+reaching 100% when A₁ = A₂.
+</p>
+</div>
+</div>
+</div>
+</section>
+<aside class="controls">
+<div class="legend">
+<span><span class="swatch" style="background: var(--c1)"></span>+ψ crest</span>
+<span><span class="swatch" style="background: var(--c2)"></span>−ψ trough</span>
+<span><span class="swatch" style="background: #94a3b8"></span>Nodal line</span>
+<span><span class="swatch" style="background: var(--c3)"></span>Probe P</span>
+</div>
+<div class="control">
+<label for="wavelength">Wavelength λ <output for="wavelength"></output></label>
+<input id="wavelength" type="range" min="0.8" max="4.0" step="0.05" value="1.8" />
+</div>
+<div class="control">
+<label for="separation">Source separation d <output for="separation"></output></label>
+<input id="separation" type="range" min="0" max="30" step="0.1" value="6.0" />
+</div>
+<div class="control">
+<label for="phase">Relative phase Δφ <output for="phase"></output></label>
+<input id="phase" type="range" min="-180" max="180" step="5" value="0" />
+</div>
+<div class="control">
+<label for="ratio">Amplitude ratio A₂/A₁ <output for="ratio"></output></label>
+<input id="ratio" type="range" min="0" max="1.5" step="0.05" value="1.0" />
+</div>
+<div class="control">
+<label for="speed">Time scale <output for="speed"></output></label>
+<input id="speed" type="range" min="0.2" max="2.5" step="0.1" value="1.0" />
+</div>
+<label class="check"><input id="nodal" type="checkbox" checked /> Show nodal hyperbolas</label>
+<label class="check"><input id="decay" type="checkbox" /> Geometric decay (1/√r)</label>
+<dl class="readout">
+<dt>r₁ · r₂</dt><dd id="r-dist"></dd>
+<dt>path diff Δr</dt><dd id="r-diff"></dd>
+<dt>Δr / λ</dt><dd id="r-orders"></dd>
+<dt>instant ψ(P, t)</dt><dd id="r-psi"></dd>
+<dt>probe amp |ψ|</dt><dd id="r-amp"></dd>
+<dt>visibility V</dt><dd id="r-vis"></dd>
+<dt>nodal lines</dt><dd id="r-nodes"></dd>
+</dl>
+<p class="note">
+Drag <strong>S₁</strong> or <strong>S₂</strong> directly on the tank to change geometry and
+orientation, or move <strong>Probe P</strong> to watch the local superposition trace ψ₁ + ψ₂ in
+real time.
+</p>
+</aside>
+</main>
+<script>
+/* Small helpers shared by the sample experiments: HiDPI canvases, sliders and an animation loop. */
+(function () {
+const styles = getComputedStyle(document.documentElement);
+function color(name) {
+return styles.getPropertyValue(name).trim();
+}
+/** Keep a canvas sized to its box at device pixel ratio. Draw in CSS pixels via state.ctx. */
+function canvas(el, onResize) {
+const ctx = el.getContext('2d');
+const state = { ctx, width: 1, height: 1 };
+function resize(notify) {
+const rect = el.getBoundingClientRect();
+const dpr = window.devicePixelRatio || 1;
+state.width = Math.max(1, rect.width);
+state.height = Math.max(1, rect.height);
+el.width = Math.round(state.width * dpr);
+el.height = Math.round(state.height * dpr);
+ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+if (notify && onResize) onResize(state);
+}
+// Size now so drawing can start; the callback runs only on later resizes (the observer also
+// fires once right away, after the experiment's own setup code has run).
+resize(false);
+new ResizeObserver(() => resize(true)).observe(el);
+return state;
+}
+/** Bind a range input (and its <output for=id>). Returns a live accessor. */
+function slider(id, onInput, format) {
+const input = document.getElementById(id);
+const out = document.querySelector(`output[for="${id}"]`);
+const fmt = format || ((v) => String(v));
+const read = () => Number(input.value);
+const show = () => {
+if (out) out.textContent = fmt(read());
+};
+input.addEventListener('input', () => {
+show();
+if (onInput) onInput(read());
+});
+show();
+return {
+get value() {
+return read();
+},
+set value(v) {
+input.value = v;
+show();
+},
+};
+}
+/** requestAnimationFrame loop. step(dt) gets seconds since last frame (0 while paused). */
+function loop(step) {
+let last = performance.now();
+let running = true;
+function frame(now) {
+const dt = Math.min(0.05, (now - last) / 1000);
+last = now;
+step(running ? dt : 0);
+requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+return {
+get running() {
+return running;
+},
+toggle() {
+running = !running;
+last = performance.now();
+return running;
+},
+};
+}
+/** Wire a play/pause button to a loop. */
+function playButton(button, animation) {
+button.addEventListener('click', () => {
+button.textContent = animation.toggle() ? 'Pause' : 'Play';
+});
+}
+function gaussian() {
+let u = 0;
+let v = 0;
+while (u === 0) u = Math.random();
+while (v === 0) v = Math.random();
+return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+window.Lab = { color, canvas, slider, loop, playButton, gaussian };
+})();
+</script>
+<script>
+(function () {
+const DEG = Math.PI / 180;
+const TWO_PI = Math.PI * 2;
+const PX_PER_CM = 28;
+const BASE_FREQ = 1.35; // Hz
+const DECAY_REF_PX = 4 * PX_PER_CM;
+// Fast sine lookup table for 60 FPS ImageData field evaluation.
+const LUT_SIZE = 4096;
+const LUT_MASK = LUT_SIZE - 1;
+const RAD_TO_LUT = LUT_SIZE / TWO_PI;
+const SIN_LUT = new Float32Array(LUT_SIZE);
+for (let i = 0; i < LUT_SIZE; i += 1) {
+SIN_LUT[i] = Math.sin((i / LUT_SIZE) * TWO_PI);
+}
+// Detect endianness once for direct Uint32Array RGBA writes.
+const endianBuf = new ArrayBuffer(4);
+new Uint32Array(endianBuf)[0] = 0x0a0b0c0d;
+const isLittleEndian = new Uint8Array(endianBuf)[0] === 0x0d;
+function packRGBA(r, g, b, a) {
+return isLittleEndian
+? ((a << 24) | (b << 16) | (g << 8) | r) >>> 0
+: ((r << 24) | (g << 16) | (b << 8) | a) >>> 0;
+}
+// Precompute 512-entry diverging cyan / dark / amber palette.
+const PAL_SIZE = 512;
+const PAL_MID = 255;
+const PALETTE_U32 = new Uint32Array(PAL_SIZE);
+function lerp(a, b, t) {
+return a + (b - a) * t;
+}
+function sampleRamp(s, bg, mid, bright, peak) {
+if (s < 0.5) {
+const t = s * 2;
+return [lerp(bg[0], mid[0], t), lerp(bg[1], mid[1], t), lerp(bg[2], mid[2], t)];
+}
+if (s < 0.86) {
+const t = (s - 0.5) / 0.36;
+return [lerp(mid[0], bright[0], t), lerp(mid[1], bright[1], t), lerp(mid[2], bright[2], t)];
+}
+const t = (s - 0.86) / 0.14;
+return [lerp(bright[0], peak[0], t), lerp(bright[1], peak[1], t), lerp(bright[2], peak[2], t)];
+}
+function buildPalette() {
+// Deep tank background (#070a0f) at 0, crisp cyan (#38bdf8 -> #bae6fd) for +ψ,
+// crisp amber (#f59e0b -> #fde68a) for −ψ.
+const bg = [7, 10, 15];
+const cyanMid = [14, 116, 168];
+const cyanBright = [56, 189, 248];
+const cyanPeak = [186, 230, 253];
+const amberMid = [154, 78, 12];
+const amberBright = [245, 158, 11];
+const amberPeak = [253, 230, 138];
+for (let i = 0; i < PAL_SIZE; i += 1) {
+const u = (i - PAL_MID) / PAL_MID; // [-1, 1]
+const s = Math.pow(Math.min(1, Math.abs(u)), 0.85);
+const [r, g, b] = u >= 0
+? sampleRamp(s, bg, cyanMid, cyanBright, cyanPeak)
+: sampleRamp(s, bg, amberMid, amberBright, amberPeak);
+PALETTE_U32[i] = packRGBA(Math.round(r), Math.round(g), Math.round(b), 255);
+}
+}
+buildPalette();
+const tankEl = document.getElementById('tank');
+const scopeEl = document.getElementById('scope');
+const tankHud = document.getElementById('tank-hud');
+const probeBadge = document.getElementById('probe-badge');
+const colors = {
+c1: Lab.color('--c1') || '#38bdf8',
+c2: Lab.color('--c2') || '#f59e0b',
+c3: Lab.color('--c3') || '#22c55e',
+muted: Lab.color('--muted') || '#8b949e',
+text: Lab.color('--text') || '#e6edf3',
+border: Lab.color('--border') || 'rgba(230,237,243,0.12)',
+};
+// Offscreen buffer for fast ImageData rendering.
+const simCanvas = document.createElement('canvas');
+const simCtx = simCanvas.getContext('2d');
+let simW = 1;
+let simH = 1;
+let imgData = null;
+let imgU32 = null;
+// Simulation state.
+let initialized = false;
+let prevW = 0;
+let prevH = 0;
+let phaseTime = 0; // accumulated ωt in radians
+const s1 = { x: 0, y: 0 };
+const s2 = { x: 0, y: 0 };
+const probe = { x: 0, y: 0 };
+let activeDrag = null; // 's1' | 's2' | 'probe' | null
+let hoverTarget = null;
+let activeTab = 'scope';
+const wavelength = Lab.slider('wavelength', null, (v) => `${v.toFixed(2)} cm`);
+const separation = Lab.slider('separation', onSeparationInput, (v) => `${v.toFixed(1)} cm`);
+const phase = Lab.slider('phase', null, (v) => `${v > 0 ? '+' : ''}${v}°`);
+const ratio = Lab.slider('ratio', null, (v) => v.toFixed(2));
+const speed = Lab.slider('speed', null, (v) => `${v.toFixed(1)}×`);
+const nodalCheck = document.getElementById('nodal');
+const decayCheck = document.getElementById('decay');
+const rDist = document.getElementById('r-dist');
+const rDiff = document.getElementById('r-diff');
+const rOrders = document.getElementById('r-orders');
+const rPsi = document.getElementById('r-psi');
+const rAmp = document.getElementById('r-amp');
+const rVis = document.getElementById('r-vis');
+const rNodes = document.getElementById('r-nodes');
+function ensureSimBuffer(w, h) {
+// Cap offscreen pixel count around ~110,000 for locked 60 FPS on any display.
+const simScale = Math.max(2, Math.sqrt((w * h) / 110000));
+const nextW = Math.max(120, Math.round(w / simScale));
+const nextH = Math.max(90, Math.round(h / simScale));
+if (nextW === simW && nextH === simH && imgData) return;
+simW = nextW;
+simH = nextH;
+simCanvas.width = simW;
+simCanvas.height = simH;
+imgData = simCtx.createImageData(simW, simH);
+imgU32 = new Uint32Array(imgData.data.buffer);
+}
+function clampPoints(w, h) {
+const pad = 16;
+const clampX = (x) => Math.max(pad, Math.min(w - pad, x));
+const clampY = (y) => Math.max(pad, Math.min(h - pad, y));
+s1.x = clampX(s1.x);
+s1.y = clampY(s1.y);
+s2.x = clampX(s2.x);
+s2.y = clampY(s2.y);
+probe.x = clampX(probe.x);
+probe.y = clampY(probe.y);
+}
+function resetPositions(w, h) {
+const cx = w / 2;
+const cy = h / 2;
+const halfSep = (separation.value * PX_PER_CM) / 2;
+s1.x = cx - halfSep;
+s1.y = cy;
+s2.x = cx + halfSep;
+s2.y = cy;
+probe.x = cx + Math.min(w * 0.14, 70);
+probe.y = cy - Math.min(h * 0.24, 95);
+clampPoints(w, h);
+syncSeparationSlider();
+initialized = true;
+prevW = w;
+prevH = h;
+}
+function syncSeparationSlider() {
+const dCm = Math.hypot(s2.x - s1.x, s2.y - s1.y) / PX_PER_CM;
+const clamped = Math.max(0, Math.min(30, Math.round(dCm * 10) / 10));
+separation.value = clamped;
+}
+function onSeparationInput(dCm) {
+if (!initialized) return;
+const w = tankView.width;
+const h = tankView.height;
+const mx = (s1.x + s2.x) / 2;
+const my = (s1.y + s2.y) / 2;
+const dx = s2.x - s1.x;
+const dy = s2.y - s1.y;
+const cur = Math.hypot(dx, dy);
+const ux = cur > 1e-3 ? dx / cur : 1;
+const uy = cur > 1e-3 ? dy / cur : 0;
+const halfPx = (dCm * PX_PER_CM) / 2;
+s1.x = mx - ux * halfPx;
+s1.y = my - uy * halfPx;
+s2.x = mx + ux * halfPx;
+s2.y = my + uy * halfPx;
+clampPoints(w, h);
+syncSeparationSlider();
+}
+const tankView = Lab.canvas(tankEl, (state) => {
+ensureSimBuffer(state.width, state.height);
+if (!initialized && state.width > 10 && state.height > 10) {
+resetPositions(state.width, state.height);
+return;
+}
+if (initialized && prevW > 0 && prevH > 0) {
+const dx = (state.width - prevW) / 2;
+const dy = (state.height - prevH) / 2;
+s1.x += dx;
+s1.y += dy;
+s2.x += dx;
+s2.y += dy;
+probe.x += dx;
+probe.y += dy;
+clampPoints(state.width, state.height);
+syncSeparationSlider();
+prevW = state.width;
+prevH = state.height;
+}
+});
+const scopeView = Lab.canvas(scopeEl);
+if (tankView.width > 10 && tankView.height > 10) {
+ensureSimBuffer(tankView.width, tankView.height);
+resetPositions(tankView.width, tankView.height);
+}
+// Render wave field into ImageData using fast LUT + Uint32 palette.
+function renderField(w, h) {
+ensureSimBuffer(w, h);
+const lambdaPx = wavelength.value * PX_PER_CM;
+const k = TWO_PI / lambdaPx;
+const dphi = phase.value * DEG;
+const a1 = 1;
+const a2 = ratio.value;
+const invMax = 1 / Math.max(1e-6, a1 + a2);
+const useDecay = decayCheck.checked;
+const sx = w / simW;
+const sy = h / simH;
+const x1 = s1.x;
+const y1 = s1.y;
+const x2 = s2.x;
+const y2 = s2.y;
+const wt = phaseTime;
+let ptr = 0;
+for (let iy = 0; iy < simH; iy += 1) {
+const y = (iy + 0.5) * sy;
+const dy1 = y - y1;
+const dy2 = y - y2;
+const dy1Sq = dy1 * dy1;
+const dy2Sq = dy2 * dy2;
+for (let ix = 0; ix < simW; ix += 1) {
+const x = (ix + 0.5) * sx;
+const dx1 = x - x1;
+const dx2 = x - x2;
+const r1 = Math.sqrt(dx1 * dx1 + dy1Sq);
+const r2 = Math.sqrt(dx2 * dx2 + dy2Sq);
+const ang1 = (k * r1 - wt) * RAD_TO_LUT;
+const ang2 = (k * r2 - wt + dphi) * RAD_TO_LUT;
+const v1 = SIN_LUT[(ang1 | 0) & LUT_MASK];
+const v2 = SIN_LUT[(ang2 | 0) & LUT_MASK];
+let psi;
+if (useDecay) {
+const g1 = Math.min(1.5, Math.sqrt(DECAY_REF_PX / Math.max(8, r1)));
+const g2 = Math.min(1.5, Math.sqrt(DECAY_REF_PX / Math.max(8, r2)));
+psi = (a1 * g1 * v1 + a2 * g2 * v2) * invMax;
+} else {
+psi = (a1 * v1 + a2 * v2) * invMax;
+}
+let palIdx = Math.round((psi + 1) * PAL_MID);
+if (palIdx < 0) palIdx = 0;
+else if (palIdx >= PAL_SIZE) palIdx = PAL_SIZE - 1;
+imgU32[ptr] = PALETTE_U32[palIdx];
+ptr += 1;
+}
+}
+simCtx.putImageData(imgData, 0, 0);
+const { ctx } = tankView;
+ctx.save();
+ctx.imageSmoothingEnabled = true;
+ctx.drawImage(simCanvas, 0, 0, w, h);
+ctx.restore();
+}
+function nodalDeltas(dPx) {
+if (dPx < 2) return [];
+const lambdaPx = wavelength.value * PX_PER_CM;
+const phaseOrders = (phase.value * DEG) / TWO_PI; // Δφ / 2π
+const mMin = Math.ceil(-dPx / lambdaPx - 0.5 - phaseOrders + 1e-4);
+const mMax = Math.floor(dPx / lambdaPx - 0.5 - phaseOrders - 1e-4);
+const deltas = [];
+for (let m = mMin; m <= mMax; m += 1) {
+const delta = (m + 0.5 + phaseOrders) * lambdaPx;
+if (Math.abs(delta) < dPx - 1) deltas.push(delta);
+}
+return deltas;
+}
+// Draw exact confocal nodal hyperbolas: r1 - r2 = (m + 0.5 + Δφ/2π) λ.
+function drawNodalHyperbolas(ctx, w, h) {
+const dx = s2.x - s1.x;
+const dy = s2.y - s1.y;
+const dPx = Math.hypot(dx, dy);
+const deltas = nodalDeltas(dPx);
+if (dPx < 2) return 0;
+const ux = dx / dPx;
+const uy = dy / dPx;
+const vx = -uy;
+const vy = ux;
+const mx = (s1.x + s2.x) / 2;
+const my = (s1.y + s2.y) / 2;
+const c = dPx / 2;
+const rMax = Math.hypot(w, h);
+const sMax = Math.asinh(rMax / c) + 0.25;
+const steps = 68;
+// Subtle inter-source baseline.
+ctx.save();
+ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+ctx.lineWidth = 1;
+ctx.setLineDash([3, 4]);
+ctx.beginPath();
+ctx.moveTo(s1.x, s1.y);
+ctx.lineTo(s2.x, s2.y);
+ctx.stroke();
+ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+ctx.lineWidth = 1.25;
+ctx.setLineDash([5, 5]);
+for (let idx = 0; idx < deltas.length; idx += 1) {
+const a = deltas[idx] / 2;
+const b = Math.sqrt(Math.max(0, c * c - a * a));
+ctx.beginPath();
+for (let i = 0; i <= steps; i += 1) {
+const s = -sMax + (2 * sMax * i) / steps;
+const u = a * Math.cosh(s);
+const v = b * Math.sinh(s);
+const px = mx + u * ux + v * vx;
+const py = my + u * uy + v * vy;
+if (i === 0) ctx.moveTo(px, py);
+else ctx.lineTo(px, py);
+}
+ctx.stroke();
+}
+ctx.restore();
+return deltas.length;
+}
+function countNodalLines() {
+return nodalDeltas(Math.hypot(s2.x - s1.x, s2.y - s1.y)).length;
+}
+function drawEmitter(ctx, pos, label, strokeColor, isHovered, isDragged) {
+ctx.save();
+const radius = isDragged ? 11 : isHovered ? 10 : 8.5;
+// Outer halo.
+ctx.beginPath();
+ctx.arc(pos.x, pos.y, radius + 6, 0, TWO_PI);
+ctx.strokeStyle = isDragged || isHovered ? 'rgba(255,255,255,0.65)' : 'rgba(255,255,255,0.28)';
+ctx.lineWidth = 1.25;
+ctx.stroke();
+// Emitter body.
+ctx.beginPath();
+ctx.arc(pos.x, pos.y, radius, 0, TWO_PI);
+ctx.fillStyle = 'rgba(7, 10, 15, 0.85)';
+ctx.fill();
+ctx.lineWidth = 2.2;
+ctx.strokeStyle = strokeColor;
+ctx.stroke();
+// Center pulsing dot.
+ctx.beginPath();
+ctx.arc(pos.x, pos.y, 2.5, 0, TWO_PI);
+ctx.fillStyle = '#ffffff';
+ctx.fill();
+// Crisp pill label.
+ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+ctx.textAlign = 'center';
+ctx.textBaseline = 'bottom';
+ctx.fillStyle = 'rgba(7, 10, 15, 0.78)';
+ctx.fillRect(pos.x - 12, pos.y - radius - 20, 24, 15);
+ctx.fillStyle = colors.text;
+ctx.fillText(label, pos.x, pos.y - radius - 6);
+ctx.restore();
+}
+function drawProbe(ctx, isHovered, isDragged) {
+ctx.save();
+// Faint path rays from S1 and S2 to Probe P.
+ctx.strokeStyle = 'rgba(34, 197, 94, 0.32)';
+ctx.lineWidth = 1;
+ctx.setLineDash([4, 4]);
+ctx.beginPath();
+ctx.moveTo(s1.x, s1.y);
+ctx.lineTo(probe.x, probe.y);
+ctx.moveTo(s2.x, s2.y);
+ctx.lineTo(probe.x, probe.y);
+ctx.stroke();
+ctx.setLineDash([]);
+const r = isDragged ? 10 : isHovered ? 9 : 8;
+ctx.strokeStyle = colors.c3;
+ctx.lineWidth = 1.8;
+// Crosshair reticle.
+ctx.beginPath();
+ctx.arc(probe.x, probe.y, r, 0, TWO_PI);
+ctx.moveTo(probe.x - r - 5, probe.y);
+ctx.lineTo(probe.x - r + 3, probe.y);
+ctx.moveTo(probe.x + r - 3, probe.y);
+ctx.lineTo(probe.x + r + 5, probe.y);
+ctx.moveTo(probe.x, probe.y - r - 5);
+ctx.lineTo(probe.x, probe.y - r + 3);
+ctx.moveTo(probe.x, probe.y + r - 3);
+ctx.lineTo(probe.x, probe.y + r + 5);
+ctx.stroke();
+ctx.beginPath();
+ctx.arc(probe.x, probe.y, 2.2, 0, TWO_PI);
+ctx.fillStyle = colors.c3;
+ctx.fill();
+ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+ctx.textAlign = 'left';
+ctx.textBaseline = 'middle';
+ctx.fillStyle = 'rgba(7, 10, 15, 0.8)';
+ctx.fillRect(probe.x + r + 7, probe.y - 8, 18, 16);
+ctx.fillStyle = colors.c3;
+ctx.fillText('P', probe.x + r + 11, probe.y + 0.5);
+ctx.restore();
+}
+function evaluateProbe() {
+const lambdaPx = wavelength.value * PX_PER_CM;
+const k = TWO_PI / lambdaPx;
+const dphi = phase.value * DEG;
+const a1 = 1;
+const a2 = ratio.value;
+const useDecay = decayCheck.checked;
+const r1 = Math.hypot(probe.x - s1.x, probe.y - s1.y);
+const r2 = Math.hypot(probe.x - s2.x, probe.y - s2.y);
+const g1 = useDecay ? Math.min(1.5, Math.sqrt(DECAY_REF_PX / Math.max(8, r1))) : 1;
+const g2 = useDecay ? Math.min(1.5, Math.sqrt(DECAY_REF_PX / Math.max(8, r2))) : 1;
+const amp1 = a1 * g1;
+const amp2 = a2 * g2;
+const phi1 = k * r1 - phaseTime;
+const phi2 = k * r2 - phaseTime + dphi;
+const psi1 = amp1 * Math.sin(phi1);
+const psi2 = amp2 * Math.sin(phi2);
+const psi = psi1 + psi2;
+const relPhase = k * (r2 - r1) + dphi;
+const aNet = Math.sqrt(Math.max(0, amp1 * amp1 + amp2 * amp2 + 2 * amp1 * amp2 * Math.cos(relPhase)));
+const aMax = Math.max(1e-6, amp1 + amp2);
+const frac = aNet / aMax;
+const visibility = (2 * a1 * a2) / Math.max(1e-6, a1 * a1 + a2 * a2);
+return {
+r1Cm: r1 / PX_PER_CM,
+r2Cm: r2 / PX_PER_CM,
+diffCm: (r1 - r2) / PX_PER_CM,
+orders: (r1 - r2) / lambdaPx,
+amp1,
+amp2,
+phi1,
+phi2,
+psi1,
+psi2,
+psi,
+aNet,
+aMax,
+frac,
+visibility,
+};
+}
+function updateReadouts(p, nodalCount) {
+rDist.textContent = `${p.r1Cm.toFixed(2)} · ${p.r2Cm.toFixed(2)} cm`;
+rDiff.textContent = `${p.diffCm >= 0 ? '+' : ''}${p.diffCm.toFixed(2)} cm`;
+rOrders.textContent = `${p.orders >= 0 ? '+' : ''}${p.orders.toFixed(2)} λ`;
+rPsi.textContent = `${p.psi >= 0 ? '+' : ''}${p.psi.toFixed(2)}`;
+rAmp.textContent = `${p.aNet.toFixed(2)} (${Math.round(p.frac * 100)}%)`;
+rVis.textContent = `${Math.round(p.visibility * 100)}%`;
+rNodes.textContent = String(nodalCount);
+const pct = Math.round(p.frac * 100);
+probeBadge.classList.remove('constructive', 'destructive');
+if (p.frac >= 0.8) {
+probeBadge.classList.add('constructive');
+probeBadge.textContent = `Constructive · ${pct}% max`;
+} else if (p.frac <= 0.22) {
+probeBadge.classList.add('destructive');
+probeBadge.textContent = `Nodal (destructive) · ${pct}% max`;
+} else {
+probeBadge.textContent = `Intermediate · ${pct}% max`;
+}
+}
+function drawScope(p) {
+if (activeTab !== 'scope') return;
+const w = scopeView.width;
+const h = scopeView.height;
+if (w < 20 || h < 20) return;
+const { ctx } = scopeView;
+ctx.clearRect(0, 0, w, h);
+const padL = 42;
+const padR = 14;
+const padT = 18;
+const padB = 18;
+const plotW = Math.max(20, w - padL - padR);
+const plotH = Math.max(20, h - padT - padB);
+const midY = padT + plotH / 2;
+const yScale = (plotH * 0.44) / Math.max(1.2, p.aMax);
+// Zero baseline & amplitude envelope guides.
+ctx.save();
+ctx.strokeStyle = colors.border;
+ctx.lineWidth = 1;
+ctx.beginPath();
+ctx.moveTo(padL, midY);
+ctx.lineTo(w - padR, midY);
+ctx.stroke();
+ctx.strokeStyle = 'rgba(34, 197, 94, 0.28)';
+ctx.setLineDash([4, 4]);
+const envTop = midY - p.aNet * yScale;
+const envBot = midY + p.aNet * yScale;
+ctx.beginPath();
+ctx.moveTo(padL, envTop);
+ctx.lineTo(w - padR, envTop);
+ctx.moveTo(padL, envBot);
+ctx.lineTo(w - padR, envBot);
+ctx.stroke();
+ctx.setLineDash([]);
+// Plot two wave cycles backward/forward around current instant t (marked at left edge x = padL).
+const spanRad = 3 * TWO_PI;
+const samples = Math.min(260, Math.max(120, Math.round(plotW / 2)));
+function traceWave(amp, phaseAtNow, stroke, width, dash) {
+ctx.strokeStyle = stroke;
+ctx.lineWidth = width;
+ctx.setLineDash(dash || []);
+ctx.beginPath();
+for (let i = 0; i <= samples; i += 1) {
+const u = i / samples;
+const x = padL + u * plotW;
+const val = amp * Math.sin(phaseAtNow - u * spanRad);
+const y = midY - val * yScale;
+if (i === 0) ctx.moveTo(x, y);
+else ctx.lineTo(x, y);
+}
+ctx.stroke();
+}
+traceWave(p.amp1, p.phi1, 'rgba(56, 189, 248, 0.55)', 1.25, [4, 3]);
+traceWave(p.amp2, p.phi2, 'rgba(245, 158, 11, 0.55)', 1.25, [4, 3]);
+// Superposition result ψ = ψ₁ + ψ₂.
+ctx.strokeStyle = colors.c3;
+ctx.lineWidth = 2.2;
+ctx.setLineDash([]);
+ctx.beginPath();
+for (let i = 0; i <= samples; i += 1) {
+const u = i / samples;
+const x = padL + u * plotW;
+const val = p.amp1 * Math.sin(p.phi1 - u * spanRad) + p.amp2 * Math.sin(p.phi2 - u * spanRad);
+const y = midY - val * yScale;
+if (i === 0) ctx.moveTo(x, y);
+else ctx.lineTo(x, y);
+}
+ctx.stroke();
+// Instantaneous markers at x = padL ("now").
+const dotY = midY - p.psi * yScale;
+ctx.fillStyle = colors.c3;
+ctx.beginPath();
+ctx.arc(padL, dotY, 4, 0, TWO_PI);
+ctx.fill();
+// Axis labels & legend.
+ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+ctx.fillStyle = colors.muted;
+ctx.textAlign = 'right';
+ctx.textBaseline = 'middle';
+ctx.fillText(`+${p.aMax.toFixed(1)}`, padL - 6, midY - p.aMax * yScale);
+ctx.fillText('0', padL - 6, midY);
+ctx.fillText(`-${p.aMax.toFixed(1)}`, padL - 6, midY + p.aMax * yScale);
+ctx.textAlign = 'left';
+ctx.textBaseline = 'top';
+ctx.fillStyle = colors.c1;
+ctx.fillText('ψ₁', padL + 6, 4);
+ctx.fillStyle = colors.c2;
+ctx.fillText('ψ₂', padL + 28, 4);
+ctx.fillStyle = colors.c3;
+ctx.fillText('ψ = ψ₁ + ψ₂ (at Probe P)', padL + 50, 4);
+ctx.textAlign = 'right';
+ctx.fillStyle = colors.muted;
+ctx.fillText('3 cycles →', w - padR, 4);
+ctx.restore();
+}
+// Pointer interaction on the ripple tank canvas.
+function canvasPoint(evt) {
+const rect = tankEl.getBoundingClientRect();
+return {
+x: evt.clientX - rect.left,
+y: evt.clientY - rect.top,
+};
+}
+function hitTest(pt) {
+const hitRadius = 22;
+const d1 = Math.hypot(pt.x - s1.x, pt.y - s1.y);
+const d2 = Math.hypot(pt.x - s2.x, pt.y - s2.y);
+const dp = Math.hypot(pt.x - probe.x, pt.y - probe.y);
+const min = Math.min(d1, d2, dp);
+if (min > hitRadius) return null;
+if (min === d1) return 's1';
+if (min === d2) return 's2';
+return 'probe';
+}
+function moveTarget(target, pt) {
+const pad = 12;
+const x = Math.max(pad, Math.min(tankView.width - pad, pt.x));
+const y = Math.max(pad, Math.min(tankView.height - pad, pt.y));
+if (target === 's1') {
+s1.x = x;
+s1.y = y;
+syncSeparationSlider();
+} else if (target === 's2') {
+s2.x = x;
+s2.y = y;
+syncSeparationSlider();
+} else if (target === 'probe') {
+probe.x = x;
+probe.y = y;
+}
+}
+// On touch screens in scroll mode (touch-action: pan-y) a swipe must scroll the page, so a
+// touch only places the probe when it ends as a tap.
+let pendingTap = null;
+const scrollMode = (evt) => evt.pointerType === 'touch' && tankEl.style.touchAction === 'pan-y';
+tankEl.addEventListener('pointerdown', (evt) => {
+const pt = canvasPoint(evt);
+if (scrollMode(evt)) {
+pendingTap = { ...pt, id: evt.pointerId };
+return;
+}
+const hit = hitTest(pt);
+activeDrag = hit || 'probe';
+moveTarget(activeDrag, pt);
+tankEl.setPointerCapture(evt.pointerId);
+tankEl.style.cursor = 'grabbing';
+tankHud.textContent =
+activeDrag === 's1'
+? 'Moving emitter S₁'
+: activeDrag === 's2'
+? 'Moving emitter S₂'
+: 'Moving Probe P';
+});
+tankEl.addEventListener('pointermove', (evt) => {
+const pt = canvasPoint(evt);
+if (activeDrag) {
+moveTarget(activeDrag, pt);
+return;
+}
+hoverTarget = hitTest(pt);
+tankEl.style.cursor = hoverTarget ? 'grab' : 'crosshair';
+});
+function endDrag(evt) {
+if (pendingTap && pendingTap.id === evt.pointerId) {
+const tap = pendingTap;
+pendingTap = null;
+if (evt.type === 'pointerup' && !hitTest(tap)) moveTarget('probe', tap);
+return;
+}
+if (!activeDrag) return;
+if (tankEl.hasPointerCapture(evt.pointerId)) {
+tankEl.releasePointerCapture(evt.pointerId);
+}
+activeDrag = null;
+tankEl.style.cursor = hoverTarget ? 'grab' : 'crosshair';
+tankHud.textContent = 'Drag S₁ or S₂ · tap or drag probe P';
+}
+tankEl.addEventListener('pointerup', endDrag);
+tankEl.addEventListener('pointercancel', endDrag);
+tankEl.addEventListener('pointerleave', () => {
+if (!activeDrag) {
+hoverTarget = null;
+tankEl.style.cursor = 'crosshair';
+}
+});
+// Tab switching for Probe Signal vs Theory.
+const tabScopeBtn = document.getElementById('tab-scope');
+const tabTheoryBtn = document.getElementById('tab-theory');
+const panelScope = document.getElementById('panel-scope');
+const panelTheory = document.getElementById('panel-theory');
+function setTab(nextTab) {
+activeTab = nextTab;
+const isScope = nextTab === 'scope';
+tabScopeBtn.classList.toggle('active', isScope);
+tabTheoryBtn.classList.toggle('active', !isScope);
+tabScopeBtn.setAttribute('aria-selected', String(isScope));
+tabTheoryBtn.setAttribute('aria-selected', String(!isScope));
+panelScope.classList.toggle('active', isScope);
+panelTheory.classList.toggle('active', !isScope);
+}
+tabScopeBtn.addEventListener('click', () => setTab('scope'));
+tabTheoryBtn.addEventListener('click', () => setTab('theory'));
+// Header action buttons.
+const anim = Lab.loop((dt) => {
+if (!initialized) return;
+if (dt > 0) {
+phaseTime = (phaseTime + dt * TWO_PI * BASE_FREQ * speed.value) % (TWO_PI * 1024);
+}
+const w = tankView.width;
+const h = tankView.height;
+renderField(w, h);
+let nodalCount;
+if (nodalCheck.checked) {
+nodalCount = drawNodalHyperbolas(tankView.ctx, w, h);
+} else {
+nodalCount = countNodalLines();
+}
+drawEmitter(tankView.ctx, s1, 'S₁', colors.c1, hoverTarget === 's1', activeDrag === 's1');
+drawEmitter(tankView.ctx, s2, 'S₂', colors.c2, hoverTarget === 's2', activeDrag === 's2');
+drawProbe(tankView.ctx, hoverTarget === 'probe', activeDrag === 'probe');
+const probeData = evaluateProbe();
+updateReadouts(probeData, nodalCount);
+drawScope(probeData);
+});
+Lab.playButton(document.getElementById('play'), anim);
+document.getElementById('step').addEventListener('click', () => {
+phaseTime = (phaseTime + TWO_PI / 12) % (TWO_PI * 1024);
+});
+document.getElementById('reset').addEventListener('click', () => {
+wavelength.value = 1.8;
+separation.value = 6.0;
+phase.value = 0;
+ratio.value = 1.0;
+speed.value = 1.0;
+nodalCheck.checked = true;
+decayCheck.checked = false;
+phaseTime = 0;
+resetPositions(tankView.width, tankView.height);
+});
+})();
+</script>
+<script>
+/* Mobile layer. Canvases marked data-drag pass vertical swipes to the page on touch screens
+until the reader switches on drag mode, so the page can always be scrolled. */
+(function () {
+const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+document.querySelectorAll('canvas[data-drag]').forEach((cv) => {
+if (!coarse) {
+cv.classList.add('drag');
+return;
+}
+const btn = document.createElement('button');
+btn.type = 'button';
+btn.className = 'm-touch';
+let on = false;
+const set = (v) => {
+on = v;
+cv.classList.toggle('drag', on);
+cv.style.touchAction = on ? 'none' : 'pan-y';
+btn.classList.toggle('on', on);
+btn.setAttribute('aria-pressed', String(on));
+btn.textContent = on ? 'Drag on · tap to scroll' : 'Tap to drag';
+};
+set(false);
+btn.addEventListener('click', () => set(!on));
+cv.parentElement.appendChild(btn);
+});
+window.addEventListener('error', (e) => {
+if (document.querySelector('.m-err')) return;
+const box = document.createElement('div');
+box.className = 'm-err';
+box.textContent = `Something went wrong: ${e.message}`;
+document.body.appendChild(box);
+});
+})();
+</script>
+<span id="m-check" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)"></span><script data-check>(function(){function f(t){var h=0x811c9dc5;for(var i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0;}return h;}var h=0;document.querySelectorAll("style,script:not([data-check])").forEach(function(e){h=f(String(h)+e.textContent);});document.getElementById("m-check").textContent=(h===3798143398)?"integrity ok":"integrity mismatch "+h;})();</script>
+</body>
+</html>

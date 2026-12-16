@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>555 Timer &amp; PWM Wave Lab</title>
+<style>
+:root{--bg:#070a0f;--s1:#11161d;--s2:#18202b;--tx:#e6edf3;--mu:#8b949e;--bd:rgba(230,237,243,.13);--ac:#f97316;--c1:#38bdf8;--c2:#f59e0b;--c3:#22c55e;--c4:#a855f7;--c5:#ef4444;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color-scheme:dark}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:hidden}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem .75rem;padding:.6rem .85rem;border-bottom:1px solid var(--bd)}
+h1{margin:0;font-size:1rem;font-weight:650}.k{font:600 .68rem var(--mono);color:var(--ac);letter-spacing:.05em}
+.acts{display:flex;flex-wrap:wrap;gap:.4rem}
+button,select{font:600 .8rem var(--mono);color:var(--tx);background:var(--s2);border:1px solid var(--bd);border-radius:8px;padding:.45rem .75rem;min-height:40px}
+button{cursor:pointer;touch-action:manipulation}button.on{background:var(--ac);border-color:var(--ac);color:#111}
+@media(hover:hover){button:hover{border-color:var(--ac)}}
+.lay{display:grid;grid-template-columns:minmax(0,1fr) 330px;align-items:start}
+.stage{position:sticky;top:0;height:calc(100vh - 60px);min-height:340px}
+.stage canvas{display:block;width:100%;height:100%;touch-action:pan-y}
+.side{padding:.85rem;display:grid;gap:.9rem;border-left:1px solid var(--bd);background:var(--s1);min-height:calc(100vh - 60px);align-content:start}
+.ctl{display:grid;gap:.15rem}.ctl label{display:flex;justify-content:space-between;gap:.5rem;font:.74rem var(--mono);color:var(--mu)}.ctl output{color:var(--tx)}
+input[type=range]{width:100%;height:34px;margin:0;accent-color:var(--ac)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:.3rem}
+dl.ro{display:grid;grid-template-columns:auto 1fr;gap:.3rem .8rem;margin:0;padding:.7rem;border-radius:10px;background:var(--s2);font:.76rem var(--mono)}
+dl.ro dt{color:var(--mu)}dl.ro dd{margin:0;text-align:right}
+.pill{padding:.5rem .7rem;border-radius:10px;font:600 .76rem var(--mono);border:1px solid rgba(245,158,11,.4);color:var(--c2)}
+details{border:1px solid var(--bd);border-radius:10px;padding:.55rem .7rem;background:var(--s2)}summary{cursor:pointer;font:600 .76rem var(--mono);color:var(--mu);min-height:28px;display:flex;align-items:center}
+.note{margin:.45rem 0 0;font-size:.82rem;line-height:1.55;color:var(--mu)}.note b{color:var(--tx)}.eq{font-family:var(--mono);color:var(--tx);white-space:nowrap}
+.lbl{font:600 .7rem var(--mono);color:var(--mu);letter-spacing:.05em;text-transform:uppercase}
+.check{display:flex;align-items:center;gap:.55rem;font-size:.85rem;min-height:40px}.check input{width:20px;height:20px;accent-color:var(--ac)}
+@media(max-width:760px){.lay{grid-template-columns:1fr}.stage{position:relative;height:66vh;min-height:320px;max-height:580px}.side{border-left:0;border-top:1px solid var(--bd);min-height:0}}
+</style>
+</head>
+<body>
+<header>
+  <div><div class="k">ELE-04 · ELECTRONICS</div><h1>555 Timer &amp; PWM Wave Lab</h1></div>
+  <div class="acts"><button id="pause">Pause</button><button id="reset">Reset</button></div>
+</header>
+<div class="lay">
+  <div class="stage"><canvas id="cv" aria-label="555 timer internals and waveforms"></canvas></div>
+  <aside class="side">
+    <div class="ctl"><span class="lbl">Chip</span><div class="seg"><button data-chip="bjt" class="on">NE555 (bipolar)</button><button data-chip="cmos">CMOS 7555</button></div></div>
+    <div class="ctl"><label for="vcc">Supply V<sub>CC</sub><output id="vccO"></output></label><input id="vcc" type="range" min="4.5" max="15" step="0.5" value="9"></div>
+    <div class="ctl"><label for="r1">R₁<output id="r1O"></output></label><input id="r1" type="range" min="0" max="36" step="1" value="24"></div>
+    <div class="ctl"><label for="r2">R₂<output id="r2O"></output></label><input id="r2" type="range" min="0" max="36" step="1" value="32"></div>
+    <div class="ctl"><label for="c">Timing capacitor C<output id="cO"></output></label><input id="c" type="range" min="0" max="24" step="1" value="24"></div>
+    <label class="check"><input type="checkbox" id="diode"> Diode across R₂ (charging bypasses R₂)</label>
+    <div class="pill" id="warn" hidden></div>
+    <dl class="ro" id="ro"></dl>
+    <details open><summary>How the astable 555 works</summary><div class="note">
+      Two comparators watch the capacitor. When V<sub>C</sub> rises to <b>⅔V<sub>CC</sub></b> the flip-flop resets: the output goes low and the discharge pin empties C through R₂. When V<sub>C</sub> falls to <b>⅓V<sub>CC</sub></b> the flip-flop sets: output high, C charges through R₁ + R₂.<br><br>
+      Going from ⅓ to ⅔ of the way toward a target takes exactly <span class="eq">ln 2 ≈ 0.693</span> time constants, so <span class="eq">t<sub>high</sub> = 0.693(R₁+R₂)C</span>, <span class="eq">t<sub>low</sub> = 0.693·R₂·C</span>, <span class="eq">f = 1.44/((R₁+2R₂)C)</span>. Duty cycle is always above 50% because charging goes through both resistors.<br><br>
+      With a diode across R₂, charging goes through R₁ only, so duty can drop below 50%. The diode's ~0.7 V drop makes charging a bit slower than the ideal <span class="eq">0.693·R₁·C</span>; the simulation includes it.<br><br>
+      An NE555 output high sits about 1.5 V below V<sub>CC</sub>; a CMOS 7555 swings almost rail to rail. Average output = duty × V<sub>high</sub>.</div></details>
+  </aside>
+</div>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const E12=[1,1.2,1.5,1.8,2.2,2.7,3.3,3.9,4.7,5.6,6.8,8.2],E6=[1,1.5,2.2,3.3,4.7,6.8];
+const Rv=i=>E12[i%12]*Math.pow(10,2+Math.floor(i/12)); // 100 Ω … 100 kΩ
+const Cv=i=>E6[i%6]*Math.pow(10,-9+Math.floor(i/6));    // 1 nF … 10 µF
+const fR=r=>r>=1e3?(+(r/1e3).toFixed(2))+' kΩ':(+r.toFixed(1))+' Ω';
+const fC=c=>c>=1e-6?(+(c*1e6).toPrecision(3))+' µF':(+(c*1e9).toPrecision(3))+' nF';
+const fT=s=>s>=1?(+s.toPrecision(3))+' s':s>=1e-3?(+(s*1e3).toPrecision(3))+' ms':(+(s*1e6).toPrecision(3))+' µs';
+const fF=f=>f>=1e3?(+(f/1e3).toPrecision(3))+' kHz':(+f.toPrecision(3))+' Hz';
+const VD=0.7;let chip='bjt',paused=false,t=0,vc=0,out=1,hist=[],edges=[],lastP='';
+document.querySelectorAll('[data-chip]').forEach(b=>b.onclick=()=>{chip=b.dataset.chip;document.querySelectorAll('[data-chip]').forEach(x=>x.classList.toggle('on',x===b));ui()});
+$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Play':'Pause'};
+$('reset').onclick=()=>{t=0;vc=0;out=1;hist=[];edges=[]};
+['vcc','r1','r2','c'].forEach(id=>$(id).addEventListener('input',ui));$('diode').addEventListener('change',ui);
+function P(){const Vcc=+$('vcc').value,R1=Rv(+$('r1').value),R2=Rv(+$('r2').value),C=Cv(+$('c').value),dio=$('diode').checked;
+  const vth=2*Vcc/3,vtr=Vcc/3,Vch=dio?Vcc-VD:Vcc,Rch=dio?R1:R1+R2;
+  const th=Rch*C*Math.log((Vch-vtr)/(Vch-vth)),tl=R2*C*Math.LN2,T=th+tl,voh=chip==='bjt'?Math.max(0,Vcc-1.5):Vcc-0.05;
+  return{Vcc,R1,R2,C,dio,vth,vtr,Vch,Rch,th,tl,T,f:1/T,duty:th/T,voh,ideal:{th:0.693*(dio?R1:R1+R2)*C,tl:0.693*R2*C}}}
+function ui(){const p=P();$('vccO').textContent=p.Vcc.toFixed(1)+' V';$('r1O').textContent=fR(p.R1);$('r2O').textContent=fR(p.R2);$('cO').textContent=fC(p.C);
+  const w=[];if(chip==='bjt'&&p.R1<1000)w.push('R₁ below 1 kΩ: the discharge transistor shorts V_CC through R₁ every low phase. Datasheets advise R₁ ≥ 1 kΩ.');
+  if(p.f>500e3)w.push('Above ~500 kHz the 555 cannot switch cleanly.');$('warn').hidden=!w.length;$('warn').textContent=w.join(' ');
+  const key=[p.Vcc,p.R1,p.R2,p.C,p.dio,chip].join();if(key!==lastP){lastP=key;hist=[];edges=[]}
+  $('ro').innerHTML=[['Frequency',fF(p.f)],['Period T',fT(p.T)],['High / low',fT(p.th)+' / '+fT(p.tl)],['Duty cycle',(p.duty*100).toFixed(1)+'%'],['Ideal formula',(100*p.ideal.th/(p.ideal.th+p.ideal.tl)).toFixed(1)+'% · '+fF(1/(p.ideal.th+p.ideal.tl))],['Output high',p.voh.toFixed(2)+' V'],['Average output',(p.duty*p.voh).toFixed(2)+' V']].map(r=>'<dt>'+r[0]+'</dt><dd>'+r[1]+'</dd>').join('')}
+function step(h,p){const n=60,dt=h/n;for(let i=0;i<n;i++){t+=dt;
+  if(out){vc=p.Vch+(vc-p.Vch)*Math.exp(-dt/(p.Rch*p.C));if(vc>=p.vth){vc=p.vth;out=0;edges.push(t)}}
+  else{vc=vc*Math.exp(-dt/(p.R2*p.C));if(vc<=p.vtr){vc=p.vtr;out=1;edges.push(t)}}
+  if(i%3===0)hist.push({t,vc,out})}
+  const span=3*p.T;while(hist.length&&hist[0].t<t-span)hist.shift();while(edges.length>8)edges.shift()}
+const cv=$('cv'),ctx=cv.getContext('2d');let W=1,H=1;
+function size(){const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;W=Math.max(1,r.width||cv.clientWidth||600);H=Math.max(1,r.height||360);cv.width=Math.round(W*d);cv.height=Math.round(H*d);ctx.setTransform(d,0,0,d,0,0)}
+if(window.ResizeObserver)new ResizeObserver(size).observe(cv);window.addEventListener('resize',size);size();
+function txt(s,x,y,al,col,sz){ctx.fillStyle=col||'#e6edf3';ctx.font=(sz||11)+'px ui-monospace,Menlo,monospace';ctx.textAlign=al||'left';ctx.fillText(s,x,y)}
+function box(x,y,w,h,label,on,col){ctx.fillStyle=on?col:'#18202b';ctx.strokeStyle=on?col:'#334155';ctx.lineWidth=1.5;ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,h,6):ctx.rect(x,y,w,h);ctx.fill();ctx.stroke();txt(label,x+w/2,y+h/2+4,'center',on?'#111':'#94a3b8',10)}
+function internals(p,h){const cur={vc,out};const pad=12,w=W-2*pad;const y=10,bh=Math.min(30,h*0.2);const cols=4,gw=(w-3*8)/cols;
+  const upper=cur.vc>=p.vth-1e-9,lower=cur.vc<=p.vtr+1e-9;
+  box(pad,y,gw,bh,'TH ≥ ⅔V_CC',upper&&!cur.out,'#ef4444');box(pad+gw+8,y,gw,bh,'TR ≤ ⅓V_CC',lower&&cur.out,'#22c55e');
+  box(pad+2*(gw+8),y,gw,bh,cur.out?'flip-flop: SET':'flip-flop: RESET',true,cur.out?'#22c55e':'#ef4444');box(pad+3*(gw+8),y,gw,bh,cur.out?'DIS: open':'DIS: shorted',!cur.out,'#a855f7');
+  // capacitor gauge + LED
+  const gy=y+bh+14,gh=h-gy-6,gx=pad+10;ctx.strokeStyle='#334155';ctx.strokeRect(gx,gy,26,gh);const fy=v=>gy+gh-gh*v/p.Vcc;
+  ctx.fillStyle='rgba(56,189,248,.7)';ctx.fillRect(gx+2,fy(cur.vc),22,gy+gh-fy(cur.vc));ctx.strokeStyle='#ef4444';ctx.beginPath();ctx.moveTo(gx-4,fy(p.vth));ctx.lineTo(gx+30,fy(p.vth));ctx.stroke();ctx.strokeStyle='#22c55e';ctx.beginPath();ctx.moveTo(gx-4,fy(p.vtr));ctx.lineTo(gx+30,fy(p.vtr));ctx.stroke();
+  txt('V_C '+cur.vc.toFixed(2)+' V',gx+36,fy(cur.vc)+4,'left','#38bdf8',11);
+  txt(cur.out?'charging through '+(p.dio?'R₁ + diode':'R₁ + R₂'):'discharging through R₂',gx+36,gy+gh-2,'left','#8b949e',10);
+  const lx=W-pad-40,ly=gy+gh/2,on=!!cur.out;if(on){const g=ctx.createRadialGradient(lx,ly,2,lx,ly,40);g.addColorStop(0,'rgba(239,68,68,.85)');g.addColorStop(1,'rgba(239,68,68,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(lx,ly,40,0,7);ctx.fill()}
+  ctx.fillStyle=on?'#ef4444':'#3f1d1d';ctx.beginPath();ctx.arc(lx,ly,11,0,7);ctx.fill();txt('pin 3 '+(on?'HIGH':'LOW'),lx,ly+28,'center',on?'#fca5a5':'#8b949e',10)}
+function scope(p,y0){const L=40,R=W-10,T=y0+18,B=H-22,pw=R-L,ph=B-T,span=3*p.T,t1=hist.length?hist[hist.length-1].t:0,t0=t1-span;
+  ctx.fillStyle='#0b1118';ctx.fillRect(L,T,pw,ph);const Y=v=>B-v/(p.Vcc*1.05)*ph,X=tt=>L+(tt-t0)/span*pw;
+  ctx.strokeStyle='rgba(230,237,243,.08)';ctx.beginPath();for(let i=0;i<=6;i++){const x=L+pw*i/6;ctx.moveTo(x,T);ctx.lineTo(x,B)}ctx.stroke();
+  ctx.setLineDash([4,4]);ctx.strokeStyle='rgba(239,68,68,.5)';ctx.beginPath();ctx.moveTo(L,Y(p.vth));ctx.lineTo(R,Y(p.vth));ctx.stroke();ctx.strokeStyle='rgba(34,197,94,.5)';ctx.beginPath();ctx.moveTo(L,Y(p.vtr));ctx.lineTo(R,Y(p.vtr));ctx.stroke();ctx.setLineDash([]);
+  txt('⅔',L-4,Y(p.vth)+3,'right','#ef4444',10);txt('⅓',L-4,Y(p.vtr)+3,'right','#22c55e',10);txt(p.Vcc.toFixed(0)+'V',L-4,Y(p.Vcc)+3,'right','#8b949e',10);txt('0',L-4,B,'right','#8b949e',10);
+  const tr=(fn,col,w)=>{ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();let s=false,prev=null;for(const h of hist){const x=X(h.t),y=Y(fn(h));if(!s){ctx.moveTo(x,y);s=true}else{if(prev!==null&&Math.abs(prev-y)>2&&col!=='#38bdf8')ctx.lineTo(x,prev);ctx.lineTo(x,y)}prev=y}ctx.stroke()};
+  tr(h=>h.out?p.voh:0,'rgba(245,158,11,.9)',1.8);tr(h=>h.vc,'#38bdf8',2.2);
+  ctx.strokeStyle='rgba(168,85,247,.7)';ctx.setLineDash([2,4]);ctx.beginPath();ctx.moveTo(L,Y(p.duty*p.voh));ctx.lineTo(R,Y(p.duty*p.voh));ctx.stroke();ctx.setLineDash([]);
+  let x=L;[['V_C','#38bdf8'],['pin 3 out','#f59e0b'],['average','#a855f7']].forEach(([s,c])=>{txt(s,x,y0+10,'left',c,10);x+=ctx.measureText(s).width+14});
+  const sp=4/span;txt('3 periods · '+(sp>1.5?'slow motion ×'+Math.round(sp).toLocaleString():sp<0.67?'fast-forward ×'+(1/sp).toFixed(1):'about real time'),R,B+14,'right','#8b949e',10)}
+let last=performance.now();
+function frame(n){const real=Math.min(0.05,(n-last)/1000);last=n;const p=P();if(!paused)step(real*3*p.T/4,p);ctx.clearRect(0,0,W,H);const sh=Math.max(120,H*0.4);internals(p,sh);scope(p,sh);requestAnimationFrame(frame)}
+ui();requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

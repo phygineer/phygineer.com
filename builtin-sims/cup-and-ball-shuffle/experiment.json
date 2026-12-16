@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "cup-and-ball-shuffle",
+  "name": "GAM-08",
+  "title": "Cups & Ball",
+  "category": "games",
+  "summary": "Watch the ball go under a cup, follow the shuffle, then tap where you think it is. Each round adds cups, swaps and speed. Three lives, a streak counter and levels that get properly tricky.",
+  "icon": "gamepad",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 8,
+  "enabled": true
+}

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Orbit Golf</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <div class="title-lockup">
+        <h1>Orbit Golf</h1>
+        <span class="round-label" id="round-label">Hole 1 / 5</span>
+      </div>
+      <div class="actions">
+        <button id="pause" type="button" aria-label="Pause flight">Pause</button>
+        <button id="restart" type="button" aria-label="Restart hole">Restart</button>
+        <button id="new-round" type="button" aria-label="New round">New round</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="course" aria-label="Orbit Golf course">
+        <canvas id="course" tabindex="0" aria-label="Gravity field. Drag from the probe and release to burn, or tap where you want to push and press Burn. Keyboard: arrows aim, Enter burns."></canvas>
+        <div class="course-caption">
+          <strong id="course-name">First Light</strong>
+          <span id="course-detail"></span>
+        </div>
+        <div class="result" id="result" hidden aria-live="polite">
+          <div class="result-inner">
+            <h2 id="result-title">Hole complete</h2>
+            <p id="result-copy"></p>
+            <p class="result-score" id="result-score"></p>
+            <button id="result-button" type="button">Next hole</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="controls">
+        <section class="aim-pad" aria-label="Burn controls">
+          <div class="aim-readout"><span id="aim-text">Aim: tap the course or drag the probe</span></div>
+          <div class="aim-buttons">
+            <button type="button" class="hold" data-act="ccw" aria-label="Rotate aim left">⟲</button>
+            <button type="button" class="hold" data-act="cw" aria-label="Rotate aim right">⟳</button>
+            <button type="button" class="hold" data-act="less" aria-label="Smaller burn">−</button>
+            <button type="button" class="hold" data-act="more" aria-label="Bigger burn">+</button>
+            <button type="button" id="burn" class="burn" aria-label="Fire burn">Burn</button>
+          </div>
+        </section>
+
+        <section class="flight-data" aria-label="Flight data">
+          <div><span>Strokes</span><strong id="strokes">0</strong> <small id="par-label">par 2</small></div>
+          <div><span>Speed</span><strong id="speed">0</strong> <small>u/s</small></div>
+          <div><span>Capture ≤</span><strong id="capture">150</strong> <small>u/s</small></div>
+        </section>
+
+        <section class="hole-intro">
+          <h2 id="hole-title">First Light</h2>
+          <p id="hole-hint"></p>
+          <p class="message" id="message" role="status"></p>
+        </section>
+
+        <section class="scorecard">
+          <h2>Scorecard</h2>
+          <ol id="scorecard"></ol>
+        </section>
+
+        <section class="how-to">
+          <h2>How to play</h2>
+          <ol>
+            <li>Drag from the probe in the direction you want to push (or tap that spot, then press Burn). Time stops while you aim.</li>
+            <li>Each launch or mid-flight correction is one stroke. A burn changes velocity instantly, never position.</li>
+            <li>Enter the green ring slower than its capture speed. A fast flyby does not count, so save a burn to brake.</li>
+          </ol>
+          <p class="equation"><strong>r̈ = −Σ μᵢ (r − rᵢ) / |r − rᵢ|³</strong><br />Each body pulls with an inverse-square force. The probe is moved with a velocity-Verlet integrator at 120 steps per second, and the dotted preview runs the very same integrator, so what you see is what you fly. Speed rises as you fall toward a body and drops as you climb away: your orbital energy ½v² − Σμ/r stays constant between burns.</p>
+        </section>
+      </aside>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "evolution-of-cooperation",
+  "name": "PHI-01",
+  "title": "The Evolution of Cooperation",
+  "category": "philosophy",
+  "summary": "Hobbes or reciprocity? Eight strategies for the repeated prisoner's dilemma, from Always Defect to Generous Tit for Tat and Pavlov, compete under replicator dynamics. Change the payoffs, the chance of another round, mistakes and mutation, and see when trust pays and when defectors or grudges take over.",
+  "icon": "scales",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": "T > R > P > S,  2R > T + S,  TFT stable vs ALLD if w ≥ (T−R)/(T−P)",
+  "sort_order": 1,
+  "enabled": true
+}

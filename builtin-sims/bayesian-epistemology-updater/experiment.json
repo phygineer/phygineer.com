@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "bayesian-epistemology-updater",
+  "name": "PHI-03",
+  "title": "Bayesian Belief & Epistemology Updater",
+  "category": "philosophy",
+  "summary": "Set a prior and the two likelihoods, then feed in observations one at a time or let a hidden world generate them. See Bayes' rule as areas, as 1,000 people and as steady steps in log-odds, with scenarios for the base-rate fallacy, Hume on miracles and Popper's failed prediction.",
+  "icon": "dice",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": "P(H|E) = P(E|H)·P(H) / [P(E|H)·P(H) + P(E|¬H)·P(¬H)],   posterior odds = prior odds × LR",
+  "sort_order": 3,
+  "enabled": true
+}

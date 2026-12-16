@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <title>Ludo</title>
+  <style>
+    :root {
+      --bg: #070a0f;
+      --surface: #11161d;
+      --surface-2: #161c25;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --border: rgba(230, 237, 243, 0.14);
+      --accent: #22c55e;
+      --red: #ef4444;
+      --green: #22c55e;
+      --yellow: #facc15;
+      --blue: #3b82f6;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color-scheme: dark;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 15px;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    #app {
+      position: fixed;
+      inset: 0;
+      height: 100dvh;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right)
+        env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+
+    button {
+      font: inherit;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.5rem 0.85rem;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: filter 0.12s, transform 0.12s;
+    }
+    button:active:not(:disabled) { transform: scale(0.96); filter: brightness(1.25); }
+    button:disabled { opacity: 0.4; cursor: default; }
+    button:focus-visible, .token:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .ghost { background: transparent; border-color: transparent; color: var(--muted); }
+    .primary {
+      background: var(--accent);
+      border-color: transparent;
+      color: #052312;
+      font-weight: 650;
+    }
+
+    .screen {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      opacity: 0;
+      visibility: hidden;
+      transform: scale(0.99);
+      transition: opacity 0.2s ease, transform 0.2s ease, visibility 0s linear 0.2s;
+    }
+    .screen.active {
+      opacity: 1;
+      visibility: visible;
+      transform: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    /* ---- setup ---- */
+    #screen-setup {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      align-items: center;
+      padding: 1rem;
+    }
+    .setup { width: 100%; max-width: 420px; margin: auto; display: flex; flex-direction: column; gap: 0.9rem; }
+    .setup-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.6rem; }
+    .setup-head h1 { margin: 0; font-size: 2rem; letter-spacing: -0.03em; }
+    .sub { color: var(--muted); margin: 0.3rem 0 0; font-size: 0.85rem; max-width: 30ch; }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 0.9rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+    }
+    .panel h2 {
+      margin: 0;
+      font-size: 0.7rem;
+      font-weight: 650;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+    }
+    .seg { display: flex; gap: 0.4rem; }
+    .seg button { flex: 1; }
+    .seg button.on {
+      background: var(--accent);
+      color: #052312;
+      border-color: transparent;
+      font-weight: 650;
+    }
+    .seg.small button { padding: 0.35rem 0.45rem; font-size: 0.8rem; }
+    .row { display: flex; align-items: center; gap: 0.6rem; }
+    .row .name { width: 3.6rem; }
+    .row .seg { flex: 1; }
+    .row.off { opacity: 0.35; pointer-events: none; }
+    .dot {
+      width: 0.85rem;
+      height: 0.85rem;
+      border-radius: 50%;
+      display: inline-block;
+      flex: none;
+    }
+    .dot.red { background: var(--red); }
+    .dot.green { background: var(--green); }
+    .dot.yellow { background: var(--yellow); }
+    .dot.blue { background: var(--blue); }
+    .hint { color: var(--muted); font-size: 0.8rem; text-align: center; margin: 0; line-height: 1.5; }
+
+    /* ---- game ---- */
+    .bar {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.4rem 0.55rem;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex: none;
+    }
+    .status-line {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      width: 100%;
+      padding: 0 0.5rem;
+      font-size: 0.9rem;
+      font-weight: 550;
+      text-align: center;
+      line-height: 1.25;
+      min-height: 2.6em;
+    }
+    .stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: 0.5rem; position: relative; }
+    #board-wrap { width: min(100%, 560px, calc(100dvh - 252px)); aspect-ratio: 1; }
+    #board { width: 100%; height: 100%; display: block; }
+    .controls { display: flex; flex-direction: column; align-items: center; padding: 0.2rem 0.8rem 0.6rem; flex: none; gap: 0.15rem; }
+    #btn-dice {
+      display: flex;
+      align-items: center;
+      gap: 0.8rem;
+      min-height: 64px;
+      min-width: 168px;
+      padding: 0.55rem 1.1rem 0.55rem 0.55rem;
+      border-radius: 16px;
+      background: var(--surface-2);
+    }
+    #die { width: 46px; height: 46px; flex: none; }
+    #die.rolling { animation: shake 0.5s ease; }
+    @keyframes shake {
+      20% { transform: translateY(-4px) rotate(-9deg); }
+      40% { transform: translateY(2px) rotate(7deg); }
+      60% { transform: translateY(-3px) rotate(-5deg); }
+      80% { transform: translateY(1px) rotate(3deg); }
+    }
+    #dice-label { font-weight: 600; white-space: nowrap; }
+
+    /* ---- board bits ---- */
+    .cell { stroke: #0d1420; stroke-width: 0.04; }
+    .token { transition: transform 0.1s ease; }
+    .token.moving { z-index: 1; }
+    .token.movable { cursor: pointer; }
+    .halo { fill: none; stroke: #f8fafc; stroke-width: 0.075; opacity: 0; }
+    .token.movable .halo { opacity: 0.95; animation: halo 1s ease-in-out infinite; }
+    @keyframes halo { 50% { opacity: 0.2; } }
+    .token.flying { transition: transform 0.4s ease; }
+    .yard .frame { transition: filter 0.25s; }
+    .yard.active .frame { filter: drop-shadow(0 0 3px currentColor); }
+    .target { animation: halo 0.9s ease-in-out infinite; }
+
+    /* ---- toast + result ---- */
+    #toast {
+      position: absolute;
+      left: 50%;
+      top: 0.7rem;
+      transform: translateX(-50%) translateY(-6px);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 0.4rem 0.9rem;
+      font-size: 0.85rem;
+      font-weight: 550;
+      white-space: nowrap;
+      opacity: 0;
+      transition: opacity 0.18s, transform 0.18s;
+      pointer-events: none;
+      z-index: 5;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%); }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 1rem;
+      background: rgba(5, 8, 12, 0.75);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.18s ease, visibility 0s linear 0.18s;
+      z-index: 6;
+    }
+    .overlay.open { opacity: 1; visibility: visible; transition: opacity 0.18s ease; }
+    .result { width: min(100%, 340px); border-radius: 16px; padding: 1.2rem; }
+    .result h2 { margin: 0 0 0.7rem; font-size: 1.3rem; letter-spacing: -0.02em; }
+    #result-list {
+      margin: 0 0 1rem;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+    #result-list li {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      padding: 0.45rem 0.6rem;
+      background: var(--surface-2);
+      border-radius: 9px;
+      font-size: 0.9rem;
+    }
+    #result-list .rank { color: var(--muted); width: 1.2rem; flex: none; }
+    .row-btns { display: flex; gap: 0.6rem; }
+    .row-btns button { flex: 1; }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { animation-duration: 0.01s !important; transition-duration: 0.05s !important; }
+    }
+  </style>
+</head>
+<body>
+  <main id="app">
+    <section id="screen-setup" class="screen active" aria-label="Ludo setup">
+      <div class="setup">
+        <header class="setup-head">
+          <div>
+            <h1>Ludo</h1>
+            <p class="sub">The classic race for 2–4 players. Roll a six, capture rivals, bring all four tokens home.</p>
+          </div>
+          <button id="btn-sound-setup" class="ghost" type="button" aria-label="Toggle sound">🔊</button>
+        </header>
+        <div class="panel">
+          <h2>Players</h2>
+          <div class="seg" id="seg-count" role="group" aria-label="Number of players">
+            <button type="button" data-count="2" class="on" aria-label="2 players">2</button>
+            <button type="button" data-count="3" aria-label="3 players">3</button>
+            <button type="button" data-count="4" aria-label="4 players">4</button>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>Seats</h2>
+          <div class="row" data-color="red">
+            <span class="dot red" aria-hidden="true"></span><span class="name">Red</span>
+            <div class="seg small" role="group" aria-label="Red player type">
+              <button type="button" data-type="human" class="on">Human</button>
+              <button type="button" data-type="computer">Computer</button>
+            </div>
+          </div>
+          <div class="row" data-color="green">
+            <span class="dot green" aria-hidden="true"></span><span class="name">Green</span>
+            <div class="seg small" role="group" aria-label="Green player type">
+              <button type="button" data-type="human">Human</button>
+              <button type="button" data-type="computer" class="on">Computer</button>
+            </div>
+          </div>
+          <div class="row" data-color="yellow">
+            <span class="dot yellow" aria-hidden="true"></span><span class="name">Yellow</span>
+            <div class="seg small" role="group" aria-label="Yellow player type">
+              <button type="button" data-type="human">Human</button>
+              <button type="button" data-type="computer" class="on">Computer</button>
+            </div>
+          </div>
+          <div class="row" data-color="blue">
+            <span class="dot blue" aria-hidden="true"></span><span class="name">Blue</span>
+            <div class="seg small" role="group" aria-label="Blue player type">
+              <button type="button" data-type="human">Human</button>
+              <button type="button" data-type="computer" class="on">Computer</button>
+            </div>
+          </div>
+        </div>
+        <button id="btn-start" class="primary" type="button">Start game</button>
+        <p class="hint">Roll a six to leave home · star squares are safe · land on a lone rival to send it back · extra roll for a six, a capture or bringing a token home.</p>
+      </div>
+    </section>
+
+    <section id="screen-game" class="screen" aria-label="Ludo game">
+      <header class="bar">
+        <button id="btn-menu" class="ghost" type="button">Menu</button>
+        <button id="btn-finish" class="ghost" type="button" hidden aria-label="End the game and show results">Finish</button>
+        <button id="btn-sound-game" class="ghost" type="button" aria-label="Toggle sound">🔊</button>
+      </header>
+      <div class="stage">
+        <div id="board-wrap">
+          <svg id="board" viewBox="-0.6 -0.6 16.2 16.2" role="img" aria-label="Ludo board"></svg>
+        </div>
+        <div id="toast" aria-hidden="true"></div>
+      </div>
+      <div class="controls">
+        <div id="status" class="status-line" aria-live="polite"></div>
+        <button id="btn-dice" type="button" disabled aria-label="Roll the dice">
+          <svg id="die" viewBox="0 0 24 24" aria-hidden="true"></svg>
+          <span id="dice-label">Roll</span>
+        </button>
+      </div>
+      <div id="result" class="overlay" role="dialog" aria-modal="true" aria-labelledby="result-title">
+        <div class="panel result">
+          <h2 id="result-title"></h2>
+          <ol id="result-list"></ol>
+          <div class="row-btns">
+            <button id="btn-again" class="primary" type="button">Play again</button>
+            <button id="btn-setup2" type="button">New setup</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="rules.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

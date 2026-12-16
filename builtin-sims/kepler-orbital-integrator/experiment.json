@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "kepler-orbital-integrator",
+  "name": "PHY-03",
+  "title": "Symplectic Orbital Integrator",
+  "category": "physics",
+  "summary": "Compare Velocity-Verlet symplectic integration against Forward Euler over many orbits, launch custom probes by dragging on canvas, and track energy conservation.",
+  "icon": "planet",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": "r̈ = −μ·r / |r|³,   E = ½v² − μ/|r|",
+  "sort_order": 3,
+  "enabled": true
+}

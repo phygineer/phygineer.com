@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "wave-interference-grid",
+  "name": "PHY-02",
+  "title": "Two-Source Wave Interference",
+  "category": "physics",
+  "summary": "Drag two coherent wave emitters across a 2D ripple tank to explore constructive and destructive nodal hyperbolas, wavelength scaling, and phase shift.",
+  "icon": "wave",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": "ψ(r,t) = A₁sin(kr₁ − ωt) + A₂sin(kr₂ − ωt + Δφ)",
+  "sort_order": 2,
+  "enabled": true
+}

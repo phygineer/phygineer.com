@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "fourier-series-synthesis",
+  "name": "MAT-01",
+  "title": "Fourier Series Synthesis",
+  "category": "mathematics",
+  "summary": "Stack rotating circles (epicycles) to build square, sawtooth, triangle, pulse and rectified-sine waves. Add harmonics, watch the spectrum and the partial sums converge, see the Gibbs overshoot and smooth it with Lanczos factors.",
+  "icon": "wave",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": "f(t) ≈ a₀ + Σₙ₌₁ᴺ (aₙ cos nωt + bₙ sin nωt)",
+  "sort_order": 1,
+  "enabled": true
+}

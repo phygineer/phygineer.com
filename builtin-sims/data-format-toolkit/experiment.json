@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "data-format-toolkit",
+  "name": "TOO-04",
+  "title": "Data Format Toolkit",
+  "category": "tools",
+  "summary": "Format and validate JSON with exact line and column errors; convert between JSON, CSV and YAML; test regular expressions with groups and replace; compare two texts line by line.",
+  "icon": "database",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": "JSON ⇄ CSV ⇄ YAML · /regex/ · diff",
+  "sort_order": 4,
+  "enabled": true
+}

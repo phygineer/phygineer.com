@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "snakes-and-ladders",
+  "name": "GAM-10",
+  "title": "Snakes & Ladders",
+  "category": "games",
+  "summary": "The old race game on a 100-square board for 2 to 4 players. Climb the ladders, slide down the snakes, play friends on one phone or the computer, or shuffle up a brand-new board every game.",
+  "icon": "gamepad",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 10,
+  "enabled": true
+}

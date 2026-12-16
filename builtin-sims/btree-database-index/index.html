@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>B+ Tree Database Index</title>
+<style>
+:root{--bg:#070a0f;--s1:#11161d;--s2:#18202b;--tx:#e6edf3;--mu:#8b949e;--bd:rgba(230,237,243,.13);--ac:#ef4444;--c1:#38bdf8;--c2:#f59e0b;--c3:#22c55e;--c4:#a855f7;--c5:#ef4444;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color-scheme:dark}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:hidden}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem .75rem;padding:.6rem .85rem;border-bottom:1px solid var(--bd)}
+h1{margin:0;font-size:1rem;font-weight:650}.k{font:600 .68rem var(--mono);color:var(--ac);letter-spacing:.05em}
+.acts{display:flex;flex-wrap:wrap;gap:.4rem}
+button,select,input[type=number]{font:600 .8rem var(--mono);color:var(--tx);background:var(--s2);border:1px solid var(--bd);border-radius:8px;padding:.45rem .65rem;min-height:40px}
+input[type=number]{width:100%;font-size:16px}
+button{cursor:pointer;touch-action:manipulation}button.on,button.pri{background:var(--ac);border-color:var(--ac);color:#111}
+@media(hover:hover){button:hover{border-color:var(--ac)}}
+.lay{display:grid;grid-template-columns:minmax(0,1fr) 340px;align-items:start}
+.stage{position:sticky;top:0;height:calc(100vh - 60px);min-height:340px;display:grid;grid-template-rows:auto 1fr}
+.msg{padding:.5rem .8rem;font:.78rem var(--mono);color:var(--tx);background:var(--s2);border-bottom:1px solid var(--bd);min-height:2.6em}
+.stage canvas{display:block;width:100%;height:100%;touch-action:pan-y}
+.side{padding:.85rem;display:grid;gap:.9rem;border-left:1px solid var(--bd);background:var(--s1);min-height:calc(100vh - 60px);align-content:start}
+.ctl{display:grid;gap:.25rem}.ctl label{display:flex;justify-content:space-between;gap:.5rem;font:.74rem var(--mono);color:var(--mu)}.ctl output{color:var(--tx)}
+input[type=range]{width:100%;height:34px;margin:0;accent-color:var(--ac)}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:.3rem}.row2{display:grid;grid-template-columns:1fr auto 1fr;gap:.3rem;align-items:center}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:.3rem}
+dl.ro{display:grid;grid-template-columns:auto 1fr;gap:.3rem .8rem;margin:0;padding:.7rem;border-radius:10px;background:var(--s2);font:.76rem var(--mono)}
+dl.ro dt{color:var(--mu)}dl.ro dd{margin:0;text-align:right}
+details{border:1px solid var(--bd);border-radius:10px;padding:.55rem .7rem;background:var(--s2)}summary{cursor:pointer;font:600 .76rem var(--mono);color:var(--mu);min-height:28px;display:flex;align-items:center}
+.note{margin:.45rem 0 0;font-size:.82rem;line-height:1.55;color:var(--mu)}.note b{color:var(--tx)}.eq{font-family:var(--mono);color:var(--tx);white-space:nowrap}
+.lbl{font:600 .7rem var(--mono);color:var(--mu);letter-spacing:.05em;text-transform:uppercase}
+@media(max-width:760px){.lay{grid-template-columns:1fr}.stage{position:relative;height:62vh;min-height:300px;max-height:560px}.side{border-left:0;border-top:1px solid var(--bd);min-height:0}}
+</style>
+</head>
+<body>
+<header>
+  <div><div class="k">TEC-02 · TECHNOLOGY</div><h1>B+ Tree Database Index</h1></div>
+  <div class="acts"><button id="rand">+8 random</button><button id="preset">Preset</button><button id="clear">Clear</button></div>
+</header>
+<div class="lay">
+  <div class="stage"><div class="msg" id="msg">Tap a page to inspect it. Pick an operation on the right.</div><canvas id="cv" aria-label="B+ tree pages"></canvas></div>
+  <aside class="side">
+    <div class="ctl"><span class="lbl">Order m (max children per page)</span><div class="seg" id="orders"><button data-m="3">3</button><button data-m="4" class="on">4</button><button data-m="5">5</button><button data-m="6">6</button></div></div>
+    <div class="ctl"><label for="key">Key (1–999)</label><input id="key" type="number" inputmode="numeric" min="1" max="999" value="42"><div class="row"><button id="ins" class="pri">Insert</button><button id="find">Search</button><button id="del">Delete</button></div></div>
+    <div class="ctl"><label>Range scan [a, b]</label><div class="row2"><input id="ra" type="number" inputmode="numeric" value="20"><span style="color:var(--mu)">to</span><input id="rb" type="number" inputmode="numeric" value="60"></div><button id="scan">Range scan</button></div>
+    <div class="ctl"><label for="spd">Animation step<output id="spdO"></output></label><input id="spd" type="range" min="80" max="900" step="20" value="380"></div>
+    <dl class="ro" id="ro"></dl>
+    <dl class="ro" id="insp" hidden></dl>
+    <details><summary>How a B+ tree works</summary><div class="note">
+      Each box is one <b>disk page</b>. Internal pages hold only routing keys and child pointers; every record key lives in a <b>leaf</b>, and leaves are chained left to right.<br><br>
+      <b>Search:</b> at each internal page, follow the child whose range contains the key (keys ≥ a separator go right). Cost = tree height page reads.<br><br>
+      <b>Insert:</b> a leaf holds at most m−1 keys. On overflow it splits in two and a <b>copy</b> of the right half's first key goes up. An internal page that overflows splits around its middle key, which <b>moves</b> up. A split of the root grows the tree by one level, so all leaves stay at the same depth.<br><br>
+      <b>Delete:</b> a non-root leaf must keep at least ⌈(m−1)/2⌉ keys and a non-root internal page at least ⌈m/2⌉ children. Below that, the page first <b>borrows</b> from a sibling (fixing the separator in the parent), otherwise it <b>merges</b> with a sibling and the parent loses a separator, which can cascade up and shrink the root.<br><br>
+      <b>Why it matters:</b> with fanout F the height is about log<sub>F</sub>N. Real pages hold hundreds of keys, so 100 million rows need only 3–4 page reads, while a scan of an unindexed table reads every page. A range scan reads the root-to-leaf path once, then follows leaf links.</div></details>
+  </aside>
+</div>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+let m=4,root,nid=0,trace=[],traceAt=0,hl=new Map(),lastReads=0,lastOp='',inspect=null,timer=null;
+const mk=(leaf)=>({id:++nid,leaf,keys:[],children:[],next:null});
+const leafMin=()=>Math.ceil((m-1)/2),intMinKeys=()=>Math.ceil(m/2)-1;
+function reset(){nid=0;root=mk(true);trace=[];hl=new Map();inspect=null}
+function childIdx(n,k){let i=0;while(i<n.keys.length&&k>=n.keys[i])i++;return i}
+function path(k){const p=[];let n=root;p.push(n);while(!n.leaf){n=n.children[childIdx(n,k)];p.push(n)}return p}
+const T=(ids,cls,msg)=>trace.push({ids:[].concat(ids),cls,msg});
+function insert(k,silent){const p=path(k);if(!silent)p.forEach((n,i)=>T(n.id,'visit','Read page P'+n.id+(n.leaf?' (leaf)':' → follow child for '+k)));
+  const leaf=p[p.length-1];if(leaf.keys.includes(k)){if(!silent)T(leaf.id,'miss',k+' is already in the index (keys are unique here)');return false}
+  leaf.keys.splice(childIdx(leaf,k),0,k);if(!silent)T(leaf.id,'match','Insert '+k+' into leaf P'+leaf.id);
+  let node=leaf,depth=p.length-1;
+  while(node.keys.length>m-1){const par=depth>0?p[depth-1]:null;let sep,right=mk(node.leaf);
+    if(node.leaf){const cut=Math.ceil(node.keys.length/2);right.keys=node.keys.splice(cut);sep=right.keys[0];right.next=node.next;node.next=right;
+      if(!silent)T([node.id,right.id],'split','Leaf P'+node.id+' overflowed ('+(m)+' keys > '+(m-1)+'): split, copy '+sep+' up');}
+    else{const mid=Math.floor(node.keys.length/2);sep=node.keys[mid];right.keys=node.keys.splice(mid+1);node.keys.pop();right.children=node.children.splice(mid+1);
+      if(!silent)T([node.id,right.id],'split','Internal P'+node.id+' overflowed: split, move middle key '+sep+' up');}
+    if(!par){const nr=mk(false);nr.keys=[sep];nr.children=[node,right];root=nr;if(!silent)T(nr.id,'split','Root split: new root P'+nr.id+', tree height +1');break}
+    const ci=par.children.indexOf(node);par.keys.splice(ci,0,sep);par.children.splice(ci+1,0,right);node=par;depth--}
+  return true}
+function remove(k){const p=path(k);p.forEach(n=>T(n.id,'visit','Read page P'+n.id));const leaf=p[p.length-1],i=leaf.keys.indexOf(k);
+  if(i<0){T(leaf.id,'miss',k+' not found, nothing to delete');return false}
+  leaf.keys.splice(i,1);T(leaf.id,'match','Removed '+k+' from leaf P'+leaf.id);
+  let node=leaf,depth=p.length-1;
+  while(node!==root){const par=p[depth-1],ci=par.children.indexOf(node),L=ci>0?par.children[ci-1]:null,R=ci<par.children.length-1?par.children[ci+1]:null;
+    const min=node.leaf?leafMin():intMinKeys();if(node.keys.length>=min)break;
+    if(node.leaf){
+      if(L&&L.keys.length>min){node.keys.unshift(L.keys.pop());par.keys[ci-1]=node.keys[0];T([L.id,node.id,par.id],'borrow','Leaf P'+node.id+' underflow: borrow '+node.keys[0]+' from left sibling, separator becomes '+node.keys[0]);break}
+      if(R&&R.keys.length>min){node.keys.push(R.keys.shift());par.keys[ci]=R.keys[0];T([R.id,node.id,par.id],'borrow','Leaf P'+node.id+' underflow: borrow from right sibling, separator becomes '+R.keys[0]);break}
+      if(L){L.keys.push(...node.keys);L.next=node.next;par.keys.splice(ci-1,1);par.children.splice(ci,1);T([L.id,par.id],'merge','Merge leaf P'+node.id+' into left sibling P'+L.id+'; parent loses a separator')}
+      else{node.keys.push(...R.keys);node.next=R.next;par.keys.splice(ci,1);par.children.splice(ci+1,1);T([node.id,par.id],'merge','Merge right sibling P'+R.id+' into leaf P'+node.id+'; parent loses a separator')}
+    }else{
+      if(L&&L.keys.length>min){node.keys.unshift(par.keys[ci-1]);par.keys[ci-1]=L.keys.pop();node.children.unshift(L.children.pop());T([L.id,node.id,par.id],'borrow','Internal P'+node.id+' underflow: rotate a key through the parent from the left');break}
+      if(R&&R.keys.length>min){node.keys.push(par.keys[ci]);par.keys[ci]=R.keys.shift();node.children.push(R.children.shift());T([R.id,node.id,par.id],'borrow','Internal P'+node.id+' underflow: rotate a key through the parent from the right');break}
+      if(L){L.keys.push(par.keys[ci-1],...node.keys);L.children.push(...node.children);par.keys.splice(ci-1,1);par.children.splice(ci,1);T([L.id,par.id],'merge','Merge internal P'+node.id+' into P'+L.id+', pulling separator down')}
+      else{node.keys.push(par.keys[ci],...R.keys);node.children.push(...R.children);par.keys.splice(ci,1);par.children.splice(ci+1,1);T([node.id,par.id],'merge','Merge internal P'+R.id+' into P'+node.id+', pulling separator down')}
+    }
+    node=par;depth--}
+  if(!root.leaf&&root.keys.length===0){root=root.children[0];T(root.id,'merge','Root became empty: P'+root.id+' is the new root, height −1')}
+  return true}
+function search(k){const p=path(k);p.forEach(n=>T(n.id,'visit','Read page P'+n.id+(n.leaf?'':' → child for '+k)));const leaf=p[p.length-1];
+  if(leaf.keys.includes(k))T(leaf.id,'match','Found '+k+' in leaf P'+leaf.id+' after '+p.length+' page reads');else T(leaf.id,'miss',k+' is not in the index ('+p.length+' page reads)');return p.length}
+function scan(a,b){if(a>b)[a,b]=[b,a];const p=path(a);p.forEach(n=>T(n.id,'visit','Descend to the first leaf that could hold '+a+': P'+n.id));let leaf=p[p.length-1],reads=p.length,found=[];
+  while(leaf){const hits=leaf.keys.filter(x=>x>=a&&x<=b);found.push(...hits);T(leaf.id,hits.length?'match':'visit','Leaf P'+leaf.id+': '+(hits.length?hits.join(', '):'no keys in range'));
+    if(leaf.keys.length&&leaf.keys[leaf.keys.length-1]>b)break;leaf=leaf.next;if(leaf){reads++;T(leaf.id,'scan','Follow leaf link → P'+leaf.id)}}
+  T([],'done','Range ['+a+', '+b+']: '+found.length+' keys in '+reads+' page reads');return reads}
+function all(){const out=[];let n=root;while(!n.leaf)n=n.children[0];for(;n;n=n.next)out.push(...n.keys);return out}
+function stats(){let pages=0,leaves=0,h=0;(function walk(n,d){pages++;h=Math.max(h,d);if(n.leaf)leaves++;else n.children.forEach(c=>walk(c,d+1))})(root,1);const N=all().length;return{pages,leaves,h,N,heap:Math.max(1,Math.ceil(N/(m-1)))}}
+function check(){ // invariant check used by tests
+  const errs=[];let leafDepth=-1;(function walk(n,d,lo,hi){if(n!==root){const min=n.leaf?leafMin():intMinKeys();if(n.keys.length<min)errs.push('underfull P'+n.id)}if(n.keys.length>m-1)errs.push('overfull P'+n.id);
+    for(let i=0;i<n.keys.length;i++){if(i&&n.keys[i]<=n.keys[i-1])errs.push('unsorted P'+n.id);if(lo!=null&&n.keys[i]<lo)errs.push('range lo P'+n.id);if(hi!=null&&n.keys[i]>=hi)errs.push('range hi P'+n.id)}
+    if(n.leaf){if(leafDepth<0)leafDepth=d;else if(leafDepth!==d)errs.push('uneven leaves')}else{if(n.children.length!==n.keys.length+1)errs.push('child count P'+n.id);n.children.forEach((c,i)=>walk(c,d+1,i?n.keys[i-1]:lo,i<n.keys.length?n.keys[i]:hi))}})(root,0,null,null);
+  const a=all();for(let i=1;i<a.length;i++)if(a[i]<=a[i-1])errs.push('leaf chain order');return errs}
+window.__bt={dump:()=>{const o=[];(function f(n,d){o.push(" ".repeat(d*2)+"P"+n.id+(n.leaf?" L ":" I ")+n.keys.join(","));if(!n.leaf)n.children.forEach(c=>f(c,d+1))})(root,0);return o.join("\n")},insert:k=>insert(k,true),remove,check,all,setM:v=>{m=v;reset()},stats};
+// playback
+function play(){clearTimeout(timer);traceAt=0;hl=new Map();const go=()=>{if(traceAt>=trace.length){updateRO();return}const s=trace[traceAt++];if(s.cls==='visit'&&traceAt===1)hl=new Map();s.ids.forEach(id=>hl.set(id,s.cls));$('msg').textContent=s.msg;draw();timer=setTimeout(go,+$('spd').value)};go()}
+function run(fn,label){trace=[];hl=new Map();const r=fn();lastReads=typeof r==='number'?r:0;lastOp=label;updateRO();play()}
+function keyVal(id){const v=Math.round(+$(id).value);return v>=1&&v<=999?v:null}
+$('ins').onclick=()=>{const k=keyVal('key');if(k==null)return msg('Enter a key from 1 to 999');run(()=>{insert(k);return path(k).length},'insert '+k)};
+$('find').onclick=()=>{const k=keyVal('key');if(k==null)return msg('Enter a key from 1 to 999');run(()=>search(k),'search '+k)};
+$('del').onclick=()=>{const k=keyVal('key');if(k==null)return msg('Enter a key from 1 to 999');run(()=>{remove(k);return 0},'delete '+k)};
+$('scan').onclick=()=>{const a=keyVal('ra'),b=keyVal('rb');if(a==null||b==null)return msg('Enter both range ends (1–999)');run(()=>scan(a,b),'range scan')};
+function msg(s){$('msg').textContent=s}
+$('rand').onclick=()=>{const added=[];let tries=0;while(added.length<8&&tries++<200){const k=1+Math.floor(Math.random()*999);if(!all().includes(k)){trace=[];insert(k,true);added.push(k)}}trace=[];hl=new Map();msg('Inserted '+added.join(', '));updateRO();draw()};
+$('preset').onclick=()=>{reset();[10,20,5,6,12,30,7,17,3,25,40,35,45,50,15,22,28,33].forEach(k=>insert(k,true));trace=[];msg('Preset: 18 keys inserted');updateRO();draw()};
+$('clear').onclick=()=>{reset();msg('Empty tree: one empty leaf page');updateRO();draw()};
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const keys=all();m=+b.dataset.m;document.querySelectorAll('[data-m]').forEach(x=>x.classList.toggle('on',x===b));reset();keys.forEach(k=>insert(k,true));trace=[];msg('Rebuilt with order m = '+m+' (max '+(m-1)+' keys per page)');updateRO();draw()});
+$('spd').addEventListener('input',()=>$('spdO').textContent=$('spd').value+' ms');$('spdO').textContent=$('spd').value+' ms';
+function updateRO(){const s=stats();$('ro').innerHTML=[['order m',m+' (max '+(m-1)+' keys)'],['keys N',s.N],['height',s.h+' level'+(s.h>1?'s':'')],['pages',s.pages+' ('+s.leaves+' leaves)'],['last op',lastOp||'—'],['index page reads',lastReads||'—'],['heap scan pages',s.heap+' (unindexed table)']].map(r=>'<dt>'+r[0]+'</dt><dd>'+r[1]+'</dd>').join('');showInspect()}
+function showInspect(){const el=$('insp');if(!inspect){el.hidden=true;return}let n=null;(function f(x){if(x.id===inspect)n=x;else if(!x.leaf)x.children.forEach(f)})(root);if(!n){el.hidden=true;inspect=null;return}
+  el.hidden=false;el.innerHTML=[['page','P'+n.id],['role',n===root?'root'+(n.leaf?' (leaf)':''):n.leaf?'leaf':'internal'],['keys',n.keys.join(', ')||'(empty)'],['fill',n.keys.length+'/'+(m-1)],n.leaf?['next leaf',n.next?'P'+n.next.id:'none']:['children',n.children.map(c=>'P'+c.id).join(', ')]].map(r=>'<dt>'+r[0]+'</dt><dd>'+r[1]+'</dd>').join('')}
+// drawing
+const cv=$('cv'),ctx=cv.getContext('2d');let W=1,H=1,boxes=[];
+function size(){const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;W=Math.max(1,r.width||cv.clientWidth||600);H=Math.max(1,r.height||360);cv.width=Math.round(W*d);cv.height=Math.round(H*d);ctx.setTransform(d,0,0,d,0,0);draw()}
+const COL={visit:'#38bdf8',match:'#22c55e',miss:'#ef4444',split:'#f59e0b',borrow:'#a855f7',merge:'#ec4899',scan:'#14b8a6'};
+function draw(){ctx.clearRect(0,0,W,H);boxes=[];const levels=[];(function f(n,d){(levels[d]=levels[d]||[]).push(n);if(!n.leaf)n.children.forEach(c=>f(c,d+1))})(root,0);
+  const cellBase=28,gapBase=12,leaves=levels[levels.length-1];const natW=leaves.reduce((s,n)=>s+Math.max(1,m-1)*cellBase+8,0)+gapBase*(leaves.length+1);
+  const sc=Math.min(1.25,W/natW);const cell=cellBase*sc,gap=gapBase*sc,bh=Math.max(16,26*sc),fs=Math.max(8,12*sc);
+  const lv=levels.length,vgap=Math.min(90,(H-30-bh)/Math.max(1,lv-1)),pos=new Map();
+  const totalW=leaves.reduce((s,n)=>s+(m-1)*cell+8*sc,0)+gap*(leaves.length-1);let x=(W-totalW)/2;
+  const yOf=d=>16+d*(lv>1?vgap:0)+(lv===1?H/3:0);
+  leaves.forEach(n=>{const w=(m-1)*cell+8*sc;pos.set(n.id,{x,y:yOf(lv-1),w});x+=w+gap});
+  for(let d=lv-2;d>=0;d--)levels[d].forEach(n=>{const a=pos.get(n.children[0].id),b=pos.get(n.children[n.children.length-1].id);const w=(m-1)*cell+8*sc;pos.set(n.id,{x:(a.x+b.x+b.w)/2-w/2,y:yOf(d),w})});
+  ctx.lineWidth=1.2;levels.forEach(lvl=>lvl.forEach(n=>{if(n.leaf)return;const p=pos.get(n.id);n.children.forEach((c,i)=>{const q=pos.get(c.id);const sx=p.x+4*sc+i*cell;ctx.strokeStyle=hl.has(c.id)&&hl.has(n.id)?'#38bdf8':'rgba(148,163,184,.4)';ctx.beginPath();ctx.moveTo(sx,p.y+bh);ctx.lineTo(q.x+q.w/2,q.y);ctx.stroke()})}));
+  ctx.strokeStyle='rgba(20,184,166,.6)';leaves.forEach(n=>{if(!n.next)return;const p=pos.get(n.id),q=pos.get(n.next.id);const y=p.y+bh/2;ctx.beginPath();ctx.moveTo(p.x+p.w,y);ctx.lineTo(q.x-2,y);ctx.stroke();ctx.beginPath();ctx.moveTo(q.x-2,y);ctx.lineTo(q.x-6,y-3);ctx.lineTo(q.x-6,y+3);ctx.closePath();ctx.fillStyle='rgba(20,184,166,.8)';ctx.fill()});
+  levels.forEach(lvl=>lvl.forEach(n=>{const p=pos.get(n.id),st=hl.get(n.id);boxes.push({id:n.id,x:p.x,y:p.y,w:p.w,h:bh});
+    ctx.fillStyle=n.leaf?'#13202a':'#1a1f2b';ctx.strokeStyle=st?COL[st]:inspect===n.id?'#e6edf3':'rgba(148,163,184,.45)';ctx.lineWidth=st||inspect===n.id?2.2:1;ctx.beginPath();ctx.rect(p.x,p.y,p.w,bh);ctx.fill();ctx.stroke();
+    if(st){ctx.fillStyle=COL[st]+'33';ctx.fillRect(p.x,p.y,p.w,bh)}
+    for(let i=0;i<m-1;i++){const cx=p.x+4*sc+i*cell;if(i)ctx.strokeStyle='rgba(148,163,184,.2)',ctx.lineWidth=1,ctx.beginPath(),ctx.moveTo(cx,p.y+3),ctx.lineTo(cx,p.y+bh-3),ctx.stroke();
+      if(i<n.keys.length){ctx.fillStyle='#e6edf3';ctx.font=fs+'px ui-monospace,Menlo,monospace';ctx.textAlign='center';ctx.fillText(n.keys[i],cx+cell/2,p.y+bh/2+fs*0.36)}}
+    if(sc>0.55){ctx.fillStyle='#8b949e';ctx.font=Math.max(8,9*sc)+'px ui-monospace,Menlo,monospace';ctx.textAlign='left';ctx.fillText('P'+n.id,p.x,p.y-3)}}));
+  if(!all().length){ctx.fillStyle='#8b949e';ctx.font='12px ui-monospace,Menlo,monospace';ctx.textAlign='center';ctx.fillText('empty index: insert a key or load the preset',W/2,H/2+30)}}
+let down=null;cv.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY}});
+cv.addEventListener('pointerup',e=>{if(!down)return;const moved=Math.hypot(e.clientX-down.x,e.clientY-down.y);down=null;if(moved>8)return;const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+  const b=boxes.find(b=>x>=b.x-4&&x<=b.x+b.w+4&&y>=b.y-6&&y<=b.y+b.h+6);inspect=b?b.id:null;showInspect();draw()});
+if(window.ResizeObserver)new ResizeObserver(size).observe(cv);window.addEventListener('resize',size);
+reset();$('preset').onclick();size();
+})();
+</script>
+</body>
+</html>

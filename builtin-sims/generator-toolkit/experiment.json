@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "generator-toolkit",
+  "name": "TOO-13",
+  "title": "Generator Toolkit",
+  "category": "tools",
+  "summary": "Strong passwords and passphrases with strength in bits, UUID v4 and v7 with a UUID checker, lorem ipsum, random numbers, tokens, picks and dice, and fake test records for QA as JSON, CSV, TSV or SQL with your own fields. Uses the browser's secure random source; nothing leaves your device.",
+  "icon": "key",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": "H = L · log₂(N) bits · UUID v4 · v7",
+  "sort_order": 13,
+  "enabled": true
+}

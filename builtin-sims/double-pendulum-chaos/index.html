@@ -1,0 +1,674 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Double Pendulum Chaos</title>
+<style>
+:root {
+--bg: #070a0f;
+--surface: #11161d;
+--surface-2: #161c25;
+--text: #e6edf3;
+--muted: #8b949e;
+--border: rgba(230, 237, 243, 0.12);
+--accent: #22c55e;
+--c1: #38bdf8;
+--c2: #f59e0b;
+--c3: #22c55e;
+--c4: #a855f7;
+--c5: #ef4444;
+--c6: #ec4899;
+--c7: #94a3b8;
+--sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+--mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+display: flex;
+flex-direction: column;
+background: var(--bg);
+color: var(--text);
+font-family: var(--sans);
+font-size: 14px;
+}
+.bar {
+display: flex;
+flex-wrap: wrap;
+align-items: center;
+justify-content: space-between;
+gap: 0.75rem;
+padding: 0.7rem 1rem;
+border-bottom: 1px solid var(--border);
+}
+.bar h1 { margin: 0; font-size: 1.05rem; font-weight: 600; }
+.kicker { font-family: var(--mono); font-size: 0.72rem; color: var(--accent); letter-spacing: 0.04em; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+button, select, input[type="number"] {
+font: inherit;
+font-family: var(--mono);
+font-size: 0.78rem;
+color: var(--text);
+background: var(--surface-2);
+border: 1px solid var(--border);
+border-radius: 6px;
+padding: 0.38rem 0.7rem;
+}
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { border-color: var(--accent); color: var(--accent); }
+.layout {
+flex: 1;
+min-height: 0;
+display: grid;
+grid-template-columns: minmax(0, 1fr) 290px;
+}
+.stage {
+position: relative;
+min-height: 320px;
+display: grid;
+gap: 1px;
+background: var(--border);
+}
+.stage canvas { display: block; width: 100%; height: 100%; background: var(--bg); }
+.controls {
+overflow-y: auto;
+padding: 1rem;
+border-left: 1px solid var(--border);
+background: var(--surface);
+display: grid;
+align-content: start;
+gap: 0.9rem;
+}
+.control { display: grid; gap: 0.3rem; }
+.control label {
+display: flex;
+justify-content: space-between;
+font-family: var(--mono);
+font-size: 0.72rem;
+color: var(--muted);
+}
+.control output { color: var(--text); }
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+.check { display: flex; align-items: center; gap: 0.45rem; font-size: 0.82rem; }
+.check input { accent-color: var(--accent); }
+.section-title {
+margin: 0.3rem 0 0;
+font-family: var(--mono);
+font-size: 0.7rem;
+color: var(--muted);
+letter-spacing: 0.06em;
+text-transform: uppercase;
+}
+.readout {
+display: grid;
+grid-template-columns: auto 1fr;
+gap: 0.25rem 0.75rem;
+padding: 0.7rem;
+border-radius: 8px;
+background: var(--surface-2);
+font-family: var(--mono);
+font-size: 0.75rem;
+}
+.readout dt { color: var(--muted); }
+.readout dd { margin: 0; text-align: right; }
+.note { margin: 0; font-size: 0.8rem; line-height: 1.5; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 0.35rem 0.8rem; font-family: var(--mono); font-size: 0.72rem; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 0.3rem; vertical-align: -1px; }
+@media (max-width: 760px) {
+.layout { grid-template-columns: 1fr; grid-template-rows: minmax(340px, 60vh) auto; }
+.controls { border-left: 0; border-top: 1px solid var(--border); }
+}
+</style>
+<style>
+.stage { grid-template-rows: minmax(0, 1fr) 132px; }
+.view-wrap, .sep-wrap { position: relative; background: var(--bg); min-height: 0; }
+.view-wrap canvas, .sep-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.view-wrap canvas { cursor: grab; }
+@media (max-width: 900px) {
+.view-wrap { height: clamp(250px, 58vh, 460px); }
+.sep-wrap { height: 120px; }
+}
+</style>
+<style>
+/* Mobile layer: the page scrolls inside the site's frame, canvases never trap swipes,
+and controls are sized for fingers. */
+body { overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+.layout { min-height: 0; }
+canvas.drag { touch-action: none; }
+.m-touch {
+position: absolute; right: 8px; top: 8px; z-index: 5;
+font-family: var(--mono); font-size: 0.72rem; line-height: 1;
+padding: 0.55rem 0.7rem; min-height: 36px; border-radius: 999px;
+background: rgba(7, 10, 15, 0.86); color: var(--muted); border: 1px solid var(--border);
+}
+.m-touch.on { color: var(--accent); border-color: var(--accent); background: rgba(34, 197, 94, 0.14); }
+.m-zoom { position: absolute; right: 8px; bottom: 8px; z-index: 5; display: flex; gap: 6px; }
+.m-zoom button { min-width: 38px; min-height: 38px; padding: 0; font-size: 1rem; background: rgba(7, 10, 15, 0.86); }
+.m-err {
+position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 50; padding: 0.6rem 0.8rem;
+font-family: var(--mono); font-size: 0.72rem; color: #fecaca; background: #3f0d0d;
+border: 1px solid #ef4444; border-radius: 8px;
+}
+@media (pointer: coarse) {
+button, select { min-height: 40px; padding: 0.5rem 0.8rem; }
+.tab-btn, .mode-btn, .preset-btn { min-height: 38px; }
+input[type="range"] { height: 30px; }
+.check { min-height: 34px; }
+.check input { width: 20px; height: 20px; }
+.tank-hud, .canvas-hint { display: none; }
+}
+@media (max-width: 900px) {
+html, body { height: auto; min-height: 100%; }
+.layout { display: block !important; }
+.stage { display: flex !important; flex-direction: column; gap: 1px; height: auto !important; min-height: 0 !important; }
+.stage > * { flex: none !important; min-height: 0 !important; }
+.controls { border-left: 0 !important; border-top: 1px solid var(--border); overflow: visible !important; }
+.bar { padding: 0.55rem 0.75rem; }
+.bar h1 { font-size: 0.98rem; }
+}
+</style>
+</head>
+<body>
+<header class="bar">
+<div>
+<div class="kicker">PHYSICS</div>
+<h1>Double Pendulum Chaos</h1>
+</div>
+<div class="actions">
+<button id="play" class="primary">Pause</button>
+<button id="reset">Reset</button>
+</div>
+</header>
+<main class="layout">
+<section class="stage">
+<div class="view-wrap"><canvas id="view" data-drag aria-label="Two double pendulums. Drag a bob of pendulum A to set the start angles."></canvas></div>
+<div class="sep-wrap"><canvas id="sep" aria-label="Separation between the pendulums on a log scale"></canvas></div>
+</section>
+<aside class="controls">
+<div class="legend">
+<span><span class="swatch" style="background: var(--c1)"></span>Pendulum A</span>
+<span><span class="swatch" style="background: var(--c2)"></span>Pendulum B (nudged)</span>
+</div>
+<p class="section-title">Start (resets)</p>
+<div class="control">
+<label for="theta1">θ₁ start <output for="theta1"></output></label>
+<input id="theta1" type="range" min="-180" max="180" step="1" value="120" />
+</div>
+<div class="control">
+<label for="theta2">θ₂ start <output for="theta2"></output></label>
+<input id="theta2" type="range" min="-180" max="180" step="1" value="-20" />
+</div>
+<div class="control">
+<label for="nudge">B's θ₂ offset <output for="nudge"></output></label>
+<input id="nudge" type="range" min="-4" max="0" step="0.1" value="-2" />
+</div>
+<div class="control">
+<label for="l2">Arm ratio L₂/L₁ <output for="l2"></output></label>
+<input id="l2" type="range" min="0.3" max="2" step="0.05" value="1" />
+</div>
+<div class="control">
+<label for="m2">Mass ratio m₂/m₁ <output for="m2"></output></label>
+<input id="m2" type="range" min="0.1" max="3" step="0.05" value="1" />
+</div>
+<p class="section-title">Live</p>
+<div class="control">
+<label for="gravity">Gravity g <output for="gravity"></output></label>
+<input id="gravity" type="range" min="1" max="25" step="0.1" value="9.81" />
+</div>
+<div class="control">
+<label for="damping">Damping <output for="damping"></output></label>
+<input id="damping" type="range" min="0" max="0.5" step="0.01" value="0" />
+</div>
+<div class="control">
+<label for="speed">Time scale <output for="speed"></output></label>
+<input id="speed" type="range" min="0.1" max="3" step="0.1" value="1" />
+</div>
+<label class="check"><input id="trails" type="checkbox" checked /> Show trails</label>
+<dl class="readout">
+<dt>time</dt><dd id="r-time">0.00 s</dd>
+<dt>Δθ₂(0)</dt><dd id="r-nudge"></dd>
+<dt>separation</dt><dd id="r-sep"></dd>
+<dt>Lyapunov λ (fit)</dt><dd id="r-lyap">—</dd>
+<dt>energy error A</dt><dd id="r-energy"></dd>
+</dl>
+<p class="note">
+The motion is fully deterministic, yet a tiny difference in the start angle grows
+roughly like e<sup>λt</sup>. The lower plot shows the separation on a log scale, so
+exponential growth appears as a straight line; its slope is the Lyapunov exponent λ.
+Drag a bob of pendulum A to choose new start angles.
+</p>
+<p class="note">
+Model: point masses on massless rods, integrated with 4th-order Runge–Kutta at
+1 ms steps. Energy error is shown relative to (m₁+m₂)gL₁ + m₂gL₂. Damping adds a
+simple term −c·ω to each angular acceleration.
+</p>
+</aside>
+</main>
+<script>
+/* Small helpers shared by the sample experiments: HiDPI canvases, sliders and an animation loop. */
+(function () {
+const styles = getComputedStyle(document.documentElement);
+function color(name) {
+return styles.getPropertyValue(name).trim();
+}
+/** Keep a canvas sized to its box at device pixel ratio. Draw in CSS pixels via state.ctx. */
+function canvas(el, onResize) {
+const ctx = el.getContext('2d');
+const state = { ctx, width: 1, height: 1 };
+function resize(notify) {
+const rect = el.getBoundingClientRect();
+const dpr = window.devicePixelRatio || 1;
+state.width = Math.max(1, rect.width);
+state.height = Math.max(1, rect.height);
+el.width = Math.round(state.width * dpr);
+el.height = Math.round(state.height * dpr);
+ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+if (notify && onResize) onResize(state);
+}
+// Size now so drawing can start; the callback runs only on later resizes (the observer also
+// fires once right away, after the experiment's own setup code has run).
+resize(false);
+new ResizeObserver(() => resize(true)).observe(el);
+return state;
+}
+/** Bind a range input (and its <output for=id>). Returns a live accessor. */
+function slider(id, onInput, format) {
+const input = document.getElementById(id);
+const out = document.querySelector(`output[for="${id}"]`);
+const fmt = format || ((v) => String(v));
+const read = () => Number(input.value);
+const show = () => {
+if (out) out.textContent = fmt(read());
+};
+input.addEventListener('input', () => {
+show();
+if (onInput) onInput(read());
+});
+show();
+return {
+get value() {
+return read();
+},
+set value(v) {
+input.value = v;
+show();
+},
+};
+}
+/** requestAnimationFrame loop. step(dt) gets seconds since last frame (0 while paused). */
+function loop(step) {
+let last = performance.now();
+let running = true;
+function frame(now) {
+const dt = Math.min(0.05, (now - last) / 1000);
+last = now;
+step(running ? dt : 0);
+requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+return {
+get running() {
+return running;
+},
+toggle() {
+running = !running;
+last = performance.now();
+return running;
+},
+};
+}
+/** Wire a play/pause button to a loop. */
+function playButton(button, animation) {
+button.addEventListener('click', () => {
+button.textContent = animation.toggle() ? 'Pause' : 'Play';
+});
+}
+function gaussian() {
+let u = 0;
+let v = 0;
+while (u === 0) u = Math.random();
+while (v === 0) v = Math.random();
+return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+window.Lab = { color, canvas, slider, loop, playButton, gaussian };
+})();
+</script>
+<script>
+(function () {
+const DEG = Math.PI / 180;
+const canvasEl = document.getElementById('view');
+const view = Lab.canvas(canvasEl, () => clearTrails());
+const sepView = Lab.canvas(document.getElementById('sep'));
+const { ctx } = view;
+const theta1 = Lab.slider('theta1', reset, (v) => `${v}°`);
+const theta2 = Lab.slider('theta2', reset, (v) => `${v}°`);
+const nudge = Lab.slider('nudge', reset, (v) => `10^${v}°`);
+const l2 = Lab.slider('l2', reset, (v) => v.toFixed(2));
+const m2 = Lab.slider('m2', reset, (v) => v.toFixed(2));
+const gravity = Lab.slider('gravity', null, (v) => `${v.toFixed(2)} m/s²`);
+const damping = Lab.slider('damping', null, (v) => `${v.toFixed(2)} s⁻¹`);
+const speed = Lab.slider('speed', null, (v) => `${v.toFixed(1)}×`);
+const trails = document.getElementById('trails');
+const colors = [Lab.color('--c1'), Lab.color('--c2')];
+const C_MUTED = Lab.color('--muted');
+const C_GRID = 'rgba(230, 237, 243, 0.08)';
+const L1 = 1;
+const M1 = 1;
+const H = 1 / 1000;
+const TRAIL = 600;
+const SEP_DT = 0.05;
+const SEP_MAX = 1200;
+let pendulums = [];
+let time = 0;
+let energy0 = 0;
+let sepLog = [];
+let sepTimer = 0;
+let drag = null;
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+function params() {
+return { l1: L1, l2: l2.value, m1: M1, m2: m2.value, g: gravity.value, c: damping.value };
+}
+/** Equations of motion for a double pendulum (point masses, massless rods), angles from the downward vertical. */
+function derivs(s, p) {
+const [t1, t2, w1, w2] = s;
+const d = t1 - t2;
+const den = 2 * p.m1 + p.m2 - p.m2 * Math.cos(2 * d);
+const a1 =
+(-p.g * (2 * p.m1 + p.m2) * Math.sin(t1) -
+p.m2 * p.g * Math.sin(t1 - 2 * t2) -
+2 * Math.sin(d) * p.m2 * (w2 * w2 * p.l2 + w1 * w1 * p.l1 * Math.cos(d))) /
+(p.l1 * den);
+const a2 =
+(2 *
+Math.sin(d) *
+(w1 * w1 * p.l1 * (p.m1 + p.m2) + p.g * (p.m1 + p.m2) * Math.cos(t1) + w2 * w2 * p.l2 * p.m2 * Math.cos(d))) /
+(p.l2 * den);
+return [w1, w2, a1 - p.c * w1, a2 - p.c * w2];
+}
+function rk4(s, p, h) {
+const add = (a, b, k) => a.map((v, i) => v + b[i] * k);
+const k1 = derivs(s, p);
+const k2 = derivs(add(s, k1, h / 2), p);
+const k3 = derivs(add(s, k2, h / 2), p);
+const k4 = derivs(add(s, k3, h), p);
+return s.map((v, i) => v + (h / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+}
+function energy(s, p) {
+const [t1, t2, w1, w2] = s;
+const kinetic =
+0.5 * (p.m1 + p.m2) * p.l1 * p.l1 * w1 * w1 +
+0.5 * p.m2 * p.l2 * p.l2 * w2 * w2 +
+p.m2 * p.l1 * p.l2 * w1 * w2 * Math.cos(t1 - t2);
+const potential = -(p.m1 + p.m2) * p.g * p.l1 * Math.cos(t1) - p.m2 * p.g * p.l2 * Math.cos(t2);
+return kinetic + potential;
+}
+/** A fixed energy scale for the error readout (E itself can be near zero). */
+function energyScale(p) {
+return (p.m1 + p.m2) * p.g * p.l1 + p.m2 * p.g * p.l2;
+}
+function separation() {
+const [a, b] = pendulums;
+return Math.hypot(wrap(a.state[0] - b.state[0]), wrap(a.state[1] - b.state[1]));
+}
+function clearTrails() {
+pendulums.forEach((pd) => {
+pd.trail = [];
+});
+}
+function reset() {
+const offset = 10 ** nudge.value;
+const a = [theta1.value * DEG, theta2.value * DEG, 0, 0];
+const b = [theta1.value * DEG, (theta2.value + offset) * DEG, 0, 0];
+pendulums = [a, b].map((state) => ({ state, trail: [] }));
+time = 0;
+energy0 = energy(a, params());
+sepLog = [{ t: 0, v: Math.log10(separation()) }];
+sepTimer = 0;
+document.getElementById('r-nudge').textContent = `${offset.toPrecision(2)}°`;
+document.getElementById('r-lyap').textContent = '—';
+}
+function layout(p) {
+const { width: w, height: h } = view;
+return { scale: (Math.min(w, h) * 0.45) / (p.l1 + p.l2), ox: w / 2, oy: h / 2 };
+}
+function tip(s, p, lay) {
+const x1 = lay.ox + Math.sin(s[0]) * p.l1 * lay.scale;
+const y1 = lay.oy + Math.cos(s[0]) * p.l1 * lay.scale;
+return [x1, y1, x1 + Math.sin(s[1]) * p.l2 * lay.scale, y1 + Math.cos(s[1]) * p.l2 * lay.scale];
+}
+function draw(p) {
+const { width: w, height: h } = view;
+const lay = layout(p);
+ctx.clearRect(0, 0, w, h);
+pendulums.forEach((pd, i) => {
+if (trails.checked && pd.trail.length > 1) {
+ctx.strokeStyle = colors[i];
+ctx.lineWidth = 1.5;
+for (let k = 1; k < pd.trail.length; k += 1) {
+ctx.globalAlpha = (k / pd.trail.length) * 0.7;
+ctx.beginPath();
+ctx.moveTo(pd.trail[k - 1][0], pd.trail[k - 1][1]);
+ctx.lineTo(pd.trail[k][0], pd.trail[k][1]);
+ctx.stroke();
+}
+ctx.globalAlpha = 1;
+}
+});
+for (let i = pendulums.length - 1; i >= 0; i -= 1) {
+const pd = pendulums[i];
+const [x1, y1, x2, y2] = tip(pd.state, p, lay);
+ctx.strokeStyle = colors[i];
+ctx.lineWidth = 2.5;
+ctx.beginPath();
+ctx.moveTo(lay.ox, lay.oy);
+ctx.lineTo(x1, y1);
+ctx.lineTo(x2, y2);
+ctx.stroke();
+ctx.fillStyle = colors[i];
+for (const [x, y, r] of [
+[x1, y1, 6 * Math.sqrt(p.m1)],
+[x2, y2, 6 * Math.sqrt(p.m2)],
+]) {
+ctx.beginPath();
+ctx.arc(x, y, Math.max(3, r), 0, Math.PI * 2);
+ctx.fill();
+}
+}
+if (drag) {
+const [x1, y1, x2, y2] = tip(pendulums[0].state, p, lay);
+const [x, y] = drag.bob === 1 ? [x1, y1] : [x2, y2];
+ctx.strokeStyle = colors[0];
+ctx.setLineDash([3, 3]);
+ctx.beginPath();
+ctx.arc(x, y, 16, 0, Math.PI * 2);
+ctx.stroke();
+ctx.setLineDash([]);
+}
+ctx.fillStyle = C_MUTED;
+ctx.beginPath();
+ctx.arc(lay.ox, lay.oy, 3, 0, Math.PI * 2);
+ctx.fill();
+}
+/** Least-squares slope of ln(separation) over the stretch where it is still small. */
+function lyapunovFit() {
+const pts = sepLog.filter((s) => s.v > -7 && s.v < -1.3);
+if (pts.length < 20) return null;
+const span = pts[pts.length - 1].t - pts[0].t;
+if (span < 1.5) return null;
+let st = 0;
+let sv = 0;
+let stt = 0;
+let stv = 0;
+pts.forEach(({ t, v }) => {
+st += t;
+sv += v;
+stt += t * t;
+stv += t * v;
+});
+const n = pts.length;
+const slope = (n * stv - st * sv) / (n * stt - st * st);
+return slope * Math.LN10;
+}
+function drawSep() {
+const c = sepView.ctx;
+const { width: w, height: h } = sepView;
+c.clearRect(0, 0, w, h);
+const padL = 38;
+const padR = 10;
+const padT = 16;
+const padB = 18;
+const vMin = -8;
+const vMax = 1;
+const tMax = Math.max(10, Math.ceil(time / 10) * 10);
+const X = (t) => padL + (t / tMax) * (w - padL - padR);
+const Y = (v) => padT + ((vMax - Math.max(vMin, Math.min(vMax, v))) / (vMax - vMin)) * (h - padT - padB);
+c.font = '10px ui-monospace, Menlo, monospace';
+c.textAlign = 'right';
+c.fillStyle = C_MUTED;
+c.strokeStyle = C_GRID;
+c.lineWidth = 1;
+for (let v = vMin; v <= vMax; v += 3) {
+c.beginPath();
+c.moveTo(padL, Y(v));
+c.lineTo(w - padR, Y(v));
+c.stroke();
+c.fillText(`1e${v}`, padL - 4, Y(v) + 3);
+}
+c.textAlign = 'center';
+c.fillText(`${tMax} s`, w - padR - 14, h - 4);
+c.textAlign = 'left';
+c.fillText('separation |Δθ| (rad), log scale', padL, 11);
+if (sepLog.length > 1) {
+c.strokeStyle = colors[1];
+c.lineWidth = 1.6;
+c.beginPath();
+sepLog.forEach((s, i) => {
+if (i === 0) c.moveTo(X(s.t), Y(s.v));
+else c.lineTo(X(s.t), Y(s.v));
+});
+c.stroke();
+}
+}
+function step(dt) {
+const p = params();
+if (dt > 0 && !drag) {
+const simTime = dt * speed.value;
+const n = Math.ceil(simTime / H);
+for (let k = 0; k < n; k += 1) {
+pendulums.forEach((pd) => {
+pd.state = rk4(pd.state, p, simTime / n);
+});
+}
+time += simTime;
+sepTimer += simTime;
+if (sepTimer >= SEP_DT) {
+sepTimer = 0;
+sepLog.push({ t: time, v: Math.log10(Math.max(1e-12, separation())) });
+if (sepLog.length > SEP_MAX) sepLog.shift();
+const lam = lyapunovFit();
+document.getElementById('r-lyap').textContent = lam === null ? 'measuring…' : `${lam.toFixed(2)} s⁻¹`;
+}
+const lay = layout(p);
+pendulums.forEach((pd) => {
+const [, , x2, y2] = tip(pd.state, p, lay);
+pd.trail.push([x2, y2]);
+if (pd.trail.length > TRAIL) pd.trail.shift();
+});
+}
+draw(p);
+drawSep();
+const sep = separation() / DEG;
+document.getElementById('r-time').textContent = `${time.toFixed(2)} s`;
+document.getElementById('r-sep').textContent = `${sep < 0.01 ? sep.toExponential(1) : sep.toFixed(2)}°`;
+const drift =
+damping.value > 0
+? 'damped (not conserved)'
+: `${(((energy(pendulums[0].state, p) - energy0) / energyScale(p)) * 100).toExponential(1)}%`;
+document.getElementById('r-energy').textContent = drift;
+}
+// Drag a bob of pendulum A to set the starting angles.
+function pointerPos(e) {
+const r = canvasEl.getBoundingClientRect();
+return [e.clientX - r.left, e.clientY - r.top];
+}
+canvasEl.addEventListener('pointerdown', (e) => {
+const p = params();
+const lay = layout(p);
+const [x, y] = pointerPos(e);
+const [x1, y1, x2, y2] = tip(pendulums[0].state, p, lay);
+const d1 = Math.hypot(x - x1, y - y1);
+const d2 = Math.hypot(x - x2, y - y2);
+const reach = e.pointerType === 'touch' ? 34 : 20;
+if (Math.min(d1, d2) > reach) return;
+drag = { bob: d2 <= d1 ? 2 : 1, id: e.pointerId };
+canvasEl.setPointerCapture(e.pointerId);
+});
+canvasEl.addEventListener('pointermove', (e) => {
+if (!drag || e.pointerId !== drag.id) return;
+const p = params();
+const lay = layout(p);
+const [x, y] = pointerPos(e);
+if (drag.bob === 1) {
+theta1.value = Math.round(Math.atan2(x - lay.ox, y - lay.oy) / DEG);
+} else {
+const [x1, y1] = tip(pendulums[0].state, p, lay);
+theta2.value = Math.round(Math.atan2(x - x1, y - y1) / DEG);
+}
+reset();
+});
+function endDrag(e) {
+if (!drag || e.pointerId !== drag.id) return;
+drag = null;
+if (canvasEl.hasPointerCapture(e.pointerId)) canvasEl.releasePointerCapture(e.pointerId);
+}
+canvasEl.addEventListener('pointerup', endDrag);
+canvasEl.addEventListener('pointercancel', endDrag);
+document.getElementById('reset').addEventListener('click', reset);
+document.getElementById('gravity').addEventListener('input', () => {
+energy0 = energy(pendulums[0].state, params());
+});
+reset();
+Lab.playButton(document.getElementById('play'), Lab.loop(step));
+})();
+</script>
+<script>
+/* Mobile layer. Canvases marked data-drag pass vertical swipes to the page on touch screens
+until the reader switches on drag mode, so the page can always be scrolled. */
+(function () {
+const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+document.querySelectorAll('canvas[data-drag]').forEach((cv) => {
+if (!coarse) {
+cv.classList.add('drag');
+return;
+}
+const btn = document.createElement('button');
+btn.type = 'button';
+btn.className = 'm-touch';
+let on = false;
+const set = (v) => {
+on = v;
+cv.classList.toggle('drag', on);
+cv.style.touchAction = on ? 'none' : 'pan-y';
+btn.classList.toggle('on', on);
+btn.setAttribute('aria-pressed', String(on));
+btn.textContent = on ? 'Drag on · tap to scroll' : 'Tap to drag';
+};
+set(false);
+btn.addEventListener('click', () => set(!on));
+cv.parentElement.appendChild(btn);
+});
+window.addEventListener('error', (e) => {
+if (document.querySelector('.m-err')) return;
+const box = document.createElement('div');
+box.className = 'm-err';
+box.textContent = `Something went wrong: ${e.message}`;
+document.body.appendChild(box);
+});
+})();
+</script>
+<span id="m-check" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)"></span><script data-check>(function(){function f(t){var h=0x811c9dc5;for(var i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0;}return h;}var h=0;document.querySelectorAll("style,script:not([data-check])").forEach(function(e){h=f(String(h)+e.textContent);});document.getElementById("m-check").textContent=(h===1916900308)?"integrity ok":"integrity mismatch "+h;})();</script>
+</body>
+</html>

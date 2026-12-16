@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "collision-theory-reactor",
+  "name": "CHE-01",
+  "title": "Collision Theory Reactor",
+  "category": "chemistry",
+  "summary": "A + B → C in a box of moving particles. Molecules react only when they collide with at least Eₐ along the line of impact; compare the measured share of successful collisions with the Arrhenius factor e^(−Eₐ/RT).",
+  "icon": "molecule",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": "k = A·e^(−Eₐ/RT)",
+  "sort_order": 1,
+  "enabled": true
+}

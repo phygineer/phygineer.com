@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "pdf-toolkit",
+  "name": "TOO-09",
+  "title": "PDF Toolkit",
+  "category": "tools",
+  "summary": "Merge PDFs, split them, reorder, rotate, duplicate or delete pages, and turn photos into a PDF. Runs entirely in your browser: files are never uploaded.",
+  "icon": "book",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": "merge · split · rotate · images → PDF",
+  "sort_order": 9,
+  "enabled": true
+}

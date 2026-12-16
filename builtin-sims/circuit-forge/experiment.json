@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "circuit-forge",
+  "name": "GAM-02",
+  "title": "Circuit Forge",
+  "category": "games",
+  "summary": "Build seven DC circuits from a limited resistor tray. Solve genuine series, parallel and mixed networks, hit current targets, and keep every part under its power rating. Node voltages and the hottest part are shown live.",
+  "icon": "gamepad",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": "V = IR,   1/Rₚ = Σ1/R,   P = I²R",
+  "sort_order": 2,
+  "enabled": true
+}

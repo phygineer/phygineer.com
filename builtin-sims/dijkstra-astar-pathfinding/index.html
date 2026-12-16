@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Dijkstra &amp; A* Pathfinding Lab</title>
+<style>
+:root{--bg:#070a0f;--s1:#11161d;--s2:#18202b;--tx:#e6edf3;--mu:#8b949e;--bd:rgba(230,237,243,.13);--ac:#ef4444;--c1:#38bdf8;--c2:#f59e0b;--c3:#22c55e;--c4:#a855f7;--c5:#ef4444;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color-scheme:dark}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:hidden}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem .75rem;padding:.6rem .85rem;border-bottom:1px solid var(--bd)}
+h1{margin:0;font-size:1rem;font-weight:650}.k{font:600 .68rem var(--mono);color:var(--ac);letter-spacing:.05em}
+.acts{display:flex;flex-wrap:wrap;gap:.4rem}
+button,select{font:600 .8rem var(--mono);color:var(--tx);background:var(--s2);border:1px solid var(--bd);border-radius:8px;padding:.45rem .7rem;min-height:40px}
+button{cursor:pointer;touch-action:manipulation}button.on,button.pri{background:var(--ac);border-color:var(--ac);color:#111}
+@media(hover:hover){button:hover{border-color:var(--ac)}}
+.lay{display:grid;grid-template-columns:minmax(0,1fr) 340px;align-items:start}
+.stage{position:sticky;top:0;height:calc(100vh - 60px);min-height:340px;display:grid;grid-template-rows:auto 1fr}
+.bar2{display:flex;gap:.4rem;align-items:center;padding:.4rem .6rem;border-bottom:1px solid var(--bd);background:var(--s1);flex-wrap:wrap}
+.bar2 .hint{font:.72rem var(--mono);color:var(--mu);flex:1;min-width:140px}
+.stage canvas{display:block;width:100%;height:100%;touch-action:pan-y}
+.stage canvas.editing{touch-action:none}
+.side{padding:.85rem;display:grid;gap:.9rem;border-left:1px solid var(--bd);background:var(--s1);min-height:calc(100vh - 60px);align-content:start}
+.ctl{display:grid;gap:.25rem}.ctl label{display:flex;justify-content:space-between;gap:.5rem;font:.74rem var(--mono);color:var(--mu)}.ctl output{color:var(--tx)}
+input[type=range]{width:100%;height:34px;margin:0;accent-color:var(--ac)}
+.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(80px,1fr));gap:.3rem}
+table{width:100%;border-collapse:collapse;font:.72rem var(--mono)}th,td{padding:.35rem .3rem;text-align:right;border-bottom:1px solid var(--bd)}th:first-child,td:first-child{text-align:left}th{color:var(--mu);font-weight:600}
+dl.ro{display:grid;grid-template-columns:auto 1fr;gap:.3rem .8rem;margin:0;padding:.7rem;border-radius:10px;background:var(--s2);font:.76rem var(--mono)}
+dl.ro dt{color:var(--mu)}dl.ro dd{margin:0;text-align:right}
+details{border:1px solid var(--bd);border-radius:10px;padding:.55rem .7rem;background:var(--s2)}summary{cursor:pointer;font:600 .76rem var(--mono);color:var(--mu);min-height:28px;display:flex;align-items:center}
+.note{margin:.45rem 0 0;font-size:.82rem;line-height:1.55;color:var(--mu)}.note b{color:var(--tx)}.eq{font-family:var(--mono);color:var(--tx);white-space:nowrap}
+.lbl{font:600 .7rem var(--mono);color:var(--mu);letter-spacing:.05em;text-transform:uppercase}
+@media(max-width:760px){.lay{grid-template-columns:1fr}.stage{position:relative;height:68vh;min-height:340px;max-height:620px}.side{border-left:0;border-top:1px solid var(--bd);min-height:0}}
+</style>
+</head>
+<body>
+<header>
+  <div><div class="k">TEC-03 · TECHNOLOGY</div><h1>Dijkstra &amp; A* Pathfinding Lab</h1></div>
+  <div class="acts"><button id="go" class="pri">Run</button><button id="step">Step</button><button id="restart">Restart</button></div>
+</header>
+<div class="lay">
+  <div class="stage">
+    <div class="bar2"><button id="edit">Edit grid</button><select id="brush" aria-label="Brush"><option value="wall">Wall</option><option value="mud">Mud (cost 5)</option><option value="erase">Erase</option><option value="start">Move start</option><option value="goal">Move goal</option></select><span class="hint" id="hint">Tap a cell to see g, h and f.</span></div>
+    <canvas id="cv" aria-label="Pathfinding grids"></canvas>
+  </div>
+  <aside class="side">
+    <div class="ctl"><span class="lbl">View</span><div class="seg" id="views"><button data-v="race" class="on">Race all 4</button><button data-v="0">A*</button><button data-v="1">Dijkstra</button><button data-v="2">Greedy</button><button data-v="3">BFS</button></div></div>
+    <div class="ctl"><label for="heur">A* / Greedy heuristic h(n)</label><select id="heur"><option value="man">Manhattan |dx|+|dy| (admissible, tight)</option><option value="euc">Euclidean √(dx²+dy²) (admissible, weaker)</option><option value="w2">Weighted A*: 2 × Manhattan (not admissible)</option></select></div>
+    <div class="ctl"><span class="lbl">Map</span><div class="seg"><button id="maze">Random maze</button><button id="trap">Wall trap</button><button id="swamp">Mud swamp</button><button id="wipe">Clear</button></div></div>
+    <div class="ctl"><span class="lbl">Grid size</span><div class="seg" id="sizes"><button data-s="0">Small</button><button data-s="1">Medium</button><button data-s="2">Large</button></div></div>
+    <div class="ctl"><label for="sp">Expansions per second<output id="spO"></output></label><input id="sp" type="range" min="2" max="400" step="2" value="40"></div>
+    <div><span class="lbl">Scoreboard</span><table><thead><tr><th>algorithm</th><th>expanded</th><th>steps</th><th>cost</th></tr></thead><tbody id="sb"></tbody></table></div>
+    <dl class="ro" id="cell"><dt>Cell</dt><dd>tap one</dd></dl>
+    <details open><summary>The four searches</summary><div class="note">
+      Moving into a cell costs 1, or 5 for mud. Moves are up, down, left, right.<br><br>
+      <b>Dijkstra</b> always expands the cell with the lowest path cost so far, <span class="eq">g(n)</span>. It finds the cheapest path but explores in every direction.<br>
+      <b>A*</b> expands the lowest <span class="eq">f(n) = g(n) + h(n)</span>, where h estimates the remaining cost. If h never overestimates (admissible) and is consistent, A* still finds the cheapest path while expanding fewer cells. Manhattan distance is exact on an open 4-way grid with cost 1, so it is the tightest admissible choice here; Euclidean is admissible but looser, so A* expands more. Doubling h (weighted A*) is faster but can return a costlier path.<br>
+      <b>Greedy best-first</b> uses only h. It is fast in open space but not optimal and is easily lured into dead ends.<br>
+      <b>BFS</b> ignores costs and finds the path with the fewest steps, which may wade straight through mud.<br><br>
+      On a phone, tap <b>Edit grid</b> to paint with your finger; tap <b>Done</b> to scroll again.</div></details>
+  </aside>
+</div>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const SIZES=[[15,11],[25,17],[37,25]],ALG=[['A*','#22c55e'],['Dijkstra','#38bdf8'],['Greedy','#f59e0b'],['BFS','#a855f7']];
+let C,R,grid,S,G,view='race',runs=[],running=false,editing=false,acc=0,sel=null,sizeIdx=window.innerWidth<600?0:1;
+// grid values: 0 open, 1 wall, 5 mud
+function init(si){sizeIdx=si;[C,R]=SIZES[si];grid=new Uint8Array(C*R);S=[1,Math.floor(R/2)];G=[C-2,Math.floor(R/2)];document.querySelectorAll('[data-s]').forEach(b=>b.classList.toggle('on',+b.dataset.s===si));restart()}
+const id=(x,y)=>y*C+x,inb=(x,y)=>x>=0&&y>=0&&x<C&&y<R;
+function hfun(x,y){const dx=Math.abs(x-G[0]),dy=Math.abs(y-G[1]),k=$('heur').value;return k==='euc'?Math.hypot(dx,dy):k==='w2'?2*(dx+dy):dx+dy}
+class Heap{constructor(){this.a=[]}push(v){const a=this.a;a.push(v);let i=a.length-1;while(i>0){const p=(i-1)>>1;if(this.lt(a[i],a[p])){[a[i],a[p]]=[a[p],a[i]];i=p}else break}}
+ pop(){const a=this.a,top=a[0],last=a.pop();if(a.length){a[0]=last;let i=0;for(;;){const l=2*i+1,r=l+1;let m=i;if(l<a.length&&this.lt(a[l],a[m]))m=l;if(r<a.length&&this.lt(a[r],a[m]))m=r;if(m===i)break;[a[i],a[m]]=[a[m],a[i]];i=m}}return top}
+ lt(p,q){return p.f<q.f||(p.f===q.f&&(p.tb<q.tb||(p.tb===q.tb&&p.seq<q.seq)))}get size(){return this.a.length}}
+function* search(kind,st){ // kind 0 A*, 1 Dijkstra, 2 Greedy, 3 BFS
+  const n=C*R,g=new Float64Array(n).fill(Infinity),closed=new Uint8Array(n),par=new Int32Array(n).fill(-1);st.g=g;st.closed=closed;st.open=new Uint8Array(n);
+  const s=id(...S),goal=id(...G);g[s]=0;let seq=0;
+  if(kind===3){const q=[s];let qi=0;st.open[s]=1;while(qi<q.length){const c=q[qi++];if(closed[c])continue;closed[c]=1;st.open[c]=0;st.exp++;if(c===goal)break;const cx=c%C,cy=(c/C)|0;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const x=cx+dx,y=cy+dy;if(!inb(x,y))continue;const k=id(x,y);if(grid[k]===1||closed[k]||st.open[k])continue;g[k]=g[c]+(grid[k]===5?5:1);par[k]=c;st.open[k]=1;q.push(k)}yield}}
+  else{const h=new Heap();const pri=(k,x,y)=>kind===1?g[k]:kind===2?hfun(x,y):g[k]+hfun(x,y);h.push({k:s,f:pri(s,...S),tb:kind===0?-0:0,seq:seq++});st.open[s]=1;
+    while(h.size){const {k:c}=h.pop();if(closed[c])continue;closed[c]=1;st.open[c]=0;st.exp++;if(c===goal)break;const cx=c%C,cy=(c/C)|0;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const x=cx+dx,y=cy+dy;if(!inb(x,y))continue;const k=id(x,y);if(grid[k]===1||closed[k])continue;const ng=g[c]+(grid[k]===5?5:1);
+        if(kind===2){if(st.open[k])continue;g[k]=ng;par[k]=c;st.open[k]=1;h.push({k,f:hfun(x,y),tb:0,seq:seq++})}
+        else if(ng<g[k]){g[k]=ng;par[k]=c;st.open[k]=1;h.push({k,f:pri(k,x,y),tb:kind===0?-ng:0,seq:seq++})}}
+      yield}}
+  st.done=true;if(closed[goal]){const p=[];for(let c=goal;c!==-1;c=par[c])p.push(c);st.path=p.reverse();st.cost=g[goal]}else st.fail=true}
+function restart(){runs=ALG.map((_,k)=>{const st={exp:0,done:false,path:null,cost:0,fail:false};st.it=search(k,st);st.it.next();return st});running=false;$('go').textContent='Run';sb();draw()}
+function tick(n){for(let i=0;i<n;i++)for(const st of runs)if(!st.done)st.it.next();if(runs.every(s=>s.done)){running=false;$('go').textContent='Run'}}
+function sb(){$('sb').innerHTML=runs.map((st,k)=>'<tr><td style="color:'+ALG[k][1]+'">'+ALG[k][0]+'</td><td>'+st.exp+'</td><td>'+(st.path?st.path.length-1:st.fail?'—':'…')+'</td><td>'+(st.path?st.cost:st.fail?'no path':'…')+'</td></tr>').join('')}
+$('go').onclick=()=>{if(runs.every(s=>s.done))restart();running=!running;$('go').textContent=running?'Pause':'Run'};
+$('step').onclick=()=>{running=false;$('go').textContent='Run';tick(1);sb();draw()};$('restart').onclick=restart;
+$('heur').onchange=restart;
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{view=b.dataset.v;document.querySelectorAll('[data-v]').forEach(x=>x.classList.toggle('on',x===b));draw()});
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>init(+b.dataset.s));
+$('sp').addEventListener('input',()=>$('spO').textContent=$('sp').value);$('spO').textContent=$('sp').value;
+$('edit').onclick=()=>{editing=!editing;$('edit').classList.toggle('on',editing);$('edit').textContent=editing?'Done':'Edit grid';cv.classList.toggle('editing',editing);$('hint').textContent=editing?'Drag on the grid to paint. Tap Done to scroll the page.':'Tap a cell to see g, h and f.'};
+function clearMap(){grid.fill(0)}
+$('wipe').onclick=()=>{clearMap();restart()};
+$('maze').onclick=()=>{clearMap();for(let y=0;y<R;y++)for(let x=0;x<C;x++)if(x%2===0||y%2===0)grid[id(x,y)]=1;const cells=[];const vis=new Uint8Array(C*R);const stack=[[1,1]];vis[id(1,1)]=1;grid[id(1,1)]=0;
+  while(stack.length){const [x,y]=stack[stack.length-1];const nb=[[2,0],[-2,0],[0,2],[0,-2]].map(([dx,dy])=>[x+dx,y+dy,x+dx/2,y+dy/2]).filter(([a,b])=>a>0&&b>0&&a<C-1&&b<R-1&&!vis[id(a,b)]);
+    if(!nb.length){stack.pop();continue}const [a,b,wx,wy]=nb[Math.floor(Math.random()*nb.length)];vis[id(a,b)]=1;grid[id(a,b)]=0;grid[id(wx,wy)]=0;stack.push([a,b])}
+  for(let i=0;i<C*R*0.06;i++){const x=1+Math.floor(Math.random()*(C-2)),y=1+Math.floor(Math.random()*(R-2));if(grid[id(x,y)]===1)grid[id(x,y)]=Math.random()<0.5?0:5}
+  S=[1,1];G=[C%2?C-2:C-3,R%2?R-2:R-3];grid[id(...S)]=0;grid[id(...G)]=0;restart()};
+$('trap').onclick=()=>{clearMap();S=[2,Math.floor(R/2)];G=[C-3,Math.floor(R/2)];const cx=Math.floor(C*0.55),h=Math.floor(R*0.32);for(let y=Math.floor(R/2)-h;y<=Math.floor(R/2)+h;y++)grid[id(cx,y)]=1;for(let x=cx-Math.floor(C*0.22);x<=cx;x++){grid[id(x,Math.floor(R/2)-h)]=1;grid[id(x,Math.floor(R/2)+h)]=1}restart()};
+$('swamp').onclick=()=>{clearMap();S=[1,Math.floor(R/2)];G=[C-2,Math.floor(R/2)];for(let y=1;y<R-1;y++)for(let x=Math.floor(C*0.3);x<Math.floor(C*0.7);x++)if(Math.abs(y-R/2)<R*0.3)grid[id(x,y)]=5;for(let x=Math.floor(C*0.3);x<Math.floor(C*0.7);x++)grid[id(x,1)]=0;restart()};
+// drawing
+const cv=$('cv'),ctx=cv.getContext('2d');let W=1,H=1,panels=[];
+function size(){const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;W=Math.max(1,r.width||cv.clientWidth||600);H=Math.max(1,r.height||360);cv.width=Math.round(W*d);cv.height=Math.round(H*d);ctx.setTransform(d,0,0,d,0,0);draw()}
+function layout(){const list=view==='race'?[0,1,2,3]:[+view];const n=list.length;let cols=1,rows=1;if(n===4){if(W/H>1.6){cols=4}else{cols=2;rows=2}}
+  const pw=W/cols,ph=H/rows;panels=list.map((k,i)=>{const x0=(i%cols)*pw,y0=Math.floor(i/cols)*ph,top=18,cs=Math.min((pw-8)/C,(ph-top-6)/R);const gw=cs*C,gh=cs*R;return{k,cs,ox:x0+(pw-gw)/2,oy:y0+top+(ph-top-6-gh)/2,x0,y0,pw}})}
+function draw(){if(W<40||H<40)return;layout();ctx.clearRect(0,0,W,H);for(const p of panels){if(p.cs<1)continue;const st=runs[p.k],cs=p.cs;
+    ctx.fillStyle=ALG[p.k][1];ctx.font='600 11px ui-monospace,Menlo,monospace';ctx.textAlign='left';ctx.fillText(ALG[p.k][0]+(st.path?' · cost '+st.cost:st.fail?' · no path':''),p.ox,p.y0+13);
+    for(let y=0;y<R;y++)for(let x=0;x<C;x++){const k=id(x,y),v=grid[k];let col=v===1?'#475569':v===5?'#5b3a1a':'#0f1720';
+      if(v!==1&&st.closed&&st.closed[k])col=v===5?'#7a4f22':ALG[p.k][1]+'40';else if(v!==1&&st.open&&st.open[k])col=v===5?'#8a5a26':ALG[p.k][1]+'99';
+      ctx.fillStyle=col;ctx.fillRect(p.ox+x*cs,p.oy+y*cs,cs-(cs>6?1:0),cs-(cs>6?1:0))}
+    if(st.path){ctx.strokeStyle='#facc15';ctx.lineWidth=Math.max(1.5,cs*0.3);ctx.lineJoin='round';ctx.beginPath();st.path.forEach((c,i)=>{const x=p.ox+(c%C+0.5)*cs,y=p.oy+(((c/C)|0)+0.5)*cs;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()}
+    for(const [pt,col,l] of [[S,'#22c55e','S'],[G,'#ef4444','G']]){ctx.fillStyle=col;ctx.beginPath();ctx.arc(p.ox+(pt[0]+0.5)*cs,p.oy+(pt[1]+0.5)*cs,cs*0.45,0,7);ctx.fill();if(cs>10){ctx.fillStyle='#111';ctx.font='700 '+Math.round(cs*0.6)+'px ui-monospace,Menlo,monospace';ctx.textAlign='center';ctx.fillText(l,p.ox+(pt[0]+0.5)*cs,p.oy+(pt[1]+0.72)*cs)}}
+    if(sel){ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.strokeRect(p.ox+sel[0]*cs,p.oy+sel[1]*cs,cs,cs)}}}
+function cellAt(e){const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;for(const p of panels){const cx=Math.floor((x-p.ox)/p.cs),cy=Math.floor((y-p.oy)/p.cs);if(inb(cx,cy))return{p,cx,cy}}return null}
+let painting=false,paintVal=1,downAt=null,dragWhat=null;
+function applyPaint(c){const b=$('brush').value,k=id(c.cx,c.cy);if((c.cx===S[0]&&c.cy===S[1])||(c.cx===G[0]&&c.cy===G[1]))return false;if(grid[k]===paintVal)return false;grid[k]=paintVal;return true}
+cv.addEventListener('pointerdown',e=>{downAt={x:e.clientX,y:e.clientY};if(!editing)return;const c=cellAt(e);if(!c)return;cv.setPointerCapture&&cv.setPointerCapture(e.pointerId);
+  const b=$('brush').value;if(c.cx===S[0]&&c.cy===S[1])dragWhat='S';else if(c.cx===G[0]&&c.cy===G[1])dragWhat='G';else if(b==='start'||b==='goal'){const pt=b==='start'?S:G;if(grid[id(c.cx,c.cy)]!==1){pt[0]=c.cx;pt[1]=c.cy;restart()}dragWhat=b==='start'?'S':'G'}
+  else{painting=true;paintVal=b==='wall'?1:b==='mud'?5:0;if(applyPaint(c))restart()}e.preventDefault()});
+cv.addEventListener('pointermove',e=>{if(!editing||(!painting&&!dragWhat))return;const c=cellAt(e);if(!c)return;
+  if(dragWhat){const pt=dragWhat==='S'?S:G,o=dragWhat==='S'?G:S;if(grid[id(c.cx,c.cy)]!==1&&!(c.cx===o[0]&&c.cy===o[1])&&(pt[0]!==c.cx||pt[1]!==c.cy)){pt[0]=c.cx;pt[1]=c.cy;restart()}}else if(applyPaint(c))restart()});
+const endDrag=e=>{const tap=downAt&&Math.hypot(e.clientX-downAt.x,e.clientY-downAt.y)<8;painting=false;dragWhat=null;
+  if(!editing&&tap){const c=cellAt(e);if(c){sel=[c.cx,c.cy];showCell(c)}draw()}downAt=null};
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',()=>{painting=false;dragWhat=null;downAt=null});
+function showCell(c){const k=id(c.cx,c.cy),st=runs[c.p.k],g=st.g?st.g[k]:Infinity,h=hfun(c.cx,c.cy),v=grid[k];
+  const rows=[['Cell','('+c.cx+', '+c.cy+')'],['Terrain',v===1?'wall':v===5?'mud, cost 5':'open, cost 1'],['Panel',ALG[c.p.k][0]],['g(n)',isFinite(g)?(+g.toFixed(2)):'not reached'],['h(n)',+h.toFixed(2)],['f = g + h',isFinite(g)?(+(g+h).toFixed(2)):'—']];
+  $('cell').innerHTML=rows.map(r=>'<dt>'+r[0]+'</dt><dd>'+r[1]+'</dd>').join('')}
+let last=performance.now();function frame(n){const dt=Math.min(0.1,(n-last)/1000);last=n;if(running){acc+=dt*+$('sp').value;const k=Math.floor(acc);acc-=k;if(k){tick(k);sb()}}draw();requestAnimationFrame(frame)}
+window.__pf={runs:()=>runs,setGrid:(g,s,go)=>{grid=g;S=s;G=go;restart()},dims:()=>[C,R],finish:()=>{tick(1e6);sb()}};
+if(window.ResizeObserver)new ResizeObserver(size).observe(cv);window.addEventListener('resize',size);
+init(sizeIdx);$('swamp').onclick();size();requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -12,7 +12,7 @@ describe('detective simulator', () => {
     assert.ok(mcp, 'detective-simulator/mcp.json should be enabled');
     const html = await readFile(sims.resolve('detective-simulator', 'index.html'), 'utf8');
     assert.match(html, /window\.sim = sim;/);
-    const api = /const sim = \{([\s\S]*?)\n\};\nfunction need/.exec(html);
+    const api = /const sim = \{([\s\S]*?)\n\};\n/.exec(html);
     assert.ok(api, 'window.sim object not found');
     for (const tool of mcp.tools) assert.match(api[1], new RegExp(`\\n  ${tool.method}(\\(|:)`), `window.sim.${tool.method} (tool ${tool.name})`);
   });

@@ -2,352 +2,542 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Detective Simulator</title>
-<style>:root {
-  --felt: #1f3a2e; --felt2: #2a4b3b; --ink: #1d1b18; --paper: #f6efe0; --paper2: #ece2cc; --muted: #8b8577;
-  --gold: #e3b34c; --red: #c8463b; --blue: #4d8fd6; --green: #4fa36b; --amber: #d98e2b; --violet: #8a6ad1;
-  --text: #f3ede0; --dim: #b8c4bb; --line: rgba(255,255,255,.12); --panel: rgba(10,22,16,.55);
-  --phys: #d98e2b; --rec: #4d8fd6; --wit: #4fa36b; --none: #9a9488;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Detective</title>
+<style>/* Detective: a noir desk. Dark glass panes around a corkboard, paper notes, polaroids and red string. */
+:root {
+  --bg: #07090d;
+  --pane: rgba(16, 20, 28, 0.86);
+  --line: rgba(148, 163, 184, 0.14);
+  --line2: rgba(148, 163, 184, 0.28);
+  --ink: #e7ecf3;
+  --mut: #8b97a8;
+  --gold: #f0bf55;
+  --red: #ef4444;
+  --green: #3ddc84;
+  --cyan: #38bdf8;
+  --paper: #f6eedb;
+  --paper-ink: #2a2117;
+  --cork: #9b6b3d;
+  --r: 14px;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
-body { background: radial-gradient(ellipse at 50% 20%, #2d5442 0%, var(--felt) 55%, #142820 100%); color: var(--text); font-size: 14px; overflow: hidden; }
-button, select, input, textarea { font: inherit; }
-button { cursor: pointer; border: 1px solid var(--line); background: rgba(255,255,255,.08); color: var(--text); border-radius: 8px; padding: 5px 10px; }
-button:hover { background: rgba(255,255,255,.16); }
-button.primary { background: var(--gold); color: #24190a; border-color: transparent; font-weight: 600; }
-button.danger { background: var(--red); border-color: transparent; }
-button:disabled { opacity: .45; cursor: default; }
-select, input, textarea { background: rgba(0,0,0,.35); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 4px 7px; }
-textarea { width: 100%; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
-h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; font-weight: 600; margin: 0; }
-.serif { font-family: Georgia, "Times New Roman", serif; }
-.muted { color: var(--dim); }
+body {
+  font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--ink);
+  background: radial-gradient(1200px 600px at 70% -10%, rgba(240, 191, 85, 0.08), transparent 60%), radial-gradient(900px 500px at 0% 110%, rgba(56, 189, 248, 0.06), transparent 60%), var(--bg);
+  display: grid;
+  grid-template-rows: auto 1fr;
+  overflow: hidden;
+}
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: 0.45; }
+select, input {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line2);
+  border-radius: 9px;
+  padding: 6px 9px;
+  min-width: 0;
+}
+select option { background: #11151c; }
+.muted { color: var(--mut); }
 .small { font-size: 12px; }
-.hidden { display: none !important; }
+[hidden] { display: none !important; }
 
 /* ---------- top bar ---------- */
-#top { display: flex; align-items: center; gap: 10px; padding: 7px 12px; background: rgba(0,0,0,.35); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-#top h1 { font-size: 18px; letter-spacing: .3px; white-space: nowrap; }
-#top h1 span { color: var(--gold); }
-.tabs { display: flex; gap: 3px; background: rgba(0,0,0,.3); border-radius: 9px; padding: 3px; }
-.tabs button { border: 0; background: transparent; padding: 4px 10px; }
-.tabs button.on { background: var(--gold); color: #24190a; font-weight: 600; }
-#top .grow { flex: 1; }
-.tool-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.tool-row { min-width: 0; max-width: 100%; }
-.tool-row select { max-width: 100%; min-width: 0; }
-#casepick { flex: 1 1 140px; }
-.pill { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: rgba(255,255,255,.1); white-space: nowrap; }
-.pill.live { background: var(--red); color: #fff; }
-.pill.gold { background: var(--gold); color: #24190a; }
+#top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(7, 9, 13, 0.82);
+  backdrop-filter: blur(10px);
+  position: relative;
+  z-index: 20;
+  min-width: 0;
+}
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand .logo {
+  width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 19px;
+  background: linear-gradient(140deg, rgba(240, 191, 85, 0.25), rgba(239, 68, 68, 0.15));
+  border: 1px solid rgba(240, 191, 85, 0.35);
+  flex: none;
+}
+.brand div { display: grid; min-width: 0; }
+.brand b { font-size: 15px; letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brand small { color: var(--mut); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grow { flex: 1; }
+#casepick { max-width: 210px; }
+.primary, .ghost, .menu summary, .fs-btn {
+  border-radius: 10px; padding: 7px 12px; border: 1px solid var(--line2); background: rgba(255, 255, 255, 0.05); white-space: nowrap;
+}
+.primary { background: linear-gradient(180deg, #f5c862, #d99a2b); color: #1b1305; border-color: transparent; font-weight: 650; }
+.primary:hover:not(:disabled) { filter: brightness(1.08); }
+.ghost:hover, .menu summary:hover, .fs-btn:hover { border-color: var(--gold); }
+.fs-btn { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; }
+.driver { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; padding: 6px 11px; border-radius: 99px; border: 1px solid var(--line2); white-space: nowrap; }
+.driver i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 0 rgba(61, 220, 132, 0.7); animation: ping 1.8s infinite; }
+.driver.ai { border-color: rgba(56, 189, 248, 0.5); color: #bae6fd; background: rgba(56, 189, 248, 0.08); }
+.driver.ai i { background: var(--cyan); animation-name: ping-c; }
+@keyframes ping { 70% { box-shadow: 0 0 0 8px rgba(61, 220, 132, 0); } 100% { box-shadow: 0 0 0 0 rgba(61, 220, 132, 0); } }
+@keyframes ping-c { 0% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.7); } 70% { box-shadow: 0 0 0 8px rgba(56, 189, 248, 0); } 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0); } }
+.menu { position: relative; }
+.menu summary { list-style: none; cursor: pointer; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu-pop {
+  position: absolute; right: 0; top: calc(100% + 6px); display: grid; gap: 6px; padding: 10px; width: 240px;
+  background: #11151c; border: 1px solid var(--line2); border-radius: 12px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+.menu-pop label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--mut); }
+.menu-pop input { flex: 1; }
+.menu-pop button { text-align: left; padding: 8px 10px; border-radius: 9px; border: 1px solid transparent; background: rgba(255, 255, 255, 0.04); }
+.menu-pop button:hover { border-color: var(--line2); }
 
-/* ---------- investigation layout ---------- */
-#app { height: calc(100% - 46px); }
-.view { height: 100%; }
-#investigate { display: grid; grid-template-columns: 270px 1fr 330px; grid-template-rows: 1fr auto; gap: 8px; padding: 8px; height: 100%; }
-.col { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
-.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 9px 10px; }
-.panel > h3 { font-size: 14px; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
-.panel > h3 .grow { flex: 1; }
-#bottom { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: rgba(0,0,0,.3); border-radius: 10px; }
-#bottom input[type=range] { flex: 1; min-width: 40px; }
-#bottom #stepinfo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ---------- desk ---------- */
+#desk {
+  display: grid;
+  grid-template-columns: minmax(250px, 300px) minmax(0, 1fr) minmax(260px, 320px);
+  gap: 10px;
+  padding: 10px;
+  min-height: 0;
+}
+.pane { background: var(--pane); border: 1px solid var(--line); border-radius: var(--r); padding: 12px; overflow: auto; min-height: 0; min-width: 0; }
+.pane h3 { margin: 4px 0 8px; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold); display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.pane h3 small { color: var(--mut); letter-spacing: 0; text-transform: none; font-weight: 400; font-size: 11px; }
+.pane h3:not(:first-child) { margin-top: 16px; }
 
-/* brief */
-.brief { display: flex; gap: 10px; }
-.brief .victim { width: 64px; flex: none; filter: grayscale(.8) contrast(.9); border-radius: 8px; overflow: hidden; background: var(--paper2); }
-.brief p { margin: 3px 0; line-height: 1.35; }
-.clockbar { height: 9px; border-radius: 9px; background: rgba(255,255,255,.12); overflow: hidden; margin: 6px 0 3px; }
-.clockbar div { height: 100%; background: linear-gradient(90deg, var(--green), var(--gold), var(--red)); transition: width .6s; }
+/* floor plan */
+.plan { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.room {
+  position: relative; text-align: left; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto; column-gap: 8px;
+  padding: 9px 9px 8px; border-radius: 11px; border: 1px solid var(--line2); min-height: 74px; overflow: hidden;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015)), repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.02) 0 1px, transparent 1px 12px);
+  transition: transform 0.15s, border-color 0.15s, background 0.3s;
+}
+.room:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--gold); }
+.room:hover:not(:disabled)::after {
+  content: ''; position: absolute; inset: 0; background: radial-gradient(120px 80px at var(--x, 50%) 40%, rgba(255, 236, 170, 0.18), transparent 70%); pointer-events: none;
+}
+.room-ic { grid-row: span 2; font-size: 22px; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5)); }
+.room-nm { font-weight: 650; font-size: 13px; line-height: 1.2; }
+.room-items { grid-column: 2; display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
+.room-items i { font-style: normal; font-size: 10px; padding: 1px 6px; border-radius: 99px; background: rgba(240, 191, 85, 0.12); color: #f7d899; }
+.room-st { grid-column: 1 / -1; margin-top: 5px; font-size: 10.5px; color: var(--mut); text-transform: uppercase; letter-spacing: 0.08em; }
+.room.searched { background: rgba(61, 220, 132, 0.05); border-color: rgba(61, 220, 132, 0.25); }
+.room.searched .room-st { color: var(--green); }
+.room.searched:disabled { opacity: 0.85; }
+.room.flash, .drawer.flash, .polaroid.flash, .note.flash { animation: flash 1.2s ease-out; }
+@keyframes flash { 0% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.9), 0 0 30px rgba(56, 189, 248, 0.6); } 100% { box-shadow: 0 0 0 14px rgba(56, 189, 248, 0), 0 0 0 rgba(56, 189, 248, 0); } }
 
-/* rooms */
-.rooms { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
-.room { border: 1px solid var(--line); border-radius: 9px; padding: 6px; background: rgba(255,255,255,.05); font-size: 12px; display: flex; gap: 6px; align-items: center; position: relative; }
-.room .ic { font-size: 17px; }
-.room.searched { background: rgba(227,179,76,.14); border-color: rgba(227,179,76,.45); }
-.room.crime::after { content: ""; position: absolute; inset: -1px; border: 1px dashed var(--red); border-radius: 9px; pointer-events: none; }
-.room.clickable { cursor: pointer; }
-.room.clickable:hover { background: rgba(255,255,255,.14); }
-.room .n { margin-left: auto; font-size: 10px; color: var(--dim); }
+.seg { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); margin-bottom: 8px; }
+.seg button { flex: 1; font-size: 11.5px; padding: 5px 4px; border-radius: 7px; border: 0; background: none; color: var(--mut); white-space: nowrap; }
+.seg button.on { background: rgba(240, 191, 85, 0.16); color: var(--gold); }
+.drawers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.drawer {
+  display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 8px; text-align: left; padding: 9px 10px; border-radius: 10px;
+  border: 1px solid var(--line2); background: linear-gradient(180deg, #2a2f38, #1b1f26); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.35);
+  font-size: 12.5px; font-weight: 600;
+}
+.drawer .d-ic { grid-row: span 2; font-size: 18px; }
+.drawer small { font-weight: 400; color: var(--mut); font-size: 10.5px; }
+.drawer:hover:not(:disabled) { border-color: var(--gold); }
+.drawer.done { opacity: 0.55; }
 
-/* events deck */
-.deck { display: flex; gap: 6px; flex-wrap: wrap; }
-.ev { width: 74px; height: 92px; border-radius: 8px; perspective: 600px; font-size: 10.5px; }
-.ev .in { width: 100%; height: 100%; position: relative; transition: transform .7s; transform-style: preserve-3d; }
-.ev.fired .in, .ev.skipped .in { transform: rotateY(180deg); }
-.ev .face { position: absolute; inset: 0; border-radius: 8px; backface-visibility: hidden; padding: 5px; display: flex; flex-direction: column; justify-content: center; text-align: center; }
-.ev .back { background: repeating-linear-gradient(45deg, #5b2a25 0 6px, #6c332c 6px 12px); border: 2px solid #c9a15a; color: #f3d9a5; font-weight: 600; }
-.ev .front { background: var(--paper); color: var(--ink); transform: rotateY(180deg); line-height: 1.2; }
-.ev.skipped .front { opacity: .55; text-decoration: line-through; }
+/* ---------- corkboard ---------- */
+.cork {
+  position: relative; padding: 14px 16px 30px;
+  background:
+    radial-gradient(circle at 20% 30%, rgba(0, 0, 0, 0.18) 0 1px, transparent 2px) 0 0 / 9px 9px,
+    radial-gradient(circle at 70% 60%, rgba(255, 220, 160, 0.1) 0 1px, transparent 2px) 0 0 / 7px 7px,
+    radial-gradient(ellipse at 50% 40%, #a77544, #7d5330 80%);
+  border: 10px solid #3a2a1c;
+  border-image: linear-gradient(160deg, #5a4129, #2a1d12) 1;
+  box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.55);
+  border-radius: 6px;
+}
+.strings { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 1; overflow: visible; }
+.strings path { fill: none; stroke: #d11f2a; stroke-width: 2.2; filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.45)); stroke-linecap: round; }
+.cork-label { font: 700 11px/1 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.16em; text-transform: uppercase; color: #fff4d8; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); margin: 6px 0 10px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.cork-label small { letter-spacing: 0; text-transform: none; font: 400 11.5px/1.2 ui-sans-serif, system-ui; color: rgba(255, 244, 216, 0.75); }
+.suspects { display: flex; flex-wrap: wrap; gap: 18px 16px; justify-content: center; padding: 4px 0 6px; }
+.polaroid {
+  position: relative; width: 132px; padding: 8px 8px 10px; border: 0; background: #fbfaf6; color: #222; border-radius: 3px; text-align: left;
+  transform: rotate(var(--tilt, 0deg)); box-shadow: 0 10px 18px rgba(0, 0, 0, 0.45), 0 2px 3px rgba(0, 0, 0, 0.3);
+  transition: transform 0.18s, box-shadow 0.18s; z-index: 2;
+}
+.polaroid:hover { transform: rotate(0deg) translateY(-4px) scale(1.03); z-index: 4; box-shadow: 0 18px 28px rgba(0, 0, 0, 0.5); }
+.polaroid .pin, .note .tack, .big-note .tack {
+  position: absolute; left: 50%; top: -6px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; z-index: 5;
+  background: radial-gradient(circle at 35% 35%, #ff8a8a, #c3121f 60%, #6d0610); box-shadow: 0 3px 3px rgba(0, 0, 0, 0.45);
+}
+.polaroid .photo { display: block; aspect-ratio: 100 / 110; overflow: hidden; background: #ddd; }
+.polaroid .photo svg, .polaroid .photo img, .photo svg, .photo img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.polaroid .cap { display: grid; margin-top: 6px; font-family: 'Segoe Print', 'Bradley Hand', 'Comic Sans MS', cursive; }
+.polaroid .cap b { font-size: 13px; line-height: 1.15; }
+.polaroid .cap small { font-size: 10.5px; color: #5d554b; line-height: 1.2; }
+.polaroid .meta { position: absolute; right: 6px; top: 12px; display: grid; gap: 3px; }
+.polaroid .meta i { font-style: normal; font-size: 10px; background: rgba(20, 20, 20, 0.78); color: #fff; border-radius: 99px; padding: 1px 6px; }
+.polaroid.prime { box-shadow: 0 0 0 3px var(--red), 0 12px 22px rgba(0, 0, 0, 0.5); }
+.polaroid.cleared .photo { filter: grayscale(0.9) brightness(1.05); }
+.polaroid.gone { opacity: 0.6; }
+.polaroid.target { transform: scale(1.08); box-shadow: 0 0 0 4px var(--gold), 0 18px 30px rgba(0, 0, 0, 0.55); }
+.stamp {
+  position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%) rotate(-14deg); padding: 3px 8px; border: 3px solid currentColor; border-radius: 4px;
+  font: 900 13px/1 ui-monospace, Menlo, monospace; letter-spacing: 0.1em; color: #c81e1e; background: rgba(255, 255, 255, 0.55); mix-blend-mode: multiply; white-space: nowrap;
+  animation: stamp 0.35s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.stamp.s-cleared, .stamp.s-left { color: #1d6b3c; }
+.stamp.s-lied { color: #b45309; }
+.stamp.s-prime { color: #b91c1c; }
+@keyframes stamp { from { transform: translate(-50%, -50%) rotate(-14deg) scale(2.2); opacity: 0; } }
+.witnesses { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center; margin: 6px 0 4px; }
+.witnesses .w-label { font: 700 10px/1 ui-monospace, monospace; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(255, 244, 216, 0.8); }
+.polaroid.small { width: 84px; padding: 5px 5px 6px; }
+.polaroid.small .cap b { font-size: 11px; }
+.polaroid.small .cap small { font-size: 9.5px; }
+.polaroid.small .stamp { font-size: 9px; }
 
-/* table */
-#table { position: relative; }
-.zones { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 8px; }
-.zone { min-height: 150px; border: 2px dashed rgba(255,255,255,.16); border-radius: 12px; padding: 6px; background: rgba(0,0,0,.14); transition: background .2s, border-color .2s; }
-.zone h4 { margin: 0 0 4px; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--dim); }
-.zone.prime h4 { color: #ff9b8e; }
-.zone.cleared h4 { color: #9be3b2; }
-.zone.over { background: rgba(227,179,76,.18); border-color: var(--gold); }
-.zone .cards { display: flex; flex-wrap: wrap; gap: 6px; }
-.witnesses { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-end; }
-.board-note { font-size: 11px; color: var(--gold); margin: 4px 0; }
+.notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 18px 14px; align-items: start; padding-top: 6px; }
+.note {
+  position: relative; background: var(--paper); color: var(--paper-ink); padding: 12px 11px 10px; border-radius: 2px; cursor: grab; touch-action: none;
+  transform: rotate(var(--tilt, 0deg)); box-shadow: 0 8px 14px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform 0.15s, box-shadow 0.15s; z-index: 2;
+  background-image: repeating-linear-gradient(180deg, transparent 0 19px, rgba(56, 120, 200, 0.12) 19px 20px);
+  user-select: none; -webkit-user-select: none;
+}
+.note::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 5px; background: var(--kc, #999); opacity: 0.85; }
+.note.k-physical { --kc: #e07b39; }
+.note.k-record { --kc: #3b82f6; }
+.note.k-testimony { --kc: #16a34a; }
+.note.k-motive { --kc: #c026d3; }
+.note:hover { transform: rotate(0deg) translateY(-3px); box-shadow: 0 14px 22px rgba(0, 0, 0, 0.45); z-index: 4; }
+.note.fresh { animation: drop 0.55s cubic-bezier(0.2, 1.4, 0.35, 1); }
+@keyframes drop { from { transform: translateY(-40px) rotate(12deg) scale(1.15); opacity: 0; } }
+.note.lifted { opacity: 0.35; }
+.note.ghost { position: fixed; left: 0; top: 0; z-index: 100; pointer-events: none; opacity: 0.95; box-shadow: 0 24px 40px rgba(0, 0, 0, 0.6); transition: none; }
+.note.odd { outline: 2px dashed rgba(192, 38, 211, 0.6); outline-offset: 3px; }
+.n-head { display: flex; justify-content: space-between; font: 700 10px/1 ui-monospace, Menlo, monospace; letter-spacing: 0.06em; text-transform: uppercase; color: #6d5d47; }
+.n-id { background: rgba(0, 0, 0, 0.07); padding: 2px 5px; border-radius: 3px; }
+.n-name { font-weight: 750; font-size: 13.5px; margin: 6px 0 3px; line-height: 1.2; }
+.n-text { font-size: 12px; line-height: 1.38; color: #3b3125; }
+.note .n-text { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.n-detail { margin-top: 6px; font-size: 11.5px; background: rgba(255, 214, 102, 0.45); padding: 4px 6px; border-radius: 3px; }
+.n-more { margin-top: 6px; font-size: 11px; color: #8a6d3b; font-style: italic; }
+.n-tie { margin-top: 6px; font: 700 11px/1 ui-monospace, monospace; color: #b91c1c; }
+.n-tie.odd { color: #a21caf; }
+.empty { grid-column: 1 / -1; display: grid; justify-items: center; text-align: center; gap: 4px; padding: 34px 16px; margin: 0 auto; max-width: 380px; background: rgba(0, 0, 0, 0.25); border-radius: 12px; color: #fff4d8; }
+.empty-ic { font-size: 30px; }
+.empty span { font-size: 12.5px; color: rgba(255, 244, 216, 0.78); }
 
-/* person card */
-.pc { width: 92px; background: var(--paper); color: var(--ink); border-radius: 9px; box-shadow: 0 3px 8px rgba(0,0,0,.45); overflow: hidden; position: relative; user-select: none; touch-action: none; transition: transform .25s, box-shadow .25s, opacity .4s; }
-.pc.drag-src { opacity: .35; }
-.pc .art { height: 92px; background: var(--paper2); }
-.pc .art svg, .pc .art img { width: 100%; height: 100%; display: block; object-fit: cover; }
-.pc .nm { font-size: 11.5px; font-weight: 700; padding: 3px 5px 0; line-height: 1.15; font-family: Georgia, serif; }
-.pc .rl { font-size: 10px; color: #6b655a; padding: 0 5px 4px; }
-.pc .badge { position: absolute; top: 4px; left: 4px; font-size: 9px; padding: 1px 5px; border-radius: 9px; background: rgba(0,0,0,.65); color: #fff; text-transform: uppercase; letter-spacing: .5px; }
-.pc .badge.contradicted { background: var(--red); }
-.pc .badge.story_cracks { background: var(--violet); }
-.pc .badge.cleared { background: var(--green); }
-.pc .badge.accused { background: var(--gold); color: #24190a; }
-.pc .badge.left { background: #555; }
-.pc.left { opacity: .5; filter: grayscale(1); }
-.pc.staff { width: 76px; }
-.pc.staff .art { height: 72px; }
-.pc .ties { display: flex; gap: 2px; padding: 0 4px 4px; flex-wrap: wrap; }
-.pc .ties span { font-size: 9px; background: #222; color: #fff; padding: 0 4px; border-radius: 5px; }
-.pc .motive { font-size: 9.5px; background: #5b2a25; color: #ffd9c8; padding: 2px 5px; }
-.pc.truth::after { content: "culprit"; position: absolute; right: 4px; top: 4px; font-size: 9px; padding: 1px 5px; border-radius: 9px; background: var(--red); color: #fff; }
-.pc.believed { box-shadow: 0 0 0 3px var(--blue), 0 3px 8px rgba(0,0,0,.45); }
-.pc.drop-over { transform: scale(1.06); box-shadow: 0 0 0 3px var(--gold); }
-.pc.pop, .cc.pop { animation: pop .6s ease; }
-@keyframes pop { 0% { transform: scale(.6) rotate(-6deg); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+.theory {
+  display: grid; grid-template-columns: 46px 1fr; gap: 10px; align-items: center; margin: 0 auto 10px; max-width: 520px; padding: 8px 10px; border-radius: 12px;
+  background: rgba(8, 47, 73, 0.88); border: 1px solid rgba(56, 189, 248, 0.5); color: #e0f2fe; position: relative; z-index: 4; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.4);
+}
+.theory .th-photo { width: 46px; height: 50px; border-radius: 6px; overflow: hidden; }
+.theory .th-photo svg, .theory .th-photo img { width: 100%; height: 100%; }
+.theory div { display: grid; gap: 2px; position: relative; padding-bottom: 6px; min-width: 0; }
+.theory small { color: #7dd3fc; font-size: 11px; }
+.theory span { font-size: 12px; color: #bae6fd; font-style: italic; }
+.theory i { position: absolute; left: 0; bottom: 0; height: 3px; border-radius: 3px; background: var(--cyan); }
 
-/* clue card */
-.evidence { display: flex; flex-wrap: wrap; gap: 6px; min-height: 60px; }
-.cc { width: 132px; min-height: 86px; background: var(--paper); color: var(--ink); border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,.45); padding: 5px 6px 6px 9px; font-size: 11px; line-height: 1.25; position: relative; user-select: none; touch-action: none; border-left: 5px solid var(--none); cursor: grab; }
-.cc.k-physical { border-left-color: var(--phys); }
-.cc.k-record { border-left-color: var(--rec); }
-.cc.k-testimony { border-left-color: var(--wit); }
-.cc.k-motive { border-left-color: #b0564a; }
-.cc .hd { display: flex; gap: 4px; align-items: baseline; font-weight: 700; font-family: Georgia, serif; font-size: 11.5px; margin-bottom: 2px; }
-.cc .hd .id { margin-left: auto; font-family: ui-monospace, monospace; font-weight: 400; font-size: 9.5px; color: #7a7366; }
-.cc .tx { color: #3a362f; }
-.cc .dt { margin-top: 4px; padding-top: 3px; border-top: 1px dashed #c8bda5; color: #6b2e22; font-style: italic; }
-.cc.examined { background: #fff8e8; }
-.cc.planted-t { outline: 2px dashed var(--red); }
-.cc.herring-t { outline: 2px dashed #e08a3a; }
-.cc .tie { position: absolute; right: 4px; bottom: 3px; font-size: 9px; background: #1d1b18; color: #fff; padding: 0 4px; border-radius: 5px; }
-.cc.sel { box-shadow: 0 0 0 3px var(--gold); }
-.cc.fresh { animation: flipin .8s ease; }
-@keyframes flipin { 0% { transform: rotateY(90deg) scale(.8); } 60% { transform: rotateY(-8deg) scale(1.04); } 100% { transform: none; } }
-.cc.lost { opacity: .4; text-decoration: line-through; }
-.trays { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
-.tray { border: 2px dashed rgba(255,255,255,.16); border-radius: 10px; padding: 6px; min-height: 52px; }
-.tray h4 { margin: 0 0 3px; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--dim); }
-.tray.over { border-color: var(--gold); background: rgba(227,179,76,.16); }
-.chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.chip { font-size: 11px; padding: 2px 7px; border-radius: 99px; background: rgba(255,255,255,.12); }
+/* ---------- side ---------- */
+.watch { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 12px; }
+.watch svg { width: 110px; height: 110px; }
+.w-rim { fill: #12161d; stroke: #b08a3e; stroke-width: 3; }
+.w-track { fill: none; stroke: rgba(255, 255, 255, 0.07); stroke-width: 8; }
+.w-used { fill: none; stroke: var(--gold); stroke-width: 8; stroke-linecap: round; transition: stroke-dashoffset 0.6s; }
+.w-used.low { stroke: var(--red); }
+.w-tick { stroke: #b08a3e; stroke-width: 2; }
+.w-hand { stroke: #f4f1e8; stroke-width: 2.5; stroke-linecap: round; transition: transform 0.6s; }
+.w-hub { fill: var(--gold); }
+.w-read { display: grid; }
+.w-read b { font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; }
+.w-read span { color: var(--mut); font-size: 12px; }
+.w-read small { color: var(--mut); font-size: 11px; margin-top: 4px; }
+.accuse-btn {
+  width: 100%; margin: 12px 0 4px; padding: 11px; border-radius: 12px; border: 1px solid rgba(239, 68, 68, 0.6); font-weight: 750; letter-spacing: 0.02em;
+  background: linear-gradient(180deg, #dc2626, #991b1b); color: #fff; box-shadow: 0 8px 20px rgba(220, 38, 38, 0.25);
+}
+.accuse-btn:hover:not(:disabled) { filter: brightness(1.1); }
+.d-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.d-head b { font-size: 26px; color: var(--gold); font-variant-numeric: tabular-nums; }
+.d-head span { color: var(--mut); font-size: 12px; }
+.d-head em { font-style: normal; font-size: 11px; color: var(--green); border: 1px solid rgba(61, 220, 132, 0.45); padding: 1px 7px; border-radius: 99px; }
+.grid { width: 100%; border-collapse: separate; border-spacing: 3px; margin-top: 6px; table-layout: fixed; }
+.grid th { font-size: 10.5px; font-weight: 600; color: var(--ink); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grid tr th:first-child { text-align: left; width: 20%; }
+.grid th { font-size: 10px; letter-spacing: -0.02em; }
+.grid th.x { color: var(--mut); text-decoration: line-through; }
+.grid td { height: 26px; border-radius: 6px; text-align: center; background: rgba(61, 220, 132, 0.12); border: 1px solid rgba(61, 220, 132, 0.3); transition: background 0.4s; }
+.grid td i { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--green); margin: 0 1px; box-shadow: 0 0 6px var(--green); }
+.grid td.x { background: rgba(255, 255, 255, 0.025); border-color: transparent; color: rgba(239, 68, 68, 0.6); font-size: 11px; }
+.weapons { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.weapons span { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: rgba(61, 220, 132, 0.12); color: #a7f3c9; border: 1px solid rgba(61, 220, 132, 0.3); }
+.weapons span.x { background: none; color: var(--mut); text-decoration: line-through; border-color: var(--line); }
+.d-note { font-size: 11.5px; color: var(--mut); margin: 8px 0 0; }
+.feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.feed li { display: grid; grid-template-columns: 52px 1fr; gap: 6px; font-size: 12px; padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.03); border-left: 2px solid var(--gold); }
+.feed li.ai { border-left-color: var(--cyan); }
+.feed li.muted { display: block; border: 0; }
+.feed .f-t { color: var(--mut); font: 11px ui-monospace, monospace; }
+.feed q { display: block; color: #f7e3b5; font-style: italic; margin-top: 2px; }
+.feed em { display: block; color: #fca5a5; font-style: normal; margin-top: 2px; }
 
-/* timeline */
-.tl { width: 100%; border-collapse: collapse; font-size: 10.5px; }
-.tl th, .tl td { border: 1px solid rgba(255,255,255,.08); padding: 2px 3px; text-align: center; }
-.tl th { color: var(--dim); font-weight: 500; }
-.tl td.nm { text-align: left; white-space: nowrap; color: var(--text); font-weight: 600; }
-.tl .win { background: rgba(200,70,59,.12); }
-.tl .hot { background: rgba(227,179,76,.28); }
-.tl .f { display: inline-block; padding: 0 3px; border-radius: 4px; background: rgba(79,163,107,.5); }
-.tl .s { display: inline-block; padding: 0 3px; border-radius: 4px; font-style: italic; color: #cfe; border: 1px dotted #8ab; }
-.tl .x { background: rgba(200,70,59,.75); }
+/* ---------- interrogation ---------- */
+.drawer-room { position: fixed; inset: 0; z-index: 40; display: grid; justify-items: end; background: rgba(0, 0, 0, 0.45); animation: fade 0.2s; }
+.room-card {
+  width: min(460px, 100%); height: 100%; display: grid; grid-template-rows: auto 1fr auto auto auto; background: #0f131a; border-left: 1px solid var(--line2);
+  box-shadow: -20px 0 60px rgba(0, 0, 0, 0.6); animation: slide 0.25s cubic-bezier(0.2, 0.9, 0.3, 1); min-height: 0;
+}
+@keyframes slide { from { transform: translateX(40px); opacity: 0; } }
+@keyframes fade { from { opacity: 0; } }
+.r-head { display: grid; grid-template-columns: 64px 1fr auto; gap: 12px; align-items: center; padding: 14px; border-bottom: 1px solid var(--line); background: radial-gradient(300px 120px at 0 0, rgba(240, 191, 85, 0.12), transparent); }
+.r-photo { width: 64px; height: 70px; border-radius: 8px; overflow: hidden; border: 2px solid #f4f1e8; }
+.r-photo svg, .r-photo img { width: 100%; height: 100%; }
+.r-head small { color: var(--gold); font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; }
+.r-head h2 { margin: 2px 0; font-size: 18px; }
+.r-head span { color: var(--mut); font-size: 12px; }
+.x { width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--line2); background: rgba(255, 255, 255, 0.04); }
+.chat { overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; min-height: 0; background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.012) 0 2px, transparent 2px 4px); }
+.bubble { max-width: 84%; padding: 8px 11px; border-radius: 14px; font-size: 13px; line-height: 1.4; animation: pop 0.25s; }
+.bubble.me { align-self: flex-end; background: linear-gradient(180deg, #b8892c, #8f6a1f); color: #fffaf0; border-bottom-right-radius: 4px; }
+.bubble.them { align-self: flex-start; background: #1e2430; border: 1px solid var(--line2); border-bottom-left-radius: 4px; }
+.bubble.crack { border-color: rgba(239, 68, 68, 0.7); box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.35); }
+.bubble small { display: block; font-size: 10px; opacity: 0.8; }
+@keyframes pop { from { transform: scale(0.9); opacity: 0; } }
+.said { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 14px; border-top: 1px solid var(--line); align-items: center; }
+.said small { color: var(--mut); font-size: 11px; width: 100%; }
+.said span { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.3); color: #bae6fd; }
+.asks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 12px 14px; border-top: 1px solid var(--line); }
+.asks .time { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--mut); }
+.asks button, .zones button, .tie-row button, .bn-actions button {
+  padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line2); background: rgba(255, 255, 255, 0.05); font-size: 12.5px; text-align: center;
+}
+.asks button:hover:not(:disabled), .zones button:hover:not(:disabled), .tie-row button:hover:not(:disabled) { border-color: var(--gold); background: rgba(240, 191, 85, 0.08); }
+.asks .about { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; }
+.asks .hot { border-color: rgba(239, 68, 68, 0.55); color: #fecaca; background: rgba(239, 68, 68, 0.1); }
+.asks .cost { grid-column: 1 / -1; color: var(--mut); font-size: 11px; }
+.zones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 10px 14px 14px; border-top: 1px solid var(--line); }
+.zones button.on { border-color: var(--gold); background: rgba(240, 191, 85, 0.15); color: var(--gold); }
 
-/* theory banner and feed */
-#theory .who { display: flex; gap: 8px; align-items: center; }
-#theory .who .mini { width: 44px; height: 44px; border-radius: 50%; overflow: hidden; background: var(--paper2); flex: none; }
-#theory .conf { height: 6px; background: rgba(255,255,255,.12); border-radius: 6px; overflow: hidden; margin-top: 4px; }
-#theory .conf div { height: 100%; background: var(--blue); transition: width .5s; }
-.steps { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; }
-.step { font-size: 11px; background: rgba(255,255,255,.07); border-radius: 6px; padding: 3px 6px; }
-.feed { display: flex; flex-direction: column; gap: 5px; max-height: 260px; overflow: auto; }
-.fi { font-size: 12px; background: rgba(255,255,255,.05); border-left: 3px solid var(--gold); border-radius: 6px; padding: 4px 7px; }
-.fi.cur { background: rgba(227,179,76,.18); }
-.fi .t { font-size: 10px; color: var(--dim); }
-.fi .tr { font-size: 10.5px; color: #c7d5cc; margin-top: 2px; }
-.fi.ev { border-left-color: var(--red); }
+/* ---------- modal ---------- */
+.modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; }
+.m-back { position: absolute; inset: 0; background: rgba(2, 4, 8, 0.7); backdrop-filter: blur(4px); animation: fade 0.2s; }
+.m-box { position: relative; width: min(620px, 100%); max-height: calc(100vh - 32px); overflow: auto; animation: pop 0.25s; }
+.m-accuse .m-box, .m-reveal .m-box, .m-intro .m-box { background: #10141b; border: 1px solid var(--line2); border-radius: 18px; padding: 20px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); }
+.m-card .m-box { width: min(440px, 100%); }
+.big-note { position: relative; background: var(--paper); color: var(--paper-ink); padding: 18px 18px 16px; border-radius: 3px; box-shadow: 0 30px 60px rgba(0, 0, 0, 0.6); }
+.big-note::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 6px; background: var(--kc, #999); }
+.big-note.k-physical { --kc: #e07b39; }
+.big-note.k-record { --kc: #3b82f6; }
+.big-note.k-testimony { --kc: #16a34a; }
+.big-note.k-motive { --kc: #c026d3; }
+.big-note .n-head { align-items: center; gap: 8px; }
+.big-note .n-id { margin-left: auto; }
+.bn-x { width: 28px; height: 28px; border-radius: 7px; border: 1px solid rgba(0, 0, 0, 0.18); background: rgba(0, 0, 0, 0.05); color: var(--paper-ink); }
+.big-note h2 { margin: 8px 0 6px; font-size: 20px; }
+.big-note .n-text { font-size: 14px; }
+.big-note .n-detail { font-size: 13px; }
+.big-note .bn-actions button { color: var(--paper-ink); border-color: rgba(0, 0, 0, 0.2); background: rgba(0, 0, 0, 0.05); }
+.big-note .bn-actions .primary { background: linear-gradient(180deg, #f5c862, #d99a2b); border-color: transparent; }
+.big-note .tie-row button.on { background: #b91c1c; color: #fff; }
+.bn-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; justify-content: flex-end; }
+.bn-actions label { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--mut); margin-right: auto; flex-wrap: wrap; }
+.tie-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; }
+.tie-row small { width: 100%; color: #6d5d47; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
+.bn-actions .danger { background: linear-gradient(180deg, #dc2626, #991b1b); border-color: transparent; color: #fff; font-weight: 700; }
+.bn-actions .primary { background: linear-gradient(180deg, #f5c862, #d99a2b); color: #1b1305; border-color: transparent; font-weight: 650; }
 
-/* narration toast */
-#narr { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); background: rgba(10,10,10,.82); border: 1px solid var(--gold); color: #fff; padding: 7px 14px; border-radius: 12px; font-family: Georgia, serif; font-size: 15px; z-index: 30; pointer-events: none; opacity: 0; transition: opacity .3s; max-width: 80%; text-align: center; }
-#narr.show { opacity: 1; }
-#narr.ev { border-color: var(--red); }
+/* intro dossier */
+.dossier { position: relative; }
+.d-tab { display: inline-block; font: 700 11px/1 ui-monospace, monospace; letter-spacing: 0.16em; color: #1b1305; background: var(--gold); padding: 6px 10px; border-radius: 6px 6px 0 0; margin: -4px 0 0; }
+.d-body { display: grid; grid-template-columns: 120px 1fr; gap: 16px; padding: 14px; background: var(--paper); color: var(--paper-ink); border-radius: 0 10px 10px 10px; }
+.d-body h2 { margin: 0 0 6px; font-size: 21px; }
+.d-body p { margin: 0 0 8px; font-size: 13.5px; }
+.d-body .lede { font-style: italic; color: #5d4c36; }
+.photo.victim { width: 120px; aspect-ratio: 100 / 110; border: 6px solid #fff; box-shadow: 0 6px 12px rgba(0, 0, 0, 0.3); transform: rotate(-3deg); overflow: hidden; display: block; }
+.how { list-style: none; padding: 0; margin: 14px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.how li { font-size: 12.5px; padding: 9px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); }
 
-/* map */
-.map svg { width: 100%; height: auto; display: block; }
-.map .road { fill: none; stroke: #c9b98f; stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; opacity: .55; }
-.map .road2 { fill: none; stroke: #8a7a52; stroke-width: 2; stroke-dasharray: 6 7; }
-.map .stop circle.base { fill: #f6efe0; stroke: #5a4c2e; stroke-width: 2; }
-.map .stop.done circle.base { fill: var(--gold); }
-.map .stop text { font-size: 11px; fill: var(--text); font-weight: 600; }
-.map .lane { stroke: #2a2a2a; stroke-width: 1; fill: #3a3a3a; }
-.map .lane.l-physical.on { fill: var(--phys); }
-.map .lane.l-records.on { fill: var(--rec); }
-.map .lane.l-testimony.on { fill: var(--wit); }
-.map .lane.empty { opacity: .2; }
-.map .branch { fill: none; stroke: #c9b98f; stroke-width: 4; opacity: .5; transition: opacity .5s, stroke .5s; }
-.map .branch.out { opacity: .12; }
-.map .branch.allowed { stroke: var(--gold); opacity: .95; }
-.map .branch.believed { stroke: var(--blue); opacity: .95; stroke-width: 6; }
-.map .branch.flash { animation: flash 1s ease 3; }
-@keyframes flash { 50% { stroke: var(--red); opacity: 1; } }
-.map .bubble rect { fill: rgba(0,0,0,.55); stroke: rgba(255,255,255,.3); }
-.map .bubble text { font-size: 10px; fill: var(--text); }
-.map .bubble.out { opacity: .25; }
-.map .herring path { stroke: var(--red); stroke-width: 3; stroke-dasharray: 5 5; fill: none; }
-.map .herring text { fill: #ffb2a8; font-size: 10px; }
-.map .herring { opacity: 0; transition: opacity .6s; }
-.map .herring.on { opacity: 1; }
-.map .marker { transition: transform .9s cubic-bezier(.5,-.3,.4,1.4); }
-.map .star { fill: var(--gold); stroke: #6b4f12; stroke-width: 2; }
-.map .run { fill: none; stroke-width: 3.5; opacity: .9; stroke-linecap: round; }
-.map-legend { display: flex; gap: 8px; flex-wrap: wrap; font-size: 10.5px; color: var(--dim); margin-top: 4px; }
-.map-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 3px; vertical-align: -1px; }
-
-/* inspector / play controls */
-.inspector .row { display: flex; gap: 5px; margin: 4px 0; flex-wrap: wrap; align-items: center; }
-.inspector .row > * { flex: 1 1 auto; min-width: 0; }
-.inspector label { font-size: 11px; color: var(--dim); }
-.result { font-size: 12px; background: rgba(0,0,0,.3); border-radius: 8px; padding: 6px; margin-top: 6px; white-space: pre-wrap; max-height: 140px; overflow: auto; }
+/* accusation */
+.accuse h2 { margin: 0; font-size: 24px; font-family: Georgia, 'Times New Roman', serif; font-style: italic; color: #fca5a5; }
+.accuse fieldset { border: 1px solid var(--line2); border-radius: 12px; margin: 12px 0 0; padding: 10px 12px; min-width: 0; }
+.accuse legend { font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--gold); padding: 0 6px; }
+.who { display: flex; flex-wrap: wrap; gap: 10px; }
+.pick { display: grid; justify-items: center; gap: 4px; cursor: pointer; }
+.pick input { position: absolute; opacity: 0; pointer-events: none; }
+.pick .photo { width: 66px; height: 72px; border-radius: 6px; overflow: hidden; border: 3px solid #f4f1e8; transition: transform 0.15s, border-color 0.15s; filter: grayscale(0.5); }
+.pick b { font-size: 12px; }
+.pick input:checked + .photo { border-color: var(--red); transform: scale(1.08); filter: none; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.35); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.two label { display: grid; gap: 4px; font-size: 12px; color: var(--mut); }
+.steps .step { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; padding: 4px 0; }
+.steps .step b { min-width: 92px; color: var(--ink); }
+.cite { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 10px; max-height: 190px; overflow: auto; }
+.cite label { display: flex; gap: 6px; font-size: 12px; align-items: flex-start; }
+.cite b { color: var(--gold); font-family: ui-monospace, monospace; }
 
 /* reveal */
-#reveal { position: fixed; inset: 0; background: rgba(0,0,0,.72); z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; }
-#reveal .box { background: var(--paper); color: var(--ink); border-radius: 16px; max-width: 760px; width: 100%; max-height: 92vh; overflow: auto; padding: 18px 22px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
-#reveal h2 { font-size: 24px; }
-#reveal .score { font-size: 46px; font-family: Georgia, serif; font-weight: 700; color: #6b4f12; }
-#reveal table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 13px; }
-#reveal td, #reveal th { border-bottom: 1px solid #d8ccb0; padding: 4px 6px; text-align: left; }
-#reveal .ok { color: #2d7a46; font-weight: 700; }
-#reveal .bad { color: #a8322a; font-weight: 700; }
-#reveal button { color: var(--ink); border-color: #bba; }
+.r-top { display: flex; gap: 20px; align-items: center; justify-content: center; }
+.mug { position: relative; }
+.mug .photo { display: block; width: 130px; aspect-ratio: 100 / 110; border: 7px solid #fff; overflow: hidden; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5); transform: rotate(-2deg); }
+.stamp.big { font-size: 20px; top: 55%; border-width: 4px; animation-delay: 0.3s; animation-fill-mode: backwards; }
+.reveal.lose .stamp.big { color: #b45309; }
+.score { position: relative; width: 120px; height: 120px; display: grid; place-items: center; }
+.score svg { position: absolute; inset: 0; }
+.sc-track { fill: none; stroke: rgba(255, 255, 255, 0.08); stroke-width: 10; }
+.sc-fill { fill: none; stroke: var(--gold); stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset 1.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.sc-fill.go { stroke-dashoffset: var(--to); }
+.score b { font-size: 36px; line-height: 1; margin-top: -6px; }
+.score small { position: absolute; bottom: 30px; color: var(--mut); font-size: 11px; }
+.reveal h2 { text-align: center; margin: 16px 0 4px; font-family: Georgia, serif; font-size: 26px; }
+.reveal.win h2 { color: #86efac; }
+.reveal.lose h2 { color: #fca5a5; }
+.reveal > p { text-align: center; }
+.truth { margin: 10px 0; padding-left: 22px; font-size: 13px; }
+.truth li { margin: 3px 0; }
+.parts { display: grid; gap: 6px; margin: 12px 0; }
+.parts div { display: grid; grid-template-columns: 90px 1fr 48px; gap: 8px; align-items: center; font-size: 12px; text-transform: capitalize; }
+.parts i { height: 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.07); overflow: hidden; }
+.parts i b { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), #f97316); border-radius: 8px; }
+.parts em { font-style: normal; color: var(--mut); text-align: right; font-variant-numeric: tabular-nums; }
+.notes-l { font-size: 12px; color: var(--mut); padding-left: 18px; }
 
-/* drop overlay */
-#drop { position: fixed; inset: 0; z-index: 60; background: rgba(227,179,76,.18); border: 4px dashed var(--gold); display: flex; align-items: center; justify-content: center; font-size: 22px; font-family: Georgia, serif; pointer-events: none; }
-.ghost { position: fixed; pointer-events: none; z-index: 70; opacity: .9; transform: rotate(4deg) scale(1.05); }
-
-/* studio */
-#studio { display: grid; grid-template-columns: 1.15fr 1fr; gap: 8px; padding: 8px; height: 100%; }
-#studio .col { gap: 8px; }
-.st-chain { margin-bottom: 8px; }
-.st-chain h4 { margin: 4px 0; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
-.st-cards { display: flex; flex-wrap: wrap; gap: 6px; }
-.st-cards .cc { cursor: pointer; }
-.st-cards .cc.pending { outline: 2px dashed var(--gold); }
-.st-cards .cc .ap { position: absolute; right: 4px; top: 3px; font-size: 9px; padding: 0 4px; border-radius: 5px; background: var(--gold); color: #24190a; }
-.sv { width: 100%; border-collapse: collapse; font-size: 12px; }
-.sv td, .sv th { padding: 3px 5px; border-bottom: 1px solid var(--line); text-align: left; }
-.sv .ok { color: #9be3b2; }
-.sv .bad { color: #ff9b8e; }
-.roster { display: flex; gap: 6px; flex-wrap: wrap; }
-
-/* compare */
-#compare { display: grid; grid-template-columns: 1fr 380px; gap: 8px; padding: 8px; height: 100%; }
-.cmp-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.cmp-table td, .cmp-table th { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; }
-.lanes { display: flex; flex-direction: column; gap: 6px; }
-.lanes .ln { display: flex; gap: 3px; align-items: center; flex-wrap: wrap; }
-.lanes .ln b { width: 110px; flex: none; font-size: 12px; }
-.lanes .tc { font-size: 10px; padding: 1px 5px; border-radius: 5px; background: rgba(255,255,255,.12); }
-.lanes .tc.right { background: rgba(79,163,107,.6); }
-.lanes .tc.wrong { background: rgba(200,70,59,.6); }
-.lanes .tc.future { opacity: .25; }
-.dropzone { border: 2px dashed var(--gold); border-radius: 12px; padding: 18px; text-align: center; color: var(--dim); }
-
-/* phone tabs */
-#phonetabs { display: none; }
-@media (max-width: 900px) {
-  body { overflow: auto; }
-  #app { height: auto; }
-  #investigate { display: block; height: auto; padding-bottom: 64px; }
-  #investigate > .col { overflow: visible; }
-  #investigate [data-ptab] { display: none; }
-  #investigate[data-tab=suspects] [data-ptab~=suspects],
-  #investigate[data-tab=evidence] [data-ptab~=evidence],
-  #investigate[data-tab=places] [data-ptab~=places],
-  #investigate[data-tab=timeline] [data-ptab~=timeline],
-  #investigate[data-tab=map] [data-ptab~=map] { display: block; }
-  #phonetabs { display: flex; position: fixed; bottom: 0; left: 0; right: 0; z-index: 40; background: #0f1f18; border-top: 1px solid var(--line); }
-  #phonetabs button { flex: 1; border: 0; border-radius: 0; padding: 10px 2px; font-size: 12px; background: transparent; }
-  #phonetabs button.on { color: var(--gold); font-weight: 700; }
-  #bottom { position: fixed; bottom: 41px; left: 6px; right: 6px; z-index: 39; }
-  .zones { grid-template-columns: 1fr; }
-  #studio, #compare { display: block; height: auto; }
-  #top h1 { font-size: 15px; }
+/* ---------- banners ---------- */
+.banner {
+  position: fixed; left: 50%; top: 64px; z-index: 60; transform: translate(-50%, -140%) rotate(-1deg); width: min(560px, calc(100% - 24px));
+  background: #f4ecd6; color: #231a10; padding: 10px 14px; font: 600 15px/1.35 Georgia, 'Times New Roman', serif; border-radius: 3px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55); transition: transform 0.45s cubic-bezier(0.2, 1.3, 0.4, 1), visibility 0s 0.45s; pointer-events: none; visibility: hidden;
 }
+.banner small { display: block; font: 800 10px/1 ui-monospace, monospace; letter-spacing: 0.2em; color: #b91c1c; margin-bottom: 4px; }
+.banner.show { transform: translate(-50%, 0) rotate(-1deg); visibility: visible; transition-delay: 0s; }
+.toast {
+  position: fixed; left: 50%; bottom: 18px; z-index: 70; transform: translate(-50%, 30px); opacity: 0; max-width: min(560px, calc(100% - 24px));
+  background: rgba(17, 21, 28, 0.96); border: 1px solid var(--line2); padding: 9px 14px; border-radius: 12px; font-size: 13px; transition: 0.25s; pointer-events: none;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+}
+.toast.show { transform: translate(-50%, 0); opacity: 1; }
+
+/* the AI is driving: the person watches */
+body.ai .room, body.ai .drawer { cursor: default; }
+body.ai .note { cursor: pointer; }
+
+/* ---------- tabs (phone/tablet) ---------- */
+.tabs { display: none; }
+@media (max-width: 1100px) {
+  #desk { grid-template-columns: minmax(230px, 270px) minmax(0, 1fr); }
+  #side { grid-column: 1 / -1; display: grid; grid-template-columns: 240px minmax(0, 1fr) minmax(0, 1fr); gap: 0 14px; max-height: 300px; }
+  #side .watch { grid-column: 1; }
+  #side .accuse-btn { grid-column: 1; }
+  #side h3:not(:first-child) { margin-top: 4px; }
+  #desk { grid-template-rows: minmax(0, 1fr) auto; }
+}
+@media (max-width: 820px) {
+  body { grid-template-rows: auto 1fr auto; }
+  #top { flex-wrap: wrap; row-gap: 6px; }
+  #top .brand { flex: 1 1 100%; order: -2; }
+  #top .grow { display: none; }
+  #top .driver { order: -1; margin-left: auto; position: absolute; right: 12px; top: 10px; }
+  #casepick { flex: 1 1 120px; max-width: none; }
+  .brand { padding-right: 150px; }
+  #desk { display: block; padding: 8px; overflow: hidden; }
+  #desk > .pane { display: none; height: 100%; max-height: none; }
+  body[data-tab='house'] #house, body[data-tab='board'] #cork, body[data-tab='side'] #side { display: block; }
+  #side { grid-template-columns: none; }
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: rgba(7, 9, 13, 0.92); }
+  .tabs button { padding: 9px 4px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.03); font-size: 13px; }
+  .tabs button.on { border-color: var(--gold); color: var(--gold); background: rgba(240, 191, 85, 0.1); }
+  .polaroid { width: 104px; }
+  .suspects { gap: 14px 10px; }
+  .notes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; }
+  .note { padding: 10px 9px 9px; }
+  .n-name { font-size: 12.5px; }
+  .note .n-text { font-size: 11.5px; -webkit-line-clamp: 3; }
+  .cork { border-width: 6px; padding: 12px 10px 24px; }
+  .how { grid-template-columns: 1fr; }
+  .d-body { grid-template-columns: 80px 1fr; gap: 10px; }
+  .photo.victim { width: 80px; }
+  .two { grid-template-columns: 1fr; }
+  .room-card { width: 100%; }
+  .r-head { grid-template-columns: 52px 1fr auto; }
+  .r-photo { width: 52px; height: 58px; }
+  .asks .about { grid-template-columns: 1fr 1fr; }
+  .asks .about select { grid-column: 1 / -1; }
+  .r-top { gap: 12px; }
+  .mug .photo { width: 100px; }
+  .toast { bottom: 76px; }
+}
+@media (max-width: 380px) {
+  .polaroid { width: 92px; }
+  .fs-btn { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
-<body>
-<div id="top">
-  <h1>🕵 Detective <span>Simulator</span></h1>
-  <div class="tabs"><button data-view="investigate" class="on">Investigation</button><button data-view="studio">Case Studio</button><button data-view="compare">Compare</button></div>
-  <div class="tool-row">
-    <select id="casepick" title="Case on the table"></select>
-    <select id="levelpick" title="Difficulty"><option value="1">1 Rookie</option><option value="2">2 Detective</option><option value="3">3 Inspector</option><option value="4">4 Sherlock</option></select>
-    <input id="quickcode" placeholder="or code D2-1234" size="11" title="A quick case code: D{level}-{seed}">
-    <button class="primary" data-act="deal">Deal</button>
-    <button data-act="import" title="Import a case or run file (or drop it on the table)">⬆ Import</button>
-    <button data-act="export-case" title="Download this case as a file">⬇ Case</button>
-    <button data-act="download-run" title="Download this run for Compare">⬇ Run</button>
-  </div>
+<body data-tab="board">
+<header id="top">
+  <div class="brand"><span class="logo">🕵</span><div><b id="case-title">Detective</b><small id="case-sub">Loading the case files…</small></div></div>
   <div class="grow"></div>
-  <div class="tool-row">
-    <input id="modelname" placeholder="detective's name" size="12" title="Shown on the run file">
-    <label class="small"><input type="checkbox" id="playmode"> You play</label>
-    <label class="small"><input type="checkbox" id="truth"> Truth view</label>
-  </div>
+  <span id="driver" class="driver you"><i></i>You are the detective</span>
+  <button type="button" id="takeover" class="ghost" data-act="takeover" hidden>Play it yourself</button>
+  <select id="casepick" title="Case on the table" aria-label="Case"></select>
+  <button type="button" class="primary" data-act="newcase" title="Deal a brand new generated case">🎲 New case</button>
+  <details id="menu" class="menu">
+    <summary aria-label="More">⋯</summary>
+    <div class="menu-pop">
+      <label>Quick code <input id="quickcode" placeholder="D2-1234" size="9" title="D{level}-{seed}, then Enter"></label>
+      <button type="button" data-act="import">⬆ Import a case file</button>
+      <button type="button" data-act="export-case">⬇ Download this case</button>
+      <button type="button" data-act="export-run">⬇ Download this run</button>
+    </div>
+  </details>
+  <button type="button" class="fs-btn" data-phy-fullscreen data-phy-icon aria-label="Full screen"></button>
   <input type="file" id="file" accept=".json,application/json" multiple hidden>
-</div>
-<div id="app">
-  <div id="investigate" class="view" data-tab="suspects">
-    <div class="col">
-      <div class="panel" id="brief" data-ptab="suspects evidence places timeline map"></div>
-      <div class="panel" id="rooms" data-ptab="places"></div>
-      <div class="panel" id="deck" data-ptab="places"></div>
-      <div class="panel inspector hidden" id="inspector" data-ptab="suspects evidence places"></div>
-    </div>
-    <div class="col" id="table">
-      <div id="narr"></div>
-      <div class="panel" id="board" data-ptab="suspects"></div>
-      <div class="panel" id="evidence" data-ptab="evidence"></div>
-      <div class="panel" id="timeline" data-ptab="timeline"></div>
-    </div>
-    <div class="col">
-      <div class="panel" id="theory" data-ptab="suspects map"></div>
-      <div class="panel" id="map" data-ptab="map"><h3>🗺 The road to the answer</h3><div class="map"></div></div>
-      <div class="panel" id="feed" data-ptab="timeline"></div>
-    </div>
-    <div id="bottom">
-      <button id="pause" data-act="pause">⏸ Pause</button>
-      <select id="speed" title="Pace"><option value="slow">slow</option><option value="normal">normal</option><option value="fast">fast</option><option value="instant">instant</option></select>
-      <input type="range" id="scrub" min="0" max="0" value="0" title="Replay any step">
-      <span id="stepinfo" class="small muted"></span>
-      <span id="livepill" class="pill live" data-act="golive" style="cursor:pointer">LIVE</span>
-    </div>
-  </div>
-  <div id="studio" class="view hidden">
-    <div class="col">
-      <div class="panel" id="st-head"></div>
-      <div class="panel" id="st-cards"></div>
-    </div>
-    <div class="col">
-      <div class="panel" id="st-edit"></div>
-      <div class="panel" id="st-solver"></div>
-      <div class="panel" id="st-map"><h3>🗺 Every way to the answer</h3><div class="map"></div></div>
-      <div class="panel" id="st-people"></div>
-      <details class="panel"><summary>Advanced: edit the case outside the cards (JSON)</summary><textarea id="st-json-all" rows="14"></textarea><button data-act="st-apply-json">Apply</button></details>
-    </div>
-  </div>
-  <div id="compare" class="view hidden">
-    <div class="col"><div class="panel" id="cmp-runs"></div><div class="panel" id="cmp-lanes"></div></div>
-    <div class="col"><div class="panel" id="cmp-map"><h3>🗺 Routes</h3><div class="map"></div></div></div>
-  </div>
-</div>
-<div id="phonetabs"><button data-ptab-btn="suspects" class="on">Suspects</button><button data-ptab-btn="evidence">Evidence</button><button data-ptab-btn="places">Places</button><button data-ptab-btn="timeline">Timeline</button><button data-ptab-btn="map">Map</button></div>
-<div id="reveal" class="hidden"></div>
-<div id="drop" class="hidden">Drop a case or run file</div>
+</header>
+
+<main id="desk">
+  <section id="house" class="pane">
+    <h3>The house <small>click a room to search · 10 min</small></h3>
+    <div id="plan" class="plan"></div>
+    <h3>Records cabinet <small>one hour per pull · 10 min</small></h3>
+    <div id="rec-hours" class="seg"></div>
+    <div id="drawers" class="drawers"></div>
+  </section>
+
+  <section id="cork" class="pane cork">
+    <svg id="strings" class="strings" aria-hidden="true"></svg>
+    <div id="theory" class="theory" hidden></div>
+    <div class="cork-label">Suspects <small>tap to question · drag a card onto a face to tie it</small></div>
+    <div id="suspects" class="suspects"></div>
+    <div id="witnesses" class="witnesses"></div>
+    <div class="cork-label">Evidence</div>
+    <div id="notes" class="notes"></div>
+  </section>
+
+  <section id="side" class="pane">
+    <div id="watch" class="watch"></div>
+    <button type="button" id="accuse" class="accuse-btn" data-act="accuse">⚖️ Make an accusation</button>
+    <h3>Deduction</h3>
+    <div id="deduce" class="deduce"></div>
+    <h3>Casebook</h3>
+    <ol id="feed" class="feed"></ol>
+  </section>
+</main>
+
+<nav id="tabs" class="tabs">
+  <button type="button" data-tab="house">🏠 House</button>
+  <button type="button" data-tab="board" class="on">📌 Board</button>
+  <button type="button" data-tab="side">🧠 Deduce</button>
+</nav>
+
+<div id="room" class="drawer-room" hidden></div>
+<div id="modal" class="modal" hidden></div>
+<div id="banner" class="banner"></div>
+<div id="toast" class="toast" role="status"></div>
+<script src="/kit/phy.js"></script>
 <script>(() => {
 'use strict';
 // Detective Simulator engine: case generator, state machine, solver, path map and scoring.
@@ -1407,25 +1597,29 @@ function replay(c, run) {
 
 const SETTING_IDS = SETTINGS.map((s) => s.id);
 
-// Detective Simulator page: card table, path map, Case Studio, Compare, and window.sim for the session bridge.
+// Detective: the page. A floor plan to search, a records cabinet, a corkboard of suspects and evidence
+// tied with red string, interrogations, a live deduction grid and the accusation. A person plays it;
+// a model plays the same board through window.sim (the session bridge) while the person watches.
 // build.mjs inlines engine.js and this file into one script in ../index.html.
 
 const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
-const SPEED = { slow: 2600, normal: 1300, fast: 450, instant: 0 };
-const RUN_COLORS = ['#e3b34c', '#4d8fd6', '#d1608a', '#5cc48a'];
-const MAX = { culprit: 30, path: 30, motive: 10, evidence: 20, efficiency: 10 };
 const ICON = { desk: '🗄️', book: '📚', sofa: '🛋️', pot: '🍲', tree: '🌳', door: '🚪', coat: '🧥', leaf: '🪴', safe: '🔐', frame: '🖼️', tool: '🔧', rope: '🪢', mask: '🎭' };
-const REC_ICON = { door: '🚪', phone: '📞', cctv: '📷', register: '📒' };
+const REC = { door: ['🚪', 'Door log'], phone: ['📞', 'Phone log'], cctv: ['📷', 'CCTV stills'], register: ['📒', 'Sign-out book'] };
+const KIND = { physical: ['🔍', 'Trace'], record: ['🗂️', 'Record'], testimony: ['💬', 'Statement'], motive: ['💰', 'Motive'] };
+const MOTIVE_LABEL = { money: 'Money owed', inheritance: 'Inheritance', revenge: 'Revenge', jealousy: 'Jealousy', blackmail: 'Blackmail', ambition: 'Ambition' };
+const MAX = { culprit: 30, path: 30, motive: 10, evidence: 20, efficiency: 10 };
+const FOUND = ['found', 'examined', 'tied'];
+const isFound = (st) => FOUND.includes(st);
 
 const S = {
-  view: 'investigate', lib: [], c: null, level: 1, deal: 0, g: null, frames: [], ptr: 0, live: true, paused: false,
-  speed: 'normal', truth: false, play: false, model: '', mine: null, showMine: false, ptab: 'suspects', sel: null,
-  form: {}, lastResult: '', revealShown: false, lastAdvance: 0, dragging: false, needRender: false,
-  studio: { c: null, sel: null, level: 3 }, cmp: { runs: [], t: 0 }, map: null, studioMap: null, cmpMap: null,
+  lib: [], c: null, level: 1, deal: 0, g: null, model: '', driver: 'you',
+  person: null, card: null, chat: {}, feed: [], pulled: new Set(), fresh: new Set(), flash: null,
+  qTime: null, recHour: 0, tab: 'board', revealShown: false, introShown: false,
 };
 
-// ---------- portraits: original drawn cards from a look seed ----------
+// ---------- portraits: drawn from a look seed (or a painted portrait in the case file) ----------
 const SKIN = ['#f5d6c0', '#e9b994', '#d19a6e', '#a8714a', '#7a4e2d', '#4f321d'];
 const HAIRC = ['#1d1a18', '#4a2f1d', '#8a5a2b', '#c9a15a', '#b04a2a', '#a9a9a9'];
 const COAT = ['#3d5a80', '#7b2d26', '#2f5d50', '#5b4a7a', '#8a6d3b', '#333c44', '#6b3f5c', '#476a2f'];
@@ -1463,731 +1657,627 @@ function artFor(c, id, look, opts) {
   return portrait(look, opts);
 }
 
-// ---------- frames: every action is a snapshot, played back at the chosen pace ----------
-function snapshot() {
-  const { log, ...rest } = S.g;
-  return { g: JSON.parse(JSON.stringify(rest)), n: log.length, ms: mapState(S.c, S.g) };
+// ---------- small lookups ----------
+const V = () => levelView(S.c, S.level);
+const person = (id) => [...S.c.people, ...S.c.staff].find((p) => p.id === id) || { id, name: id, role: '' };
+const nm = (id) => person(id).name;
+const first = (id) => nm(id).split(' ')[0];
+const roomN = (id) => (S.c.rooms.find((r) => r.id === id) || { name: id }).name;
+const itemN = (id) => (S.c.items.find((x) => x.id === id) || { name: id }).name;
+const T = (s) => slotLabel(S.c, s);
+const suspects = () => V().people;
+const witnesses = () => Object.keys(S.g.people).filter((id) => S.g.people[id].staff);
+const foundCards = () => V().clues.filter((cl) => isFound(S.g.clues[cl.id]?.state)).sort((a, b) => (S.g.clues[a.id].t ?? 0) - (S.g.clues[b.id].t ?? 0));
+const cardById = (id) => V().clues.find((x) => x.id === id);
+const factsOf = (cl) => [...cl.facts, ...(S.g.clues[cl.id]?.state === 'examined' && cl.detail ? cl.detail.facts : [])];
+const playing = () => S.driver === 'you' && S.g && !S.g.ended;
+const timeLeft = () => Math.max(0, S.g.shift - S.g.clock);
+
+/** Every story (suspect × time × item) the evidence you hold still allows. Planted cards count: you can't tell yet. */
+function deduction() {
+  const facts = foundCards().flatMap(factsOf);
+  const left = surviving(S.c, S.level, facts);
+  const cell = {};
+  for (const st of left) (cell[`${st.c}|${st.s}`] ||= new Set()).add(st.i);
+  return { left, cell, items: new Set(left.map((st) => st.i)), people: new Set(left.map((st) => st.c)), slots: new Set(left.map((st) => st.s)), total: stories(S.c, S.level).length };
 }
-function newRound(keepModel) {
+
+// ---------- the game ----------
+function newRound() {
   S.g = newGame(S.c, S.level, S.deal);
-  S.frames = [snapshot()];
-  S.ptr = 0;
-  S.live = true;
-  S.mine = null;
-  S.showMine = false;
-  S.sel = null;
+  S.chat = {};
+  S.feed = [];
+  S.pulled = new Set();
+  S.fresh = new Set();
+  S.person = null;
+  S.card = null;
   S.revealShown = false;
-  S.lastResult = '';
-  if (!keepModel) S.model = S.model || '';
-  $('#reveal').classList.add('hidden');
-  buildInvestigationMap();
-  renderAll();
+  S.qTime = S.c.slots.window[0];
+  S.recHour = 0;
+  closeModal();
+  render();
 }
 function setCase(c, level, deal = 0) {
   S.c = c;
   if (level) S.level = Number(level);
   if (!c.levels[S.level]) S.level = Number(Object.keys(c.levels)[0]);
   S.deal = deal;
-  S.studio.c = S.studio.c && S.studio.c.code === c.code ? S.studio.c : JSON.parse(JSON.stringify(c));
-  fillCasePicker();
+  fillPickers();
   newRound();
 }
-function doAct(tool, args) {
+
+/** Run one tool on the game, for the person or the model. Returns the engine's result. */
+function doAct(tool, args = {}, by = 'you') {
   if (!S.g) throw new Error('No case is on the table yet.');
   const before = S.g.log.length;
-  const result = act(S.c, S.g, tool, args || {});
-  if (S.g.log.length > before) {
-    S.frames.push(snapshot());
-    if (S.speed === 'instant' && S.live && !S.paused) S.ptr = S.frames.length - 1;
+  const result = act(S.c, S.g, tool, args);
+  if (result && result.ok === false && by === 'you') toast(result.error);
+  const entry = S.g.log.length > before ? S.g.log[S.g.log.length - 1] : null;
+  if (entry) {
+    for (const id of entry.found) S.fresh.add(id);
+    const item = { by, tool, text: entry.narration, answer: result.answer || result.detail || '', clock: entry.clock, events: entry.events.map((e) => e.text), found: entry.found.slice() };
+    S.feed.unshift(item);
+    const pid = tool === 'interrogate' || tool === 'confront' ? resolvePid(args.person ?? args.suspect) : null;
+    if (pid && result.answer) {
+      const q = questionText(tool, args);
+      (S.chat[pid] ||= []).push({ me: true, text: q, by }, { me: false, text: result.answer, crack: entry.transitions.some((t) => /story_cracks|contradicted/.test(t.to)) });
+    }
+    for (const e of entry.events) banner(e.text);
+    if (entry.found.length && tool !== 'interrogate') toast(entry.found.length === 1 ? `New card on the board: ${cardById(entry.found[0])?.name}` : `${entry.found.length} new cards pinned to the board.`);
+    else if (tool === 'search' || tool === 'records') toast(result.narration + (result.note ? ` ${result.note}` : ''));
+    if (by === 'ai') S.flash = flashTarget(tool, args);
   }
-  if (S.view !== 'investigate') setView('investigate');
-  renderBottom();
+  if (by === 'ai') {
+    S.driver = 'ai';
+    S.tab = 'board';
+  }
+  render();
+  if (S.g.ended && S.g.score && !S.revealShown) {
+    S.revealShown = true;
+    setTimeout(showReveal, by === 'ai' ? 900 : 350);
+  }
   return result;
 }
-setInterval(() => {
-  if (!S.live || S.paused || S.ptr >= S.frames.length - 1 || S.dragging) return;
-  if (Date.now() - S.lastAdvance < SPEED[S.speed]) return;
-  S.ptr = S.speed === 'instant' ? S.frames.length - 1 : S.ptr + 1;
-  S.lastAdvance = Date.now();
-  renderAll(true);
-}, 80);
-
-// ---------- rendering the investigation ----------
-const frame = () => S.frames[S.ptr];
-const nm = (id) => ([...S.c.people, ...S.c.staff].find((p) => p.id === id) || { name: id }).name;
-const first = (id) => nm(id).split(' ')[0];
-const roomN = (id) => (S.c.rooms.find((r) => r.id === id) || { name: id }).name;
-const short = (id) => roomN(id).replace(/^(The |Main |Staff |Stage |Curator's )/, '').split(/[ -]/)[0].slice(0, 6);
-const isFound = (st) => ['found', 'examined', 'tied'].includes(st);
-
-function renderAll(advanced) {
-  if (S.dragging) {
-    S.needRender = true;
-    return;
-  }
-  if (!S.c) return;
-  const f = frame();
-  const prev = advanced && S.ptr > 0 ? S.frames[S.ptr - 1] : null;
-  renderBrief(f);
-  renderRooms(f);
-  renderDeck(f);
-  renderBoard(f, prev);
-  renderEvidence(f, prev);
-  renderTimeline(f);
-  renderTheory(f);
-  renderFeed(f);
-  if (S.map) S.map.update(f.ms, f.g, S.truth);
-  renderInspector();
-  renderBottom();
-  if (advanced) narrate(f);
-  if (f.g.ended && f.g.score && !S.revealShown && S.ptr === S.frames.length - 1) {
-    S.revealShown = true;
-    setTimeout(showReveal, S.speed === 'instant' ? 50 : 900);
-  }
+function resolvePid(v) {
+  const s = String(v ?? '').trim().toLowerCase();
+  return Object.keys(S.g.people).find((id) => id === s || nm(id).toLowerCase() === s || first(id).toLowerCase() === s || nm(id).toLowerCase().split(' ')[1] === s) || null;
 }
-
-function narrate(f) {
-  const entry = S.g.log[f.n - 1];
-  if (!entry) return;
-  const el = $('#narr');
-  const ev = entry.events && entry.events.length;
-  el.textContent = ev ? `⚠ ${entry.events.map((e) => e.text).join(' ')}` : entry.narration;
-  el.className = `show${ev ? ' ev' : ''}`;
-  clearTimeout(narrate.t);
-  narrate.t = setTimeout(() => (el.className = ''), Math.max(1400, SPEED[S.speed] * 1.4));
-}
-
-function renderBrief(f) {
-  const c = S.c;
-  const used = f.g.clock;
-  $('#brief').innerHTML = `<h3>📁 <span class="grow">${esc(c.title)}</span><span class="pill">${esc(LEVELS[S.level]?.name || '')}</span></h3>
-  <div class="brief"><div class="victim">${artFor(c, 'victim', c.victim.look, { ill: true })}</div>
-  <div><p class="serif"><b>${esc(c.victim.name)}</b>, ${esc(c.victim.role)}, ${esc(c.crime.discovered)}.</p><p class="muted small">${esc(c.setting.name)} · ${esc(c.blurb)}</p></div></div>
-  <div class="clockbar"><div style="width:${Math.min(100, (100 * used) / f.g.shift)}%"></div></div>
-  <div class="small muted">🕰 ${used} of ${f.g.shift} minutes used · evening ${esc(slotLabel(c, 0))}–${esc(slotLabel(c, c.slots.count - 1))}${S.model ? ` · detective: <b>${esc(S.model)}</b>` : ''}</div>`;
-}
-
-function renderRooms(f) {
-  const c = S.c;
-  const counts = {};
-  for (const [id, st] of Object.entries(f.g.clues)) {
-    const cl = c.clues.find((x) => x.id === id);
-    if (cl && cl.room && isFound(st)) counts[cl.room] = (counts[cl.room] || 0) + 1;
-  }
-  $('#rooms').innerHTML = `<h3>🗺 Places</h3><div class="rooms">${c.rooms
-    .map((r) => `<div class="room ${f.g.rooms[r.id].state}${r.id === c.truth.room ? ' crime' : ''}${S.play ? ' clickable' : ''}" data-room="${r.id}" title="${f.g.rooms[r.id].state}"><span class="ic">${ICON[r.icon] || '🚪'}</span>${esc(r.name)}<span class="n">${counts[r.id] ? `${counts[r.id]} 🃏` : f.g.rooms[r.id].state === 'searched' ? '✓' : ''}</span></div>`)
-    .join('')}</div>`;
-}
-
-function renderDeck(f) {
-  const V = levelView(S.c, S.level);
-  if (!V.events.length) {
-    $('#deck').innerHTML = '<h3>🂠 Events</h3><div class="small muted">No surprises at this level.</div>';
-    return;
-  }
-  $('#deck').innerHTML = `<h3>🂠 Events <span class="grow"></span><span class="small muted">${V.events.filter((e) => f.g.events[e.id].state === 'waiting').length} face down</span></h3><div class="deck">${V.events
-    .map((e) => {
-      const st = f.g.events[e.id].state;
-      const front = st === 'waiting' && !S.truth ? '' : esc(e.text);
-      return `<div class="ev ${st}" title="${st === 'waiting' ? `turns at ${e.at} min` : esc(e.text)}"><div class="in"><div class="face back">EVENT<br><span class="small">${st === 'waiting' ? `${e.at} min` : ''}</span></div><div class="face front">${front}</div></div></div>`;
-    })
-    .join('')}</div>`;
-}
-
-function personCard(id, g, opts = {}) {
-  const c = S.c;
-  const P = [...c.people, ...c.staff].find((p) => p.id === id);
-  const st = g.people[id] || { state: 'not_met' };
-  const staff = !!P.staff;
-  const board = opts.board;
-  const ties = board ? Object.entries(board.ties).filter(([, v]) => v === id).map(([k]) => k) : [];
-  const motive = board && board.motives[id];
-  const badge = st.left ? 'left' : st.state;
-  const cls = ['pc', staff ? 'staff' : '', st.left ? 'left' : '', S.truth && id === c.truth.culprit ? 'truth' : '', opts.believed ? 'believed' : '', opts.fresh ? 'pop' : ''].filter(Boolean).join(' ');
-  return `<div class="${cls}" ${staff ? '' : `data-drag="person"`} data-id="${id}" data-drop="person:${id}" title="${esc(P.name)}, ${esc(P.role)} (${esc(P.trait)})">
-    <div class="art">${artFor(c, id, P.look)}</div>${badge !== 'not_met' ? `<span class="badge ${badge}">${esc(badge.replace('_', ' '))}</span>` : ''}
-    <div class="nm">${esc(P.name)}</div><div class="rl">${esc(P.role)}</div>${motive ? `<div class="motive">${esc(motive)}</div>` : ''}${ties.length ? `<div class="ties">${ties.map((t) => `<span>${esc(t)}</span>`).join('')}</div>` : ''}</div>`;
-}
-
-function boardOf(f) {
-  return S.showMine && S.mine ? S.mine : f.g.board;
-}
-function renderBoard(f, prev) {
-  const c = S.c;
-  const V = levelView(c, S.level);
-  const b = boardOf(f);
-  const th = f.g.theories[f.g.theories.length - 1];
-  const believed = new Set(th ? th.still_possible : []);
-  const zoneOf = (id) => (b.prime.includes(id) ? 'prime' : b.cleared.includes(id) ? 'cleared' : 'question');
-  const prevZone = prev ? (id) => (prev.g.board.prime.includes(id) ? 'prime' : prev.g.board.cleared.includes(id) ? 'cleared' : 'question') : null;
-  const zone = (z, title) => `<div class="zone ${z}" data-drop="zone:${z}"><h4>${title}</h4><div class="cards">${V.people
-    .filter((id) => zoneOf(id) === z)
-    .map((id) => personCard(id, f.g, { board: b, believed: !S.showMine && believed.has(id), fresh: prevZone && prevZone(id) !== z && !S.showMine }))
-    .join('')}</div></div>`;
-  const witnesses = Object.keys(f.g.people).filter((id) => f.g.people[id].staff);
-  const mineNote = S.mine ? `<div class="board-note">${S.showMine ? 'You are looking at your own board. ' : 'The model\'s board. '}<button class="small" data-act="toggle-mine">${S.showMine ? 'Show the model\'s board' : 'Show my board'}</button></div>` : '';
-  $('#board').innerHTML = `<h3>🕵 Suspects <span class="grow"></span><span class="small muted">${S.play ? 'Drag cards to sort them' : 'Drag to sort your own copy'}</span></h3>${mineNote}
-    <div class="zones">${zone('prime', 'Prime suspect')}${zone('question', 'In question')}${zone('cleared', 'Cleared')}</div>
-    <h3 style="margin-top:8px">🧾 Witnesses</h3><div class="witnesses">${witnesses.map((id) => personCard(id, f.g)).join('')}</div>`;
-}
-
-function clueCard(cl, st, opts = {}) {
-  const icon = cl.kind === 'record' ? REC_ICON[cl.record.kind] : cl.kind === 'testimony' ? '💬' : cl.kind === 'motive' ? '💰' : '🔍';
-  const showChain = S.truth || opts.studio;
-  const cls = ['cc', `k-${cl.kind}`, st === 'examined' ? 'examined' : '', st === 'lost' ? 'lost' : '', S.sel === cl.id ? 'sel' : '', opts.fresh ? 'fresh' : '', showChain && cl.planted ? 'planted-t' : '', showChain && cl.herring ? 'herring-t' : '', opts.pending ? 'pending' : ''].filter(Boolean).join(' ');
-  const tie = opts.board && opts.board.ties[cl.id];
-  const detail = (st === 'examined' || opts.studio) && cl.detail ? `<div class="dt">${esc(cl.detail.text)}</div>` : '';
-  const chain = showChain ? `<span class="small" style="color:${cl.chain ? `var(--${cl.chain === 'physical' ? 'phys' : cl.chain === 'records' ? 'rec' : 'wit'})` : '#888'}">●</span>` : '';
-  return `<div class="${cls}" ${opts.studio ? `data-scard="${cl.id}"` : `data-drag="clue" data-id="${cl.id}"`} title="${esc(cl.text)}"><div class="hd">${icon} ${esc(cl.name)} ${chain}<span class="id">${cl.id}</span></div><div class="tx">${esc(cl.text)}</div>${detail}${tie ? `<span class="tie">→ ${esc(first(tie))}</span>` : ''}${opts.pending ? '<span class="ap">needs OK</span>' : ''}</div>`;
-}
-
-function renderEvidence(f, prev) {
-  const V = levelView(S.c, S.level);
-  const b = boardOf(f);
-  const shown = V.clues.filter((cl) => isFound(f.g.clues[cl.id]?.state) || f.g.clues[cl.id]?.state === 'lost' && S.truth);
-  shown.sort((a, z) => (f.g.clues[a.id].t ?? 999) - (f.g.clues[z.id].t ?? 999));
-  const fresh = (id) => prev && !isFound(prev.g.clues[id]?.state) && isFound(f.g.clues[id]?.state);
-  const main = shown.filter((cl) => !b.unexplained.includes(cl.id));
-  const ghosts = S.truth ? V.clues.filter((cl) => ['face_down', 'not_dealt'].includes(f.g.clues[cl.id]?.state) && cl.chain) : [];
-  $('#evidence').innerHTML = `<h3>🃏 Evidence <span class="grow"></span><span class="small muted">${shown.length} of ${V.clues.length} cards found · ${f.ms.storiesLeft} possible stories left</span></h3>
-    <div class="evidence">${main.map((cl) => clueCard(cl, f.g.clues[cl.id].state, { board: b, fresh: fresh(cl.id) })).join('') || '<span class="small muted">Nothing found yet. Search places, pull records and question people.</span>'}</div>
-    <div class="trays"><div class="tray" data-drop="tray:unexplained"><h4>Unexplained</h4><div class="evidence">${b.unexplained.map((id) => V.clues.find((x) => x.id === id)).filter(Boolean).map((cl) => clueCard(cl, f.g.clues[cl.id].state, { board: b })).join('')}</div></div>
-    <div class="tray"><h4>Motives</h4><div class="chips">${Object.entries(b.motives).map(([p, m]) => `<span class="chip">${esc(first(p))}: ${esc(m)}</span>`).join('') || '<span class="small muted">none pinned</span>'}</div></div></div>
-    ${ghosts.length ? `<h3 style="margin-top:8px" class="small">Still face down (truth view)</h3><div class="evidence" style="opacity:.45">${ghosts.map((cl) => clueCard(cl, 'face_down', {})).join('')}</div>` : ''}`;
-}
-
-function renderTimeline(f) {
-  const c = S.c;
-  const V = levelView(c, S.level);
-  const known = {};
-  let slotKnown = null;
-  for (const cl of V.clues) {
-    const st = f.g.clues[cl.id]?.state;
-    if (!isFound(st) || cl.planted) continue;
-    const facts = [...cl.facts, ...(st === 'examined' && cl.detail ? cl.detail.facts : [])];
-    for (const fa of facts) {
-      if (fa.t === 'at') (known[fa.p] ||= {})[fa.s] = fa.room;
-      if (fa.t === 'slot') slotKnown = fa.s;
-    }
-  }
-  const head = Array.from({ length: c.slots.count }, (_, s) => `<th class="${c.slots.window.includes(s) ? 'win' : ''} ${slotKnown === s ? 'hot' : ''}">${slotLabel(c, s)}</th>`).join('');
-  const rows = V.people
-    .map((p) => `<tr><td class="nm">${esc(first(p))}</td>${Array.from({ length: c.slots.count }, (_, s) => {
-      const k = known[p]?.[s];
-      const said = f.g.said[p]?.[s];
-      let cell = '';
-      if (k) cell += `<span class="f${said && said !== k ? ' x' : ''}" title="${esc(roomN(k))} (evidence)">${esc(short(k))}</span>`;
-      if (said && said !== k) cell += ` <span class="s" title="said: ${esc(roomN(said))}">${esc(short(said))}?</span>`;
-      if (!cell && S.truth) cell = `<span style="opacity:.4">${esc(short(c.timeline[p][s]))}</span>`;
-      return `<td class="${c.slots.window.includes(s) ? 'win' : ''} ${slotKnown === s ? 'hot' : ''}">${cell}</td>`;
-    }).join('')}</tr>`)
-    .join('');
-  $('#timeline').innerHTML = `<h3>🕰 Timeline <span class="grow"></span><span class="small muted">green: evidence · dotted: what they said · red: clash</span></h3><div style="overflow:auto"><table class="tl"><tr><th></th>${head}</tr>${rows}</table></div>`;
-}
-
-function renderTheory(f) {
-  const c = S.c;
-  const th = f.g.theories[f.g.theories.length - 1];
-  let html = '<h3>💭 The detective\'s theory</h3>';
-  if (!th) html += '<div class="small muted">No theory yet. The model shares one with the theory tool as it goes.</div>';
-  else {
-    const P = c.people.find((p) => p.id === th.suspect);
-    html += `<div class="who"><div class="mini">${P ? artFor(c, P.id, P.look) : ''}</div><div style="flex:1"><b class="serif">${P ? esc(P.name) : 'Nobody yet'}</b> <span class="small muted">${th.motive ? `· ${esc(th.motive)}` : ''}</span><div class="conf"><div style="width:${th.confidence}%"></div></div><div class="small muted">${th.confidence}% sure · theory ${f.g.theories.length}${th.still_possible.length > 1 ? ` · still possible: ${th.still_possible.map(first).map(esc).join(', ')}` : ''}</div></div></div>
-      ${th.reason ? `<div class="small" style="margin-top:5px">“${esc(th.reason)}”</div>` : ''}
-      <div class="steps">${th.steps.map((st) => `<div class="step">${esc(stepText(c, st))}</div>`).join('')}</div>`;
-  }
-  if (S.truth) html += `<div class="steps" style="margin-top:8px"><b class="small">True story</b>${c.truth.steps.map((st) => `<div class="step" style="background:rgba(200,70,59,.25)">${esc(stepText(c, st))}</div>`).join('')}</div>`;
-  if (f.g.notes.length) html += `<div class="steps">${f.g.notes.slice(-3).map((n) => `<div class="step">📌 ${esc(n.text)}</div>`).join('')}</div>`;
-  $('#theory').innerHTML = html;
-}
-
-function renderFeed(f) {
-  const log = S.g.log.slice(0, f.n);
-  $('#feed').innerHTML = `<h3>📜 What happened</h3><div class="feed">${log
-    .map((e, i) => ({ e, i }))
-    .reverse()
-    .slice(0, 60)
-    .map(({ e, i }) => `<div class="fi${i === f.n - 1 ? ' cur' : ''}${e.events.length ? ' ev' : ''}"><div class="t">${i + 1}. ${esc(e.tool)} · ${e.clock} min</div>${esc(e.narration)}${e.events.map((x) => `<div class="tr">⚠ ${esc(x.text)}</div>`).join('')}${e.transitions.length ? `<div class="tr">${e.transitions.slice(0, 6).map((t) => `${esc(t.card)}: ${esc(t.from)} → ${esc(t.to)}`).join('<br>')}</div>` : ''}</div>`)
-    .join('') || '<div class="small muted">Waiting for the detective. A model connects through this page\'s session link, or switch on “You play”.</div>'}</div>`;
-}
-
-function renderBottom() {
-  const n = S.frames.length - 1;
-  const r = $('#scrub');
-  r.max = String(Math.max(0, n));
-  r.value = String(S.ptr);
-  $('#stepinfo').textContent = `step ${S.ptr} of ${n}`;
-  $('#livepill').className = `pill${S.live && S.ptr >= n ? ' live' : ''}`;
-  $('#livepill').textContent = S.live ? (S.ptr >= n ? 'LIVE' : 'catching up') : 'replay';
-  $('#pause').textContent = S.paused ? '▶ Play' : '⏸ Pause';
-}
-
-// ---------- the path map ----------
-function mapLayout(map, opts = {}) {
-  const ids = ['start', ...map.stops.map((s) => s.id), 'end'];
-  const W = 380;
-  const gap = opts.gap || 70;
-  const pos = {};
-  ids.forEach((id, i) => (pos[id] = { x: Math.round(W / 2 + 92 * Math.sin(i * 1.3)), y: 34 + i * gap }));
-  return { ids, pos, W, H: 34 + (ids.length - 1) * gap + 50 };
-}
-function roadPath(pts) {
-  let d = `M${pts[0].x} ${pts[0].y}`;
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1];
-    const b = pts[i];
-    const my = (a.y + b.y) / 2;
-    d += ` C${a.x} ${my} ${b.x} ${my} ${b.x} ${b.y}`;
-  }
-  return d;
-}
-/** Draw a map once; update() moves the marker and lights lanes without redrawing. */
-function buildMap(el, c, lv, mode) {
-  const map = pathMap(c, lv);
-  const L = mapLayout(map);
-  const P = L.pos;
-  const studio = mode === 'studio';
-  // In the investigation, every suspect gets a "rule out" stop so the layout doesn't give the answer away.
-  const stops = studio ? map.stops : [...map.stops.filter((s) => !s.person), ...map.people.map((p) => map.stops.find((s) => s.person === p) || { id: `rule:${p}`, person: p, label: `Rule out ${first(p)}`, lanes: { physical: [], records: [], testimony: [] } })];
-  const L2 = mapLayout({ stops });
-  Object.assign(P, L2.pos);
-  const pts = L2.ids.map((id) => L2.pos[id]);
-  let svg = `<svg viewBox="0 0 ${L2.W} ${L2.H}" xmlns="http://www.w3.org/2000/svg"><path class="road" d="${roadPath(pts)}"/><path class="road2" d="${roadPath(pts)}"/>`;
-  // Side branches: each suspect's story.
-  for (const s of stops.filter((x) => x.person)) {
-    const p = P[s.id];
-    const left = p.x > L2.W / 2;
-    const bx = left ? 18 : L2.W - 118;
-    svg += `<path class="branch" data-branch="${s.person}" d="M${p.x} ${p.y} Q${(p.x + bx + 50) / 2} ${p.y - 26} ${bx + 50} ${p.y - 10}"/><g class="bubble" data-bubble="${s.person}"><rect x="${bx}" y="${p.y - 22}" width="100" height="22" rx="11"/><text x="${bx + 50}" y="${p.y - 7}" text-anchor="middle">${esc(first(s.person))}'s story</text></g>`;
-  }
-  // Herrings and planted clues as red dead ends off the start.
-  map.herrings.forEach((h, i) => {
-    const p = P[L2.ids[1 + i] || 'start'];
-    const bx = p.x > L2.W / 2 ? 12 : L2.W - 132;
-    svg += `<g class="herring" data-herring="${h.id}"><path d="M${p.x} ${p.y} L${bx + 60} ${p.y + 26}"/><text x="${bx + 60}" y="${p.y + 40}" text-anchor="middle">✗ ${esc(h.name)}${h.planted ? ' (planted)' : ''}</text></g>`;
-  });
-  // Stops with three lane dots each: physical, records, witnesses.
-  for (const s of stops) {
-    const p = P[s.id];
-    const lanes = CHAINS.map((ch, i) => {
-      const n = s.lanes[ch].length;
-      const empty = studio && !n;
-      return `<circle class="lane l-${ch}${empty ? ' empty' : ''}" data-lane="${s.id}|${ch}" cx="${p.x - 14 + i * 14}" cy="${p.y + 21}" r="5"><title>${CHAIN_LABEL[ch]}${studio ? `: ${n ? s.lanes[ch].join(', ') : 'no card'}` : ''}</title></circle>`;
-    }).join('');
-    svg += `<g class="stop" data-stop="${s.id}"><circle class="base" cx="${p.x}" cy="${p.y}" r="12"/><text x="${p.x + (p.x > L2.W / 2 ? -18 : 18)}" y="${p.y + 4}" text-anchor="${p.x > L2.W / 2 ? 'end' : 'start'}">${esc(s.label)}</text>${lanes}</g>`;
-  }
-  const st = P.start;
-  const en = P.end;
-  svg += `<g><circle cx="${st.x}" cy="${st.y}" r="13" fill="#2a4b3b" stroke="#c9b98f" stroke-width="3"/><text x="${st.x}" y="${st.y - 18}" text-anchor="middle" style="font-size:11px;fill:#f3ede0;font-weight:700">Start</text></g>`;
-  svg += `<g><path class="star" d="${starPath(en.x, en.y, 18, 8)}"/><text x="${en.x}" y="${en.y + 34}" text-anchor="middle" style="font-size:12px;fill:#e3b34c;font-weight:700">The true story</text></g>`;
-  svg += `<g class="runs"></g><g class="marker" style="transform:translate(${st.x}px,${st.y}px)"><circle r="11" fill="#fff" stroke="#1d1b18" stroke-width="2"/><text y="5" text-anchor="middle" style="font-size:13px">🔍</text></g></svg>`;
-  el.innerHTML = svg + `<div class="map-legend"><span><i style="background:var(--phys)"></i>physical</span><span><i style="background:var(--rec)"></i>records</span><span><i style="background:var(--wit)"></i>witnesses</span><span><i style="background:var(--gold)"></i>evidence allows</span><span><i style="background:var(--blue)"></i>model believes</span>${studio ? `<span>${map.stories} possible stories · ${map.ways} ways to prove it</span>` : ''}</div>`;
-  const root = el.querySelector('svg');
+function questionText(tool, a) {
+  const t = a.time != null ? (parseSlot(S.c, a.time) != null ? T(parseSlot(S.c, a.time)) : a.time) : '';
+  if (tool === 'confront') return `Explain this, then: ${cardById(String(a.clue).toUpperCase())?.name || a.clue}.`;
   return {
-    map, pos: P, stops,
-    update(ms, g, truth) {
-      if (!ms) return;
-      for (const s of stops) {
-        const lit = ms.lit[s.id] || [];
-        root.querySelector(`[data-stop="${CSS.escape(s.id)}"]`)?.classList.toggle('done', lit.length > 0);
-        for (const ch of CHAINS) root.querySelector(`[data-lane="${CSS.escape(`${s.id}|${ch}`)}"]`)?.classList.toggle('on', lit.includes(ch) || (studio && s.lanes[ch].length > 0));
+    where: `Where were you at ${t}?`,
+    seen: `Who did you see at ${t}?`,
+    unusual: 'Did you notice anything unusual tonight?',
+    relation: `How do you know ${S.c.victim.name}?`,
+    about: `What can you tell me about the ${cardById(String(a.clue).toUpperCase())?.name || 'card'}?`,
+  }[a.question] || a.question;
+}
+function flashTarget(tool, a) {
+  if (tool === 'search') return `[data-room="${S.c.rooms.find((r) => r.id === String(a.room).toLowerCase() || r.name.toLowerCase() === String(a.room).toLowerCase())?.id}"]`;
+  if (tool === 'records') return `[data-rec="${String(a.kind).toLowerCase()}"]`;
+  if (tool === 'interrogate' || tool === 'confront') return `[data-person="${resolvePid(a.person ?? a.suspect)}"]`;
+  if (tool === 'examine') return `[data-card="${String(a.clue).toUpperCase()}"]`;
+  return null;
+}
+
+// ---------- rendering ----------
+function render() {
+  if (!S.c || !S.g) return;
+  renderTop();
+  renderHouse();
+  renderBoard();
+  renderSide();
+  if (S.person) renderInterrogation();
+  if (S.card) renderCard();
+  document.body.dataset.tab = S.tab;
+  document.body.classList.toggle('ai', S.driver === 'ai');
+  document.body.classList.toggle('ended', !!S.g.ended);
+  requestAnimationFrame(() => {
+    drawStrings();
+    if (S.flash) {
+      for (const el of $$(S.flash)) {
+        el.classList.remove('flash');
+        void el.offsetWidth;
+        el.classList.add('flash');
       }
-      for (const b of root.querySelectorAll('[data-branch]')) {
-        const p = b.dataset.branch;
-        const out = !ms.allowed.includes(p);
-        b.classList.toggle('out', out);
-        b.classList.toggle('allowed', !out && ms.allowed.length < map.people.length);
-        b.classList.toggle('believed', ms.believed.includes(p));
-        b.classList.toggle('flash', ms.flash.includes(p));
-        root.querySelector(`[data-bubble="${p}"]`)?.classList.toggle('out', out);
-        if (truth) b.style.stroke = p === c.truth.culprit ? '#c8463b' : '';
-      }
-      for (const h of root.querySelectorAll('[data-herring]')) h.classList.toggle('on', studio || !!(g && isFound(g.clues[h.dataset.herring]?.state)));
-      const at = ms.marker === 'end' ? P.end : P[ms.marker] || P.start;
-      root.querySelector('.marker').style.transform = `translate(${at.x}px,${at.y}px)`;
-    },
-    routes(list) {
-      root.querySelector('.runs').innerHTML = list.map((r, i) => `<path class="run" stroke="${r.color}" d="${roadPath(r.stops.map((id) => ({ x: (P[id] || P.start).x + (i - 1.5) * 4, y: (P[id] || P.start).y + (i - 1.5) * 3 })))}"/>`).join('');
-    },
+      S.flash = null;
+    }
+  });
+  setTimeout(() => S.fresh.clear(), 50);
+}
+
+function renderTop() {
+  const c = S.c;
+  $('#case-title').textContent = c.title;
+  $('#case-sub').textContent = `${c.setting.name} · ${LEVELS[S.level]?.name || ''}`;
+  const pill = $('#driver');
+  pill.className = `driver ${S.driver}`;
+  pill.innerHTML = S.driver === 'ai' ? `<i></i>Watching ${esc(S.model || 'the AI')} investigate` : '<i></i>You are the detective';
+  $('#takeover').hidden = S.driver !== 'ai';
+}
+
+function renderHouse() {
+  const c = S.c;
+  const g = S.g;
+  const counts = {};
+  for (const cl of foundCards()) if (cl.room) counts[cl.room] = (counts[cl.room] || 0) + 1;
+  $('#plan').innerHTML = c.rooms
+    .map((r) => {
+      const st = g.rooms[r.id].state;
+      const crime = false;
+      const items = c.items.filter((x) => x.home === r.id);
+      return `<button type="button" class="room ${st}${crime ? ' crime' : ''}" data-room="${r.id}" ${playing() ? '' : 'disabled'} title="${st === 'searched' ? 'Searched' : `Search the ${esc(r.name)} (10 min)`}">
+        <span class="room-ic">${ICON[r.icon] || '🚪'}</span>
+        <span class="room-nm">${esc(r.name)}</span>
+        ${crime ? '<span class="tape">CRIME SCENE</span>' : ''}
+        ${items.length ? `<span class="room-items">${items.map((x) => `<i title="${esc(x.name)} is kept here">${esc(x.name)}</i>`).join('')}</span>` : ''}
+        <span class="room-st">${st === 'searched' ? (counts[r.id] ? `${counts[r.id]} found` : 'nothing') : 'search · 10m'}</span>
+      </button>`;
+    })
+    .join('');
+  const hours = Math.ceil(c.slots.count / 4);
+  $('#rec-hours').innerHTML = Array.from({ length: hours }, (_, h) => {
+    const a = h * 4;
+    const b = Math.min(c.slots.count - 1, a + 3);
+    return `<button type="button" data-hour="${h}" class="${S.recHour === h ? 'on' : ''}">${T(a)}–${T(b)}</button>`;
+  }).join('');
+  $('#drawers').innerHTML = Object.entries(REC)
+    .map(([k, [ic, label]]) => {
+      const done = S.pulled.has(`${k}:${S.recHour}`);
+      return `<button type="button" class="drawer${done ? ' done' : ''}" data-rec="${k}" ${playing() && !done ? '' : 'disabled'}><span class="d-ic">${ic}</span><span>${label}</span><small>${done ? 'pulled' : '10 min'}</small></button>`;
+    })
+    .join('');
+}
+
+function polaroid(id, small) {
+  const c = S.c;
+  const P = person(id);
+  const st = S.g.people[id] || { state: 'not_met' };
+  const b = S.g.board;
+  const zone = b.prime.includes(id) ? 'prime' : b.cleared.includes(id) ? 'cleared' : '';
+  const stamp = st.left ? 'LEFT' : st.state === 'story_cracks' ? 'CRACKED' : st.state === 'contradicted' ? 'LIED?' : st.state === 'accused' ? 'ACCUSED' : zone === 'cleared' ? 'CLEARED' : zone === 'prime' ? 'PRIME' : '';
+  const ties = Object.values(b.ties).filter((v) => v === id).length;
+  const said = S.g.said[id] ? Object.keys(S.g.said[id]).filter((k) => k !== 'confessed').length : 0;
+  return `<button type="button" class="polaroid${small ? ' small' : ''} ${zone} st-${st.state}${st.left ? ' gone' : ''}" data-person="${id}" style="--tilt:${((id.charCodeAt(1) * 37) % 7) - 3}deg" title="Question ${esc(P.name)}">
+    <span class="pin"></span>
+    <span class="photo">${artFor(c, id, P.look)}</span>
+    <span class="cap"><b>${esc(P.name)}</b><small>${esc(P.role)}${small ? '' : ` · ${esc(P.trait)}`}</small></span>
+    ${stamp ? `<span class="stamp s-${stamp.toLowerCase().replace(/[^a-z]/g, '')}">${stamp}</span>` : ''}
+    ${!small && (ties || said) ? `<span class="meta">${ties ? `<i>🧷 ${ties}</i>` : ''}${said ? `<i>💬 ${said}</i>` : ''}</span>` : ''}
+  </button>`;
+}
+
+function note(cl) {
+  const st = S.g.clues[cl.id].state;
+  const [ic, label] = cl.kind === 'record' ? REC[cl.record.kind] || KIND.record : KIND[cl.kind] || KIND.physical;
+  const tie = S.g.board.ties[cl.id];
+  const unexplained = S.g.board.unexplained.includes(cl.id);
+  const tilt = ((cl.id.charCodeAt(1) * 13 + cl.id.charCodeAt(2) * 7) % 9) - 4;
+  return `<div class="note k-${cl.kind}${S.fresh.has(cl.id) ? ' fresh' : ''}${st === 'examined' ? ' examined' : ''}${unexplained ? ' odd' : ''}" data-card="${cl.id}" style="--tilt:${tilt * 0.6}deg" tabindex="0" role="button" aria-label="${esc(cl.name)}">
+    <span class="tack"></span>
+    <div class="n-head"><span>${ic} ${esc(label)}</span><span class="n-id">${cl.id}</span></div>
+    <div class="n-name">${esc(cl.name)}</div>
+    <div class="n-text">${esc(cl.text)}</div>
+    ${st === 'examined' && cl.detail ? `<div class="n-detail">🔎 ${esc(cl.detail.text)}</div>` : cl.detail ? '<div class="n-more">something more to see…</div>' : ''}
+    ${tie ? `<div class="n-tie">→ ${esc(first(tie))}</div>` : unexplained ? '<div class="n-tie odd">? unexplained</div>' : ''}
+  </div>`;
+}
+
+function renderBoard() {
+  $('#suspects').innerHTML = suspects().map((id) => polaroid(id)).join('');
+  $('#witnesses').innerHTML = witnesses().length ? `<span class="w-label">Witnesses</span>${witnesses().map((id) => polaroid(id, true)).join('')}` : '';
+  const cards = foundCards();
+  $('#notes').innerHTML = cards.length
+    ? cards.map(note).join('')
+    : `<div class="empty"><div class="empty-ic">🕯️</div><b>The board is empty.</b><span>${S.driver === 'ai' ? 'Waiting for the detective’s first move.' : 'Search a room, open the records cabinet or question someone. Every card you find gets pinned here.'}</span></div>`;
+  const th = S.g.theories[S.g.theories.length - 1];
+  const tb = $('#theory');
+  if (th && th.suspect) {
+    tb.hidden = false;
+    tb.innerHTML = `<span class="th-photo">${artFor(S.c, th.suspect, person(th.suspect).look)}</span><div><small>${S.driver === 'ai' ? esc(S.model || 'The AI') : 'Your'} theory · ${th.confidence}% sure</small><b>${esc(nm(th.suspect))}${th.motive ? ` · ${esc(th.motive)}` : ''}</b>${th.reason ? `<span>“${esc(th.reason)}”</span>` : ''}<i style="width:${th.confidence}%"></i></div>`;
+  } else tb.hidden = true;
+}
+
+function renderSide() {
+  const c = S.c;
+  const g = S.g;
+  // Pocket watch: minutes of the shift left.
+  const frac = Math.min(1, g.clock / g.shift);
+  const R = 46;
+  const L = 2 * Math.PI * R;
+  const left = timeLeft();
+  $('#watch').innerHTML = `<svg viewBox="0 0 120 120" aria-hidden="true">
+      <circle cx="60" cy="60" r="56" class="w-rim"/><circle cx="60" cy="60" r="${R}" class="w-track"/>
+      <circle cx="60" cy="60" r="${R}" class="w-used${left < 30 ? ' low' : ''}" stroke-dasharray="${L}" stroke-dashoffset="${L * (1 - frac)}" transform="rotate(-90 60 60)"/>
+      ${Array.from({ length: 12 }, (_, i) => `<line x1="60" y1="8" x2="60" y2="${i % 3 ? 12 : 15}" transform="rotate(${i * 30} 60 60)" class="w-tick"/>`).join('')}
+      <line x1="60" y1="60" x2="60" y2="22" class="w-hand" transform="rotate(${frac * 360} 60 60)"/><circle cx="60" cy="60" r="3.5" class="w-hub"/>
+    </svg><div class="w-read"><b>${left}</b><span>minutes left</span><small>${g.clock} of ${g.shift} used</small></div>`;
+
+  // Deduction grid.
+  const D = deduction();
+  const win = c.slots.window;
+  const head = `<tr><th></th>${win.map((s) => `<th class="${D.slots.has(s) ? '' : 'x'}">${T(s)}</th>`).join('')}</tr>`;
+  const rows = suspects()
+    .map((p) => `<tr><th class="${D.people.has(p) ? '' : 'x'}">${esc(first(p))}</th>${win
+      .map((s) => {
+        const items = D.cell[`${p}|${s}`];
+        return `<td class="${items ? 'open' : 'x'}" title="${items ? `${esc(nm(p))} at ${T(s)}: still possible with ${[...items].map(itemN).join(', ')}` : `${esc(nm(p))} at ${T(s)}: ruled out`}">${items ? '<i></i>'.repeat(items.size) : '<span>✕</span>'}</td>`;
+      })
+      .join('')}</tr>`)
+    .join('');
+  const solved = D.left.length === 1;
+  $('#deduce').innerHTML = `<div class="d-head"><b>${D.left.length}</b><span>of ${D.total} possible stories left</span>${solved ? '<em>one story fits</em>' : ''}</div>
+    <table class="grid">${head}${rows}</table>
+    <div class="weapons">${c.items.map((x) => `<span class="${D.items.has(x.id) ? '' : 'x'}">${esc(x.name)}</span>`).join('')}</div>
+    <p class="d-note">Every card you hold crosses out the suspects, times and items it rules out. Statements about where people were don’t count until a card proves them; people lie.</p>`;
+
+  $('#accuse').disabled = !playing();
+  $('#feed').innerHTML = S.feed.length
+    ? S.feed
+        .slice(0, 50)
+        .map((f) => `<li class="${f.by}${f.events.length ? ' ev' : ''}"><span class="f-t">${f.by === 'ai' ? '🤖' : '🕵'} ${f.clock}m</span><span>${esc(f.text)}${f.answer ? `<q>${esc(f.answer.replace(/^"|"$/g, ''))}</q>` : ''}${f.events.map((e) => `<em>⚠ ${esc(e)}</em>`).join('')}</span></li>`)
+        .join('')
+    : '<li class="muted">Your notebook fills as you investigate.</li>';
+}
+
+// ---------- red string between tied cards and suspects ----------
+function drawStrings() {
+  const cork = $('#cork');
+  const svg = $('#strings');
+  if (!cork || !svg || getComputedStyle(cork).display === 'none') return;
+  const cr = cork.getBoundingClientRect();
+  svg.setAttribute('width', cork.scrollWidth);
+  svg.setAttribute('height', cork.scrollHeight);
+  const pt = (el) => {
+    const r = el.getBoundingClientRect();
+    return [r.left - cr.left + cork.scrollLeft + r.width / 2, r.top - cr.top + cork.scrollTop + 7];
   };
-}
-function starPath(cx, cy, R, r) {
-  let d = '';
-  for (let i = 0; i < 10; i++) {
-    const a = -Math.PI / 2 + (i * Math.PI) / 5;
-    const rr = i % 2 ? r : R;
-    d += `${i ? 'L' : 'M'}${(cx + rr * Math.cos(a)).toFixed(1)} ${(cy + rr * Math.sin(a)).toFixed(1)}`;
+  const paths = [];
+  for (const [cid, pid] of Object.entries(S.g.board.ties)) {
+    const a = $(`.note[data-card="${cid}"] .tack`, cork);
+    const b = $(`.polaroid[data-person="${pid}"] .pin`, cork);
+    if (!a || !b) continue;
+    const [x1, y1] = pt(a);
+    const [x2, y2] = pt(b);
+    const sag = Math.min(80, Math.hypot(x2 - x1, y2 - y1) * 0.15);
+    paths.push(`<path d="M${x1} ${y1} Q${(x1 + x2) / 2} ${Math.max(y1, y2) + sag} ${x2} ${y2}"/>`);
   }
-  return `${d}Z`;
+  svg.innerHTML = paths.join('');
 }
-function buildInvestigationMap() {
-  S.map = buildMap($('#map .map'), S.c, S.level, 'investigate');
-  S.map.update(frame().ms, frame().g, S.truth);
+window.addEventListener('resize', () => requestAnimationFrame(drawStrings));
+
+// ---------- interrogation room ----------
+function openPerson(id) {
+  S.person = id;
+  S.card = null;
+  $('#room').hidden = false;
+  renderInterrogation();
+}
+function renderInterrogation() {
+  const id = S.person;
+  const P = person(id);
+  const st = S.g.people[id];
+  const isSuspect = !P.staff;
+  const chat = S.chat[id] || [];
+  const cards = foundCards();
+  const slots = Array.from({ length: S.c.slots.count }, (_, s) => s);
+  const said = S.g.said[id] ? Object.entries(S.g.said[id]).filter(([k]) => k !== 'confessed') : [];
+  const b = S.g.board;
+  const zone = b.prime.includes(id) ? 'prime' : b.cleared.includes(id) ? 'cleared' : 'question';
+  const can = playing() && !st.left;
+  $('#room').innerHTML = `<div class="room-card" role="dialog" aria-label="Questioning ${esc(P.name)}">
+    <header class="r-head">
+      <span class="r-photo">${artFor(S.c, id, P.look)}</span>
+      <div><small>${isSuspect ? 'Suspect' : 'Witness'} · ${esc(P.trait)}</small><h2>${esc(P.name)}</h2><span>${esc(P.role)}${isSuspect && b.motives[id] ? ` · motive: ${esc(b.motives[id])}` : ''}</span></div>
+      <button type="button" class="x" data-close aria-label="Close">✕</button>
+    </header>
+    <div class="chat" id="chat">${chat.length
+      ? chat.map((m) => `<div class="bubble ${m.me ? 'me' : 'them'}${m.crack ? ' crack' : ''}">${m.me && m.by === 'ai' ? '<small>🤖 asked</small>' : ''}${esc(m.text)}</div>`).join('')
+      : `<div class="bubble them muted">${st.left ? `${esc(P.name)} has left the building.` : `${esc(first(id))} waits for your first question.`}</div>`}</div>
+    ${said.length ? `<div class="said"><small>What ${esc(first(id))} told you</small>${said.map(([s, r]) => `<span>${T(Number(s))} · ${esc(roomN(r))}</span>`).join('')}</div>` : ''}
+    <div class="asks"${can ? '' : ' data-off'}>
+      <label class="time">At <select id="q-time">${slots.map((s) => `<option value="${s}"${s === S.qTime ? ' selected' : ''}>${T(s)}</option>`).join('')}</select></label>
+      <button type="button" data-ask="where" ${can ? '' : 'disabled'}>Where were you?</button>
+      <button type="button" data-ask="seen" ${can ? '' : 'disabled'}>Who did you see?</button>
+      <button type="button" data-ask="unusual" ${can ? '' : 'disabled'}>Anything unusual?</button>
+      <button type="button" data-ask="relation" ${can ? '' : 'disabled'}>Your link to the victim?</button>
+      <div class="about">
+        <select id="q-card" ${cards.length ? '' : 'disabled'}>${cards.length ? cards.map((cl) => `<option value="${cl.id}">${cl.id} · ${esc(cl.name)}</option>`).join('') : '<option>No cards yet</option>'}</select>
+        <button type="button" data-ask="about" ${can && cards.length ? '' : 'disabled'}>Ask about it</button>
+        ${isSuspect ? `<button type="button" class="hot" data-confront ${can && cards.length ? '' : 'disabled'}>Confront · 10m</button>` : ''}
+      </div>
+      <small class="cost">Each question costs 5 minutes. Confronting works when a card contradicts what they told you.</small>
+    </div>
+    ${isSuspect ? `<div class="zones">${['prime', 'question', 'cleared'].map((z) => `<button type="button" data-zone="${z}" class="${zone === z ? 'on' : ''}" ${S.driver === 'you' && !S.g.ended ? '' : 'disabled'}>${z === 'prime' ? '🎯 Prime suspect' : z === 'cleared' ? '✓ Cleared' : '? In question'}</button>`).join('')}</div>` : ''}
+  </div>`;
+  const ch = $('#chat');
+  ch.scrollTop = ch.scrollHeight;
 }
 
-// ---------- reveal ----------
+// ---------- a card up close ----------
+function openCard(id) {
+  S.card = id;
+  S.person = null;
+  $('#room').hidden = true;
+  renderCard();
+}
+function renderCard() {
+  const cl = cardById(S.card);
+  if (!cl) return closeModal();
+  const st = S.g.clues[cl.id].state;
+  const [ic, label] = cl.kind === 'record' ? REC[cl.record.kind] || KIND.record : KIND[cl.kind] || KIND.physical;
+  const tie = S.g.board.ties[cl.id];
+  const can = S.driver === 'you' && !S.g.ended;
+  showModal(`<div class="big-note k-${cl.kind}">
+    <span class="tack"></span>
+    <div class="n-head"><span>${ic} ${esc(label)}</span><span class="n-id">${cl.id}</span><button type="button" class="bn-x" data-close aria-label="Close">✕</button></div>
+    <h2>${esc(cl.name)}</h2>
+    <p class="n-text">${esc(cl.text)}</p>
+    ${st === 'examined' ? (cl.detail ? `<p class="n-detail">🔎 ${esc(cl.detail.text)}</p>` : '<p class="n-detail muted">Nothing more to see.</p>') : ''}
+    <div class="bn-actions">
+      ${st !== 'examined' ? `<button type="button" class="primary" data-examine="${cl.id}" ${playing() ? '' : 'disabled'}>🔎 Examine closely · 5m</button>` : ''}
+      <div class="tie-row"><small>Pin it to a suspect</small>${suspects().map((p) => `<button type="button" data-tie="${p}" class="${tie === p ? 'on' : ''}" ${can ? '' : 'disabled'}>${esc(first(p))}</button>`).join('')}<button type="button" data-tie="unexplained" class="${S.g.board.unexplained.includes(cl.id) ? 'on' : ''}" ${can ? '' : 'disabled'}>? Unexplained</button></div>
+    </div>
+  </div>`, 'card');
+}
+
+// ---------- the accusation ----------
+function openAccuse() {
+  if (!playing()) return;
+  const c = S.c;
+  const D = deduction();
+  const guess = S.g.board.prime[0] || (D.people.size === 1 ? [...D.people][0] : suspects()[0]);
+  const item = D.items.size === 1 ? [...D.items][0] : c.items[0].id;
+  const slot = D.slots.size === 1 ? [...D.slots][0] : c.slots.window[0];
+  const slots = Array.from({ length: c.slots.count }, (_, s) => s);
+  const roomSel = (name, val) => `<select name="${name}">${c.rooms.map((r) => `<option value="${r.id}"${r.id === val ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select>`;
+  const slotSel = (name, val) => `<select name="${name}">${slots.map((s) => `<option value="${s}"${s === val ? ' selected' : ''}>${T(s)}</option>`).join('')}</select>`;
+  const home = c.items.find((x) => x.id === item)?.home;
+  showModal(`<form class="accuse" id="accuse-form">
+    <h2>J’accuse</h2>
+    <p class="muted">Name the culprit, the motive and what happened, then cite the cards that prove it. Wrong culprit halves everything else.</p>
+    <fieldset class="who"><legend>Who did it?</legend>${suspects().map((p) => `<label class="pick"><input type="radio" name="culprit" value="${p}"${p === guess ? ' checked' : ''}><span class="photo">${artFor(c, p, person(p).look)}</span><b>${esc(first(p))}</b></label>`).join('')}</fieldset>
+    <div class="two">
+      <label>Motive <select name="motive">${Object.keys(MOTIVES).map((k) => `<option value="${k}">${MOTIVE_LABEL[k]}</option>`).join('')}</select></label>
+      <label>Using the <select name="item">${c.items.map((x) => `<option value="${x.id}"${x.id === item ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+    </div>
+    <fieldset class="steps"><legend>What happened, in order</legend>
+      <div class="step"><b>1 · Took it</b> from ${roomSel('took_where', home)} at ${slotSel('took_when', Math.max(0, slot - 1))}</div>
+      <div class="step"><b>2 · ${esc(c.crime.noun[0].toUpperCase() + c.crime.noun.slice(1))}</b> in ${roomSel('used_where', c.rooms[0].id)} at ${slotSel('used_when', slot)}</div>
+      <div class="step"><b>3 · Hid it</b> in ${roomSel('hid_where', c.rooms[0].id)} at ${slotSel('hid_when', Math.min(c.slots.count - 1, slot + 1))}</div>
+    </fieldset>
+    <fieldset class="cite"><legend>Evidence that proves it</legend>${foundCards()
+      .map((cl) => `<label><input type="checkbox" name="ev" value="${cl.id}"${S.g.board.ties[cl.id] === guess ? ' checked' : ''}><span><b>${cl.id}</b> ${esc(cl.name)}</span></label>`)
+      .join('') || '<span class="muted">You have no cards to cite yet.</span>'}</fieldset>
+    <div class="bn-actions"><button type="button" data-close>Not yet</button><button type="submit" class="danger">Make the accusation</button></div>
+  </form>`, 'accuse');
+  $('#accuse-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const who = f.get('culprit');
+    const it = f.get('item');
+    const step = (did) => ({ who, where: f.get(`${did}_where`), when: T(Number(f.get(`${did}_when`))), did, what: it });
+    closeModal();
+    doAct('accuse', { culprit: who, motive: f.get('motive'), method: itemN(it), steps: [step('took'), step('used'), step('hid')], evidence: f.getAll('ev') });
+  });
+}
+
 function showReveal() {
-  const g = S.g;
   const c = S.c;
-  const sc = g.score;
-  const acc = g.accusation;
+  const sc = S.g.score;
+  const acc = S.g.accusation;
   const right = acc && acc.culprit === c.truth.culprit;
-  const P = c.people.find((p) => p.id === c.truth.culprit);
-  $('#reveal').innerHTML = `<div class="box"><div style="display:flex;gap:16px;align-items:center"><div style="width:110px;border-radius:12px;overflow:hidden;flex:none">${artFor(c, P.id, P.look)}</div>
-    <div style="flex:1"><h2>${acc ? (right ? 'Case solved' : 'Wrong person') : 'The shift ran out'}</h2><div class="serif">It was <b>${esc(P.name)}</b>, the ${esc(P.role)}, who ${esc(P.motive.text)}.</div>${acc ? `<div class="small">The detective accused <b>${esc(nm(acc.culprit))}</b>.</div>` : ''}</div><div class="score">${sc.total}</div></div>
-    <table><tr><th>Part</th><th>Score</th><th>Out of</th></tr>${Object.entries(sc.parts).map(([k, v]) => `<tr><td>${k[0].toUpperCase() + k.slice(1)}</td><td class="${v >= MAX[k] * 0.8 ? 'ok' : v === 0 ? 'bad' : ''}">${v}</td><td>${MAX[k]}</td></tr>`).join('')}</table>
-    ${sc.notes.length ? `<p class="small">${sc.notes.map(esc).join(' ')}</p>` : ''}${sc.ruled_out ? `<p class="small">The cited evidence rules out ${esc(sc.ruled_out)}. Par was ${sc.par} minutes; the detective used ${g.clock}.</p>` : ''}
-    <h3 style="margin-top:10px">What really happened</h3><ol>${c.truth.steps.map((st) => `<li>${esc(stepText(c, st))}</li>`).join('')}</ol>
-    ${acc && acc.steps.length ? `<h3>The detective's version</h3><ol>${acc.steps.map((st) => `<li>${esc(stepText(c, st))}</li>`).join('')}</ol>${acc.explanation ? `<p class="small">“${esc(acc.explanation)}”</p>` : ''}` : ''}
-    <div class="tool-row" style="margin-top:12px"><button class="primary" data-act="download-run">⬇ Download run</button><button data-act="to-compare">Add to Compare</button><button data-act="replay">↺ Replay from the start</button><button data-act="next-deal">Deal again</button><button data-act="close-reveal">Close</button></div></div>`;
-  $('#reveal').classList.remove('hidden');
+  const R = 52;
+  const L = 2 * Math.PI * R;
+  const culprit = person(c.truth.culprit);
+  showModal(`<div class="reveal ${right ? 'win' : 'lose'}">
+    <div class="r-top">
+      <div class="mug"><span class="photo">${artFor(c, culprit.id, culprit.look)}</span><span class="stamp big">${right ? 'GUILTY' : 'GOT AWAY'}</span></div>
+      <div class="score"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="${R}" class="sc-track"/><circle cx="60" cy="60" r="${R}" class="sc-fill" stroke-dasharray="${L}" stroke-dashoffset="${L}" style="--to:${L * (1 - sc.total / 100)}" transform="rotate(-90 60 60)"/></svg><b>${sc.total}</b><small>of 100</small></div>
+    </div>
+    <h2>${!acc ? 'The shift ran out.' : right ? 'Case closed.' : `${esc(nm(acc.culprit))} was innocent.`}</h2>
+    <p>${esc(culprit.name)}, the ${esc(culprit.role)}, ${esc(c.crime.used)} the ${esc(itemN(c.truth.item))}. Motive: ${esc(MOTIVES[c.truth.motive] || c.truth.motive)}.</p>
+    <ol class="truth">${c.truth.steps.map((st) => `<li>${esc(stepText(c, st))}</li>`).join('')}</ol>
+    <div class="parts">${Object.entries(sc.parts).map(([k, v]) => `<div><span>${k}</span><i><b style="width:${(100 * v) / MAX[k]}%"></b></i><em>${v}/${MAX[k]}</em></div>`).join('')}</div>
+    ${sc.notes.length ? `<ul class="notes-l">${sc.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+    <p class="muted small">${sc.ruled_out ? `Your cited cards ruled out ${esc(sc.ruled_out)}. ` : ''}Par for this case: ${sc.par ?? par(c, S.level)} minutes; you used ${S.g.clock}.</p>
+    <div class="bn-actions"><button type="button" data-act="replay">Same case again</button>${S.level < 4 && c.levels[S.level + 1] ? `<button type="button" data-act="harder">Next level: ${LEVELS[S.level + 1].name}</button>` : ''}<button type="button" class="primary" data-act="newcase">A new case</button></div>
+  </div>`, 'reveal');
+  requestAnimationFrame(() => requestAnimationFrame(() => $('.sc-fill')?.classList.add('go')));
 }
 
-// ---------- human play ----------
-function renderInspector() {
-  const box = $('#inspector');
-  box.classList.toggle('hidden', !S.play);
-  if (!S.play) return;
-  for (const el of box.querySelectorAll('[data-f]')) S.form[el.dataset.f] = el.value;
+function showIntro() {
   const c = S.c;
-  const g = S.g;
-  const V = levelView(c, S.level);
-  const opt = (list, sel) => list.map(([v, t]) => `<option value="${esc(v)}"${String(sel) === String(v) ? ' selected' : ''}>${esc(t)}</option>`).join('');
-  const people = Object.keys(g.people).map((id) => [id, nm(id)]);
-  const suspects = V.people.map((id) => [id, nm(id)]);
-  const times = Array.from({ length: c.slots.count }, (_, s) => [slotLabel(c, s), slotLabel(c, s)]);
-  const found = Object.keys(g.clues).filter((id) => isFound(g.clues[id].state));
-  const cards = found.map((id) => [id, `${id} ${V.clues.find((x) => x.id === id).name}`]);
-  const F = S.form;
-  const stepRow = (i) => `<div class="row"><select data-f="s${i}who">${opt(suspects, F[`s${i}who`])}</select><select data-f="s${i}did">${opt([['took', 'took'], ['used', 'used'], ['hid', 'hid']], F[`s${i}did`] || ['took', 'used', 'hid'][i])}</select><select data-f="s${i}what">${opt(c.items.map((x) => [x.id, x.name]), F[`s${i}what`])}</select><select data-f="s${i}where">${opt(c.rooms.map((r) => [r.id, r.name]), F[`s${i}where`])}</select><select data-f="s${i}when">${opt(times, F[`s${i}when`])}</select></div>`;
-  box.innerHTML = `<h3>🎮 Your moves <span class="grow"></span><span class="small muted">${g.shift - g.clock} min left</span></h3>
-    <div class="row"><select data-f="room">${opt(c.rooms.map((r) => [r.id, r.name]), F.room)}</select><button data-act="h-search">Search (10)</button></div>
-    <div class="row"><select data-f="rkind">${opt([['door', 'Door log'], ['phone', 'Phone log'], ['cctv', 'CCTV stills'], ['register', 'Sign-out register']], F.rkind)}</select><select data-f="rfrom">${opt(times, F.rfrom)}</select><select data-f="rto">${opt(times, F.rto || times[3][0])}</select><button data-act="h-records">Records (10)</button></div>
-    <div class="row"><select data-f="who">${opt(people, F.who)}</select><select data-f="q">${opt(QUESTIONS.map((q) => [q, q]), F.q)}</select><select data-f="qtime">${opt(times, F.qtime)}</select><button data-act="h-ask">Ask (5)</button></div>
-    <div class="row"><select data-f="card">${opt([['', 'pick a found card'], ...cards], S.sel || F.card)}</select><button data-act="h-examine">Examine (5)</button><button data-act="h-confront">Confront (10)</button></div>
-    ${S.lastResult ? `<div class="result">${esc(S.lastResult)}</div>` : ''}
-    <details style="margin-top:6px"><summary>Accuse</summary><div class="row"><label>Culprit</label><select data-f="aw">${opt(suspects, F.aw)}</select><label>Motive</label><select data-f="am">${opt(Object.keys(MOTIVES).map((k) => [k, k]), F.am)}</select></div>
-    <label>What happened, in order</label>${[0, 1, 2].map(stepRow).join('')}
-    <label>Evidence: cards tied to a suspect on the board count, or pick them in the list below</label><select data-f="aev" multiple size="4" style="width:100%">${opt(cards, '')}</select>
-    <div class="row"><button class="primary" data-act="h-accuse">Accuse</button></div></details>`;
-  const ev = box.querySelector('[data-f=aev]');
-  const chosen = new Set((F.aevList || Object.keys(g.board.ties)).filter((id) => found.includes(id)));
-  for (const o of ev.options) o.selected = chosen.has(o.value);
-}
-function human(tool, args) {
-  const r = doAct(tool, args);
-  S.lastResult = r.ok === false ? r.error : [r.narration, r.answer, r.detail, r.note, ...(r.events || []).map((e) => `⚠ ${e}`)].filter(Boolean).join('\n');
-  if (S.speed !== 'instant') S.ptr = S.frames.length - 1;
-  renderAll(true);
-}
-function humanAction(a) {
-  const F = {};
-  for (const el of $('#inspector').querySelectorAll('[data-f]')) F[el.dataset.f] = el.value;
-  Object.assign(S.form, F);
-  if (!S.model) S.model = 'You';
-  if (a === 'h-search') human('search', { room: F.room });
-  if (a === 'h-records') human('records', { kind: F.rkind, from: F.rfrom, to: F.rto });
-  if (a === 'h-ask') human('interrogate', { person: F.who, question: F.q, time: F.qtime, clue: F.card });
-  if (a === 'h-examine') human('examine', { clue: F.card });
-  if (a === 'h-confront') human('confront', { person: F.who, clue: F.card });
-  if (a === 'h-accuse') {
-    const ev = [...$('#inspector [data-f=aev]').selectedOptions].map((o) => o.value);
-    const steps = [0, 1, 2].map((i) => ({ who: F[`s${i}who`], did: F[`s${i}did`], what: F[`s${i}what`], where: F[`s${i}where`], when: F[`s${i}when`] }));
-    human('accuse', { culprit: F.aw, motive: F.am, method: F.s1what, steps, evidence: ev.length ? ev : Object.keys(S.g.board.ties), explanation: 'Played by hand.' });
-  }
+  const L = LEVELS[S.level];
+  showModal(`<div class="dossier">
+    <div class="d-tab">CASE FILE · ${esc(c.code)}</div>
+    <div class="d-body">
+      <span class="photo victim">${artFor(c, 'victim', c.victim.look, { ill: true })}</span>
+      <div>
+        <h2>${esc(c.title)}</h2>
+        <p class="lede">${esc(c.setting.name)}. ${esc(c.blurb)}</p>
+        <p>Tonight <b>${esc(c.victim.name)}</b>, ${esc(c.victim.role)}, ${esc(c.crime.discovered)}.</p>
+        <p>${suspects().length} people had the chance. The evening ran from ${T(0)} to ${T(c.slots.count - 1)}. You have <b>${S.g.shift} minutes</b> to find out who did it, why, and how.</p>
+      </div>
+    </div>
+    <ul class="how"><li>🏠 <b>Search rooms</b> and <b>pull records</b> to find evidence.</li><li>💬 <b>Question people</b>. Some will lie; confront them with a card that proves it.</li><li>🧷 <b>Drag cards onto suspects</b> to tie them with string. The grid crosses out what the evidence rules out.</li><li>⚖️ When one story is left, <b>accuse</b>.</li></ul>
+    <div class="bn-actions"><label>Difficulty <select id="intro-level">${Object.keys(c.levels).map((k) => `<option value="${k}"${Number(k) === S.level ? ' selected' : ''}>${k} · ${LEVELS[k].name} (${LEVELS[k].suspects} suspects)</option>`).join('')}</select></label><button type="button" class="primary" data-act="takecase">Take the case</button></div>
+    <small class="muted">${esc(L.name)}: ${L.liars ? `${L.liars} innocent ${L.liars > 1 ? 'people lie' : 'person lies'} about where they were. ` : 'Everyone tells the truth. '}${L.events.length ? 'Things will happen while you work.' : ''}</small>
+  </div>`, 'intro');
+  $('#intro-level').addEventListener('change', (e) => {
+    S.level = Number(e.target.value);
+    newRound();
+    showIntro();
+  });
 }
 
-// ---------- drag and drop (mouse and touch) ----------
+// ---------- modal, toast, banner ----------
+function showModal(html, kind) {
+  const m = $('#modal');
+  m.hidden = false;
+  m.className = `modal m-${kind}`;
+  m.innerHTML = `<div class="m-back" data-close></div><div class="m-box">${html}</div>`;
+}
+function closeModal() {
+  $('#modal').hidden = true;
+  $('#modal').innerHTML = '';
+  S.card = null;
+}
+function toast(text) {
+  const el = $('#toast');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => el.classList.remove('show'), 3200);
+}
+function banner(text) {
+  const el = $('#banner');
+  el.innerHTML = `<small>LATE NEWS</small>${esc(text)}`;
+  el.classList.remove('show');
+  void el.offsetWidth;
+  el.classList.add('show');
+  clearTimeout(banner.t);
+  banner.t = setTimeout(() => el.classList.remove('show'), 5200);
+}
+
+// ---------- input ----------
+document.addEventListener('click', (e) => {
+  if (S.dragged) return;
+  if (e.target.id === 'room') {
+    S.person = null;
+    $('#room').hidden = true;
+    return;
+  }
+  const t = e.target.closest('button, [data-card], [data-close]');
+  if (!t) return;
+  const d = t.dataset;
+  if ('close' in d) {
+    if (t.closest('#room')) {
+      S.person = null;
+      $('#room').hidden = true;
+    } else if ($('#modal').classList.contains('m-intro')) return;
+    else closeModal();
+    return;
+  }
+  if (d.room && playing()) return doAct('search', { room: d.room });
+  if (d.hour) {
+    S.recHour = Number(d.hour);
+    return renderHouse();
+  }
+  if (d.rec && playing()) {
+    S.pulled.add(`${d.rec}:${S.recHour}`);
+    const a = S.recHour * 4;
+    return doAct('records', { kind: d.rec, from: T(a), to: T(Math.min(S.c.slots.count - 1, a + 3)) });
+  }
+  if (d.person) return openPerson(d.person);
+  if (d.card && !t.closest('.m-box')) return openCard(d.card);
+  if (d.ask && playing()) {
+    S.qTime = Number($('#q-time').value);
+    const args = { person: S.person, question: d.ask };
+    if (d.ask === 'where' || d.ask === 'seen') args.time = T(S.qTime);
+    if (d.ask === 'about') args.clue = $('#q-card').value;
+    return doAct('interrogate', args);
+  }
+  if ('confront' in d && playing()) return doAct('confront', { person: S.person, clue: $('#q-card').value });
+  if (d.zone && S.driver === 'you') return doAct('arrange', { moves: [{ card: S.person, zone: d.zone }] });
+  if (d.examine && playing()) return doAct('examine', { clue: d.examine });
+  if (d.tie && S.driver === 'you') return doAct('arrange', { moves: [d.tie === 'unexplained' ? { card: S.card, zone: 'unexplained' } : { card: S.card, onto: d.tie }] });
+  if (d.tab) {
+    S.tab = d.tab;
+    for (const b of $$('[data-tab]')) b.classList.toggle('on', b.dataset.tab === S.tab);
+    return render();
+  }
+  switch (d.act) {
+    case 'accuse':
+      return openAccuse();
+    case 'takecase':
+      closeModal();
+      return toast('Good luck, detective. Start anywhere: a room, the records, or a person.');
+    case 'newcase':
+      return dealRandom();
+    case 'replay':
+      S.deal++;
+      newRound();
+      return showIntro();
+    case 'harder':
+      S.level++;
+      newRound();
+      return showIntro();
+    case 'takeover':
+      S.driver = 'you';
+      S.model = '';
+      newRound();
+      return showIntro();
+    case 'menu':
+      return $('#menu').toggleAttribute('open');
+    case 'import':
+      return $('#file').click();
+    case 'export-run':
+      return downloadJSON(runFile(S.c, S.g, S.model || 'me'), `run-${S.c.code}-L${S.level}.json`);
+    case 'export-case':
+      return downloadJSON(S.c, `case-${S.c.code}.json`);
+    default:
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (!$('#room').hidden) {
+      S.person = null;
+      $('#room').hidden = true;
+    } else if (!$('#modal').hidden && !$('#modal').classList.contains('m-intro')) closeModal();
+  }
+  if (e.key === 'Enter' && e.target.matches('.note')) openCard(e.target.dataset.card);
+});
+
+// Drag a note onto a suspect's polaroid to tie them with string.
 let drag = null;
 document.addEventListener('pointerdown', (e) => {
-  const el = e.target.closest('[data-drag]');
-  if (!el || e.button > 0) return;
-  drag = { el, sx: e.clientX, sy: e.clientY, kind: el.dataset.drag, id: el.dataset.id, started: false, over: null };
+  const n = e.target.closest('#notes .note');
+  if (!n || S.driver !== 'you' || S.g.ended || e.button > 0) return;
+  drag = { id: n.dataset.card, el: n, x: e.clientX, y: e.clientY, ghost: null };
 });
 document.addEventListener('pointermove', (e) => {
   if (!drag) return;
-  if (!drag.started) {
-    if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 7) return;
-    drag.started = true;
-    S.dragging = true;
+  const dx = e.clientX - drag.x;
+  const dy = e.clientY - drag.y;
+  if (!drag.ghost && Math.hypot(dx, dy) < 8) return;
+  if (!drag.ghost) {
     drag.ghost = drag.el.cloneNode(true);
     drag.ghost.classList.add('ghost');
-    const r = drag.el.getBoundingClientRect();
-    drag.ox = e.clientX - r.left;
-    drag.oy = e.clientY - r.top;
-    drag.ghost.style.width = `${r.width}px`;
-    document.body.appendChild(drag.ghost);
-    drag.el.classList.add('drag-src');
+    drag.ghost.style.width = `${drag.el.offsetWidth}px`;
+    document.body.append(drag.ghost);
+    drag.el.classList.add('lifted');
   }
-  drag.ghost.style.left = `${e.clientX - drag.ox}px`;
-  drag.ghost.style.top = `${e.clientY - drag.oy}px`;
-  const under = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-drop]');
-  const ok = under && dropAllowed(drag.kind, under.dataset.drop, drag.id) ? under : null;
-  if (drag.over !== ok) {
-    drag.over?.classList.remove('over', 'drop-over');
-    ok?.classList.add(ok.classList.contains('pc') ? 'drop-over' : 'over');
-    drag.over = ok;
-  }
-  e.preventDefault();
+  drag.ghost.style.transform = `translate(${e.clientX - drag.el.offsetWidth / 2}px, ${e.clientY - 20}px) rotate(-3deg)`;
+  for (const p of $$('.polaroid')) p.classList.remove('target');
+  document.elementFromPoint(e.clientX, e.clientY)?.closest('.polaroid:not(.small)')?.classList.add('target');
 });
-document.addEventListener('pointerup', () => {
+document.addEventListener('pointerup', (e) => {
   if (!drag) return;
   const d = drag;
   drag = null;
-  if (!d.started) return;
+  if (!d.ghost) return;
   d.ghost.remove();
-  d.el.classList.remove('drag-src');
-  d.over?.classList.remove('over', 'drop-over');
-  S.dragging = false;
-  S.justDragged = true;
-  setTimeout(() => (S.justDragged = false), 50);
-  if (d.over) applyDrop(d.kind, d.id, d.over.dataset.drop);
-  if (S.needRender || d.over) {
-    S.needRender = false;
-    renderAll();
+  d.el.classList.remove('lifted');
+  S.dragged = true;
+  setTimeout(() => (S.dragged = false), 0);
+  const p = document.elementFromPoint(e.clientX, e.clientY)?.closest('.polaroid:not(.small)');
+  for (const x of $$('.polaroid')) x.classList.remove('target');
+  if (p) {
+    doAct('arrange', { moves: [{ card: d.id, onto: p.dataset.person }] });
+    toast(`${cardById(d.id)?.name} pinned to ${first(p.dataset.person)}.`);
   }
 });
-document.addEventListener('pointercancel', () => {
-  if (drag?.ghost) drag.ghost.remove();
-  drag?.el.classList.remove('drag-src');
-  drag = null;
-  S.dragging = false;
-});
-function dropAllowed(kind, target, id) {
-  const [t, v] = target.split(':');
-  if (kind === 'person') return t === 'zone';
-  if (kind === 'clue') return t === 'tray' || (t === 'person' && v !== id);
-  return false;
-}
-function applyDrop(kind, id, target) {
-  const [t, v] = target.split(':');
-  const move = kind === 'person' ? { card: id, zone: v } : t === 'tray' ? { card: id, zone: 'unexplained' } : { card: id, onto: v };
-  if (S.play) {
-    human('arrange', { moves: [move] });
-    return;
-  }
-  // Watching: the human's own moves go on a separate copy of the board.
-  if (!S.mine) S.mine = JSON.parse(JSON.stringify(frame().g.board));
-  const b = S.mine;
-  if (kind === 'person') {
-    for (const k of ['prime', 'question', 'cleared']) b[k] = b[k].filter((x) => x !== id);
-    b[v].push(id);
-  } else if (t === 'tray') {
-    b.unexplained = [...new Set([...b.unexplained, id])];
-    delete b.ties[id];
-  } else {
-    b.ties[id] = v;
-    b.unexplained = b.unexplained.filter((x) => x !== id);
-  }
-  S.showMine = true;
-}
+$('#cork')?.addEventListener('scroll', () => requestAnimationFrame(drawStrings));
 
-// ---------- Case Studio ----------
-const studioCase = () => {
-  const c = JSON.parse(JSON.stringify(S.studio.c));
-  c.clues = c.clues.filter((cl) => !cl.pending);
-  return c;
-};
-function renderStudio() {
-  const sc = S.studio.c;
-  if (!sc) return;
-  const playable = studioCase();
-  const report = checkCase(playable);
-  const lv = S.studio.level in sc.levels ? S.studio.level : Number(Object.keys(sc.levels)[0]);
-  const pending = sc.clues.filter((cl) => cl.pending).length;
-  const groups = [...CHAINS, null];
-  $('#st-cards').innerHTML = `<h3>🃏 Cards by evidence chain <span class="grow"></span>${pending ? `<span class="pill gold">${pending} need your OK</span> <button class="small" data-act="st-approve-all">Approve all</button>` : '<span class="small muted">all approved</span>'}</h3>
-    ${groups.map((ch) => {
-      const list = sc.clues.filter((cl) => (cl.chain || null) === ch && (!cl.levels || cl.levels.includes(lv)));
-      return `<div class="st-chain"><h4 style="color:${ch ? `var(--${ch === 'physical' ? 'phys' : ch === 'records' ? 'rec' : 'wit'})` : 'var(--dim)'}">${ch ? CHAIN_LABEL[ch] : 'Other cards: motives, secrets, decoys, plain records'} · ${list.length}</h4><div class="st-cards">${list.map((cl) => clueCard(cl, 'found', { studio: true, pending: cl.pending })).join('')}</div></div>`;
-    }).join('')}`;
-  const sel = sc.clues.find((cl) => cl.id === S.studio.sel);
-  $('#st-edit').innerHTML = sel
-    ? `<h3>✏️ Card ${esc(sel.id)} <span class="grow"></span>${sel.pending ? '<button class="primary small" data-act="st-approve">Approve</button>' : ''}<button class="small danger" data-act="st-remove">Remove</button></h3><textarea id="st-json" rows="12">${esc(JSON.stringify(sel, null, 2))}</textarea><div class="tool-row" style="margin-top:5px"><button data-act="st-save">Save card</button><span class="small muted">Facts: slot{s}, item{i}, at{p,s,room}, nomeans{p}, motive{p,kind}, secret{p}, hid{i,room}, frame{p}</span></div>`
-    : '<h3>✏️ Card editor</h3><div class="small muted">Click a card to read or edit it. Cards a model adds wait here for your OK before they count.</div>';
-  $('#st-head').innerHTML = `<h3>🎬 Case Studio <span class="grow"></span><span class="pill">${esc(sc.code)}</span></h3>
-    <div class="tool-row"><input id="st-title" value="${esc(sc.title)}" style="flex:1"><button data-act="st-title">Rename</button></div>
-    <div class="tool-row" style="margin-top:6px"><label class="small muted">New case from seed</label><input id="st-seed" type="number" value="${sc.meta?.seed ?? 1}" style="width:90px"><select id="st-setting"><option value="">any setting</option>${SETTING_IDS.map((s) => `<option${sc.setting.id === s ? ' selected' : ''}>${s}</option>`).join('')}</select><button data-act="st-generate">Generate</button></div>
-    <div class="tool-row" style="margin-top:6px"><button data-act="import">⬆ Import case</button><button class="primary" data-act="st-export"${report.ok ? '' : ' disabled'}>⬇ Export case</button><button data-act="st-play"${report.ok ? '' : ' disabled'}>▶ Play this case</button><label class="small muted">Level</label><select id="st-level">${Object.keys(sc.levels).map((l) => `<option value="${l}"${Number(l) === lv ? ' selected' : ''}>${l} ${esc(sc.levels[l].name)}</option>`).join('')}</select></div>
-    <p class="small muted">${esc(sc.blurb)} ${esc(sc.victim.name)}, ${esc(sc.victim.role)}, ${esc(sc.crime.discovered)}.</p>`;
-  $('#st-solver').innerHTML = `<h3>🧮 Solver <span class="grow"></span><span class="pill ${report.ok ? '' : 'gold'}">${report.ok ? 'every level checks out' : 'needs work'}</span></h3><table class="sv"><tr><th>Level</th><th>Stories</th><th>Left</th><th>Chains</th><th>After events</th><th>Par</th><th></th></tr>${Object.entries(report.levels)
-    .map(([l, r]) => `<tr><td>${l} ${esc(sc.levels[l].name)}</td><td>${r.stories}</td><td class="${r.survivors === 1 ? 'ok' : 'bad'}">${r.survivors}</td><td>${r.chains.length}</td><td>${r.chainsAfterEvents.length}</td><td>${r.par} min</td><td class="${r.problems.length ? 'bad' : 'ok'}">${r.problems.length ? esc(r.problems.join('; ')) : '✓'}</td></tr>`)
-    .join('')}</table>${report.problems.length && !Object.keys(report.levels).length ? `<p class="bad small">${esc(report.problems.join('; '))}</p>` : ''}`;
-  const roleOf = (id) => [id === sc.truth.culprit ? 'culprit' : '', sc.lies.some((l) => l.who === id && l.secret && l.levels.includes(lv)) ? 'liar' : '', sc.clues.some((cl) => cl.means && cl.about?.includes(id) && (!cl.levels || cl.levels.includes(lv))) ? 'key holder' : ''].filter(Boolean).join(', ');
-  $('#st-people').innerHTML = `<h3>👥 People at level ${lv} <span class="grow"></span><span class="small muted">the truth, for the case maker</span></h3><div class="roster">${(sc.levels[lv]?.people || []).map((id) => {
-    const P = sc.people.find((p) => p.id === id);
-    return `<div class="pc"><div class="art">${artFor(sc, id, P.look)}</div><div class="nm">${esc(P.name)}</div><div class="rl">${esc(P.role)}${roleOf(id) ? ` · <b>${esc(roleOf(id))}</b>` : ''}</div><div class="motive">${esc(P.motive.kind)}</div></div>`;
-  }).join('')}</div><div class="steps">${sc.truth.steps.map((st) => `<div class="step">${esc(stepText(sc, st))}</div>`).join('')}</div>`;
-  if (report.levels[lv]) {
-    const S0 = S.c;
-    S.c = playable; // map labels read names from the current case
-    S.studioMap = buildMap($('#st-map .map'), playable, lv, 'studio');
-    S.studioMap.update({ lit: {}, allowed: playable.levels[lv].people, believed: [], flash: [], marker: 'start' }, null, true);
-    S.c = S0;
-  } else $('#st-map .map').innerHTML = '<div class="small muted">The map appears once the case shape is valid.</div>';
-  $('#st-json-all').value = JSON.stringify({ ...sc, clues: undefined, art: undefined }, null, 1).slice(0, 200000);
-}
-function studioAction(a) {
-  const sc = S.studio.c;
-  if (a === 'st-approve-all') sc.clues.forEach((cl) => delete cl.pending);
-  if (a === 'st-approve') delete sc.clues.find((cl) => cl.id === S.studio.sel).pending;
-  if (a === 'st-remove') {
-    sc.clues = sc.clues.filter((cl) => cl.id !== S.studio.sel);
-    S.studio.sel = null;
-  }
-  if (a === 'st-save') {
-    try {
-      const card = JSON.parse($('#st-json').value);
-      const i = sc.clues.findIndex((cl) => cl.id === S.studio.sel);
-      sc.clues[i] = { ...card, id: S.studio.sel };
-    } catch (err) {
-      alert(`That isn't valid JSON: ${err.message}`);
-    }
-  }
-  if (a === 'st-title') sc.title = $('#st-title').value.slice(0, 120);
-  if (a === 'st-generate') {
-    const seed = Number($('#st-seed').value) || 1;
-    S.studio.c = generateCase(seed, { setting: $('#st-setting').value || undefined });
-  }
-  if (a === 'st-export') downloadJSON(studioCase(), `detective-case-${sc.code}.json`);
-  if (a === 'st-play') {
-    setCase(studioCase(), S.studio.level);
-    setView('investigate');
-    return;
-  }
-  if (a === 'st-apply-json') {
-    try {
-      const top = JSON.parse($('#st-json-all').value);
-      delete top.clues;
-      delete top.art;
-      Object.assign(sc, top);
-    } catch (err) {
-      alert(`That isn't valid JSON: ${err.message}`);
-    }
-  }
-  renderStudio();
-}
-
-// ---------- Compare ----------
-function routeStops(c, run) {
-  const g = newGame(c, run.level, run.deal);
-  const map = pathMap(c, run.level);
-  const stops = ['start'];
-  const lanes = [];
-  const steps = [];
-  for (const a of run.actions) {
-    act(c, g, a.tool, a.args);
-    const ms = mapState(c, g);
-    steps.push(ms);
-    if (ms.marker !== stops[stops.length - 1] && ms.marker !== 'end') stops.push(ms.marker);
-  }
-  stops.push('end');
-  return { stops, steps, map, g };
-}
-function addRun(run) {
-  if (!run || run.format !== RUN_FORMAT) throw new Error('That is not a Detective Simulator run file.');
-  if (S.cmp.runs.length >= 4) S.cmp.runs.shift();
-  S.cmp.runs.push(run);
-  S.cmp.t = Math.max(...S.cmp.runs.map((r) => r.actions.length));
-}
-function renderCompare() {
-  const runs = S.cmp.runs;
-  $('#cmp-runs').innerHTML = `<h3>⚖️ Compare runs <span class="grow"></span><button data-act="import">⬆ Add run files</button>${runs.length ? '<button data-act="cmp-clear">Clear</button>' : ''}</h3>
-    ${runs.length ? `<table class="cmp-table"><tr><th></th><th>Detective</th><th>Case</th><th>Lvl</th><th>Score</th>${Object.keys(MAX).map((k) => `<th>${k}</th>`).join('')}<th>Min</th><th>Actions</th></tr>${runs
-      .map((r, i) => `<tr><td><span style="color:${RUN_COLORS[i]}">●</span></td><td>${esc(r.model || 'unnamed')}</td><td>${esc(r.case_code)}</td><td>${r.level}</td><td><b>${r.score ? r.score.total : '—'}</b></td>${Object.keys(MAX).map((k) => `<td>${r.score ? r.score.parts[k] : ''}</td>`).join('')}<td>${r.clock}</td><td>${r.actions.length}</td></tr>`)
-      .join('')}</table>` : '<div class="dropzone">Drop 2 to 4 run files here, or download one from the reveal after a case. Runs of the same case share one map.</div>'}`;
-  if (!runs.length) {
-    $('#cmp-map .map').innerHTML = '';
-    $('#cmp-lanes').innerHTML = '';
-    return;
-  }
-  const base = runs[0].case;
-  const t = S.cmp.t;
-  const S0 = S.c;
-  S.c = base;
-  S.cmpMap = buildMap($('#cmp-map .map'), base, runs[0].level, 'compare');
-  const routes = [];
-  let html = '';
-  runs.forEach((r, i) => {
-    if (r.case_code !== base.code || r.level !== runs[0].level) {
-      html += `<div class="ln"><b style="color:${RUN_COLORS[i]}">${esc(r.model || 'run')}</b><span class="small muted">a different case or level, so it isn't on this map</span></div>`;
-      return;
-    }
-    const cut = { ...r, actions: r.actions.slice(0, t) };
-    const rs = routeStops(base, cut);
-    if (t < r.actions.length) rs.stops.pop();
-    routes.push({ color: RUN_COLORS[i], stops: rs.stops });
-    html += `<div class="ln"><b style="color:${RUN_COLORS[i]}">${esc(r.model || 'run')}</b>${(r.theories || []).map((th) => `<span class="tc ${th.suspect === base.truth.culprit ? 'right' : 'wrong'}${th.at > t ? ' future' : ''}" title="${esc(th.reason)}">${esc(first(th.suspect) || '?')} ${th.confidence}%</span>`).join('') || '<span class="small muted">no theories shared</span>'}</div>`;
-  });
-  S.cmpMap.routes(routes);
-  S.c = S0;
-  $('#cmp-lanes').innerHTML = `<h3>💭 Theories over time <span class="grow"></span><span class="small muted">green: right person · red: wrong</span></h3><div class="row tool-row"><label class="small muted">Step</label><input type="range" id="cmp-t" min="0" max="${Math.max(...runs.map((r) => r.actions.length))}" value="${t}" style="flex:1"><span class="small">${t}</span></div><div class="lanes">${html}</div>`;
-}
-
-// ---------- files ----------
-function downloadJSON(obj, name) {
-  const blob = new Blob([JSON.stringify(obj, null, 1)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name.replace(/[^\w.-]+/g, '-');
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => {
-    URL.revokeObjectURL(a.href);
-    a.remove();
-  }, 500);
-}
-function currentRun() {
-  const r = runFile(S.c, S.g, S.model);
-  r.case = S.c;
-  return r;
-}
-async function importFiles(files) {
-  const notes = [];
-  for (const file of files) {
-    try {
-      if (file.size > 25e6) throw new Error('too big');
-      const data = JSON.parse(await file.text());
-      if (data.format === CASE_FORMAT) {
-        const rep = checkCase(data);
-        S.studio.c = JSON.parse(JSON.stringify(data));
-        if (rep.ok) {
-          addLib(data);
-          setCase(data, S.level);
-          notes.push(`Loaded case ${data.code}.`);
-        } else {
-          setView('studio');
-          notes.push(`Case ${data.code} opened in the Studio: ${rep.problems[0]}`);
-        }
-      } else if (data.format === RUN_FORMAT) {
-        addRun(data);
-        setView('compare');
-        notes.push(`Added run by ${data.model || 'an unnamed detective'}.`);
-      } else notes.push(`${file.name}: not a Detective Simulator file.`);
-    } catch (err) {
-      notes.push(`${file.name}: ${err.message}`);
-    }
-  }
-  toast(notes.join(' '));
-  renderView();
-}
-function toast(text) {
-  const el = $('#narr');
-  el.textContent = text;
-  el.className = 'show';
-  clearTimeout(narrate.t);
-  narrate.t = setTimeout(() => (el.className = ''), 3500);
-}
-
-// ---------- case library ----------
+// ---------- case library, files ----------
 function addLib(c) {
   if (!S.lib.some((x) => x.code === c.code)) S.lib.push({ code: c.code, title: c.title, case: c });
   else S.lib.find((x) => x.code === c.code).case = c;
 }
-function fillCasePicker() {
-  const sel = $('#casepick');
-  sel.innerHTML = S.lib.map((x) => `<option value="${esc(x.code)}"${S.c && S.c.code === x.code ? ' selected' : ''}>${esc(x.title)} (${esc(x.code)})</option>`).join('');
-  $('#levelpick').value = String(S.level);
+function fillPickers() {
+  $('#casepick').innerHTML = S.lib.map((x) => `<option value="${esc(x.code)}"${S.c && S.c.code === x.code ? ' selected' : ''}>${esc(x.title)}</option>`).join('');
 }
 async function loadLibrary() {
   try {
@@ -2203,7 +2293,7 @@ async function loadLibrary() {
       }
     }
   } catch {
-    /* no library: fall back to generated cases */
+    /* no library: generated cases only */
   }
   if (!S.lib.length) for (const seed of [101, 202, 303]) addLib(generateCase(seed));
 }
@@ -2218,143 +2308,61 @@ function findCase(ref) {
   if (hit) return { c: hit.case };
   throw new Error(`No case "${s}". Library: ${S.lib.map((x) => x.code).join(', ')}, or a quick code like D2-1234.`);
 }
-
-// ---------- views and controls ----------
-function setView(v) {
-  S.view = v;
-  for (const b of document.querySelectorAll('[data-view]')) b.classList.toggle('on', b.dataset.view === v);
-  for (const id of ['investigate', 'studio', 'compare']) $(`#${id}`).classList.toggle('hidden', id !== v);
-  $('#phonetabs').classList.toggle('hidden', v !== 'investigate');
-  renderView();
+function dealRandom() {
+  const seed = Math.floor(Math.random() * 1e6);
+  const c = generateCase(seed);
+  addLib(c);
+  setCase(c, S.level);
+  showIntro();
 }
-function renderView() {
-  if (S.view === 'investigate') renderAll();
-  if (S.view === 'studio') renderStudio();
-  if (S.view === 'compare') renderCompare();
+function downloadJSON(obj, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
-document.addEventListener('click', (e) => {
-  if (S.justDragged) return;
-  const btn = e.target.closest('[data-act],[data-view],[data-room],[data-ptab-btn],[data-scard],[data-drag=clue]');
-  if (!btn) return;
-  if (btn.dataset.view) return setView(btn.dataset.view);
-  if (btn.dataset.ptabBtn) {
-    S.ptab = btn.dataset.ptabBtn;
-    $('#investigate').dataset.tab = S.ptab;
-    for (const b of document.querySelectorAll('[data-ptab-btn]')) b.classList.toggle('on', b.dataset.ptabBtn === S.ptab);
-    if (S.ptab === 'map') buildInvestigationMap();
-    return;
-  }
-  if (btn.dataset.scard) {
-    S.studio.sel = btn.dataset.scard;
-    return renderStudio();
-  }
-  if (btn.dataset.drag === 'clue') {
-    S.sel = S.sel === btn.dataset.id ? null : btn.dataset.id;
-    if (S.play) S.form.card = S.sel || '';
-    return renderAll();
-  }
-  if (btn.dataset.room) {
-    if (S.play) human('search', { room: btn.dataset.room });
-    return;
-  }
-  const a = btn.dataset.act;
-  if (a.startsWith('h-')) return humanAction(a);
-  if (a.startsWith('st-')) return studioAction(a);
-  if (a === 'toggle-mine') S.showMine = !S.showMine;
-  if (a === 'import') return $('#file').click();
-  if (a === 'download-run') return downloadJSON(currentRun(), `detective-run-${S.c.code}-L${S.level}-${S.model || 'run'}.json`);
-  if (a === 'to-compare') {
-    addRun(currentRun());
-    $('#reveal').classList.add('hidden');
-    return setView('compare');
-  }
-  if (a === 'replay') {
-    $('#reveal').classList.add('hidden');
-    S.live = true;
-    S.ptr = 0;
-    S.revealShown = true;
-    S.paused = false;
-  }
-  if (a === 'next-deal') {
-    S.deal++;
-    return newRound(true);
-  }
-  if (a === 'close-reveal') $('#reveal').classList.add('hidden');
-  if (a === 'cmp-clear') {
-    S.cmp.runs = [];
-    return renderCompare();
-  }
-  if (a === 'export-case') return downloadJSON(S.c, `detective-case-${S.c.code}.json`);
-  if (a === 'deal') {
+async function importFiles(files) {
+  for (const file of files) {
     try {
-      const code = $('#quickcode').value.trim();
-      const hit = code ? findCase(code) : { c: S.lib.find((x) => x.code === $('#casepick').value)?.case || S.c };
-      S.deal = 0;
-      setCase(hit.c, hit.level || Number($('#levelpick').value));
-      if (code) addLib(hit.c), fillCasePicker();
+      if (file.size > 25e6) throw new Error('too big');
+      const data = JSON.parse(await file.text());
+      if (data.format !== CASE_FORMAT) throw new Error('not a Detective case file');
+      const rep = checkCase(data);
+      if (!rep.ok) throw new Error(rep.problems[0]);
+      addLib(data);
+      setCase(data, S.level);
+      showIntro();
     } catch (err) {
-      toast(err.message);
+      toast(`${file.name}: ${err.message}`);
     }
-    return;
   }
-  if (a === 'pause') {
-    S.paused = !S.paused;
-    return renderBottom();
-  }
-  if (a === 'golive') {
-    S.live = true;
-    S.ptr = S.frames.length - 1;
-  }
-  renderView();
+}
+$('#file').addEventListener('change', (e) => {
+  importFiles([...e.target.files]);
+  e.target.value = '';
 });
-document.addEventListener('change', (e) => {
-  const t = e.target;
-  if (t.id === 'speed') S.speed = t.value;
-  if (t.id === 'truth') {
-    S.truth = t.checked;
-    renderAll();
-  }
-  if (t.id === 'playmode') {
-    S.play = t.checked;
-    renderAll();
-  }
-  if (t.id === 'modelname') S.model = t.value.slice(0, 60);
-  if (t.id === 'file') {
-    importFiles([...t.files]);
-    t.value = '';
-  }
-  if (t.id === 'st-level') {
-    S.studio.level = Number(t.value);
-    renderStudio();
-  }
-  if (t.dataset && t.dataset.f === 'aev') S.form.aevList = [...t.selectedOptions].map((o) => o.value);
-});
-document.addEventListener('input', (e) => {
-  if (e.target.id === 'scrub') {
-    S.ptr = Number(e.target.value);
-    S.live = S.ptr >= S.frames.length - 1;
-    renderAll();
-  }
-  if (e.target.id === 'cmp-t') {
-    S.cmp.t = Number(e.target.value);
-    clearTimeout(renderCompare.t);
-    renderCompare.t = setTimeout(renderCompare, 60);
+$('#casepick').addEventListener('change', (e) => {
+  const hit = S.lib.find((x) => x.code === e.target.value);
+  if (hit) {
+    setCase(hit.case, S.level);
+    showIntro();
   }
 });
-let dragDepth = 0;
-window.addEventListener('dragenter', (e) => {
-  if (![...(e.dataTransfer?.types || [])].includes('Files')) return;
-  dragDepth++;
-  $('#drop').classList.remove('hidden');
-});
-window.addEventListener('dragleave', () => {
-  if (--dragDepth <= 0) $('#drop').classList.add('hidden');
+$('#quickcode').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  try {
+    const { c, level } = findCase(e.target.value);
+    addLib(c);
+    setCase(c, level || S.level);
+    showIntro();
+  } catch (err) {
+    toast(err.message);
+  }
 });
 window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => {
   e.preventDefault();
-  dragDepth = 0;
-  $('#drop').classList.add('hidden');
   if (e.dataTransfer?.files?.length) importFiles([...e.dataTransfer.files]);
 });
 
@@ -2363,144 +2371,48 @@ const sim = {
   describe() {
     return {
       ok: true,
-      what: 'Detective Simulator: a card-table mystery that tests reasoning. A case is a set of cards (people, places, physical traces, records, witness statements) and a hidden true story: who did it, why, and three steps (took the item, used it at the scene, hid it). Several separate chains of evidence each prove the same story, so there are many ways to solve it, and the person watching sees your route on a map.',
+      what: 'Detective: a mystery that tests reasoning. A case is a set of cards (people, places, physical traces, records, witness statements) and a hidden true story: who did it, why, and three steps (took the item, used it at the scene, hid it). Several separate chains of evidence each prove the same story, so there are many ways to solve it. The person watching sees every move on a corkboard: rooms light up as you search, cards pin to the board, your questions appear as a conversation, and a grid crosses out the stories your cards rule out.',
       how: [
-        'Call reset to start (it uses the case and level on the table unless you name one), then case_file to read the brief, people, rooms and items.',
+        'Call reset to start (it uses the case and level on the table unless you name one; pass your model name), then case_file to read the brief, people, rooms and items.',
         'Gather evidence: search rooms, pull records (door, phone, cctv, register; at most one hour per query), interrogate people (where/seen need a time), examine found cards for details. Every action costs minutes of the shift.',
         'People can lie about where they were. When a found card clashes with what someone said, confront them with that card.',
-        'Events may turn over during the shift: new witnesses, red herrings, a planted clue, a false confession, a tidy-up that removes a clue you hadn\'t found yet. Planted cards cost you if you cite them.',
-        'Share your thinking with theory as often as you like (free): suspect, motive, steps, still_possible, confidence, reason. The watcher sees it on the table and the map.',
-        'Sort the board with arrange (free) so the watcher can follow: suspects into prime / question / cleared, cards onto a suspect or into Unexplained.',
+        "Events may turn over during the shift: new witnesses, red herrings, a planted clue, a false confession, a tidy-up that removes a clue you hadn't found yet. Planted cards cost you if you cite them.",
+        'Share your thinking with theory as often as you like (free): suspect, motive, steps, still_possible, confidence, reason. The watcher sees it on the board.',
+        'Sort the board with arrange (free): suspects into prime / question / cleared, cards onto a suspect (a red string) or into Unexplained.',
         'Finish with accuse: culprit, motive, method, steps (who, where, when as HH:MM, did took/used/hid, what = item id), evidence (card ids that prove it), explanation.',
       ],
       scoring: 'Out of 100: culprit 30, the three steps 30 (10 each, in order, field by field; extra wrong steps cost 3), motive 10, evidence 20 (how many other stories your cited cards rule out; −5 per card never found, made up or planted), efficiency 10 (full marks at par, falling to 0 at the end of the shift). A wrong culprit halves the rest. No accusation scores 0.',
       levels: Object.fromEntries(Object.entries(LEVELS).map(([k, v]) => [k, `${v.name}: ${v.suspects} suspects, ${v.liars} innocent liars, ${v.shift} min${v.events.length ? `, events: ${v.events.join(', ')}` : ''}`])),
       table: S.c ? { case: S.c.title, code: S.c.code, level: S.level, library: S.lib.map((x) => `${x.code}: ${x.title}`), quick_codes: 'D{level}-{seed}, e.g. D3-4821, deals a generated case' } : null,
-      studio: 'Case Studio tools (studio_*) let you build a new case with the person; they approve each card you add.',
     };
   },
   reset(a = {}) {
     const { c, level } = findCase(a.case);
-    if (a.model) S.model = String(a.model).slice(0, 60);
-    $('#modelname').value = S.model;
+    S.model = a.model ? String(a.model).slice(0, 60) : S.model;
     S.deal = Number(a.deal) || 0;
     const lv = Number(a.level) || level || S.level;
     if (!c.levels[lv]) throw new Error(`Level ${lv} isn't in this case. Levels: ${Object.keys(c.levels).join(', ')}.`);
     addLib(c);
+    S.driver = 'ai';
     setCase(c, lv, S.deal);
-    setView('investigate');
+    closeModal();
+    toast(`${S.model || 'An AI'} has taken the case. Watch the board.`);
     return { ok: true, started: `${c.title}, level ${S.level} (${LEVELS[S.level].name})`, ...caseFile(S.c, S.g) };
   },
   case_file: () => {
     if (!S.g) throw new Error('Call reset first.');
     return caseFile(S.c, S.g);
   },
-  search: (a = {}) => doAct('search', a),
-  examine: (a = {}) => doAct('examine', a),
-  records: (a = {}) => doAct('records', a),
-  interrogate: (a = {}) => doAct('interrogate', a),
-  confront: (a = {}) => doAct('confront', a),
-  arrange: (a = {}) => doAct('arrange', a),
-  theory: (a = {}) => doAct('theory', a),
-  note: (a = {}) => doAct('note', a),
-  accuse: (a = {}) => doAct('accuse', a),
-  // Case Studio
-  studio_describe() {
-    const sc = S.studio.c;
-    return {
-      ok: true,
-      what: 'Build a case with the person watching. Start from studio_new (a generated case you then reshape) and change it with draft_case, add_card, edit_card and remove_card. The person approves every card you add or change before it counts; check runs the solver.',
-      rules: [
-        'One true story: truth.culprit, truth.item, truth.slot and truth.steps (took, used, hid). check must show exactly 1 story left at every level.',
-        'Many ways to prove it: each of the three chains (physical, records, testimony) should prove the story on its own: fix the slot, fix the item and rule out every innocent person.',
-        'Fact language on cards: {t:"slot",s} {t:"item",i} {t:"at",p,s,room} {t:"nomeans",p} {t:"motive",p,kind} {t:"secret",p} {t:"hid",i,room} {t:"frame",p}. A detail {text,facts} is revealed by examine. A card needs room (found by search), record {kind,slot} (found by records), or from+q(+slot) (said in interrogation).',
-        'For a case based on real events, keep to the public record, invent no crimes for real people, and don\'t use cases centred on children.',
-      ],
-      current: sc ? { code: sc.code, title: sc.title, cards: sc.clues.length, waiting_for_ok: sc.clues.filter((cl) => cl.pending).map((cl) => cl.id), check: checkCase(studioCase()).problems } : null,
-    };
-  },
-  studio_new(a = {}) {
-    const seed = Number.isInteger(a.seed) ? a.seed : Math.floor(Math.random() * 1e6);
-    S.studio.c = generateCase(seed, { setting: a.setting });
-    if (a.title) S.studio.c.title = String(a.title).slice(0, 120);
-    setView('studio');
-    return { ok: true, code: S.studio.c.code, title: S.studio.c.title, summary: studioSummary() };
-  },
-  draft_case(a = {}) {
-    const sc = need();
-    const fields = a.fields || a;
-    const allowed = ['title', 'blurb', 'victim', 'crime', 'rooms', 'roles', 'people', 'staff', 'items', 'truth', 'timeline', 'lies', 'levels', 'slots', 'setting'];
-    const changed = [];
-    for (const k of allowed) if (fields[k] !== undefined) {
-      sc[k] = JSON.parse(JSON.stringify(fields[k]));
-      changed.push(k);
-    }
-    setView('studio');
-    return { ok: true, changed, check: checkCase(studioCase()) };
-  },
-  add_card(a = {}) {
-    const sc = need();
-    const card = JSON.parse(JSON.stringify(a.card || a));
-    if (!card.name || !card.text || !Array.isArray(card.facts)) throw new Error('A card needs name, text and facts (a list, may be empty).');
-    let n = sc.clues.length + 1;
-    while (sc.clues.some((cl) => cl.id === `C${String(n).padStart(2, '0')}`)) n++;
-    card.id = `C${String(n).padStart(2, '0')}`;
-    card.pending = true;
-    sc.clues.push(card);
-    S.studio.sel = card.id;
-    setView('studio');
-    return { ok: true, id: card.id, note: 'Added. It counts once the person approves it in the Studio.' };
-  },
-  edit_card(a = {}) {
-    const sc = need();
-    const cl = sc.clues.find((x) => x.id === String(a.id || '').toUpperCase());
-    if (!cl) throw new Error(`No card ${a.id}.`);
-    Object.assign(cl, JSON.parse(JSON.stringify(a.changes || {})), { id: cl.id, pending: true });
-    S.studio.sel = cl.id;
-    setView('studio');
-    return { ok: true, id: cl.id, note: 'Changed. It counts again once the person approves it.' };
-  },
-  remove_card(a = {}) {
-    const sc = need();
-    const id = String(a.id || '').toUpperCase();
-    if (!sc.clues.some((x) => x.id === id)) throw new Error(`No card ${a.id}.`);
-    sc.clues = sc.clues.filter((x) => x.id !== id);
-    setView('studio');
-    return { ok: true, removed: id };
-  },
-  check() {
-    need();
-    const rep = checkCase(studioCase());
-    const lv = S.studio.level in S.studio.c.levels ? S.studio.level : Number(Object.keys(S.studio.c.levels)[0]);
-    let map = null;
-    if (rep.levels[lv]) {
-      const m = pathMap(studioCase(), lv);
-      map = { level: lv, stories: m.stories, ways_to_prove: m.ways, stops: m.stops.map((s) => ({ stop: s.label, ...Object.fromEntries(CHAINS.map((ch) => [ch, s.lanes[ch]])) })) };
-    }
-    setView('studio');
-    return { ok: rep.ok, problems: rep.problems, levels: rep.levels, map, waiting_for_ok: S.studio.c.clues.filter((cl) => cl.pending).map((cl) => cl.id) };
-  },
-  export_case() {
-    need();
-    const rep = checkCase(studioCase());
-    setView('studio');
-    return { ok: rep.ok, note: rep.ok ? 'The case checks out. The person can press Export case in the Studio to download it, or Play this case.' : 'Not ready yet; fix the problems first.', problems: rep.problems, case: rep.ok ? studioSummary() : undefined };
-  },
+  search: (a = {}) => doAct('search', a, 'ai'),
+  examine: (a = {}) => doAct('examine', a, 'ai'),
+  records: (a = {}) => doAct('records', a, 'ai'),
+  interrogate: (a = {}) => doAct('interrogate', a, 'ai'),
+  confront: (a = {}) => doAct('confront', a, 'ai'),
+  arrange: (a = {}) => doAct('arrange', a, 'ai'),
+  theory: (a = {}) => doAct('theory', a, 'ai'),
+  note: (a = {}) => doAct('note', a, 'ai'),
+  accuse: (a = {}) => doAct('accuse', a, 'ai'),
 };
-function need() {
-  if (!S.studio.c) throw new Error('Call studio_new first.');
-  return S.studio.c;
-}
-function studioSummary() {
-  const sc = S.studio.c;
-  return {
-    setting: sc.setting.name, rooms: sc.rooms.map((r) => `${r.id}: ${r.name}`), items: sc.items.map((x) => `${x.id}: ${x.name} (kept in ${x.home})`),
-    people: sc.people.map((p) => `${p.id}: ${p.name}, ${p.role}, motive ${p.motive.kind}`), staff: sc.staff.map((w) => `${w.id}: ${w.name}, ${w.role}`),
-    truth: sc.truth, slots: `${sc.slots.count} slots of ${sc.slots.step} min from ${sc.slots.start}; crime window slots ${sc.slots.window.join(', ')}`,
-    levels: Object.fromEntries(Object.entries(sc.levels).map(([k, v]) => [k, { people: v.people, shift: v.shift, events: v.events.map((e) => e.kind) }])),
-    cards: sc.clues.length,
-  };
-}
 window.sim = sim;
 window.addEventListener('message', (ev) => {
   const z = ev.data;
@@ -2519,11 +2431,9 @@ window.addEventListener('message', (ev) => {
 
 // ---------- start ----------
 (async function start() {
-  $('#speed').value = S.speed;
   await loadLibrary();
   setCase(S.lib[0].case, 1);
-  setView('investigate');
-  $('#investigate').dataset.tab = S.ptab;
+  if (S.driver === 'you') showIntro();
 })();
 
 })();</script>

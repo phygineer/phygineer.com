@@ -2,79 +2,71 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Detective Simulator</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Detective</title>
 <style>/*CSS*/</style>
 </head>
-<body>
-<div id="top">
-  <h1>🕵 Detective <span>Simulator</span></h1>
-  <div class="tabs"><button data-view="investigate" class="on">Investigation</button><button data-view="studio">Case Studio</button><button data-view="compare">Compare</button></div>
-  <div class="tool-row">
-    <select id="casepick" title="Case on the table"></select>
-    <select id="levelpick" title="Difficulty"><option value="1">1 Rookie</option><option value="2">2 Detective</option><option value="3">3 Inspector</option><option value="4">4 Sherlock</option></select>
-    <input id="quickcode" placeholder="or code D2-1234" size="11" title="A quick case code: D{level}-{seed}">
-    <button class="primary" data-act="deal">Deal</button>
-    <button data-act="import" title="Import a case or run file (or drop it on the table)">⬆ Import</button>
-    <button data-act="export-case" title="Download this case as a file">⬇ Case</button>
-    <button data-act="download-run" title="Download this run for Compare">⬇ Run</button>
-  </div>
+<body data-tab="board">
+<header id="top">
+  <div class="brand"><span class="logo">🕵</span><div><b id="case-title">Detective</b><small id="case-sub">Loading the case files…</small></div></div>
   <div class="grow"></div>
-  <div class="tool-row">
-    <input id="modelname" placeholder="detective's name" size="12" title="Shown on the run file">
-    <label class="small"><input type="checkbox" id="playmode"> You play</label>
-    <label class="small"><input type="checkbox" id="truth"> Truth view</label>
-  </div>
+  <span id="driver" class="driver you"><i></i>You are the detective</span>
+  <button type="button" id="takeover" class="ghost" data-act="takeover" hidden>Play it yourself</button>
+  <select id="casepick" title="Case on the table" aria-label="Case"></select>
+  <button type="button" class="primary" data-act="newcase" title="Deal a brand new generated case">🎲 New case</button>
+  <details id="menu" class="menu">
+    <summary aria-label="More">⋯</summary>
+    <div class="menu-pop">
+      <label>Quick code <input id="quickcode" placeholder="D2-1234" size="9" title="D{level}-{seed}, then Enter"></label>
+      <button type="button" data-act="import">⬆ Import a case file</button>
+      <button type="button" data-act="export-case">⬇ Download this case</button>
+      <button type="button" data-act="export-run">⬇ Download this run</button>
+    </div>
+  </details>
+  <button type="button" class="fs-btn" data-phy-fullscreen data-phy-icon aria-label="Full screen"></button>
   <input type="file" id="file" accept=".json,application/json" multiple hidden>
-</div>
-<div id="app">
-  <div id="investigate" class="view" data-tab="suspects">
-    <div class="col">
-      <div class="panel" id="brief" data-ptab="suspects evidence places timeline map"></div>
-      <div class="panel" id="rooms" data-ptab="places"></div>
-      <div class="panel" id="deck" data-ptab="places"></div>
-      <div class="panel inspector hidden" id="inspector" data-ptab="suspects evidence places"></div>
-    </div>
-    <div class="col" id="table">
-      <div id="narr"></div>
-      <div class="panel" id="board" data-ptab="suspects"></div>
-      <div class="panel" id="evidence" data-ptab="evidence"></div>
-      <div class="panel" id="timeline" data-ptab="timeline"></div>
-    </div>
-    <div class="col">
-      <div class="panel" id="theory" data-ptab="suspects map"></div>
-      <div class="panel" id="map" data-ptab="map"><h3>🗺 The road to the answer</h3><div class="map"></div></div>
-      <div class="panel" id="feed" data-ptab="timeline"></div>
-    </div>
-    <div id="bottom">
-      <button id="pause" data-act="pause">⏸ Pause</button>
-      <select id="speed" title="Pace"><option value="slow">slow</option><option value="normal">normal</option><option value="fast">fast</option><option value="instant">instant</option></select>
-      <input type="range" id="scrub" min="0" max="0" value="0" title="Replay any step">
-      <span id="stepinfo" class="small muted"></span>
-      <span id="livepill" class="pill live" data-act="golive" style="cursor:pointer">LIVE</span>
-    </div>
-  </div>
-  <div id="studio" class="view hidden">
-    <div class="col">
-      <div class="panel" id="st-head"></div>
-      <div class="panel" id="st-cards"></div>
-    </div>
-    <div class="col">
-      <div class="panel" id="st-edit"></div>
-      <div class="panel" id="st-solver"></div>
-      <div class="panel" id="st-map"><h3>🗺 Every way to the answer</h3><div class="map"></div></div>
-      <div class="panel" id="st-people"></div>
-      <details class="panel"><summary>Advanced: edit the case outside the cards (JSON)</summary><textarea id="st-json-all" rows="14"></textarea><button data-act="st-apply-json">Apply</button></details>
-    </div>
-  </div>
-  <div id="compare" class="view hidden">
-    <div class="col"><div class="panel" id="cmp-runs"></div><div class="panel" id="cmp-lanes"></div></div>
-    <div class="col"><div class="panel" id="cmp-map"><h3>🗺 Routes</h3><div class="map"></div></div></div>
-  </div>
-</div>
-<div id="phonetabs"><button data-ptab-btn="suspects" class="on">Suspects</button><button data-ptab-btn="evidence">Evidence</button><button data-ptab-btn="places">Places</button><button data-ptab-btn="timeline">Timeline</button><button data-ptab-btn="map">Map</button></div>
-<div id="reveal" class="hidden"></div>
-<div id="drop" class="hidden">Drop a case or run file</div>
+</header>
+
+<main id="desk">
+  <section id="house" class="pane">
+    <h3>The house <small>click a room to search · 10 min</small></h3>
+    <div id="plan" class="plan"></div>
+    <h3>Records cabinet <small>one hour per pull · 10 min</small></h3>
+    <div id="rec-hours" class="seg"></div>
+    <div id="drawers" class="drawers"></div>
+  </section>
+
+  <section id="cork" class="pane cork">
+    <svg id="strings" class="strings" aria-hidden="true"></svg>
+    <div id="theory" class="theory" hidden></div>
+    <div class="cork-label">Suspects <small>tap to question · drag a card onto a face to tie it</small></div>
+    <div id="suspects" class="suspects"></div>
+    <div id="witnesses" class="witnesses"></div>
+    <div class="cork-label">Evidence</div>
+    <div id="notes" class="notes"></div>
+  </section>
+
+  <section id="side" class="pane">
+    <div id="watch" class="watch"></div>
+    <button type="button" id="accuse" class="accuse-btn" data-act="accuse">⚖️ Make an accusation</button>
+    <h3>Deduction</h3>
+    <div id="deduce" class="deduce"></div>
+    <h3>Casebook</h3>
+    <ol id="feed" class="feed"></ol>
+  </section>
+</main>
+
+<nav id="tabs" class="tabs">
+  <button type="button" data-tab="house">🏠 House</button>
+  <button type="button" data-tab="board" class="on">📌 Board</button>
+  <button type="button" data-tab="side">🧠 Deduce</button>
+</nav>
+
+<div id="room" class="drawer-room" hidden></div>
+<div id="modal" class="modal" hidden></div>
+<div id="banner" class="banner"></div>
+<div id="toast" class="toast" role="status"></div>
+<script src="/kit/phy.js"></script>
 <script>/*JS*/</script>
 </body>
 </html>

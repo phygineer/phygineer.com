@@ -693,6 +693,7 @@ export class FaceScene {
         mods,
       );
       this.dirty.shape = false;
+      this.shapeChanged = true;
       moved = true;
     }
     // expression easing, blinking, speech
@@ -752,6 +753,7 @@ export class FaceScene {
       this.skinGeo.computeVertexNormals();
       this.skinGeo.computeBoundingSphere();
       this.fitEyes(pos);
+      if (this.shapeChanged) this.followHead();
       this.placeMouthBag(pos);
       if (this.dirty.colors) this.updateColors();
       if (this.dirty.hair) this.rebuildHair();
@@ -1302,9 +1304,31 @@ export class FaceScene {
     return c;
   }
 
+  /**
+   * Age, sex and head shape move the head (a child's eyes sit far lower than a tall adult's).
+   * Keep it centre stage: shift the camera and its target by however far the head moved,
+   * so the person's own orbit and zoom are kept.
+   */
+  followHead() {
+    this.shapeChanged = false;
+    const hc = this.headCenter();
+    const prev = this.lastHead;
+    this.lastHead = hc.clone();
+    if (!prev) return;
+    const d = hc.clone().sub(prev);
+    if (d.lengthSq() < 1e-8) return;
+    this.camera.position.add(d);
+    this.controls.target.add(d);
+    if (this.camAnim) {
+      for (const k of ['fromP', 'fromT', 'toP', 'toT']) this.camAnim[k].add(d);
+    }
+    this.needsRender = true;
+  }
+
   applyCamera(animate) {
     const C = CAMERAS[this.p.camera];
     const hc = this.headCenter();
+    this.lastHead = hc.clone();
     const target = new THREE.Vector3(hc.x, hc.y + C.dy, hc.z);
     const pos = new THREE.Vector3(Math.sin(C.yaw) * Math.cos(C.pitch), Math.sin(C.pitch), Math.cos(C.yaw) * Math.cos(C.pitch)).multiplyScalar(C.dist).add(target);
     if (!animate) {

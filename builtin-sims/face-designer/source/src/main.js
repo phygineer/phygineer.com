@@ -696,6 +696,10 @@ async function main() {
   $('tool-orbit').addEventListener('click', () => setTool(false));
   $('tool-pan').addEventListener('click', () => setTool(true));
   $('tool-center').addEventListener('click', () => act({ type: 'recenter' }, 'human'));
+  $('tool-dice').addEventListener('click', () => act({ type: 'randomize' }, 'human'));
+  window.addEventListener('keydown', (e) => {
+    if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) act({ type: 'randomize' }, 'human');
+  });
   canvas.addEventListener('dblclick', () => act({ type: 'recenter' }, 'human'));
 
   // render loop

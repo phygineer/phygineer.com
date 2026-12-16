@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "intermediate",
   "equation": "pH = pKₐ + log₁₀([A⁻] / [HA])",
+  "key_idea": {
+    "plain": "pH tells you how much of an acid has handed over its proton.",
+    "explain": "A weak acid HA gives up its proton to become A⁻. The Henderson–Hasselbalch equation says the pH depends only on the ratio of the two: when they are equal, pH = pKₐ. That half-way point is where a buffer resists change best, and the steep jump in the titration curve marks the moment all the acid is used up."
+  },
   "sort_order": 2,
   "enabled": true
 }

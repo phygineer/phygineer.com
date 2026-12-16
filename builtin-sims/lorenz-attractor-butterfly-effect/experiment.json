@@ -9,6 +9,10 @@
   "status": "draft",
   "difficulty": "intermediate",
   "equation": "ẋ = σ(y−x), ẏ = x(ρ−z)−y, ż = xy−βz",
+  "key_idea": {
+    "plain": "Three simple rules for air flow give weather you can't predict far ahead.",
+    "explain": "Lorenz's equations model air heated from below, with x, y and z standing for the rolling motion and the temperature differences. They are fully determined, yet two starts that differ by a hair drift apart exponentially. That is the butterfly effect: the path stays on the same butterfly-shaped attractor, but where on it you end up becomes unpredictable."
+  },
   "sort_order": 0,
   "enabled": true
 }

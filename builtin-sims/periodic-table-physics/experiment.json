@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "foundational",
   "equation": "E_n = −13.6 eV · Z_eff² / n²,   2n² electrons per shell",
+  "key_idea": {
+    "plain": "Electrons sit in shells, and the outer shell decides how an element behaves.",
+    "explain": "The energy of shell n is like hydrogen's −13.6 eV/n², but the inner electrons shield part of the nucleus, so the outer ones feel a smaller effective charge Z_eff. Shell n holds up to 2n² electrons. Elements with the same number of outer electrons fall in the same column and react alike."
+  },
   "sort_order": 6,
   "enabled": true
 }

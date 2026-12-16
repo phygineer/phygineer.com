@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "intermediate",
   "equation": "P(y) = |ψ₁(y) + e^(iΔφ)ψ₂(y)|²  vs.  |ψ₁|² + |ψ₂|²",
+  "key_idea": {
+    "plain": "A single particle goes through both slits and interferes with itself.",
+    "explain": "Each slit contributes a wave ψ. Quantum mechanics adds the waves first and squares the result, giving bright and dark fringes. If you check which slit each particle took, you add the squared waves instead, |ψ₁|² + |ψ₂|², and the fringes vanish. The phase Δφ slides the pattern sideways."
+  },
   "sort_order": 5,
   "enabled": true
 }

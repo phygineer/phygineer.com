@@ -8,7 +8,11 @@
   "icon": "network",
   "status": "active",
   "difficulty": "foundational",
-  "equation": "IPv4/CIDR · 2^(32−n) − 2 hosts · IPv6 · URL",
+  "equation": "hosts = 2^(32−n) − 2",
+  "key_idea": {
+    "plain": "A /n network leaves 32 − n bits for the devices on it.",
+    "explain": "An IPv4 address has 32 bits. The /n prefix fixes the first n for the network, and the rest number the hosts: 2^(32−n) addresses, minus 2 reserved for the network itself and broadcast. So a /24 has 254 usable addresses and a /30 has just 2."
+  },
   "sort_order": 6,
   "enabled": true
 }

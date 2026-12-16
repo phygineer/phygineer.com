@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "intermediate",
   "equation": "∂u/∂t = D_u∇²u − uv² + F(1−u),   ∂v/∂t = D_v∇²v + uv² − (F+k)v",
+  "key_idea": {
+    "plain": "Two chemicals that feed and eat each other paint spots and stripes.",
+    "explain": "u is a food chemical that is fed in from outside (F); v is a catalyst that eats u to make more of itself (the uv² term) and slowly decays (F+k). Both spread out at different speeds (D_u and D_v). Because the catalyst spreads more slowly than its food, small bumps grow into spots, worms and stripes instead of smoothing away. Turing proposed this kind of mechanism for animal skin patterns."
+  },
   "sort_order": 2,
   "enabled": true
 }

@@ -8,7 +8,11 @@
   "icon": "key",
   "status": "active",
   "difficulty": "foundational",
-  "equation": "H = L · log₂(N) bits · UUID v4 · v7",
+  "equation": "H = L · log₂(N) bits",
+  "key_idea": {
+    "plain": "A password's strength is how many guesses it would take, in bits.",
+    "explain": "A password of length L drawn from N possible characters has N^L combinations. Its entropy H = L · log₂(N) bits says how many yes/no questions it would take to guess. Each extra bit doubles the work, and around 80 bits or more is out of reach of brute force."
+  },
   "sort_order": 13,
   "enabled": true
 }

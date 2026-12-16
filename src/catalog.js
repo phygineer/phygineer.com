@@ -27,6 +27,12 @@ function requireText(value, where, { optional = false } = {}) {
   return value.trim() || null;
 }
 
+function optionalKeyIdea(value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) throw new Error('key_idea must be { plain, explain }');
+  return { plain: requireText(value.plain, 'key_idea.plain'), explain: requireText(value.explain, 'key_idea.explain', { optional: true }) };
+}
+
 function optionalInt(value, where, fallback = 0) {
   if (value === undefined || value === null) return fallback;
   if (!Number.isInteger(value)) throw new Error(`${where} must be an integer`);
@@ -89,6 +95,7 @@ export function parseExperiment(raw, slug, categorySlugs) {
     status,
     difficulty,
     equation: requireText(data.equation, 'equation', { optional: true }),
+    key_idea: optionalKeyIdea(data.key_idea),
     sort_order: optionalInt(data.sort_order, 'sort_order'),
     enabled: optionalBool(data.enabled, 'enabled'),
   };
@@ -170,7 +177,7 @@ export function createCatalogRepository(catalog = loadCatalog()) {
       const filtered = experiments.filter(
         (e) =>
           (!category || e.category_slug === category) &&
-          matches(needle, e.name, e.title, e.summary, e.equation, e.slug) &&
+          matches(needle, e.name, e.title, e.summary, e.equation, e.key_idea?.plain, e.slug) &&
           (!status || status === 'all' || e.status === status) &&
           (!difficulty || difficulty === 'all' || e.difficulty === difficulty),
       );

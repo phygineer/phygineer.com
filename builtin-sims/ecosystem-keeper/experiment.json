@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "intermediate",
   "equation": "Ṙ = rR(1 − R/K) − cRH/(R + h)",
+  "key_idea": {
+    "plain": "Rabbits grow until food runs short; foxes eat them, but only so fast.",
+    "explain": "R is the prey. It grows at rate r and levels off at the carrying capacity K. Predators H eat prey, but each predator can only handle so many (the R + h at the bottom), so eating levels off when prey are plentiful. Balance the numbers and the ecosystem settles; push too hard and it swings into boom and bust."
+  },
   "sort_order": 4,
   "enabled": true
 }

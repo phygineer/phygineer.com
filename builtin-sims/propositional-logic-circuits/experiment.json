@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "foundational",
   "equation": "(P → Q) ≡ (¬P ∨ Q),   valid ⇔ no row with all premises T and conclusion F",
+  "key_idea": {
+    "plain": "'If P then Q' is only false when P is true and Q is false.",
+    "explain": "An implication P → Q means the same as 'not P, or Q'. An argument is valid when no row of the truth table makes all the premises true and the conclusion false. The simulator checks every row, the same way a digital circuit checks every input combination."
+  },
   "sort_order": 2,
   "enabled": true
 }

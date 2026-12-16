@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "foundational",
   "equation": "zₙ₊₁ = zₙ² + c,   escape when |zₙ| > 2",
+  "key_idea": {
+    "plain": "Square a number, add c, repeat: does it stay small or fly off?",
+    "explain": "Start at z = 0 and keep applying z → z² + c for a complex number c. If z ever gets farther than 2 from the origin it is sure to escape to infinity. The Mandelbrot set is every c that never escapes, and colouring the outside by how fast it escapes draws the endless fractal edge."
+  },
   "sort_order": 2,
   "enabled": true
 }

@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "intermediate",
   "equation": "V = IR,   1/Rₚ = Σ1/R,   P = I²R",
+  "key_idea": {
+    "plain": "Voltage pushes, resistance resists, and current is the result.",
+    "explain": "Ohm's law V = IR links the push (volts), the flow (amps) and the opposition (ohms). Resistors in a row add up; resistors side by side give the current more paths, so their combined resistance is smaller than any one of them. P = I²R is the power each part turns into heat or light."
+  },
   "sort_order": 2,
   "enabled": true
 }

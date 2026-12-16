@@ -8,7 +8,7 @@
   "icon": "clock",
   "status": "active",
   "difficulty": "foundational",
-  "equation": "* * * * *  (min · hour · dom · mon · dow)",
+  "equation": null,
   "sort_order": 5,
   "enabled": true
 }

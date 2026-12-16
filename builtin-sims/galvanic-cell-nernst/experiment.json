@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "foundational",
   "equation": "E_cell = E°_cell − (RT / nF) ln Q",
+  "key_idea": {
+    "plain": "A battery's voltage falls as its chemicals get used up.",
+    "explain": "E°_cell is the voltage with everything at standard strength. Q compares how much product has built up to how much reactant is left. As the reaction runs, Q grows, the log term grows, and the voltage drops; at equilibrium it reaches zero and the battery is flat. n is the electrons moved per reaction and F is Faraday's constant."
+  },
   "sort_order": 3,
   "enabled": true
 }

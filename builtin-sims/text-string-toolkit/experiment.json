@@ -8,7 +8,7 @@
   "icon": "terminal",
   "status": "active",
   "difficulty": "foundational",
-  "equation": "camelCase ↔ snake_case ↔ kebab-case",
+  "equation": null,
   "sort_order": 2,
   "enabled": true
 }

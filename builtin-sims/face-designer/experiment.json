@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "advanced",
   "equation": "observe() → act(a) → (obs′, reward, done)",
+  "key_idea": {
+    "plain": "An AI looks at the face, makes a change, then sees how it did.",
+    "explain": "This is the loop every reinforcement-learning agent runs. It observes the current state, picks an action a, and gets back the new state obs′, a reward saying how good the change was, and whether the task is done. Repeat, and the agent learns which actions lead to higher rewards."
+  },
   "sort_order": 1,
   "enabled": true
 }

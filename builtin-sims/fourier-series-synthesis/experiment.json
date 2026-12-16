@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "intermediate",
   "equation": "f(t) ≈ a₀ + Σₙ₌₁ᴺ (aₙ cos nωt + bₙ sin nωt)",
+  "key_idea": {
+    "plain": "Any repeating wave can be built by adding up simple sine waves.",
+    "explain": "A Fourier series writes a periodic signal as an average a₀ plus cosines and sines at whole-number multiples of the basic frequency ω. The coefficients aₙ and bₙ say how much of each harmonic to add. A few terms give a rough shape; more terms sharpen it, which is how sound synthesis and JPEG compression work."
+  },
   "sort_order": 1,
   "enabled": true
 }

@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "intermediate",
   "equation": "W_cubic(t) = C·(t − K)³ + W_max,   K = ∛(W_max(1−β)/C),   Reno: +1 per RTT, ÷2 on loss",
+  "key_idea": {
+    "plain": "Send faster until something is lost, then back off.",
+    "explain": "TCP keeps a window W of data in flight. Reno adds one packet per round trip and halves the window when a packet is lost, which gives a sawtooth. CUBIC grows along a cubic curve: it climbs fast after a loss, slows down near the old maximum W_max, then probes upward again. That suits fast, long links."
+  },
   "sort_order": 4,
   "enabled": true
 }

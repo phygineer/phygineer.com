@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "foundational",
   "equation": "P(H|E) = P(E|H)·P(H) / [P(E|H)·P(H) + P(E|¬H)·P(¬H)],   posterior odds = prior odds × LR",
+  "key_idea": {
+    "plain": "Evidence should shift your belief in proportion to how strongly it points.",
+    "explain": "Bayes' rule turns a prior belief P(H) into a posterior P(H|E) after seeing evidence E. What matters is the likelihood ratio: how much more likely the evidence is if H is true than if it is false. Odds form makes this simple: new odds = old odds × likelihood ratio. Strong priors need strong evidence to move."
+  },
   "sort_order": 3,
   "enabled": true
 }

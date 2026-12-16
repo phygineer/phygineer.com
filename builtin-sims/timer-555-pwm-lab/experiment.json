@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "foundational",
   "equation": "t_high = 0.693·(R₁ + R₂)·C,   t_low = 0.693·R₂·C,   f = 1.44 / ((R₁ + 2R₂)·C)",
+  "key_idea": {
+    "plain": "Two resistors and a capacitor set how fast a 555 chip blinks.",
+    "explain": "The 555 charges the capacitor through R₁ and R₂ (the high time) and empties it through R₂ only (the low time). The 0.693 is ln 2, which comes from charging between ⅓ and ⅔ of the supply. The ratio of high time to the whole cycle is the duty cycle, which is how PWM dims an LED or slows a motor."
+  },
   "sort_order": 4,
   "enabled": true
 }

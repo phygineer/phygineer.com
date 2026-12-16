@@ -87,7 +87,7 @@ function renderExperiments(items, pagination) {
         </div>
         <h3>${escapeHtml(exp.title)}</h3>
         <p class="exp-summary">${escapeHtml(exp.summary ?? '')}</p>
-        ${exp.equation ? `<code class="exp-eq mono">${escapeHtml(exp.equation)}</code>` : ''}
+        ${exp.key_idea ? `<p class="exp-idea"><span class="ki-i" aria-hidden="true">i</span>${escapeHtml(exp.key_idea.plain)}</p>` : ''}
       </a>
     `,
     )

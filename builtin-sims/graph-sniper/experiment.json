@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "intermediate",
   "equation": "y = a(x − h)² + k",
+  "key_idea": {
+    "plain": "A parabola is the shape y = x², moved and stretched.",
+    "explain": "This is vertex form: (h, k) is the turning point of the curve, and a sets how steep it is and whether it opens up (a > 0) or down (a < 0). Change h to slide the curve sideways and k to slide it up and down. Reading those three numbers off a graph is the whole trick of the game."
+  },
   "sort_order": 7,
   "enabled": true
 }

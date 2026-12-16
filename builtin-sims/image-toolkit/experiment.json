@@ -8,7 +8,7 @@
   "icon": "eye",
   "status": "active",
   "difficulty": "foundational",
-  "equation": "resize · crop · compress · JPG ⇄ PNG ⇄ WebP",
+  "equation": null,
   "sort_order": 8,
   "enabled": true
 }

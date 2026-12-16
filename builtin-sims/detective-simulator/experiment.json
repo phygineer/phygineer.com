@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "advanced",
   "equation": "evidence → rule out stories → one true story",
+  "key_idea": {
+    "plain": "Each clue rules out some stories, until only one is left.",
+    "explain": "A story is a suspect, a time and a weapon. Every card you find crosses some of those combinations out: a CCTV still might place someone elsewhere at 21:00, a stopped clock might fix the time. The deduction grid shows what's still possible. When one story survives, that's the answer you can prove."
+  },
   "sort_order": 3,
   "enabled": true
 }

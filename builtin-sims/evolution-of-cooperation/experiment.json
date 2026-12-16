@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "intermediate",
   "equation": "T > R > P > S,  2R > T + S,  TFT stable vs ALLD if w ≥ (T−R)/(T−P)",
+  "key_idea": {
+    "plain": "Being nice pays off when you'll meet the same player again.",
+    "explain": "In the prisoner's dilemma, the temptation to cheat T beats the reward for both cooperating R, which beats punishment P, which beats the sucker's payoff S. Cheating wins a single game. But if the chance w of meeting again is high enough, tit-for-tat (cooperate, then copy the other player) can't be beaten by always cheating."
+  },
   "sort_order": 1,
   "enabled": true
 }

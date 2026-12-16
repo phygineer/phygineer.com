@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "advanced",
   "equation": "L = T − V; RK4 on (θ₁, θ₂, ω₁, ω₂)",
+  "key_idea": {
+    "plain": "Two linked pendulums swing in a way you can't predict for long.",
+    "explain": "The motion comes from the Lagrangian L, kinetic minus potential energy, which gives equations for both angles θ and speeds ω. They are solved step by step with the RK4 method. Tiny differences in where you start grow fast, so two double pendulums let go almost together soon swing completely differently. That is chaos."
+  },
   "sort_order": 1,
   "enabled": true
 }

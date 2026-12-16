@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "intermediate",
   "equation": "c ≡ p + k (mod 26)",
+  "key_idea": {
+    "plain": "Shift every letter by the same secret number.",
+    "explain": "In a Caesar cipher each plain letter p becomes c = p + k, wrapping around after Z (that is the mod 26). The key k is the secret. Since there are only 25 useful keys, you can crack one by trying them all, or by noticing which cipher letter appears most often: in English it is usually E."
+  },
   "sort_order": 6,
   "enabled": true
 }

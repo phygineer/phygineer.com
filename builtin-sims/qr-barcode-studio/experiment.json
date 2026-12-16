@@ -8,7 +8,7 @@
   "icon": "wrench",
   "status": "active",
   "difficulty": "foundational",
-  "equation": "QR · ECC L/M/Q/H · EAN-13 · Code 128",
+  "equation": null,
   "sort_order": 10,
   "enabled": true
 }

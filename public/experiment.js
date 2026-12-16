@@ -136,9 +136,10 @@ async function loadExperiment() {
       <div class="exp-meta-row mono">
         <span class="pill pill-${escapeHtml(exp.status)}">${escapeHtml(exp.status)}</span>
         <span class="pill">${escapeHtml(exp.difficulty)}</span>
-        ${exp.equation ? `<code class="exp-eq">${escapeHtml(exp.equation)}</code>` : ''}
+        ${renderKeyIdea(exp)}
       </div>
     `;
+    wireKeyIdea(detailEl);
 
     const mount = EXPERIMENT_MODULES[exp.slug];
     if (mount) {
@@ -165,6 +166,55 @@ async function loadExperiment() {
   } catch {
     detailEl.innerHTML = '<p class="empty-state mono">Unable to load experiment details.</p>';
   }
+}
+
+/** The ⓘ Key idea chip: a plain-English line, the formula and a short explanation in a popover. */
+function renderKeyIdea(exp) {
+  const idea = exp.key_idea;
+  if (!idea && !exp.equation) return '';
+  return `
+    <span class="ki">
+      <button type="button" class="ki-chip" aria-expanded="false" aria-controls="ki-pop">
+        <span class="ki-i" aria-hidden="true">i</span><span class="ki-label">Key idea</span>
+      </button>
+      <div class="ki-pop" id="ki-pop" role="dialog" aria-label="Key idea" hidden>
+        <div class="ki-head">
+          <span class="ki-kicker mono"><span class="ki-dot"></span>Key idea</span>
+          <button type="button" class="ki-x" aria-label="Close">✕</button>
+        </div>
+        ${idea ? `<p class="ki-plain">${escapeHtml(idea.plain)}</p>` : ''}
+        ${exp.equation ? `<code class="ki-eq mono">${escapeHtml(exp.equation)}</code>` : ''}
+        ${idea?.explain ? `<p class="ki-explain">${escapeHtml(idea.explain)}</p>` : ''}
+      </div>
+    </span>`;
+}
+
+function wireKeyIdea(root) {
+  const chip = root.querySelector('.ki-chip');
+  const pop = root.querySelector('.ki-pop');
+  if (!chip || !pop) return;
+  const set = (open) => {
+    pop.hidden = !open;
+    chip.setAttribute('aria-expanded', String(open));
+  };
+  chip.addEventListener('click', (e) => {
+    e.stopPropagation();
+    set(pop.hidden);
+  });
+  pop.querySelector('.ki-x').addEventListener('click', () => {
+    set(false);
+    chip.focus();
+  });
+  pop.addEventListener('click', (e) => e.stopPropagation());
+  document.addEventListener('click', () => set(false));
+  // The sim lives in an iframe: clicks there never reach this document, but the page loses focus.
+  window.addEventListener('blur', () => set(false));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !pop.hidden) {
+      set(false);
+      chip.focus();
+    }
+  });
 }
 
 refreshHealth();

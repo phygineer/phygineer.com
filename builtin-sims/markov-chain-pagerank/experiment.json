@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "foundational",
   "equation": "πₜ₊₁ = πₜ·G,   PR(u) = (1−d)/N + d Σ PR(v)/L(v)",
+  "key_idea": {
+    "plain": "A page matters if pages that matter link to it.",
+    "explain": "Imagine a surfer clicking random links. PageRank is the share of time they spend on each page in the long run. With chance d they follow a link from v, which splits its rank over its L(v) outgoing links. Otherwise they jump to a random page, the (1 − d)/N part, which keeps the surfer from getting stuck."
+  },
   "sort_order": 3,
   "enabled": true
 }

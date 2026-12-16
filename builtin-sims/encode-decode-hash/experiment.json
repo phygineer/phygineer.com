@@ -8,7 +8,7 @@
   "icon": "hash",
   "status": "active",
   "difficulty": "foundational",
-  "equation": "Base64 · URL · JWT · SHA-256 · HMAC",
+  "equation": null,
   "sort_order": 3,
   "enabled": true
 }

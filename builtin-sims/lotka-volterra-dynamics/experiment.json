@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "foundational",
   "equation": "dx/dt = αx(1 − x/K) − βxy,  dy/dt = δxy − γy",
+  "key_idea": {
+    "plain": "More prey feeds more predators, until the predators eat the prey away.",
+    "explain": "x is the prey and y the predator. Prey grow on their own (αx) up to what the land can hold (K), and are eaten whenever the two meet (βxy). Predators grow only by eating (δxy) and die off otherwise (γy). The two populations chase each other in cycles: prey boom, predators follow, prey crash, predators starve, and it starts again."
+  },
   "sort_order": 1,
   "enabled": true
 }

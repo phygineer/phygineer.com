@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "foundational",
   "equation": "EMI = P·r·(1+r)ⁿ / ((1+r)ⁿ − 1)",
+  "key_idea": {
+    "plain": "A loan's monthly payment covers the interest, plus a slice of what you owe.",
+    "explain": "P is the amount borrowed, r the monthly interest rate and n the number of months. The EMI formula finds the one fixed payment that pays off exactly P plus interest by the end. Early payments are mostly interest; later ones mostly pay down the loan."
+  },
   "sort_order": 11,
   "enabled": true
 }

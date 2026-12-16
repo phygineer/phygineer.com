@@ -8,7 +8,7 @@
   "icon": "database",
   "status": "active",
   "difficulty": "foundational",
-  "equation": "JSON ⇄ CSV ⇄ YAML · /regex/ · diff",
+  "equation": null,
   "sort_order": 4,
   "enabled": true
 }

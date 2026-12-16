@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "advanced",
   "equation": "observe() → act(a) → (obs′, reward, done)",
+  "key_idea": {
+    "plain": "An AI looks at the robot, moves it, then sees how it did.",
+    "explain": "This is the loop every reinforcement-learning agent runs. It observes the robot's body and balance, picks an action a (a pose, a step, a jump), and gets back the new state obs′, a reward, and whether the episode is over. Physics decides what actually happens, so a bad move means the robot falls."
+  },
   "sort_order": 2,
   "enabled": true
 }

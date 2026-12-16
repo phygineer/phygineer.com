@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "intermediate",
   "equation": "r̈ = −Σ μr / |r|³",
+  "key_idea": {
+    "plain": "Every planet pulls your ball toward it, weaker the farther away it is.",
+    "explain": "The ball's acceleration is the sum of every body's pull. Each pull points toward that body and falls off with the square of the distance (μ is the body's mass times G). That is Newton's gravity, the same law that sets the Moon's orbit, so slingshots and figure-eights work here just as they do for spacecraft."
+  },
   "sort_order": 1,
   "enabled": true
 }

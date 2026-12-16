@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "foundational",
   "equation": "O(n log n) vs O(n²)",
+  "key_idea": {
+    "plain": "Smart sorts split the work; simple sorts compare everything with everything.",
+    "explain": "Bubble and insertion sort compare items pair by pair, so doubling the list makes them about four times slower (n²). Merge sort and quicksort keep splitting the list in half, so doubling it makes them only a bit more than twice as slow (n log n). With a million items, that's the difference between seconds and days."
+  },
   "sort_order": 1,
   "enabled": true
 }

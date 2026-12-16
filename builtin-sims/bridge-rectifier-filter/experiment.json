@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "foundational",
   "equation": "V_peak = V_p − 2·V_d,   ΔV_ripple ≈ I_load / (2·f·C)",
+  "key_idea": {
+    "plain": "Four diodes flip AC into DC; a capacitor smooths out the bumps.",
+    "explain": "The bridge routes both halves of the AC wave the same way, losing about two diode drops (2·V_d) from the peak. Between peaks a capacitor C supplies the load and slowly sags; that sag is the ripple. More current (I_load) means more ripple, while a bigger capacitor or a higher frequency f means less."
+  },
   "sort_order": 3,
   "enabled": true
 }

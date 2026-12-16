@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "foundational",
   "equation": "V_s = I·R + V_LED(I),   P = I²·R,   V_out = V_s·(R₂‖R_L)/(R₁ + R₂‖R_L)",
+  "key_idea": {
+    "plain": "A resistor sets how much current flows through the LED.",
+    "explain": "The supply voltage V_s is shared between the resistor (I·R) and the LED, which always takes roughly its own fixed voltage. So the resistor decides the current, and P = I²R is the heat it has to get rid of. The divider formula shows how two resistors split a voltage, and how a load R_L in parallel pulls the output down."
+  },
   "sort_order": 1,
   "enabled": true
 }

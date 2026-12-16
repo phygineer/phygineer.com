@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "intermediate",
   "equation": "k = A·e^(−Eₐ/RT)",
+  "key_idea": {
+    "plain": "Heat makes more molecules hit hard enough to react.",
+    "explain": "Molecules only react when they collide with at least the activation energy Eₐ. The Arrhenius equation says the share that do grows exponentially with temperature T (R is the gas constant, A counts how often they collide in the right orientation). That is why warming a reaction by just 10 °C can roughly double its speed."
+  },
   "sort_order": 1,
   "enabled": true
 }

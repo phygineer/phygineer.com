@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "intermediate",
   "equation": "P = ½[1 + cos(2πδT)]",
+  "key_idea": {
+    "plain": "An atomic clock counts the ticks of a cesium atom: 9 192 631 770 a second.",
+    "explain": "The clock asks the atoms twice, a time T apart, whether the microwave matches their natural frequency. The share of atoms that flip, P, is highest when the detuning δ is zero. The longer T is, the narrower that peak gets, which is why fountains toss atoms up and let them fall back for about a second."
+  },
   "sort_order": 4,
   "enabled": true
 }

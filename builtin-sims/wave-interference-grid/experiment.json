@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "intermediate",
   "equation": "ψ(r,t) = A₁sin(kr₁ − ωt) + A₂sin(kr₂ − ωt + Δφ)",
+  "key_idea": {
+    "plain": "Two waves add up: crest on crest gets louder, crest on trough cancels.",
+    "explain": "Each source sends out a wave whose height depends on the distance r from it. Where the path difference is a whole number of wavelengths the waves arrive in step and reinforce; at half a wavelength they cancel. The phase Δφ shifts one source, and that swings the bright and dark lines across the pond."
+  },
   "sort_order": 2,
   "enabled": true
 }

@@ -9,6 +9,10 @@
   "status": "active",
   "difficulty": "foundational",
   "equation": "f(n) = g(n) + h(n),   Dijkstra: h = 0,   optimal if h(n) ≤ true cost to goal",
+  "key_idea": {
+    "plain": "Explore the most promising route first: cost so far plus a guess of what's left.",
+    "explain": "g(n) is the real cost from the start to n, and h(n) is a guess of the cost from n to the goal. A* always expands the node with the smallest f = g + h. With h = 0 it becomes Dijkstra, which explores evenly in every direction. As long as the guess never overestimates, A* still finds the shortest path, just with less searching."
+  },
   "sort_order": 3,
   "enabled": true
 }

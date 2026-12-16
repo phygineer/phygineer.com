@@ -18,3 +18,12 @@ for (let i = 0; i < 4000; i++) ys.push(E.lockStep(st, p, nu, rnd).y);
 const ad = E.allan(ys, 2 * p.Tc).find((x) => x.tau >= 100);
 const f = E.sigmaQPN(nu, p.T, p.N, p.Tc, ad.tau);
 ok('simulated Allan within a factor 2 of the formula', ad.sigma / f > 0.5 && ad.sigma / f < 2, `${ad.sigma.toExponential(2)} vs ${f.toExponential(2)} at τ=${ad.tau}s`);
+// fountain additions
+ok('cesium Doppler limit ≈ 125 µK', Math.abs(E.dopplerLimit(E.FOUNTAIN.cs133.gamma) * 1e6 - 125.6) < 1, (E.dopplerLimit(E.FOUNTAIN.cs133.gamma) * 1e6).toFixed(1));
+ok('Ramsey with pulses: centre = 1', Math.abs(E.ramseyPulse(0, 0.5, 0.01) - 1) < 1e-12, E.ramseyPulse(0, 0.5, 0.01));
+ok('Ramsey with pulses: first dark fringe at 1/(2T)', E.ramseyPulse(1, 0.5, 0.01) < 0.01, E.ramseyPulse(1, 0.5, 0.01).toExponential(2));
+ok('Ramsey with pulses: side fringes lower than centre', E.ramseyPulse(30, 0.5, 0.01) < 0.9, E.ramseyPulse(30, 0.5, 0.01).toFixed(3));
+ok('Ramsey with pulses ≈ ideal near the centre', Math.abs(E.ramseyPulse(0.2, 0.5, 0.01) - E.ramsey(0.2, 0.5)) < 0.01, `${E.ramseyPulse(0.2, 0.5, 0.01).toFixed(4)} vs ${E.ramsey(0.2, 0.5).toFixed(4)}`);
+const t = E.toss(4.2, 2e-6, 133);
+ok('toss at 4.2 m/s: apex 0.90 m, T ≈ 0.70 s', Math.abs(t.apex - 0.899) < 0.005 && Math.abs(t.T - 0.70) < 0.01, `${t.apex.toFixed(3)} m, T=${t.T.toFixed(3)} s, kept ${(100 * t.kept).toFixed(1)}%`);
+ok('hot atoms mostly miss the detector', E.toss(4.2, 100e-6, 133).kept < t.kept / 5, (E.toss(4.2, 100e-6, 133).kept * 100).toFixed(2) + '%');

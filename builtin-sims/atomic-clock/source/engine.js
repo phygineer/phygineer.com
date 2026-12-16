@@ -193,3 +193,46 @@ export const LIMITS = [
   { label: 'PTB strontium lattice clock, systematic', value: 1.0e-17, kind: 'clock', src: 'ptbsr' },
   { label: 'JILA strontium clock, systematic', value: 8e-19, kind: 'clock', src: 'jila' },
 ];
+
+// ---------- fountain physics for the hands-on lab ----------
+export const HBAR = 1.054571817e-34; // J·s
+
+/** Natural linewidths of the cooling transitions (D2 lines), Γ/2π in Hz, and the fountain geometry. */
+export const FOUNTAIN = {
+  cs133: { gamma: 5.234e6, src: 'nistcs' },
+  rb87: { gamma: 6.065e6, src: 'nistrb' },
+  cavity: 0.3,   // m above the trap, example setting
+  top: 1.15,     // m, top of the flight tube
+  aperture: 0.01, // m, radius of the detection beam
+  cloud: 0.002,  // m, initial cloud radius
+  pulse: 0.01,   // s, transit time through the cavity (one π/2 pulse)
+  prep: 0.4,     // s, load and cool before each toss
+};
+
+/** Doppler cooling limit ħΓ/(2kB) in kelvin, for Γ/2π in Hz. */
+export function dopplerLimit(gammaHz) { return (HBAR * 2 * Math.PI * gammaHz) / (2 * KB); }
+
+/** Ramsey's formula with finite pulses: two π/2 pulses of length tau, free time T, detuning d (Hz).
+ *  The fringes sit under a Rabi pedestal about 1/tau wide, so only the central one reaches 1. */
+export function ramseyPulse(d, T, tau) {
+  const W = Math.PI / (2 * tau); // Rabi frequency (rad/s) for a π/2 pulse
+  const D = 2 * Math.PI * d;
+  const Wr = Math.sqrt(W * W + D * D);
+  const a = (Wr * tau) / 2;
+  const amp = Math.cos(a) * Math.cos((D * T) / 2) - (D / Wr) * Math.sin(a) * Math.sin((D * T) / 2);
+  return 4 * (W * W) / (Wr * Wr) * Math.sin(a) ** 2 * amp * amp;
+}
+
+/** A toss: launch speed v0 (m/s) from the trap. Returns apex, Ramsey time T between the two cavity passes,
+ *  total flight time, and the fraction of atoms (temperature Tk, mass number A) that fall back through the
+ *  detection aperture (a 2D Gaussian spread of the thermal cloud). */
+export function toss(v0, Tk, A, geo = FOUNTAIN) {
+  const apex = (v0 * v0) / (2 * G0);
+  const above = apex - geo.cavity;
+  const T = above > 0 ? 2 * Math.sqrt((2 * above) / G0) : 0;
+  const flight = (2 * v0) / G0;
+  const sv = Math.sqrt((KB * Tk) / (A * AMU)); // 1D rms speed
+  const r = Math.sqrt(geo.cloud ** 2 + (sv * flight) ** 2);
+  const kept = apex > geo.top ? 0 : 1 - Math.exp(-(geo.aperture ** 2) / (2 * r * r));
+  return { apex, T, flight, kept, hitsTop: apex > geo.top, cycle: flight + geo.prep };
+}

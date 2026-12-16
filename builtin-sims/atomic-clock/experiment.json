@@ -4,7 +4,7 @@
   "name": "SIM-04",
   "title": "Atomic Clock Simulator",
   "category": "simulators",
-  "summary": "Swap between 14 real clock atoms, from hydrogen and cesium to strontium and aluminum ions, and run a Ramsey clock loop. Watch the same formulas set how steady each clock is and how far gravity, motion and heat shift its tick, race two clocks, and see how close subatomic theory gets to the measured tick. Every constant names its source.",
+  "summary": "Build a cesium fountain clock with your own hands: laser-cool atoms to a few microkelvin, toss them up the fountain, turn the microwave knob until you find the central Ramsey fringe, lock the servo and watch the Allan deviation fall. Then race your clock against a pendulum, a quartz watch and a strontium lattice clock through a time machine, and carry it up Everest to watch gravity speed it up.",
   "icon": "clock",
   "status": "active",
   "difficulty": "intermediate",

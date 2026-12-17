@@ -222,7 +222,11 @@
         const R = W.guide[i * 3], G = W.guide[i * 3 + 1], B = W.guide[i * 3 + 2];
         h += `<p><span class="sw" style="background:rgb(${R},${G},${B})"></span><b>Guide colour</b> from the known neighbours:<br/>R ${R} closeness (${word.R(R)}) · G ${G} distance (${word.G(G)}) · B ${B} direction (${B > 170 ? 'changes across the row' : B < 85 ? 'changes down the column' : 'mixed'})</p>`;
       }
-      if (rec) {
+      if (rec && rec.span !== undefined) {
+        h += `<p><b>Unfolded by a function</b> from the <b>${Codec.GROUP_NAMES[rec.span]}</b> group: this pixel was regenerated as part of a span, so it cost no bits of its own.</p>`;
+      } else if (rec && rec.hit !== undefined) {
+        h += `<p><b>Colour-code hit</b>: this pixel is exactly known colour #${rec.hit} (a neighbour or a recent colour), stored as a short index instead of its channels.</p>`;
+      } else if (rec) {
         const names = ['Red', 'Green', 'Blue', 'Alpha'];
         let total = 0;
         for (let c = 0; c < W.C; c++) {
@@ -242,7 +246,9 @@
         const R = W.guide[i * 3], G = W.guide[i * 3 + 1], B = W.guide[i * 3 + 2];
         h += `<p><span class="sw" style="background:rgb(${R},${G},${B})"></span><b>Guide colour</b> from the bytes before it: R ${R} closeness (repeats) · G ${G} distance (jump size) · B ${B} direction (${B > 200 ? 'rising' : B < 60 ? 'falling' : 'flat'})</p>`;
       }
-      if (rec) {
+      if (rec && rec.span !== undefined) {
+        h += `<p><b>Unfolded by a function</b> from the <b>${Codec.GROUP_NAMES[rec.span]}</b> group: regenerated as part of a span, no bits of its own.</p>`;
+      } else if (rec) {
         const b = bitsHtml(rec.probs, 0, v);
         h += `<div class="ch">Previous bytes ${rec.prev[1]}, ${rec.prev[0]} → the 8 bits of this byte, each a superposition P(1) that the real bit collapses:${b.html}<p><b>${b.cost.toFixed(2)} bits</b> stored instead of 8.</p></div>`;
       }
@@ -350,7 +356,15 @@
       stage('layers');
       renderLayers();
       const per = (r.bytes.length * 8) / (E.mode === 'image' ? E.w * E.h : E.raw);
-      msg(em, `Layer 1 done in ${(E.l1ms / 1000).toFixed(1)} s: ${per.toFixed(2)} bits per ${E.mode === 'image' ? 'pixel' : 'byte'} (raw: ${E.mode === 'image' ? 8 * E.C : 8}). Click any block in the world to see its superposition.`, 'ok');
+      const unit = E.mode === 'image' ? 'pixel' : 'byte', units = E.mode === 'image' ? E.w * E.h : E.raw;
+      const sp = r.spans || { mask: 0, tokens: 0, covered: 0, perGroup: [0, 0, 0, 0] };
+      const groups = Codec.GROUP_NAMES.filter((_, g) => sp.mask & (1 << g));
+      const decl = [];
+      if (r.mode) decl.push(r.mode.graphic ? 'graphic mode (exact colour codes)' : 'photo mode (prediction misses)');
+      if (r.mode && r.mode.hits) decl.push('colour-code hits');
+      decl.push(groups.length ? `function groups: ${groups.join(', ')}` : 'no function groups (none paid off)');
+      const spanTxt = sp.tokens ? ` ${sp.tokens.toLocaleString()} function tokens regenerated ${pct(sp.covered, units)} of the ${unit}s without coding them one by one.` : '';
+      msg(em, `Layer 1 done in ${(E.l1ms / 1000).toFixed(1)} s: ${per.toFixed(2)} bits per ${unit} (raw: ${E.mode === 'image' ? 8 * E.C : 8}). Declared: ${decl.join(' · ')}.${spanTxt} Click any block in the world to see its superposition.`, 'ok');
       for (const id of ['btn-again', 'btn-auto', 'btn-save-png', 'btn-save-raw']) $(id).disabled = false;
       await refreshConstruct();
     } catch (err) {

@@ -120,6 +120,13 @@
         which learned weights blend eleven context models into a probability for every bit, the bit's "superposition". A second blender
         and two refiners check that probability, the real bit collapses it, and an arithmetic coder stores it for −log₂ p bits. The word is
         a metaphor: this is ordinary, deterministic maths, not quantum computing.</p>
+      <h2>The function library</h2>
+      <p class="hint">Before predicting anything, each layer looks for stretches that a function can regenerate exactly: <b>near copy</b>
+        (repeat W, N, NW, NE…), <b>period</b> (repeat every p steps), <b>gradient</b> (continue a ramp) and <b>far copy</b> (repeat
+        something from far back). A span is stored as [group → function → length] and unfolds without coding its pieces one by one.
+        The library lives in the codec, so a construct only stores indexes. Each layer declares up front which groups it uses (the
+        encoder tries a few configurations on samples of the file and keeps the smallest), and small files only get small groups.
+        3 MB of one repeating word becomes 20 bytes.</p>
     </section>
   </aside>
 

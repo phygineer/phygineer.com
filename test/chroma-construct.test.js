@@ -73,3 +73,24 @@ test('a damaged construct is caught by its CRC', async () => {
   assert.equal(C.unpackConstruct(cont).crcOk, false);
   assert.throws(() => C.unpackConstruct(new Uint8Array(100)), /not a Chroma construct/);
 });
+
+test('function spans unfold long repeats almost for free, and exactly', async () => {
+  const data = new TextEncoder().encode('phygineer-'.repeat(50_000));
+  const e = await C.encodeByteLayer(data);
+  assert.ok(e.bytes.length < 100, `500 KB pattern became ${e.bytes.length} bytes`);
+  assert.ok(e.spans.tokens >= 1);
+  const d = await C.decodeByteLayer(e.bytes, data.length);
+  assert.ok(same(d.bytes, data));
+});
+
+test('graphic images pick their own configuration and still round-trip exactly', async () => {
+  const w = 160, h = 120, px = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const o = (y * w + x) * 4, band = ((x >> 4) + (y >> 3)) % 5;
+    px[o] = band * 50; px[o + 1] = 255 - band * 40; px[o + 2] = (band * 97) & 255; px[o + 3] = 255;
+  }
+  const e = await C.encodeImageLayer(px, w, h, 3, {});
+  assert.ok(e.mode);
+  const d = await C.decodeImageLayer(e.bytes, w, h, 3);
+  assert.ok(same(d.bytes, px));
+});

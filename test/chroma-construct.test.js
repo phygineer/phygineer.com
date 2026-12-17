@@ -174,3 +174,16 @@ test('the background jobs give the same construct as the codec, and unfold it wi
   const shared = new Uint8Array(8);
   assert.equal(J.buffersOf({ a: shared, b: shared.subarray(2), r: { c: new Uint8Array(2) } }).length, 2);
 });
+
+test('the plain JS SHA-256 matches crypto.subtle, so a worker without it seals the same fingerprint', async () => {
+  // a worker started from the sandboxed page has no crypto.subtle
+  const bare = vm.createContext({ TextEncoder, TextDecoder, Blob, Response, CompressionStream, DecompressionStream, performance, setTimeout });
+  vm.runInContext(readFileSync(new URL('../builtin-sims/chroma-construct/rules.js', import.meta.url), 'utf8'), bare);
+  vm.runInContext(readFileSync(new URL('../builtin-sims/chroma-construct/codec.js', import.meta.url), 'utf8'), bare);
+  const B = bare.ChromaCodec;
+  for (const n of [0, 1, 3, 55, 56, 63, 64, 65, 119, 120, 128, 1000, 70001]) {
+    const u8 = new Uint8Array(n);
+    for (let i = 0; i < n; i++) u8[i] = (i * 31 + 7) & 255;
+    assert.equal(await B.sha256(u8), await C.sha256(u8), `length ${n}`);
+  }
+});

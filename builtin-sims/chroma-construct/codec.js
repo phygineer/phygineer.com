@@ -399,6 +399,7 @@
     const coder = enc ? new Encoder() : new Decoder(src);
     const out = enc ? null : new Uint8Array(n);
     const cost = opt.record ? new Float32Array(n) : null;
+    const smap = opt.record ? new Int8Array(n).fill(-1) : null;
     const guide = opt.record ? new Uint8Array(n * 3) : null;
     const gw = gridWidth(n), step = opt.sampleStep || 0;
     const samples = step ? new Map() : null;
@@ -452,7 +453,7 @@
           tok.cost = 0;
           spanToken(sp, tok, coder, enc, m, (mlen > 0 ? 1 : 0) << 1 | (c1 === c2 ? 1 : 0));
         }
-        if (sp.left > 0) { inSpan = true; sp.left--; if (!enc) out[i] = spanValue(sp, i, 0); }
+        if (sp.left > 0) { inSpan = true; sp.left--; if (!enc) out[i] = spanValue(sp, i, 0); if (smap) smap[i] = sp.lastG; }
       }
       if (enc && (sp.mask & 8)) farIns(i);
       const expect = mlen > 0 ? hist[mptr] : -1;
@@ -502,7 +503,7 @@
       }
     }
     if (opt.onProgress) opt.onProgress(1);
-    return { bytes: enc ? coder.finish() : out, cost, guide, samples, gridW: gw, spans: { mask: sp.mask, tokens: sp.tokens, covered: sp.covered, perGroup: sp.perGroup } };
+    return { bytes: enc ? coder.finish() : out, cost, guide, samples, smap, gridW: gw, spans: { mask: sp.mask, tokens: sp.tokens, covered: sp.covered, perGroup: sp.perGroup } };
   }
 
   // ---------- pixel model (layer 1 for images) ----------
@@ -531,6 +532,7 @@
     const Z = new Uint8Array(w * h * 4); // zigzag residuals
     const npx = w * h, W4 = w * 4;
     const cost = opt.record ? new Float32Array(npx) : null;
+    const smap = opt.record ? new Int8Array(npx).fill(-1) : null;
     const guide = opt.record ? new Uint8Array(npx * 3) : null;
     const step = opt.sampleStep || 0;
     const samples = step ? new Map() : null;
@@ -622,6 +624,7 @@
             sp.left--;
             if (!enc) for (let c = 0; c < C; c++) px[o + c] = spanValue(sp, p, c);
             if (rec) rec.span = sp.lastG;
+            if (smap) smap[p] = sp.lastG;
           }
         }
         if (ftab && p + 3 <= npx) ftab[fhash(p)] = p + 1;
@@ -644,6 +647,7 @@
             if (!enc) { const v = cand[hit]; px[o] = v & 255; px[o + 1] = (v >> 8) & 255; px[o + 2] = (v >> 16) & 255; if (C === 4) px[o + 3] = (v >>> 24) & 255; }
           }
           lastHit = hit >= 0 ? 1 : 0;
+          if (smap && hit >= 0) smap[p] = 4;
           tokCost += cc.cost;
           if (rec && hit >= 0) rec.hit = hit;
         }
@@ -738,7 +742,7 @@
       }
     }
     if (opt.onProgress) opt.onProgress(1);
-    return { bytes: enc ? coder.finish() : px, cost, guide, samples, gridW: w, spans: { mask: sp.mask, tokens: sp.tokens, covered: sp.covered, perGroup: sp.perGroup } };
+    return { bytes: enc ? coder.finish() : px, cost, guide, samples, smap, gridW: w, spans: { mask: sp.mask, tokens: sp.tokens, covered: sp.covered, perGroup: sp.perGroup } };
   }
 
   // ---------- checksums ----------
@@ -959,6 +963,7 @@
       const rows = Math.min(h, Math.max(4, Math.ceil(24576 / w)));
       const starts = h <= rows * 3 ? [0] : [0, Math.floor((h - rows) / 2), h - rows];
       let best = Infinity, done = 0;
+      if (opt.onPhase) opt.onPhase('trials', modes.length, starts.length);
       for (const m of modes) {
         let size = 0;
         if (opt.onProgress) opt.onProgress(0.3 * (done++ / modes.length));
@@ -969,6 +974,7 @@
         if (size < best) { best = size; mode = m; }
       }
     }
+    if (opt.onPhase) opt.onPhase('layer', mode);
     const cb = opt.onProgress && w * h > 4096 ? (f) => opt.onProgress(0.3 + 0.7 * f) : opt.onProgress;
     const r = await runPixels(true, rgba, w, h, C, Object.assign({}, opt, { mode, onProgress: cb }));
     r.mode = mode;
@@ -980,6 +986,7 @@
     const n = u8.length;
     let noSpans = false;
     if (n > 0) {
+      if (opt.onPhase) opt.onPhase('trials', 2, n <= 98304 ? 1 : 3);
       const S = 32768;
       const parts = n <= 3 * S ? [u8] : [u8.subarray(0, S), u8.subarray((n >> 1) - (S >> 1), (n >> 1) + (S >> 1)), u8.subarray(n - S)];
       let a = 0, b = 0;
@@ -989,6 +996,7 @@
       }
       noSpans = b <= a;
     }
+    if (opt.onPhase) opt.onPhase('layer', null);
     const r = await runBytes(true, u8, n, Object.assign({}, opt, { noSpans }));
     r.noSpans = noSpans;
     return r;

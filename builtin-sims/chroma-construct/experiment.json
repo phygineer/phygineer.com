@@ -4,7 +4,7 @@
   "name": "SIM-05",
   "title": "Chroma Construct: Layered Colour Storage",
   "category": "simulators",
-  "summary": "Fold any file or image into a 3D world of colour, save it as a construct picture, and unfold it back exact to the last bit. Each block's neighbours set a guide colour (closeness, distance, direction) that steers a prediction for every bit; add layers until one stops paying and see why no layer can shrink everything. Runs in your browser: nothing is uploaded.",
+  "summary": "Fold any file or image into a 3D world of colour, save it as a construct picture, and unfold it back exact to the last bit. Each block's neighbours set a guide colour (closeness, distance, direction) that steers a prediction for every bit; a library of indexed functions (copy, period, gradient, far copy) unfolds repeating stretches without coding them one by one, and each layer declares which function groups it uses. Add layers until one stops paying and see why no layer can shrink everything. Runs in your browser: nothing is uploaded.",
   "icon": "palette",
   "status": "active",
   "difficulty": "advanced",

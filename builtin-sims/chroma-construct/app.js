@@ -75,6 +75,8 @@
     const i = Math.min(HEAT.length - 2, Math.floor(t)), f = t - i, a = HEAT[i], b = HEAT[i + 1];
     return `rgb(${(a[0] + (b[0] - a[0]) * f) | 0},${(a[1] + (b[1] - a[1]) * f) | 0},${(a[2] + (b[2] - a[2]) * f) | 0})`;
   }
+  const FUNC_COLS = ['#43e97b', '#ffb547', '#4fd1ff', '#ff6bd6', '#c084fc'];
+  const FUNC_NAMES = ['near copy', 'period', 'gradient', 'far copy', 'colour-code hit'];
   const hueOf = (v) => `hsl(${Math.round((v * 360) / 256)},78%,${v === 0 ? 22 : 56}%)`;
   function surpriseOf(W, i) { return W.cost ? W.cost[i] / (8 * (W.kind === 'image' ? W.C : 1)) : 0; }
   function valueOf(W, i) {
@@ -89,6 +91,7 @@
       let st;
       if (S.view === 'guide' && W.guide) st = `rgb(${W.guide[i * 3]},${W.guide[i * 3 + 1]},${W.guide[i * 3 + 2]})`;
       else if (S.view === 'surprise' && W.cost) st = heat(surpriseOf(W, i));
+      else if (S.view === 'func' && W.smap) st = W.smap[i] >= 0 ? FUNC_COLS[W.smap[i]] : `rgb(${(28 + 40 * Math.min(1, surpriseOf(W, i))) | 0},${(38 + 50 * Math.min(1, surpriseOf(W, i))) | 0},${(62 + 70 * Math.min(1, surpriseOf(W, i))) | 0})`;
       else if (W.kind === 'image') { const o = i * 4; st = `rgb(${W.src[o]},${W.src[o + 1]},${W.src[o + 2]})`; }
       else st = hueOf(W.src[i]);
       W.styles[k] = st;
@@ -108,6 +111,17 @@
     } else if (S.view === 'guide') {
       h = W.guide ? '<b>Guide colour</b>: R = closeness of neighbours, G = how much they change, B = direction of change. It steers each bit\'s prediction.'
         : '<b>Guide colour</b> appears once layer 1 has run.';
+    } else if (S.view === 'func') {
+      if (!W.smap) h = '<b>Function</b> view appears once layer 1 has run.';
+      else {
+        const counts = [0, 0, 0, 0, 0];
+        let lit = 0;
+        for (let i = 0; i < W.n; i++) { const g = W.smap[i]; if (g >= 0) counts[g]++; else lit++; }
+        const share = (c) => `${((c / W.n) * 100).toFixed(c && c / W.n < 0.001 ? 2 : 1)}%`;
+        h = `<b>Function</b>: what unfolded each ${W.kind === 'image' ? 'pixel' : 'byte'}.<div class="keys">`
+          + counts.map((c, g) => (c ? `<i style="background:${FUNC_COLS[g]}"></i><span>${FUNC_NAMES[g]}</span><span class="pc">${share(c)}</span>` : '')).join('')
+          + `<i style="background:#3a4f86"></i><span>superposition (bit by bit)</span><span class="pc">${share(lit)}</span></div>`;
+      }
     } else {
       h = W.cost ? `<b>Surprise</b>: bits spent per ${W.kind === 'image' ? 'pixel' : 'byte'} vs raw.<div class="ramp" style="background:linear-gradient(90deg,${HEAT.map((c) => `rgb(${c})`).join(',')})"></div><div class="ends"><span>0 · predicted</span><span>≥ raw · surprise</span></div>`
         : '<b>Surprise</b> appears once layer 1 has run.';
@@ -341,18 +355,27 @@
       await new Promise((r) => setTimeout(r, 250));
 
       stage('guide');
-      const opt = { record: true, sampleStep: W.step, onProgress: (f) => {
-        S.reveal = f; S.dirty = true; setProgress(prog, f);
-        if (f > 0.05) stage('super');
-      } };
+      let phase = 'layer', base = 0;
+      const label = $('enc-stage');
+      const opt = { record: true, sampleStep: W.step,
+        onPhase: (p, a, b) => {
+          phase = p;
+          if (p === 'trials') { stage('guide'); label.textContent = `Choosing the configuration: trying ${a} on ${b} sample${b > 1 ? 's' : ''} of the file…`; }
+          else { base = E.mode === 'image' && E.w * E.h > 4096 ? 0.3 : 0; label.textContent = 'Layer 1: predicting every bit from its guide colour, unfolding function spans…'; }
+        },
+        onProgress: (f) => {
+          setProgress(prog, f);
+          if (phase === 'layer') { S.reveal = base < 1 ? Math.max(0, (f - base) / (1 - base)) : f; S.dirty = true; stage('super'); }
+        } };
       setProgress(prog, 0);
       const t0 = performance.now();
       const r = E.mode === 'image' ? await Codec.encodeImageLayer(E.data, E.w, E.h, E.C, opt) : await Codec.encodeByteLayer(E.data, opt);
       E.l1ms = performance.now() - t0;
       S.reveal = 1;
-      W.cost = r.cost; W.guide = r.guide; W.samples = r.samples;
-      if (S.view === 'data' && S.height === 'surprise') restyle(); else restyle();
-      E.layers.push({ size: r.bytes.length, bytes: r.bytes, inLen: E.mode === 'image' ? E.w * E.h : E.raw });
+      W.cost = r.cost; W.guide = r.guide; W.samples = r.samples; W.smap = r.smap;
+      label.textContent = '';
+      restyle();
+      E.layers.push({ size: r.bytes.length, bytes: r.bytes, inLen: E.mode === 'image' ? E.w * E.h : E.raw, decl: null });
       stage('layers');
       renderLayers();
       const per = (r.bytes.length * 8) / (E.mode === 'image' ? E.w * E.h : E.raw);
@@ -364,6 +387,8 @@
       if (r.mode && r.mode.hits) decl.push('colour-code hits');
       decl.push(groups.length ? `function groups: ${groups.join(', ')}` : 'no function groups (none paid off)');
       const spanTxt = sp.tokens ? ` ${sp.tokens.toLocaleString()} function tokens regenerated ${pct(sp.covered, units)} of the ${unit}s without coding them one by one.` : '';
+      E.layers[0].decl = decl.join(' · ');
+      renderLayers();
       msg(em, `Layer 1 done in ${(E.l1ms / 1000).toFixed(1)} s: ${per.toFixed(2)} bits per ${unit} (raw: ${E.mode === 'image' ? 8 * E.C : 8}). Declared: ${decl.join(' · ')}.${spanTxt} Click any block in the world to see its superposition.`, 'ok');
       for (const id of ['btn-again', 'btn-auto', 'btn-save-png', 'btn-save-raw']) $(id).disabled = false;
       await refreshConstruct();
@@ -383,14 +408,14 @@
   }
   function renderLayers() {
     const el = $('layers'), best = bestCount();
-    const rows = [{ n: 'raw', size: E.raw }].concat(E.layers.map((l, i) => ({ n: `layer ${i + 1}`, size: l.size, i })));
+    const rows = [{ n: 'raw', size: E.raw }].concat(E.layers.map((l, i) => ({ n: `layer ${i + 1}`, size: l.size, i, decl: l.decl })));
     const max = Math.max(...rows.map((r) => r.size));
     el.innerHTML = rows.map((r, j) => {
       const prev = j > 0 ? rows[j - 1].size : null;
       const grew = prev != null && r.size >= prev;
       const isBest = (j === 0 && best === 0) || (j > 0 && j === best);
       const delta = prev == null ? 'input' : `${grew ? '+' : '−'}${fmt(Math.abs(r.size - prev))}`;
-      return `<div class="layer ${grew && j > 0 ? 'grew' : ''} ${isBest ? 'best' : ''}"><span class="n">${isBest ? '★ ' : ''}${r.n}</span><div class="bar"><i style="width:${((r.size / max) * 100).toFixed(1)}%"></i></div><span class="s">${fmt(r.size)}<small>${delta}</small></span></div>`;
+      return `<div class="layer ${grew && j > 0 ? 'grew' : ''} ${isBest ? 'best' : ''}"><span class="n">${isBest ? '★ ' : ''}${r.n}</span><div class="bar"><i style="width:${((r.size / max) * 100).toFixed(1)}%"></i></div><span class="s">${fmt(r.size)}<small>${delta}</small></span>${r.decl ? `<span class="decl">${esc(r.decl)}</span>` : ''}</div>`;
     }).join('');
   }
   async function addLayer() {
@@ -493,6 +518,29 @@
     }
     return { w, h, rgba: new Uint8Array(d.data.buffer), C: 3 };
   }
+  /** A flat-colour graphic: tiles, stripes, a gradient band and repeated badges, the kind functions unfold. */
+  function demoGraphic() {
+    const w = 640, h = 420, c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.imageSmoothingEnabled = false;
+    x.fillStyle = '#0d1526'; x.fillRect(0, 0, w, h);
+    for (let ty = 0; ty < 5; ty++) for (let tx = 0; tx < 8; tx++) {
+      x.fillStyle = (tx + ty) % 2 ? '#14213d' : '#101a30';
+      x.fillRect(tx * 80, ty * 40, 80, 40);
+    }
+    for (let i = 0; i < 16; i++) { x.fillStyle = i % 2 ? '#ffb547' : '#ff6bd6'; x.fillRect(i * 40, 200, 40, 20); }
+    const gr = x.createLinearGradient(0, 0, w, 0);
+    gr.addColorStop(0, '#22c55e'); gr.addColorStop(1, '#4fd1ff');
+    x.fillStyle = gr; x.fillRect(0, 230, w, 40);
+    for (let i = 0; i < 6; i++) {
+      x.fillStyle = '#e2e9ff'; x.fillRect(24 + i * 100, 300, 76, 76);
+      x.fillStyle = '#4fd1ff'; x.fillRect(36 + i * 100, 312, 52, 52);
+      x.fillStyle = '#0d1526'; x.fillRect(50 + i * 100, 326, 24, 24);
+    }
+    const d = x.getImageData(0, 0, w, h);
+    return { w, h, rgba: new Uint8Array(d.data.buffer), C: 3 };
+  }
   function demoText() {
     const lines = ['Chroma Construct folds data into a world of colour and back again, exact to the last bit.',
       'Every block looks at the neighbours it already knows and mixes them into a guide colour:',
@@ -507,6 +555,7 @@
     const k = b.dataset.demo;
     if (k === 'image') encodeInput({ name: 'sunset-sample.png', mime: 'image/png', image: demoImage() });
     else if (k === 'text') encodeInput({ name: 'sample.txt', mime: 'text/plain', bytes: demoText() });
+    else if (k === 'graphic') encodeInput({ name: 'graphic-sample.png', mime: 'image/png', image: demoGraphic() });
     else { const r = new Uint8Array(120000); for (let o = 0; o < r.length; o += 65536) crypto.getRandomValues(r.subarray(o, o + 65536)); encodeInput({ name: 'noise.bin', mime: 'application/octet-stream', bytes: r }); }
   }));
 
@@ -558,7 +607,7 @@
       setProgress(prog, 1);
       stage('plot', true);
       const W = meta.mode === 'image' ? buildWorld('image', data, meta.w, meta.h, meta.channels) : buildWorld('bytes', data);
-      if (rec) { W.cost = rec.cost; W.guide = rec.guide; W.samples = rec.samples; restyle(); }
+      if (rec) { W.cost = rec.cost; W.guide = rec.guide; W.samples = rec.samples; W.smap = rec.smap; restyle(); }
       S.reveal = 0;
       const t0 = performance.now();
       await new Promise((res) => { const tick = () => { S.reveal = Math.min(1, (performance.now() - t0) / 1200); S.dirty = true; if (S.reveal < 1) requestAnimationFrame(tick); else res(); }; tick(); });

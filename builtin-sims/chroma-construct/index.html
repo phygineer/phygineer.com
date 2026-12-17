@@ -33,6 +33,7 @@
       <div class="try">
         <span>No file handy?</span>
         <button type="button" class="link" data-demo="image">Try a sample image</button>
+        <button type="button" class="link" data-demo="graphic">Try a sample graphic</button>
         <button type="button" class="link" data-demo="text">Try sample text</button>
         <button type="button" class="link" data-demo="noise">Try random noise</button>
       </div>
@@ -45,6 +46,7 @@
           <div class="row"><span class="k">Raw size</span><span class="v" id="enc-raw">—</span></div>
           <div class="row"><span class="k">Deflate (ZIP-style), for reference</span><span class="v" id="enc-deflate">—</span></div>
           <div class="progress" id="enc-prog" hidden><i></i></div>
+          <p class="stage-label" id="enc-stage"></p>
         </div>
 
         <h2>Layers</h2>
@@ -143,6 +145,7 @@
         <button type="button" data-view="data" class="on">Data</button>
         <button type="button" data-view="guide">Guide</button>
         <button type="button" data-view="surprise">Surprise</button>
+        <button type="button" data-view="func">Function</button>
       </div>
       <div class="seg" role="group" aria-label="Height">
         <span>Height</span>

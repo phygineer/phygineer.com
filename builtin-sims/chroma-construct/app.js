@@ -23,6 +23,91 @@
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
   function setProgress(el, f) { el.hidden = f >= 1; el.firstElementChild.style.width = `${Math.round(f * 100)}%`; }
+  const abortErr = () => { const e = new Error('Cancelled.'); e.name = 'AbortError'; return e; };
+
+  // ---------------- background worker ----------------
+  // The heavy jobs (jobs.js) run in a worker so the page never freezes and Cancel always works: it ends the
+  // worker outright. The page is sandboxed (no origin of its own), so the worker starts from a small Blob
+  // script that imports this folder's files; where no worker can start, the same jobs run on the page.
+  const Work = (() => {
+    let worker = null, booting = null, off = false, seq = 0;
+    const pending = new Map();
+    const here = (f) => new URL(f, document.baseURI).href;
+    function rebuild(m) {
+      const e = m.oom || m.name === 'RangeError' ? new RangeError(m.message) : new Error(m.message);
+      if (!(e instanceof RangeError)) e.name = m.name || 'Error';
+      return e;
+    }
+    function onMsg(e) {
+      const m = e.data || {}, p = pending.get(m.id);
+      if (!p) return;
+      if (m.done) { pending.delete(m.id); p.res(m.out); }
+      else if (m.error) { pending.delete(m.id); const err = rebuild(m.error); if (m.keep) err.keep = m.keep; p.rej(err); }
+      else if (p.onEvent) p.onEvent(m);
+    }
+    function kill(err) {
+      if (worker) worker.terminate();
+      worker = null;
+      for (const p of pending.values()) p.rej(err);
+      pending.clear();
+    }
+    function start(url) {
+      return new Promise((res) => {
+        let w;
+        try { w = new Worker(url); } catch { res(null); return; }
+        const t = setTimeout(() => { w.terminate(); res(null); }, 10000);
+        w.onmessage = (e) => {
+          if (!e.data || !e.data.ready) return;
+          clearTimeout(t);
+          w.onmessage = onMsg;
+          w.onerror = (ev) => { ev.preventDefault(); kill(new RangeError('The background worker stopped, probably out of memory.')); };
+          res(w);
+        };
+        w.onerror = (ev) => { ev.preventDefault(); clearTimeout(t); w.terminate(); res(null); };
+      });
+    }
+    async function boot() {
+      if (worker || off) return worker;
+      if (!booting) {
+        booting = (async () => {
+          if (typeof Worker === 'undefined') return null;
+          const src = `importScripts(${['rules.js', 'codec.js', 'jobs.js'].map((f) => JSON.stringify(here(f))).join(',')});`;
+          let w = null;
+          try {
+            const u = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+            w = await start(u);
+            URL.revokeObjectURL(u);
+          } catch { w = null; }
+          if (!w) w = await start(`data:text/javascript;charset=utf-8,${encodeURIComponent(src)}`);
+          return w;
+        })();
+      }
+      const w = await booting;
+      booting = null;
+      if (!w) off = true;
+      worker = w;
+      return w;
+    }
+    /**
+     * Run a job: in the worker when there is one, otherwise on the page. o.transfer hands buffers over (the page loses
+     * them), o.onEvent gets progress, o.signal cancels, o.local forces the page.
+     */
+    async function run(op, args, o = {}) {
+      const sig = o.signal;
+      if (sig && sig.aborted) throw abortErr();
+      const w = o.local ? null : await boot();
+      if (!w) return window.ChromaJobs[op](args, o.onEvent || (() => {}), sig || { aborted: false });
+      if (sig && sig.aborted) throw abortErr();
+      return new Promise((res, rej) => {
+        const id = ++seq;
+        pending.set(id, { res, rej, onEvent: o.onEvent });
+        if (sig) sig.addEventListener('abort', () => { if (pending.has(id)) kill(abortErr()); }, { once: true });
+        try { w.postMessage({ id, op, args }, o.transfer || []); } catch (err) { pending.delete(id); rej(err); }
+      });
+    }
+    boot(); // start it early: the first job then needn't wait
+    return { run, get inWorker() { return !!worker; }, get unavailable() { return off; } };
+  })();
 
   // ---------------- pipeline strip ----------------
   const STAGES = ['read', 'plot', 'guide', 'super', 'layers', 'construct'];
@@ -38,7 +123,9 @@
   }
 
   // ---------------- the world (3D view) ----------------
-  const S = { view: 'data', height: 'surprise', spin: true, yaw: -0.7, pitch: 0.95, zoom: 1, dirty: true, world: null, reveal: 1 };
+  // mode: '3d' (the world of sampled blocks) or 'map' (a flat view of every pixel or byte, zoomable and pannable)
+  const S = { view: 'data', height: 'surprise', spin: true, yaw: -0.7, pitch: 0.95, zoom: 1, dirty: true, world: null, reveal: 1,
+    mode: '3d', map: { world: null, scale: 1, cx: 0, cy: 0 }, mapPick: null };
   const cv = $('world'), g = cv.getContext('2d');
 
   /**
@@ -62,6 +149,7 @@
       W.z[k] = ((Math.floor(i / gw) - gh / 2) / span) * 2;
     }
     S.world = W;
+    S.pick = S.mapPick = null;
     $('empty').hidden = true;
     $('inspector').hidden = true;
     restyle();
@@ -126,7 +214,12 @@
       h = W.cost ? `<b>Surprise</b>: bits spent per ${W.kind === 'image' ? 'pixel' : 'byte'} vs raw.<div class="ramp" style="background:linear-gradient(90deg,${HEAT.map((c) => `rgb(${c})`).join(',')})"></div><div class="ends"><span>0 · predicted</span><span>≥ raw · surprise</span></div>`
         : pendingView(W, 'Surprise');
     }
-    if (S.height !== 'flat') h += `<br/>Height: ${S.height === 'surprise' ? 'surprise (bits spent)' : 'value'}.`;
+    const unitN = W.kind === 'image' ? 'pixel' : 'byte';
+    if (S.mode === 'map') h += `<br/>Map: every ${unitN} at full detail. Scroll or pinch to zoom, drag to move, click one to inspect it.`;
+    else {
+      if (S.height !== 'flat') h += `<br/>Height: ${S.height === 'surprise' ? 'surprise (bits spent)' : 'value'}.`;
+      if (W.step > 1) h += `<br/>Each block stands for one ${unitN} in every ${W.step}×${W.step}. <b>Map</b> shows them all.`;
+    }
     el.innerHTML = h;
   }
 
@@ -145,6 +238,7 @@
     g.fillStyle = '#070b14';
     g.fillRect(0, 0, w, h);
     if (!W) return;
+    if (S.mode === 'map') { drawMap(W, w, h); return; }
     const cy = Math.cos(S.yaw), sy = Math.sin(S.yaw), cp = Math.cos(S.pitch), sp = Math.sin(S.pitch);
     const D = 3.1 / S.zoom, f = Math.min(w, h) * 0.95, ox = w / 2, oy = h * 0.54;
     const count = Math.min(W.m, Math.ceil(W.m * S.reveal));
@@ -176,31 +270,166 @@
     }
   }
   function frame() {
-    if (S.spin && S.world && !S.dragging) { S.yaw += 0.0025; S.dirty = true; }
+    if (S.spin && S.mode === '3d' && S.world && !S.dragging) { S.yaw += 0.0025; S.dirty = true; }
     if (S.dirty) { S.dirty = false; draw(); }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
   window.addEventListener('resize', () => { S.dirty = true; });
 
-  // drag / zoom / pick
+  // ---------------- the map (flat view of every pixel) ----------------
+  const pack = (r, gg, b) => (0xff000000 | (b << 16) | (gg << 8) | r) >>> 0; // ImageData as 32-bit words (little-endian)
+  const hexRGB = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const HUE32 = new Uint32Array(256), HEAT32 = new Uint32Array(256), FUNC32 = Uint32Array.from(FUNC_COLS.map((c) => pack(...hexRGB(c))));
+  for (let v = 0; v < 256; v++) {
+    // hueOf(v) as packed RGB
+    const hh = ((v * 360) / 256) / 60, l = v === 0 ? 0.22 : 0.56, c = (1 - Math.abs(2 * l - 1)) * 0.78, x = c * (1 - Math.abs((hh % 2) - 1)), m = l - c / 2;
+    const [r1, g1, b1] = hh < 1 ? [c, x, 0] : hh < 2 ? [x, c, 0] : hh < 3 ? [0, c, x] : hh < 4 ? [0, x, c] : hh < 5 ? [x, 0, c] : [c, 0, x];
+    HUE32[v] = pack(Math.round((r1 + m) * 255), Math.round((g1 + m) * 255), Math.round((b1 + m) * 255));
+    const t = (v / 255) * (HEAT.length - 1), i = Math.min(HEAT.length - 2, Math.floor(t)), f = t - i, A = HEAT[i], B = HEAT[i + 1];
+    HEAT32[v] = pack((A[0] + (B[0] - A[0]) * f) | 0, (A[1] + (B[1] - A[1]) * f) | 0, (A[2] + (B[2] - A[2]) * f) | 0);
+  }
+  let mapBuf = null;
+  const MAP_MAX = 64; // device pixels per data pixel, at the closest
+  function mapFit(W) {
+    const w = cv.width, h = cv.height;
+    S.map.world = W;
+    S.map.min = Math.min(w / W.w, h / W.h) * 0.9;
+    S.map.scale = S.map.min;
+    S.map.cx = W.w / 2; S.map.cy = W.h / 2;
+  }
+  function mapZoom(factor, px, py) {
+    const W = S.world, M = S.map;
+    if (!W) return;
+    if (M.world !== W) mapFit(W);
+    const w = cv.width, h = cv.height;
+    if (px == null) { px = w / 2; py = h / 2; }
+    const ns = Math.max(M.min * 0.5, Math.min(MAP_MAX, M.scale * factor));
+    // keep the data point under (px, py) where it is
+    const dx = M.cx + (px - w / 2) / M.scale, dy = M.cy + (py - h / 2) / M.scale;
+    M.cx = dx - (px - w / 2) / ns; M.cy = dy - (py - h / 2) / ns;
+    M.scale = ns;
+    S.dirty = true;
+  }
+  /** The colour of data point i in the current colour view, as a packed word. */
+  function mapColour(W, i, view) {
+    if (view === 'guide' && W.guide) { const o = i * 3; return pack(W.guide[o], W.guide[o + 1], W.guide[o + 2]); }
+    if (view === 'surprise' && W.cost) return HEAT32[Math.min(255, (surpriseOf(W, i) * 255) | 0)];
+    if (view === 'func' && W.smap) {
+      if (W.smap[i] >= 0) return FUNC32[W.smap[i]];
+      const t = Math.min(1, surpriseOf(W, i));
+      return pack((28 + 40 * t) | 0, (38 + 50 * t) | 0, (62 + 70 * t) | 0);
+    }
+    if (W.kind === 'image') { const o = i * 4; return pack(W.src[o], W.src[o + 1], W.src[o + 2]); }
+    return HUE32[W.src[i]];
+  }
+  function drawMap(W, w, h) {
+    const M = S.map;
+    if (M.world !== W) mapFit(W);
+    const sc = M.scale, x0 = M.cx - w / (2 * sc), y0 = M.cy - h / (2 * sc);
+    const sx0 = Math.max(0, Math.floor(-x0 * sc)), sx1 = Math.min(w, Math.ceil((W.w - x0) * sc));
+    const sy0 = Math.max(0, Math.floor(-y0 * sc)), sy1 = Math.min(h, Math.ceil((W.h - y0) * sc));
+    const iw = sx1 - sx0, ih = sy1 - sy0;
+    if (iw > 0 && ih > 0) {
+      if (!mapBuf || mapBuf.width !== iw || mapBuf.height !== ih) mapBuf = g.createImageData(iw, ih);
+      const out = new Uint32Array(mapBuf.data.buffer), xs = new Int32Array(iw);
+      for (let i = 0; i < iw; i++) xs[i] = Math.min(W.w - 1, Math.floor(x0 + (sx0 + i + 0.5) / sc));
+      const view = S.view, bg = pack(7, 11, 20);
+      let lastY = -1, rowStart = 0;
+      for (let j = 0; j < ih; j++) {
+        const y = Math.min(W.h - 1, Math.floor(y0 + (sy0 + j + 0.5) / sc)), o = j * iw;
+        if (y === lastY) { out.copyWithin(o, rowStart, rowStart + iw); continue; } // a zoomed-in pixel spans several rows
+        lastY = y; rowStart = o;
+        const base = y * W.w;
+        let lastX = -1, c = bg;
+        for (let i = 0; i < iw; i++) {
+          const x = xs[i];
+          if (x !== lastX) { lastX = x; const k = base + x; c = k < W.n ? mapColour(W, k, view) : bg; }
+          out[o + i] = c;
+        }
+      }
+      g.putImageData(mapBuf, sx0, sy0);
+      if (sc >= 12) { // pixel grid
+        g.strokeStyle = 'rgba(7,11,20,0.55)'; g.lineWidth = 1;
+        g.beginPath();
+        for (let x = Math.ceil(x0); x <= Math.min(W.w, x0 + w / sc); x++) { const X = Math.round((x - x0) * sc) + 0.5; g.moveTo(X, sy0); g.lineTo(X, sy1); }
+        for (let y = Math.ceil(y0); y <= Math.min(W.h, y0 + h / sc); y++) { const Y = Math.round((y - y0) * sc) + 0.5; g.moveTo(sx0, Y); g.lineTo(sx1, Y); }
+        g.stroke();
+      }
+    }
+    if (S.mapPick != null && S.mapPick < W.n) {
+      const px = S.mapPick % W.w, py = Math.floor(S.mapPick / W.w), s = Math.max(8, sc);
+      g.strokeStyle = '#fff'; g.lineWidth = 2;
+      g.strokeRect((px + 0.5 - x0) * sc - s / 2, (py + 0.5 - y0) * sc - s / 2, s, s);
+    }
+    const z = $('map-zoom');
+    if (z) z.textContent = sc >= 1 ? `${(sc / (cv.width / Math.max(1, cv.getBoundingClientRect().width))).toFixed(sc < 10 ? 1 : 0)}×` : `1:${Math.round(1 / sc)}`;
+  }
+  function mapPickAt(e) {
+    const W = S.world, M = S.map;
+    if (!W) return;
+    const r = cv.getBoundingClientRect(), d = cv.width / r.width;
+    const px = (e.clientX - r.left) * d, py = (e.clientY - r.top) * d;
+    const x = Math.floor(M.cx + (px - cv.width / 2) / M.scale), y = Math.floor(M.cy + (py - cv.height / 2) / M.scale);
+    if (x < 0 || y < 0 || x >= W.w || y >= W.h || y * W.w + x >= W.n) return;
+    S.mapPick = y * W.w + x; S.dirty = true;
+    inspect(S.mapPick);
+  }
+
+  // drag / zoom / pick (3D: turn and zoom; map: pan, wheel or pinch to zoom)
   let down = null;
-  cv.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, yaw: S.yaw, pitch: S.pitch, moved: false }; cv.setPointerCapture(e.pointerId); });
+  const touches = new Map();
+  cv.addEventListener('pointerdown', (e) => {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    cv.setPointerCapture(e.pointerId);
+    if (touches.size === 2 && S.mode === 'map') {
+      const [a, b] = [...touches.values()];
+      down = { pinch: Math.hypot(a.x - b.x, a.y - b.y), moved: true };
+      return;
+    }
+    down = { x: e.clientX, y: e.clientY, yaw: S.yaw, pitch: S.pitch, cx: S.map.cx, cy: S.map.cy, moved: false };
+  });
   cv.addEventListener('pointermove', (e) => {
+    if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (!down) return;
+    if (down.pinch) {
+      if (touches.size < 2) return;
+      const [a, b] = [...touches.values()], dist = Math.hypot(a.x - b.x, a.y - b.y);
+      const r = cv.getBoundingClientRect(), d = cv.width / r.width;
+      mapZoom(dist / Math.max(1, down.pinch), ((a.x + b.x) / 2 - r.left) * d, ((a.y + b.y) / 2 - r.top) * d);
+      down.pinch = dist;
+      return;
+    }
     const dx = e.clientX - down.x, dy = e.clientY - down.y;
     if (Math.abs(dx) + Math.abs(dy) > 4) { down.moved = true; S.dragging = true; cv.classList.add('drag'); }
     if (down.moved) {
-      S.yaw = down.yaw + dx * 0.008;
-      S.pitch = Math.max(0.12, Math.min(1.5, down.pitch + dy * 0.006));
+      if (S.mode === 'map') {
+        const d = cv.width / cv.getBoundingClientRect().width;
+        S.map.cx = down.cx - (dx * d) / S.map.scale; S.map.cy = down.cy - (dy * d) / S.map.scale;
+      } else {
+        S.yaw = down.yaw + dx * 0.008;
+        S.pitch = Math.max(0.12, Math.min(1.5, down.pitch + dy * 0.006));
+      }
       S.dirty = true;
     }
   });
-  cv.addEventListener('pointerup', (e) => {
-    if (down && !down.moved) pickAt(e);
+  const lift = (e) => {
+    touches.delete(e.pointerId);
+    if (down && !down.moved && e.type === 'pointerup') (S.mode === 'map' ? mapPickAt : pickAt)(e);
+    if (down && down.pinch && touches.size) { const [t] = [...touches.values()]; down = { x: t.x, y: t.y, cx: S.map.cx, cy: S.map.cy, moved: true }; return; }
     down = null; S.dragging = false; cv.classList.remove('drag');
-  });
-  cv.addEventListener('wheel', (e) => { e.preventDefault(); S.zoom = Math.max(0.5, Math.min(5, S.zoom * Math.exp(-e.deltaY * 0.0012))); S.dirty = true; }, { passive: false });
+  };
+  cv.addEventListener('pointerup', lift);
+  cv.addEventListener('pointercancel', lift);
+  cv.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    if (S.mode === 'map') {
+      const r = cv.getBoundingClientRect(), d = cv.width / r.width;
+      mapZoom(Math.exp(-e.deltaY * 0.0015), (e.clientX - r.left) * d, (e.clientY - r.top) * d);
+      return;
+    }
+    S.zoom = Math.max(0.5, Math.min(10, S.zoom * Math.exp(-e.deltaY * 0.0012))); S.dirty = true;
+  }, { passive: false });
 
   function pickAt(e) {
     const W = S.world;
@@ -214,7 +443,7 @@
       if (dd < lim && (best < 0 || W.dep[k] < W.dep[best] - 0.02 || (Math.abs(W.dep[k] - W.dep[best]) <= 0.02 && dd < bestD))) { best = k; bestD = dd; }
     }
     if (best < 0) return;
-    S.pick = best; S.dirty = true;
+    S.pick = best; S.mapPick = W.idx[best]; S.dirty = true;
     inspect(W.idx[best]);
   }
 
@@ -258,7 +487,7 @@
             The 8 bits of the miss code, each a superposition P(1) that the real bit collapses:${b.html}<span class="hint">${b.cost.toFixed(2)} bits instead of 8</span></div>`;
         }
         h += `<p><b>${total.toFixed(2)} bits</b> stored for this pixel instead of ${8 * W.C}.</p>`;
-      } else h += '<p class="hint">Bit-level detail is kept for the blocks shown; this one has none yet.</p>';
+      } else h += costLine(W, i) + detailNote(W, i);
     } else {
       const v = W.src[i];
       h = `<h3>Byte #${i.toLocaleString()} <span class="sw" style="background:${hueOf(v)}"></span></h3><p>Value <b>${v}</b> (0x${v.toString(16).padStart(2, '0')}${v >= 32 && v < 127 ? ` · "${esc(String.fromCharCode(v))}"` : ''})</p>`;
@@ -271,12 +500,44 @@
       } else if (rec) {
         const b = bitsHtml(rec.probs, 0, v);
         h += `<div class="ch">Previous bytes ${rec.prev[1]}, ${rec.prev[0]} → the 8 bits of this byte, each a superposition P(1) that the real bit collapses:${b.html}<p><b>${b.cost.toFixed(2)} bits</b> stored instead of 8.</p></div>`;
-      }
+      } else h += costLine(W, i) + detailNote(W, i);
     }
     $('insp-body').innerHTML = h;
     $('inspector').hidden = false;
   }
-  $('insp-close').addEventListener('click', () => { $('inspector').hidden = true; S.pick = null; S.dirty = true; });
+  /** What a block cost and what unfolded it, kept for every block (not only the sampled ones). */
+  function costLine(W, i) {
+    if (!W.cost) return '';
+    const unit = W.kind === 'image' ? 'pixel' : 'byte', raw = W.kind === 'image' ? 8 * W.C : 8, g = W.smap ? W.smap[i] : -1;
+    return `<p><b>${W.cost[i].toFixed(2)} bits</b> stored for this ${unit} instead of ${raw}. Unfolded by: <b>${g >= 0 ? FUNC_NAMES[g] : 'superposition (bit by bit)'}</b>.</p>`;
+  }
+  /** Why a block has no bit-by-bit detail, and the nearest one that has. */
+  function detailNote(W, i) {
+    const unit = W.kind === 'image' ? 'pixel' : 'byte';
+    if (W.noDetail) return `<p class="hint">Cost and bit-level detail aren't kept for data this big (it would need about 8 more bytes of memory per ${unit}). The colour shown is exact.</p>`;
+    if (!W.cost) return `<p class="hint">Its cost and bit-by-bit superposition appear when layer 1 finishes.</p>`;
+    if (!W.samples) return '';
+    const x = i % W.w, y = Math.floor(i / W.w), st = W.step;
+    let best = -1, bd = Infinity;
+    for (const yy of [Math.floor(y / st) * st, Math.ceil(y / st) * st]) for (const xx of [Math.floor(x / st) * st, Math.ceil(x / st) * st]) {
+      const j = yy * W.w + xx, dd = (xx - x) ** 2 + (yy - y) ** 2;
+      if (xx < W.w && yy < W.h && W.samples.has(j) && dd < bd) { bd = dd; best = j; }
+    }
+    return `<p class="hint">Bit-by-bit detail is kept for one ${unit} in every ${st}×${st} (the 3D view's blocks).${best >= 0 ? ` <button type="button" class="link" data-jump="${best}">See the nearest one, (${best % W.w}, ${Math.floor(best / W.w)})</button>` : ''}</p>`;
+  }
+  $('insp-body').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-jump]'), W = S.world;
+    if (!b || !W) return;
+    const i = +b.dataset.jump;
+    S.mapPick = i;
+    // the 3D block for it: idx is in reading order, so search it
+    let lo = 0, hi = W.m - 1;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (W.idx[mid] < i) lo = mid + 1; else hi = mid; }
+    S.pick = W.idx[lo] === i ? lo : null;
+    S.dirty = true;
+    inspect(i);
+  });
+  $('insp-close').addEventListener('click', () => { $('inspector').hidden = true; S.pick = null; S.mapPick = null; S.dirty = true; });
 
   // toolbar
   document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
@@ -288,6 +549,19 @@
     S.height = b.dataset.height;
     document.querySelectorAll('[data-height]').forEach((x) => x.classList.toggle('on', x === b));
     restyle();
+  }));
+  function setMode(mode) {
+    S.mode = mode;
+    document.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('on', x.dataset.mode === mode));
+    cv.closest('.stage').classList.toggle('mapping', mode === 'map');
+    if (mode === 'map' && S.world && S.map.world !== S.world) mapFit(S.world);
+    legend();
+    S.dirty = true;
+  }
+  document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  document.querySelectorAll('[data-mz]').forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.mz;
+    if (k === 'fit') { if (S.world) mapFit(S.world); S.dirty = true; } else mapZoom(k === 'in' ? 2 : 0.5);
   }));
   $('btn-spin').addEventListener('click', (e) => {
     S.spin = !S.spin;
@@ -325,9 +599,10 @@
   /** Peak memory for a job: the input, the output, the construct and its picture, the download, the world detail. */
   function memoryNeed(kind, units, raw = false) {
     const rec = units <= RECORD_MAX ? 8 * units : 0;
-    if (kind === 'image') return 24 * units + rec + 96 * MB;
+    // the background worker works on its own copy of the input
+    if (kind === 'image') return 28 * units + rec + 96 * MB;
     if (raw) return 4 * units + 32 * MB;
-    return 5 * units + rec + 96 * MB;
+    return 6 * units + rec + 96 * MB;
   }
   let speed = null; // this device's pace: bytes and pixels per second
   async function calibrate() {
@@ -417,7 +692,7 @@
         if (need <= budget && t <= SLOW_S) return { image: true };
         const lines = [`This image is <b>${dim.w}×${dim.h}</b> (${(npx / 1e6).toFixed(1)} MP). Encoding takes <b>about ${fmtTime(t)}</b> on this device (unfolding it again about as long) and needs <b>≈ ${fmt(need)}</b> of memory.`];
         if (need > budget) lines.push(memWarn(budget));
-        if (npx > RECORD_MAX) lines.push('At this size the world keeps no per-pixel detail (to save memory), and the Rule Lab needs a smaller image.');
+        if (npx > RECORD_MAX) lines.push('At this size the world keeps no per-pixel detail (to save memory), and the Rule Lab needs a smaller image. The Map view still shows every pixel.');
         const v = await ask(lines.join('<br/>'), [{ label: need > budget ? 'Try anyway' : `Encode (≈ ${fmtTime(t)})`, value: 'go', primary: need <= budget }, { label: 'Cancel', value: null }]);
         return v ? { image: true } : null;
       }
@@ -460,19 +735,12 @@
   const isAbort = (e) => e && e.name === 'AbortError';
   const oom = (e) => e instanceof RangeError || /alloc|memory|too large/i.test(String(e && e.message));
 
+  /** Decode an image's pixels in the worker (the page stays responsive); fall back to the page if the worker can't. */
   async function readImage(file) {
-    const bmp = await createImageBitmap(file, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-    const w = bmp.width, h = bmp.height;
-    const c = document.createElement('canvas');
-    c.width = w; c.height = h;
-    const cx = c.getContext('2d', { willReadFrequently: true });
-    cx.drawImage(bmp, 0, 0, w, h);
-    bmp.close();
-    const rgba = new Uint8Array(cx.getImageData(0, 0, w, h).data.buffer);
-    c.width = c.height = 0;
-    let C = 3;
-    for (let i = 3; i < rgba.length; i += 4) if (rgba[i] !== 255) { C = 4; break; }
-    return { w, h, rgba, C };
+    try { return await Work.run('readImage', { file }); } catch (err) {
+      if (isAbort(err)) throw err;
+      return Work.run('readImage', { file }, { local: true });
+    }
   }
 
   async function encodeInput(input) {
@@ -505,14 +773,13 @@
       const record = units <= RECORD_MAX;
       $('enc-name').textContent = E.name;
       $('enc-raw').textContent = fmt(E.raw);
-      const hashIn = Codec.hashInput(E.mode, E.data, E.C);
-      label.textContent = 'Sealing its SHA-256 fingerprint…';
-      E.sha = await Codec.sha256(hashIn);
-      if (E.raw <= 256 * MB) {
-        $('enc-deflate').textContent = '…';
-        const mine = E;
-        Codec.zlibDeflate(hashIn).then((z) => { if (E === mine) $('enc-deflate').textContent = `${fmt(z.length)} (${pct(z.length, E.raw)})`; }, () => { $('enc-deflate').textContent = '—'; });
-      } else $('enc-deflate').textContent = 'skipped for files this big';
+      // the fingerprint and the ZIP-style reference size are worked out in the background, with the layer
+      const mine = E, deflate = E.raw <= 256 * MB;
+      $('enc-deflate').textContent = deflate ? '…' : 'skipped for files this big';
+      const onSeal = (m) => {
+        if (m.ev === 'sha') mine.sha = m.sha;
+        else if (m.ev === 'deflate' && E === mine) $('enc-deflate').textContent = m.n < 0 ? '—' : `${fmt(m.n)} (${pct(m.n, mine.raw)})`;
+      };
 
       stage('plot');
       const W = E.mode === 'image' ? buildWorld('image', E.data, E.w, E.h, E.C) : buildWorld('bytes', E.data);
@@ -521,6 +788,16 @@
       await new Promise((r) => setTimeout(r, 250));
 
       if (input.storeRaw) {
+        label.textContent = 'Sealing its SHA-256 fingerprint…';
+        let s;
+        try {
+          s = await Work.run('seal', { mode: E.mode, data: E.data, C: E.C, deflate }, { transfer: [E.data.buffer], signal, onEvent: onSeal });
+        } catch (err) {
+          if (err.keep) E.data = W.src = err.keep;
+          throw err;
+        }
+        E.data = W.src = s.data;
+        E.sha = s.sha;
         S.reveal = 1; S.dirty = true;
         label.textContent = '';
         restyle();
@@ -533,25 +810,33 @@
       }
 
       stage('guide');
+      label.textContent = 'Sealing its SHA-256 fingerprint…';
       let phase = 'layer', base = 0, labelBase = '', phaseT0 = performance.now();
       const t0 = performance.now();
-      const opt = { record, sampleStep: record ? W.step : 0, signal,
-        onPhase: (p, a, b) => {
-          phase = p; phaseT0 = performance.now();
-          if (p === 'trials') { stage('guide'); labelBase = `Choosing the configuration: trying ${a} on ${b} sample${b > 1 ? 's' : ''} of the file…`; }
-          else { base = E.mode === 'image' && E.w * E.h > 4096 ? 0.3 : 0; labelBase = 'Layer 1: predicting every bit from its guide colour, unfolding function spans…'; }
-          label.textContent = labelBase;
-        },
-        onProgress: (f) => {
-          setProgress(prog, f);
-          // time left is judged within the layer itself: the trials run at a different pace
-          const lf = base < 1 ? Math.max(0, (f - base) / (1 - base)) : f;
-          label.textContent = labelBase + (phase === 'layer' ? eta(lf, phaseT0) : '');
-          if (input.onProgress) input.onProgress(f);
-          if (phase === 'layer') { S.reveal = base < 1 ? Math.max(0, (f - base) / (1 - base)) : f; S.dirty = true; stage('super'); }
-        } };
+      const onPhase = (p, a, b) => {
+        phase = p; phaseT0 = performance.now();
+        if (p === 'trials') { stage('guide'); labelBase = `Choosing the configuration: trying ${a} on ${b} sample${b > 1 ? 's' : ''} of the file…`; }
+        else { base = E.mode === 'image' && E.w * E.h > 4096 ? 0.3 : 0; labelBase = 'Layer 1: predicting every bit from its guide colour, unfolding function spans…'; }
+        label.textContent = labelBase;
+      };
+      const onProgress = (f) => {
+        setProgress(prog, f);
+        // time left is judged within the layer itself: the trials run at a different pace
+        const lf = base < 1 ? Math.max(0, (f - base) / (1 - base)) : f;
+        label.textContent = labelBase + (phase === 'layer' ? eta(lf, phaseT0) : '');
+        if (input.onProgress) input.onProgress(f);
+        if (phase === 'layer') { S.reveal = base < 1 ? Math.max(0, (f - base) / (1 - base)) : f; if (S.mode !== 'map') S.dirty = true; stage('super'); }
+      };
       setProgress(prog, 0);
-      const r = E.mode === 'image' ? await Codec.encodeImageLayer(E.data, E.w, E.h, E.C, opt) : await Codec.encodeByteLayer(E.data, opt);
+      // The page keeps its copy of the data (the map view shows it while the worker encodes), so it is copied, not handed over.
+      const out = await Work.run('encode1', { mode: E.mode, data: E.data, w: E.w, h: E.h, C: E.C, record, sampleStep: record ? W.step : 0, deflate },
+        { signal, onEvent: (m) => {
+          if (m.ev === 'sha' || m.ev === 'deflate') onSeal(m);
+          else if (m.ev === 'phase') onPhase(m.p, m.a, m.b);
+          else if (m.ev === 'progress') onProgress(m.f);
+        } });
+      E.sha = out.sha;
+      const r = out.r;
       E.l1ms = performance.now() - t0;
       // the baseline the Rule Lab measures against: the configuration chosen, and the bits each pixel cost
       E.l1mode = r.mode || null; E.baseSize = r.bytes.length; E.baseCost = r.cost; E.rules = [];
@@ -579,7 +864,9 @@
       await refreshConstruct();
       ok = true;
     } catch (err) {
-      if (isAbort(err)) { msg(em, 'Cancelled. Nothing was kept.', 'warn'); $('enc-work').hidden = true; E = null; S.world = null; S.dirty = true; $('empty').hidden = false; }
+      const lost = E && E.data && E.data.byteLength === 0 && E.raw > 0; // handed to a worker that stopped
+      if (isAbort(err) || lost) { $('enc-work').hidden = true; E = null; S.world = null; S.dirty = true; $('empty').hidden = false; $('inspector').hidden = true; }
+      if (isAbort(err)) msg(em, 'Cancelled. Nothing was kept.', 'warn');
       else msg(em, oom(err) ? 'This tab ran out of memory for that file. Try a smaller one, or Store as is.' : err.message || String(err), 'err');
       label.textContent = '';
       setProgress(prog, 1);
@@ -617,7 +904,8 @@
     stage('layers');
     setProgress(prog, 0);
     label.textContent = `Layer ${n}…`;
-    const r = await Codec.encodeByteLayer(prev.bytes, { signal, onProgress: (f) => { setProgress(prog, f); label.textContent = `Layer ${n}…${eta(f, t0)}`; } });
+    // a copy goes to the worker: if Cancel ends it, the layers before stay whole
+    const { r } = await Work.run('encodeByte', { data: prev.bytes }, { signal, onEvent: (m) => { if (m.ev === 'progress') { setProgress(prog, m.f); label.textContent = `Layer ${n}…${eta(m.f, t0)}`; } } });
     label.textContent = '';
     E.layers.push({ size: r.bytes.length, bytes: r.bytes, inLen: prev.bytes.length });
     renderLayers();
@@ -666,7 +954,6 @@
       layerLens: E.layers.slice(0, n).map((l) => l.inLen), rules: n > 0 ? E.rules : [] };
     return { meta, payload };
   }
-  const buildContainer = () => { const { meta, payload } = constructParts(); return Codec.packConstruct(meta, payload); };
   /** Small constructs are built at once (with a preview); big ones only when saved, so they are never held twice. */
   async function refreshConstruct() {
     const { meta, payload } = constructParts();
@@ -676,8 +963,10 @@
     if (img.src) { URL.revokeObjectURL(img.src); img.removeAttribute('src'); }
     img.hidden = true;
     if (contLen <= EAGER_MAX) {
-      E.container = Codec.packConstruct(meta, payload);
-      E.png = await Codec.constructToPng(E.container);
+      const mine = E;
+      const out = await Work.run('pack', { meta, payload, png: true });
+      if (E !== mine) return;
+      E.container = out.container; E.png = out.png;
       img.src = URL.createObjectURL(new Blob([E.png], { type: 'image/png' }));
       img.hidden = false;
     }
@@ -690,8 +979,13 @@
     const lm = $('layer-msg');
     try {
       let cont = E.container, pic = E.png;
-      if (!cont) { busy = true; msg(lm, `Building the construct${png ? ' picture' : ''}…`); cont = buildContainer(); }
-      if (png && !pic) pic = await Codec.constructToPng(cont);
+      if (!(png ? pic : cont)) {
+        busy = true;
+        msg(lm, `Building the construct${png ? ' picture' : ''}…`);
+        const { meta, payload } = constructParts();
+        const out = await Work.run('pack', { meta, payload, png, raw: !png });
+        cont = out.container; pic = out.png;
+      }
       if (png) download(pic, `${baseName(E.name)}.construct.png`, 'image/png');
       else download(cont, `${baseName(E.name)}.chroma`);
       if (!E.container) msg(lm, 'Saved.', 'ok');
@@ -811,8 +1105,9 @@
       stage('construct', true);
       const budget = memoryBudget();
       if (3 * file.size > budget && !window.confirm(`This construct is ${fmt(file.size)}. Unfolding it needs several times that in memory, probably more than this device can give one tab (≈ ${fmt(budget)}).\n\nIf it runs out, the browser closes only this tab: the file and your other tabs are safe. Try anyway?`)) return;
-      if (file.size > 64 * MB) msg(dm, `Reading ${fmt(file.size)}…`);
-      const meta = Codec.unpackConstruct(await Codec.readConstructFile(new Uint8Array(await file.arrayBuffer())));
+      msg(dm, `Reading ${fmt(file.size)}…`);
+      const { meta } = await Work.run('open', { file }, { signal: startJob('dec-cancel') });
+      endJob('dec-cancel');
       msg(dm, '');
       const units = meta.mode === 'image' ? meta.w * meta.h : meta.origLen;
       const record = units <= RECORD_MAX;
@@ -832,26 +1127,22 @@
       steps.insertAdjacentHTML('beforeend', '<li data-l="0">Check the SHA-256 fingerprint</li>');
       const mark = (l, cls) => { const li = steps.querySelector(`[data-l="${l}"]`); if (li) li.className = cls; };
 
-      let data = meta.payload, rec = null;
       stage('layers', true);
       const label = $('dec-stage');
-      for (let i = n; i >= 1; i--) {
-        mark(i, 'now');
-        const t0 = performance.now();
-        const cb = (f) => { setProgress(prog, f); label.textContent = `Layer ${i}…${eta(f, t0)}`; };
-        setProgress(prog, 0);
-        if (i === 1) {
-          stage('super', true);
-          const kind = meta.mode === 'image' ? 'image' : 'bytes';
-          const step = Math.max(1, Math.ceil(Math.sqrt((meta.mode === 'image' ? meta.w * meta.h : meta.layerLens[0]) / TARGET_POINTS)));
-          const opt = { record, sampleStep: record ? step : 0, onProgress: cb, signal, rules: Codec.compileRules(meta.rules) };
-          rec = kind === 'image' ? await Codec.decodeImageLayer(data, meta.w, meta.h, meta.channels, opt) : await Codec.decodeByteLayer(data, meta.layerLens[0], opt);
-          data = rec.bytes;
-        } else {
-          data = (await Codec.decodeByteLayer(data, meta.layerLens[i - 1], { onProgress: cb, signal })).bytes;
-        }
-        mark(i, 'done');
-      }
+      const step = Math.max(1, Math.ceil(Math.sqrt((meta.mode === 'image' ? meta.w * meta.h : (meta.layerLens[0] || 1)) / TARGET_POINTS)));
+      let t0 = performance.now(), at = n;
+      setProgress(prog, 0);
+      if (n) label.textContent = `Layer ${n}…`;
+      // the worker unfolds every layer and fingerprints the result; the stored payload is handed over, not copied
+      const out = await Work.run('unfold', { meta: { mode: meta.mode, w: meta.w, h: meta.h, channels: meta.channels, layerLens: meta.layerLens, rules: meta.rules },
+        payload: meta.payload, record, sampleStep: record ? step : 0 }, { transfer: [meta.payload.buffer], signal, onEvent: (m) => {
+        if (m.ev === 'layer') {
+          mark(m.i, m.state);
+          if (m.state === 'now') { at = m.i; t0 = performance.now(); setProgress(prog, 0); label.textContent = `Layer ${at}…`; if (m.i === 1) stage('super', true); }
+        } else if (m.ev === 'progress') { setProgress(prog, m.f); label.textContent = `Layer ${at}…${eta(m.f, t0)}`; }
+      } });
+      meta.payload = null;
+      const data = out.data, rec = out.rec;
       label.textContent = '';
       endJob('dec-cancel');
       setProgress(prog, 1);
@@ -861,11 +1152,11 @@
       if (rec) { W.cost = rec.cost; W.guide = rec.guide; W.samples = rec.samples; W.smap = rec.smap; }
       restyle();
       S.reveal = 0;
-      const t0 = performance.now();
-      await new Promise((res) => { const tick = () => { S.reveal = Math.min(1, (performance.now() - t0) / 1200); S.dirty = true; if (S.reveal < 1) requestAnimationFrame(tick); else res(); }; tick(); });
+      const tr = performance.now();
+      await new Promise((res) => { const tick = () => { S.reveal = Math.min(1, (performance.now() - tr) / 1200); S.dirty = true; if (S.reveal < 1) requestAnimationFrame(tick); else res(); }; tick(); });
 
       mark(0, 'now');
-      const sha = await Codec.sha256(Codec.hashInput(meta.mode, data, meta.channels));
+      const sha = out.sha;
       const good = sha === meta.sha;
       mark(0, good ? 'done' : '');
       stage('read', true);
@@ -898,16 +1189,20 @@
     }
   }
   $('btn-download').addEventListener('click', async () => {
-    if (!D) return;
+    if (!D || busy) return;
     const { meta, data } = D;
-    if (meta.mode === 'image') {
-      let px = data;
-      if (meta.channels === 3) {
-        px = new Uint8Array(meta.w * meta.h * 3);
-        for (let i = 0, j = 0; i < data.length; i += 4) { px[j++] = data[i]; px[j++] = data[i + 1]; px[j++] = data[i + 2]; }
-      }
-      download(await Codec.pngEncode(px, meta.w, meta.h, meta.channels, true), `${baseName(meta.name)}.restored.png`, 'image/png');
-    } else download(data, meta.name, meta.mime || 'application/octet-stream');
+    if (meta.mode !== 'image') { download(data, meta.name, meta.mime || 'application/octet-stream'); return; }
+    const dm = $('dec-msg');
+    busy = true;
+    msg(dm, 'Writing the PNG…');
+    try {
+      // the worker gets a copy: the page keeps showing these pixels meanwhile
+      const out = await Work.run('restoredPng', { data, w: meta.w, h: meta.h, channels: meta.channels });
+      download(out.png, `${baseName(meta.name)}.restored.png`, 'image/png');
+      msg(dm, '');
+    } catch (err) {
+      msg(dm, oom(err) ? 'This tab ran out of memory writing the PNG.' : err.message || String(err), 'err');
+    } finally { busy = false; }
   });
   wireDrop($('dec-drop'), $('dec-file'), onDecodeFile);
 

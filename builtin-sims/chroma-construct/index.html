@@ -183,7 +183,7 @@
       <li data-st="read">Read</li><li data-st="plot">Plot</li><li data-st="guide">Guide colour</li>
       <li data-st="super">Superposition</li><li data-st="layers">Layers</li><li data-st="construct">Construct</li>
     </ol>
-    <canvas id="world" aria-label="The data as a 3D world of colour. Drag to turn, scroll to zoom, click a block to inspect it."></canvas>
+    <canvas id="world" aria-label="The data as a 3D world of colour, or as a flat map of every pixel. Drag to turn or move, scroll to zoom, click a block to inspect it."></canvas>
     <canvas id="scope" hidden aria-label="Rule Lab scope: the image, what the rules draw, or which pixels they match"></canvas>
     <div class="hud" id="hud" hidden></div>
     <div class="empty" id="empty">Choose a file to build its world</div>
@@ -195,6 +195,17 @@
         <button type="button" data-scope="draw">Rules draw</button>
         <button type="button" data-scope="match" class="on">Matches</button>
       </div>
+      <div class="seg" role="group" aria-label="View">
+        <span>View</span>
+        <button type="button" data-mode="3d" class="on">3D</button>
+        <button type="button" data-mode="map">Map</button>
+      </div>
+      <div class="seg" role="group" aria-label="Map zoom" id="map-seg">
+        <button type="button" data-mz="out" aria-label="Zoom out">−</button>
+        <b id="map-zoom" aria-live="off"></b>
+        <button type="button" data-mz="in" aria-label="Zoom in">+</button>
+        <button type="button" data-mz="fit">Fit</button>
+      </div>
       <div class="seg" role="group" aria-label="Colour">
         <span>Colour</span>
         <button type="button" data-view="data" class="on">Data</button>
@@ -202,7 +213,7 @@
         <button type="button" data-view="surprise">Surprise</button>
         <button type="button" data-view="func">Function</button>
       </div>
-      <div class="seg" role="group" aria-label="Height">
+      <div class="seg" role="group" aria-label="Height" id="height-seg">
         <span>Height</span>
         <button type="button" data-height="surprise" class="on">Surprise</button>
         <button type="button" data-height="value">Value</button>
@@ -219,6 +230,7 @@
 </div>
 <script src="rules.js"></script>
 <script src="codec.js"></script>
+<script src="jobs.js"></script>
 <script src="app.js"></script>
 <script src="lab.js"></script>
 </body>

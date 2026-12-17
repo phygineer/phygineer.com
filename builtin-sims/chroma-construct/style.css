@@ -150,6 +150,10 @@ input[type=range]{width:100%;accent-color:var(--cyan)}
 .score-big{font:600 18px var(--mono);color:var(--green)}
 .score-big.neg{color:var(--red)}
 @media (max-width:860px){ .hud{min-width:0;right:12px;font-size:10.5px} }
+#map-seg{display:none}
+#map-seg b{font:11px var(--mono);color:var(--txt);min-width:42px;text-align:center}
+.stage.mapping #map-seg{display:flex}
+.stage.mapping #height-seg,.stage.mapping #btn-spin{display:none}
 .stage.scoping .toolbar>.seg:not(#scope-seg),.stage.scoping #btn-spin,.stage.scoping .legend,.stage.scoping .inspector,.stage.scoping .empty{display:none!important}
 .hud span{color:var(--dim)}
 .ask{border-color:rgba(255,181,71,.5);font-size:12.5px}

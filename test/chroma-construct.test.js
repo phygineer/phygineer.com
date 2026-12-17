@@ -10,7 +10,9 @@ const ctx = vm.createContext({
 });
 vm.runInContext(readFileSync(new URL('../builtin-sims/chroma-construct/rules.js', import.meta.url), 'utf8'), ctx);
 vm.runInContext(readFileSync(new URL('../builtin-sims/chroma-construct/codec.js', import.meta.url), 'utf8'), ctx);
+vm.runInContext(readFileSync(new URL('../builtin-sims/chroma-construct/jobs.js', import.meta.url), 'utf8'), ctx);
 const C = ctx.ChromaCodec;
+const J = ctx.ChromaJobs;
 const R = ctx.ChromaRules;
 
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -145,4 +147,30 @@ test('size helpers match what is built, and a big construct picture round-trips'
   assert.equal(C.pngSizeFor(cont.length), png.length);
   const back = C.unpackConstruct(await C.readConstructFile(png));
   assert.ok(back.crcOk && same(back.payload, data));
+});
+
+test('the background jobs give the same construct as the codec, and unfold it with the same fingerprint', async () => {
+  const w = 53, h = 31, px = new Uint8Array(w * h * 4), noise = rand(w * h, 5);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const o = (y * w + x) * 4;
+    px[o] = (x * 5 + noise[y * w + x] % 3) & 255; px[o + 1] = y * 7; px[o + 2] = (x ^ y) * 3; px[o + 3] = 255;
+  }
+  const events = [];
+  const { sha, r } = await J.encode1({ mode: 'image', data: px, w, h, C: 3, record: true, sampleStep: 4, deflate: true }, (m) => events.push(m.ev), { aborted: false });
+  assert.equal(sha, await C.sha256(C.hashInput('image', px, 3)));
+  assert.ok(events.includes('sha') && events.includes('deflate') && events.includes('progress'));
+  const direct = await C.encodeImageLayer(px, w, h, 3, {});
+  assert.ok(same(r.bytes, direct.bytes), 'same bytes as encoding on the page');
+  assert.equal(r.cost.length, w * h);
+  const meta = { mode: 'image', name: 'p.png', mime: 'image/png', origLen: w * h * 3, w, h, channels: 3, sha, layerLens: [w * h], rules: [] };
+  const { png } = await J.pack({ meta, payload: r.bytes, png: true, raw: false });
+  const opened = (await J.open({ bytes: png })).meta;
+  assert.ok(opened.crcOk);
+  const back = await J.unfold({ meta: opened, payload: opened.payload, record: true, sampleStep: 4 }, () => {}, { aborted: false });
+  assert.ok(same(back.data, px));
+  assert.equal(back.sha, sha);
+  assert.ok(back.rec.samples.size > 0);
+  // a buffer is handed over once, even when several results share it
+  const shared = new Uint8Array(8);
+  assert.equal(J.buffersOf({ a: shared, b: shared.subarray(2), r: { c: new Uint8Array(2) } }).length, 2);
 });

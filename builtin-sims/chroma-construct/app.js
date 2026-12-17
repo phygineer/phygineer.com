@@ -75,8 +75,10 @@
     const i = Math.min(HEAT.length - 2, Math.floor(t)), f = t - i, a = HEAT[i], b = HEAT[i + 1];
     return `rgb(${(a[0] + (b[0] - a[0]) * f) | 0},${(a[1] + (b[1] - a[1]) * f) | 0},${(a[2] + (b[2] - a[2]) * f) | 0})`;
   }
-  const FUNC_COLS = ['#43e97b', '#ffb547', '#4fd1ff', '#ff6bd6', '#c084fc'];
-  const FUNC_NAMES = ['near copy', 'period', 'gradient', 'far copy', 'colour-code hit'];
+  // function groups 0-3, colour-code hits (4), then written rules 1-6 (5 …)
+  const RULE_COLS = ['#ff4fa3', '#ffe14d', '#00e0b0', '#7aa2ff', '#ff8c42', '#b388ff'];
+  const FUNC_COLS = ['#43e97b', '#ffb547', '#4fd1ff', '#ff6bd6', '#c084fc'].concat(RULE_COLS);
+  const FUNC_NAMES = ['near copy', 'period', 'gradient', 'far copy', 'colour-code hit'].concat(RULE_COLS.map((_, k) => `your rule ${k + 1}`));
   const hueOf = (v) => `hsl(${Math.round((v * 360) / 256)},78%,${v === 0 ? 22 : 56}%)`;
   function surpriseOf(W, i) { return W.cost ? W.cost[i] / (8 * (W.kind === 'image' ? W.C : 1)) : 0; }
   function valueOf(W, i) {
@@ -114,7 +116,7 @@
     } else if (S.view === 'func') {
       if (!W.smap) h = '<b>Function</b> view appears once layer 1 has run.';
       else {
-        const counts = [0, 0, 0, 0, 0];
+        const counts = FUNC_COLS.map(() => 0);
         let lit = 0;
         for (let i = 0; i < W.n; i++) { const g = W.smap[i]; if (g >= 0) counts[g]++; else lit++; }
         const share = (c) => `${((c / W.n) * 100).toFixed(c && c / W.n < 0.001 ? 2 : 1)}%`;
@@ -236,7 +238,9 @@
         const R = W.guide[i * 3], G = W.guide[i * 3 + 1], B = W.guide[i * 3 + 2];
         h += `<p><span class="sw" style="background:rgb(${R},${G},${B})"></span><b>Guide colour</b> from the known neighbours:<br/>R ${R} closeness (${word.R(R)}) · G ${G} distance (${word.G(G)}) · B ${B} direction (${B > 170 ? 'changes across the row' : B < 85 ? 'changes down the column' : 'mixed'})</p>`;
       }
-      if (rec && rec.span !== undefined) {
+      if (rec && rec.span === 4) {
+        h += `<p><b>Drawn by your rule ${rec.rule + 1}</b>: the rule's maths gave this pixel's exact colour from the pixels already unfolded, so it cost no bits of its own.</p>`;
+      } else if (rec && rec.span !== undefined) {
         h += `<p><b>Unfolded by a function</b> from the <b>${Codec.GROUP_NAMES[rec.span]}</b> group: this pixel was regenerated as part of a span, so it cost no bits of its own.</p>`;
       } else if (rec && rec.hit !== undefined) {
         h += `<p><b>Colour-code hit</b>: this pixel is exactly known colour #${rec.hit} (a neighbour or a recent colour), stored as a short index instead of its channels.</p>`;
@@ -293,6 +297,7 @@
   document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach((x) => { x.classList.toggle('on', x === t); x.setAttribute('aria-selected', String(x === t)); });
     for (const p of document.querySelectorAll('.tabpanel')) p.hidden = p.id !== `tab-${t.dataset.tab}`;
+    if (window.ChromaLab) window.ChromaLab.onTab(t.dataset.tab);
   }));
 
   // ---------------- encode ----------------
@@ -320,8 +325,9 @@
   }
 
   async function encodeInput(input) {
-    if (busy) return;
+    if (busy) return false;
     busy = true;
+    let ok = false;
     const em = $('enc-msg'), prog = $('enc-prog');
     msg(em, '');
     $('enc-work').hidden = false;
@@ -365,12 +371,15 @@
         },
         onProgress: (f) => {
           setProgress(prog, f);
+          if (input.onProgress) input.onProgress(f);
           if (phase === 'layer') { S.reveal = base < 1 ? Math.max(0, (f - base) / (1 - base)) : f; S.dirty = true; stage('super'); }
         } };
       setProgress(prog, 0);
       const t0 = performance.now();
       const r = E.mode === 'image' ? await Codec.encodeImageLayer(E.data, E.w, E.h, E.C, opt) : await Codec.encodeByteLayer(E.data, opt);
       E.l1ms = performance.now() - t0;
+      // the baseline the Rule Lab measures against: the configuration chosen, and the bits each pixel cost
+      E.l1mode = r.mode || null; E.baseSize = r.bytes.length; E.baseCost = r.cost; E.rules = [];
       S.reveal = 1;
       W.cost = r.cost; W.guide = r.guide; W.samples = r.samples; W.smap = r.smap;
       label.textContent = '';
@@ -392,12 +401,16 @@
       msg(em, `Layer 1 done in ${(E.l1ms / 1000).toFixed(1)} s: ${per.toFixed(2)} bits per ${unit} (raw: ${E.mode === 'image' ? 8 * E.C : 8}). Declared: ${decl.join(' · ')}.${spanTxt} Click any block in the world to see its superposition.`, 'ok');
       for (const id of ['btn-again', 'btn-auto', 'btn-save-png', 'btn-save-raw']) $(id).disabled = false;
       await refreshConstruct();
+      ok = true;
     } catch (err) {
       msg(em, err.message || String(err), 'err');
       setProgress(prog, 1);
+      if (input.onError) input.onError(err);
     } finally {
       busy = false;
+      if (window.ChromaLab) window.ChromaLab.onTargetChanged();
     }
+    return ok;
   }
 
   /** Best layer count (0 = store raw, bytes mode only). */
@@ -460,7 +473,7 @@
     const n = bestCount();
     const layerLens = E.layers.slice(0, n).map((l) => l.inLen);
     const payload = n === 0 ? E.data : E.layers[n - 1].bytes;
-    return Codec.packConstruct({ mode: E.mode, name: E.name, mime: E.mime, origLen: E.raw, w: E.w || 0, h: E.h || 0, channels: E.C || 0, sha: E.sha, layerLens }, payload);
+    return Codec.packConstruct({ mode: E.mode, name: E.name, mime: E.mime, origLen: E.raw, w: E.w || 0, h: E.h || 0, channels: E.C || 0, sha: E.sha, layerLens, rules: n > 0 ? E.rules : [] }, payload);
   }
   async function refreshConstruct() {
     const cont = buildContainer();
@@ -577,7 +590,8 @@
       $('dec-work').hidden = false;
       $('dec-name').textContent = `${meta.name} · ${fmt(meta.origLen)}`;
       $('dec-kind').textContent = meta.mode === 'image' ? `image ${meta.w}×${meta.h} · ${meta.channels === 4 ? 'RGBA' : 'RGB'}` : 'file bytes';
-      $('dec-layers').textContent = meta.layerLens.length ? `${meta.layerLens.length} (${fmt(meta.payload.length)} stored)` : 'none (stored raw)';
+      $('dec-layers').textContent = (meta.layerLens.length ? `${meta.layerLens.length} (${fmt(meta.payload.length)} stored)` : 'none (stored raw)')
+        + (meta.rules.length ? ` · ${meta.rules.length} written rule${meta.rules.length > 1 ? 's' : ''}` : '');
       $('dec-crc').textContent = meta.crcOk ? 'intact ✓' : 'damaged ✗';
       if (!meta.crcOk) throw new Error('The construct\'s colours have changed since it was saved (an app may have recompressed it), so it cannot be unfolded exactly.');
       const n = meta.layerLens.length;
@@ -596,7 +610,7 @@
           stage('super', true);
           const kind = meta.mode === 'image' ? 'image' : 'bytes';
           const step = Math.max(1, Math.ceil(Math.sqrt((meta.mode === 'image' ? meta.w * meta.h : meta.layerLens[0]) / TARGET_POINTS)));
-          const opt = { record: true, sampleStep: step, onProgress: cb };
+          const opt = { record: true, sampleStep: step, onProgress: cb, rules: Codec.compileRules(meta.rules) };
           rec = kind === 'image' ? await Codec.decodeImageLayer(data, meta.w, meta.h, meta.channels, opt) : await Codec.decodeByteLayer(data, meta.layerLens[0], opt);
           data = rec.bytes;
         } else {
@@ -674,4 +688,14 @@
   $('why-n').addEventListener('input', why);
   $('why-k').addEventListener('input', why);
   why();
+
+  // what the Rule Lab (lab.js) builds on
+  window.ChromaApp = {
+    get E() { return E; },
+    get busy() { return busy; },
+    set busy(v) { busy = v; },
+    S, RULE_COLS, encodeInput, restyle, renderLayers, refreshConstruct, setProgress, msg, fmt, pct, esc, stage,
+    demoImage, demoGraphic,
+    selectTab(name) { const t = document.querySelector(`.tab[data-tab="${name}"]`); if (t) t.click(); },
+  };
 })();

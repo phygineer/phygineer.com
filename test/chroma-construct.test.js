@@ -8,8 +8,10 @@ const ctx = vm.createContext({
   TextEncoder, TextDecoder, Blob, Response, CompressionStream, DecompressionStream,
   crypto: globalThis.crypto, performance, setTimeout,
 });
+vm.runInContext(readFileSync(new URL('../builtin-sims/chroma-construct/rules.js', import.meta.url), 'utf8'), ctx);
 vm.runInContext(readFileSync(new URL('../builtin-sims/chroma-construct/codec.js', import.meta.url), 'utf8'), ctx);
 const C = ctx.ChromaCodec;
+const R = ctx.ChromaRules;
 
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 function rand(n, seed = 1) {
@@ -93,4 +95,43 @@ test('graphic images pick their own configuration and still round-trip exactly',
   assert.ok(e.mode);
   const d = await C.decodeImageLayer(e.bytes, w, h, 3);
   assert.ok(same(d.bytes, px));
+});
+
+test('rule language: integer maths, causal reads, and clear errors', () => {
+  const px = new Uint8Array(4 * 4 * 4).map((_, i) => i & 255);
+  const ev = (src, p, c = 0) => R.evaluator(R.compile(src), px, 4, 4).at(p, c);
+  assert.equal(ev('7 / 2 + -7 % 3', 0), 3 + 2);
+  assert.equal(ev('1 / 0 + 5 % 0', 0), 0);
+  assert.equal(ev('a = x + y * w; a * 2', 6), 12);
+  assert.equal(ev('get(x - 1, y)', 5, 1), px[4 * 4 + 1]); // W of pixel 5, green
+  assert.equal(ev('get(x + 1, y)', 5), -1); // not unfolded yet
+  assert.equal(ev('get(x, y)', 5), -1); // the pixel itself is not known yet
+  assert.equal(ev('300', 0), 300 & 255);
+  assert.equal(ev('cos(0) + sin(256)', 0), 2048 & 255);
+  for (const bad of ['get(1)', 'foo(1)', 'x +', 'z', '1 2', 'x = 3; x']) assert.throws(() => R.compile(bad));
+  assert.throws(() => R.compileAll(['x', 'y +']), /Rule 2/);
+});
+
+test('written rules unfold the puzzle exactly, shrink it, and travel inside the construct', async () => {
+  const P = R.hallOfMirrors(128, 96);
+  const base = await C.encodeImageLayer(P.rgba, P.w, P.h, 3);
+  const rules = R.compileAll(R.PUZZLE_ANSWERS);
+  const e = await C.encodeImageLayer(P.rgba, P.w, P.h, 3, { rules, forceMode: base.mode });
+  assert.ok(e.bytes.length < base.bytes.length * 0.45, `with rules ${e.bytes.length}, without ${base.bytes.length}`);
+  assert.ok(e.spans.perGroup[4] > 0.7 * ((P.w * P.h * 3) / 4), `rule spans cover ${e.spans.perGroup[4]} pixels`);
+  const cont = C.packConstruct({ mode: 'image', name: 'p.png', mime: 'image/png', origLen: P.w * P.h * 3, w: P.w, h: P.h, channels: 3,
+    sha: '00'.repeat(32), layerLens: [P.w * P.h], rules: R.PUZZLE_ANSWERS }, e.bytes);
+  const meta = C.unpackConstruct(await C.readConstructFile(await C.constructToPng(cont)));
+  assert.deepEqual([...meta.rules], [...R.PUZZLE_ANSWERS]);
+  assert.ok(same(await C.unfold(meta), P.rgba));
+  // a rule that is close but not exact still decodes exactly
+  const near = R.compileAll(['x >= w/2 && y < h/2 ? get(w-1-x, y) + 1 : -1']);
+  const n = await C.encodeImageLayer(P.rgba, P.w, P.h, 3, { rules: near });
+  assert.ok(same((await C.decodeImageLayer(n.bytes, P.w, P.h, 3, { rules: near })).bytes, P.rgba));
+});
+
+test('constructs without rules keep format version 1', () => {
+  const cont = C.packConstruct({ mode: 'bytes', name: 'a', origLen: 1, sha: '00'.repeat(32), layerLens: [] }, new Uint8Array([1]));
+  assert.equal(cont[4], 1);
+  assert.deepEqual(Array.from(C.unpackConstruct(cont).rules), []);
 });

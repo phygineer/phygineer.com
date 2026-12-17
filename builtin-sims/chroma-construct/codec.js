@@ -259,7 +259,7 @@
   //   [group id] -> [function inside the group] -> [params] -> [length]
   // Each layer first declares which groups it uses at all ("pre" group mask); the next token's group is
   // predicted from the previous token's ("post"). Uncovered pieces fall back to the context-mixing model.
-  const GROUP_NAMES = ['near copy', 'period', 'gradient', 'far copy'];
+  const GROUP_NAMES = ['near copy', 'period', 'gradient', 'far copy', 'your rule'];
   class TokenCoder {
     constructor() { this.p = new Uint16Array(1 << 14).fill(2048); this.cost = 0; }
     bit(coder, enc, bit, ctx) {
@@ -301,7 +301,7 @@
    * get(u, c): value of unit u channel c. funcs[g]: list of {t: 0 copy / 1 gradient, off}.
    */
   function makeSpans(funcs, minLen, C, n, get) {
-    const st = { funcs, minLen, C, n, get, mask: 0, left: 0, t: 0, off: 0, lastG: 0, since: 0, tokens: 0, covered: 0, perGroup: [0, 0, 0, 0], far: null };
+    const st = { funcs, minLen, C, n, get, mask: 0, left: 0, t: 0, off: 0, lastG: 0, since: 0, tokens: 0, covered: 0, perGroup: [0, 0, 0, 0, 0], far: null, nRules: 0, runs: null, rule: 0, perRule: [] };
     return st;
   }
   function spanValue(st, u, c) {
@@ -343,6 +343,13 @@
       const L = fnLen(st, u, 0, farOff, src, cap);
       if (L >= st.minLen[3] && (!best || L > best.len + 4)) best = { g: 3, m: 0, t: 0, off: farOff, len: L };
     }
+    // written rules: run lengths of exact matches were measured up front
+    if ((mask & 16) && st.runs) {
+      for (let k = 0; k < st.runs.length; k++) {
+        const L = Math.min(st.runs[k][u], cap);
+        if (L >= st.minLen[4] && (!best || L > best.len)) best = { g: 4, m: k, t: 2, off: 0, len: L };
+      }
+    }
     return best;
   }
   /** Code (or read) a token decision at unit u. Returns true when a span starts. */
@@ -351,11 +358,17 @@
     st.since++;
     if (!has) return false;
     // group: skipped when the layer declared only one group
-    const groups = [0, 1, 2, 3].filter((g) => st.mask & (1 << g));
-    let gi = groups.length === 1 ? 0 : tok.tree(coder, enc, enc ? groups.indexOf(m.g) : 0, 2, T_GROUP + st.lastG * 4);
-    const g = groups[gi];
+    const gbits = st.nRules ? 3 : 2;
+    const groups = (st.nRules ? [0, 1, 2, 3, 4] : [0, 1, 2, 3]).filter((g) => st.mask & (1 << g));
+    let gi = groups.length === 1 ? 0 : tok.tree(coder, enc, enc ? groups.indexOf(m.g) : 0, gbits, T_GROUP + st.lastG * (1 << gbits));
+    const g = groups[Math.min(gi, groups.length - 1)];
     let t = 0, off;
-    if (g === 3) off = tok.num(coder, enc, enc ? m.off - 1 : 0, T_FAR) + 1;
+    if (g === 4) {
+      const n = st.nRules;
+      const ri = n === 1 ? 0 : tok.tree(coder, enc, enc ? m.m : 0, bitsFor(n), T_MEMBER + 4 * 128);
+      st.rule = Math.min(ri, n - 1); t = 2; off = 0;
+      st.perRule[st.rule] = (st.perRule[st.rule] || 0);
+    } else if (g === 3) off = tok.num(coder, enc, enc ? m.off - 1 : 0, T_FAR) + 1;
     else {
       const list = st.funcs[g];
       const mi = list.length === 1 ? 0 : tok.tree(coder, enc, enc ? m.m : 0, bitsFor(list.length), T_MEMBER + g * 128);
@@ -365,6 +378,7 @@
     const len = tok.num(coder, enc, enc ? m.len - st.minLen[g] : 0, T_LEN + g * 2000) + st.minLen[g];
     st.left = len; st.t = t; st.off = off; st.lastG = g; st.since = 0;
     st.tokens++; st.covered += len; st.perGroup[g] += len;
+    if (g === 4) st.perRule[st.rule] += len;
     return true;
   }
   /** Encoder pre-scan: which groups would cover enough to be worth declaring. */
@@ -378,9 +392,9 @@
     for (let g = 0; g < 4; g++) if (cover[g] >= Math.max(64, st.n * 0.003)) mask |= 1 << g;
     return mask;
   }
-  function codeMask(coder, enc, mask) {
+  function codeMask(coder, enc, mask, nGroups = 4) {
     let r = 0;
-    for (let g = 0; g < 4; g++) {
+    for (let g = 0; g < nGroups; g++) {
       const b = enc ? (mask >> g) & 1 : 0;
       let bit = b;
       if (enc) coder.encode(b, 2048); else bit = coder.decode(2048);
@@ -525,7 +539,11 @@
       if (enc) { coder.encode(graphic, 2048); coder.encode(useHits, 2048); }
       else { graphic = coder.decode(2048); useHits = coder.decode(2048); }
     }
-    const nIn = graphic ? PIX_INPUTS : PIX_INPUTS - 2;
+    // Written rules (from the Rule Lab): a function group of their own, one more predictor each, and a context.
+    const rules = opt.rules || [];
+    const nR = rules.length;
+    const nIn = (graphic ? PIX_INPUTS : PIX_INPUTS - 2) + (nR ? 1 : 0);
+    const RI = nIn - 1;
     const eng = new Engine(nIn, 256 * 4, 4 * 8, 4, 8 * 16 * 4, 255);
     const px = enc ? src : new Uint8Array(w * h * 4);
     if (!enc && C === 3) for (let i = 3; i < px.length; i += 4) px[i] = 255;
@@ -541,10 +559,29 @@
     // function library over pixels (offsets in raster order: W=1, N=w, NW=w+1, NE=w-1 …)
     const PF = [[1, w, w + 1, w - 1, 2, 2 * w].map((o) => ({ t: 0, off: o })),
       Array.from({ length: 30 }, (_, k) => ({ t: 0, off: k + 3 })).concat([2 * w - 1, 2 * w + 1].map((o) => ({ t: 0, off: o }))),
-      [1, w, w + 1, w - 1].map((o) => ({ t: 1, off: o })), []];
+      [1, w, w + 1, w - 1].map((o) => ({ t: 1, off: o })), [], []];
     if (npx < 4096) { PF[1] = PF[1].slice(0, 6); PF[2] = []; }
-    const sp = makeSpans(PF, [24, 24, 24, 32], C, npx, (u, c) => px[u * 4 + c]);
+    const sp = makeSpans(PF, [24, 24, 24, 32, 4], C, npx, (u, c) => px[u * 4 + c]);
     sp.farOk = npx >= 4096;
+    sp.nRules = nR;
+    sp.perRule = new Array(nR).fill(0);
+    const evs = rules.map((r) => root.ChromaRules.evaluator(r, px, w, h));
+    const RV = new Int16Array(Math.max(1, nR) * 4); // the rules' values for the current pixel
+    let RT = null; // encoder: every rule's value for every pixel, measured up front
+    if (enc && nR) {
+      RT = rules.map(() => new Int16Array(npx * 4));
+      sp.runs = rules.map(() => new Int32Array(npx + 1));
+      let t0 = now();
+      for (let p = 0; p < npx; p++) {
+        for (let k = 0; k < nR; k++) {
+          let ok = 1;
+          for (let c = 0; c < C; c++) { const v = evs[k].at(p, c); RT[k][p * 4 + c] = v; if (v !== src[p * 4 + c]) ok = 0; }
+          sp.runs[k][p] = ok;
+        }
+        if ((p & 4095) === 0 && now() - t0 > 30) { await pause(); t0 = now(); }
+      }
+      for (let k = 0; k < nR; k++) { const R = sp.runs[k]; for (let p = npx - 1; p >= 0; p--) if (R[p]) R[p] = R[p + 1] + 1; }
+    }
     const tok = new TokenCoder();
     const srcGet = enc ? (u, c) => src[u * 4 + c] : null;
     const FH = 1 << 20;
@@ -554,24 +591,25 @@
       return hh >>> 12;
     };
     let ftab = null;
-    if (enc && npx > 0 && !(opt.mode && opt.mode.spans === 0)) {
+    if (enc && npx > 0 && (nR || !(opt.mode && opt.mode.spans === 0))) {
       const tmp = new Int32Array(FH);
-      const cover = [0, 0, 0, 0];
+      const cover = [0, 0, 0, 0, 0];
       let u = 0;
       while (u < npx) {
         let fo = 0;
         if (u + 3 <= npx) { const q = tmp[fhash(u)] - 1; fo = q >= 0 ? u - q : 0; }
-        const m = bestSpan(sp, u, 15, srcGet, fo);
+        const m = bestSpan(sp, u, nR ? 31 : 15, srcGet, fo);
         const L = m ? m.len : 1;
         for (let k = 0; k < L; k++) if (u + k + 3 <= npx) tmp[fhash(u + k)] = u + k + 1;
         if (m) cover[m.g] += m.len;
         u += L;
       }
       for (let g = 0; g < 4; g++) if (cover[g] >= Math.max(256, npx * 0.003)) sp.mask |= 1 << g;
-      if (opt.mode && opt.mode.spans === 0) sp.mask = 0;
+      if (cover[4] >= 16) sp.mask |= 16;
+      if (opt.mode && opt.mode.spans === 0) sp.mask &= 16;
       if (sp.mask & 8) ftab = new Int32Array(FH);
     }
-    sp.mask = npx > 0 ? codeMask(coder, enc, sp.mask) : 0;
+    sp.mask = npx > 0 ? codeMask(coder, enc, sp.mask, nR ? 5 : 4) : 0;
     let litCost = 8; // running bits per literal pixel, for the encoder's span decision
     // Colour-code group: is this pixel exactly a colour we already know (a neighbour, or a recent colour)?
     const cc = new TokenCoder();
@@ -581,7 +619,7 @@
     const off = new Int32Array(7);
     const nv = new Int32Array(7), gv = new Int32Array(7);
     // Blended prediction: every predictor's recent miss at W, N, NW, NE decides how much it is trusted here.
-    const NP = 8, preds = new Int32Array(NP);
+    const NP = 8 + nR, preds = new Int32Array(NP);
     const ERR = new Uint8Array(2 * w * 4 * NP); // two rows of per-pixel, per-channel, per-predictor misses
     // Bias correction: each (guide, activity, channel) context learns its average miss.
     const BS = new Int32Array(256 * 8 * 4), BN = new Int32Array(256 * 8 * 4);
@@ -605,6 +643,7 @@
           rec = { probs: new Uint16Array(C * 8), pred: [], value: [], guide: [R, G, B], nb: [] };
           samples.set(p, rec);
         }
+        if (nR) for (let k = 0; k < nR; k++) for (let c = 0; c < C; c++) RV[k * 4 + c] = enc ? RT[k][o + c] : evs[k].at(p, c);
         let inSpan = false, tokCost = 0;
         if (sp.mask) {
           if (sp.left === 0) {
@@ -622,9 +661,9 @@
           if (sp.left > 0) {
             inSpan = true;
             sp.left--;
-            if (!enc) for (let c = 0; c < C; c++) px[o + c] = spanValue(sp, p, c);
-            if (rec) rec.span = sp.lastG;
-            if (smap) smap[p] = sp.lastG;
+            if (!enc) for (let c = 0; c < C; c++) px[o + c] = sp.t === 2 ? RV[sp.rule * 4 + c] & 255 : spanValue(sp, p, c);
+            if (rec) { rec.span = sp.lastG; if (sp.lastG === 4) rec.rule = sp.rule; }
+            if (smap) smap[p] = sp.lastG === 4 ? 5 + sp.rule : sp.lastG;
           }
         }
         if (ftab && p + 3 <= npx) ftab[fhash(p)] = p + 1;
@@ -673,6 +712,12 @@
           const pW2 = clamp8(base + 2 * a - e);
           preds[0] = pGap; preds[1] = pMed; preds[2] = pGrad; preds[3] = pAvg;
           preds[4] = pN2; preds[5] = pW2; preds[6] = clamp8(base + a); preds[7] = clamp8(base + b);
+          let rv = -1, rk = 0;
+          for (let k = 0; k < nR; k++) {
+            const v = RV[k * 4 + c];
+            preds[8 + k] = v >= 0 ? v : pGap;
+            if (rv < 0 && v >= 0) { rv = v; rk = k; }
+          }
           const rc = (y & 1) * w, rp = ((y + 1) & 1) * w;
           const eW = x > 0 ? ((rc + x - 1) * 4 + c) * NP : -1;
           const eN = y > 0 ? ((rp + x) * 4 + c) * NP : -1;
@@ -708,6 +753,7 @@
           eng.ctx(8, (zq(zW) << 12) | (zq(zN) << 8) | (zq(zNW) << 4) | c);
           eng.ctx(9, (zW << 18) | (zN << 10) | (k > 0 ? zq(zPrev) : 16) << 2 | c);
           eng.ctx(10, (qd(rawGap - P) << 12) | (gb << 2) | c);
+          if (nR) eng.ctx(RI, rv < 0 ? c : (1 << 24) | ((graphic ? rv : qd(rv - P)) << 8) | (rk << 2) | c);
           // exact colour codes: the whole colours of W and N (and NW, NE), plus channels already known here
           if (graphic) {
           const known = k === 0 ? 0 : k === 1 ? px[o + order[0]] + 1 : ((px[o + order[0]] + 1) << 9) | (px[o + order[1]] + 1);
@@ -742,7 +788,7 @@
       }
     }
     if (opt.onProgress) opt.onProgress(1);
-    return { bytes: enc ? coder.finish() : px, cost, guide, samples, smap, gridW: w, spans: { mask: sp.mask, tokens: sp.tokens, covered: sp.covered, perGroup: sp.perGroup } };
+    return { bytes: enc ? coder.finish() : px, cost, guide, samples, smap, gridW: w, spans: { mask: sp.mask, tokens: sp.tokens, covered: sp.covered, perGroup: sp.perGroup, perRule: sp.perRule } };
   }
 
   // ---------- checksums ----------
@@ -764,22 +810,25 @@
 
   // ---------- construct container ----------
   const MAGIC = [0x43, 0x48, 0x52, 0x43]; // "CHRC"
-  const VERSION = 1;
+  const VERSION = 1; // version 2 adds the written rules (only used when a construct has rules)
   const enc8 = new TextEncoder(), dec8 = new TextDecoder();
 
   /**
-   * meta: { mode: 'bytes'|'image', name, mime, origLen, w, h, channels, sha (hex), layerLens: [symbols in per layer] }
+   * meta: { mode: 'bytes'|'image', name, mime, origLen, w, h, channels, sha (hex), layerLens: [symbols in per layer],
+   *         rules: [rule text] (optional; layer 1 of an image ran with them) }
    * payload: output of the last layer (or the raw data when there are no layers).
    */
   function packConstruct(meta, payload) {
     const name = enc8.encode(String(meta.name || 'file').slice(0, 200));
     const mime = enc8.encode(String(meta.mime || '').slice(0, 100));
     const L = meta.layerLens || [];
-    const size = 4 + 1 + 1 + 1 + 2 + name.length + 1 + mime.length + 4 + 4 + 4 + 1 + 32 + L.length * 4 + 4 + 4 + payload.length;
+    const rules = (meta.rules || []).map((r) => enc8.encode(String(r)));
+    const rlen = rules.length ? 1 + rules.reduce((s, r) => s + 2 + r.length, 0) : 0;
+    const size = 4 + 1 + 1 + 1 + 2 + name.length + 1 + mime.length + 4 + 4 + 4 + 1 + 32 + L.length * 4 + rlen + 4 + 4 + payload.length;
     const b = new Uint8Array(size), dv = new DataView(b.buffer);
     let o = 0;
     b.set(MAGIC, o); o += 4;
-    b[o++] = VERSION;
+    b[o++] = rules.length ? 2 : VERSION;
     b[o++] = meta.mode === 'image' ? 1 : 0;
     b[o++] = L.length;
     dv.setUint16(o, name.length); o += 2; b.set(name, o); o += name.length;
@@ -790,6 +839,10 @@
     b[o++] = meta.channels || 0;
     for (let i = 0; i < 32; i++) b[o++] = parseInt(String(meta.sha).slice(i * 2, i * 2 + 2), 16) || 0;
     for (const n of L) { dv.setUint32(o, n >>> 0); o += 4; }
+    if (rules.length) {
+      b[o++] = rules.length;
+      for (const r of rules) { dv.setUint16(o, r.length); o += 2; b.set(r, o); o += r.length; }
+    }
     dv.setUint32(o, payload.length); o += 4;
     dv.setUint32(o, crc32(payload)); o += 4;
     b.set(payload, o);
@@ -802,7 +855,7 @@
     const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
     let o = 4;
     const version = b[o++];
-    if (version !== VERSION) fail(`Construct version ${version} is not supported.`);
+    if (version !== 1 && version !== 2) fail(`Construct version ${version} is not supported.`);
     const mode = b[o++] === 1 ? 'image' : 'bytes';
     const nl = b[o++];
     const nlen = dv.getUint16(o); o += 2;
@@ -816,12 +869,17 @@
     const sha = Array.from(b.subarray(o, o + 32), (x) => x.toString(16).padStart(2, '0')).join(''); o += 32;
     const layerLens = [];
     for (let i = 0; i < nl; i++) { layerLens.push(dv.getUint32(o)); o += 4; }
+    const rules = [];
+    if (version === 2) {
+      const nr = b[o++];
+      for (let i = 0; i < nr; i++) { const n = dv.getUint16(o); o += 2; rules.push(dec8.decode(b.subarray(o, o + n))); o += n; }
+    }
     const plen = dv.getUint32(o); o += 4;
     const crc = dv.getUint32(o); o += 4;
     if (o + plen > b.length) fail('The construct is cut short: part of it is missing.');
     const payload = b.slice(o, o + plen);
     const crcOk = crc32(payload) === crc;
-    return { mode, name, mime, origLen, w, h, channels, sha, layerLens, payload, crcOk };
+    return { mode, name, mime, origLen, w, h, channels, sha, layerLens, rules, payload, crcOk };
   }
 
   // ---------- PNG (own encoder/decoder, so colours are never colour-managed or premultiplied) ----------
@@ -958,7 +1016,8 @@
     const modes = [{ graphic: 0, hits: 0, spans: 1 }, { graphic: 0, hits: 0, spans: 0 }, { graphic: 1, hits: 0, spans: 1 },
       { graphic: 0, hits: 1, spans: 1 }, { graphic: 1, hits: 1, spans: 1 }];
     let mode = modes[1];
-    if (w * h > 4096) {
+    if (opt.forceMode) mode = opt.forceMode;
+    else if (w * h > 4096) {
       // three bands spread over the image, about 24k pixels each
       const rows = Math.min(h, Math.max(4, Math.ceil(24576 / w)));
       const starts = h <= rows * 3 ? [0] : [0, Math.floor((h - rows) / 2), h - rows];
@@ -975,7 +1034,7 @@
       }
     }
     if (opt.onPhase) opt.onPhase('layer', mode);
-    const cb = opt.onProgress && w * h > 4096 ? (f) => opt.onProgress(0.3 + 0.7 * f) : opt.onProgress;
+    const cb = opt.onProgress && w * h > 4096 && !opt.forceMode ? (f) => opt.onProgress(0.3 + 0.7 * f) : opt.onProgress;
     const r = await runPixels(true, rgba, w, h, C, Object.assign({}, opt, { mode, onProgress: cb }));
     r.mode = mode;
     return r;
@@ -1011,12 +1070,18 @@
       const layer = i + 1;
       const cb = (f) => onStep && onStep(layer, f);
       if (layer === 1 && meta.mode === 'image') {
-        data = (await decodeImageLayer(data, meta.w, meta.h, meta.channels, { onProgress: cb })).bytes;
+        data = (await decodeImageLayer(data, meta.w, meta.h, meta.channels, { onProgress: cb, rules: compileRules(meta.rules) })).bytes;
       } else {
         data = (await decodeByteLayer(data, L[i], { onProgress: cb })).bytes;
       }
     }
     return data;
+  }
+
+  function compileRules(texts) {
+    if (!texts || !texts.length) return [];
+    if (!root.ChromaRules) throw new Error('This construct holds written rules, and the rule engine (rules.js) is not loaded.');
+    return root.ChromaRules.compileAll(texts);
   }
 
   /** The bytes the SHA-256 fingerprint covers: the file, or the coded pixel channels. */
@@ -1030,6 +1095,6 @@
   root.ChromaCodec = {
     encodeImageLayer, decodeImageLayer, encodeByteLayer, decodeByteLayer, unfold, hashInput,
     packConstruct, unpackConstruct, constructToPng, readConstructFile, pngEncode, pngDecode, isPng,
-    sha256, crc32, zlibDeflate, gridWidth, pixelGuide, COST, GROUP_NAMES,
+    sha256, crc32, zlibDeflate, gridWidth, pixelGuide, COST, GROUP_NAMES, compileRules,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

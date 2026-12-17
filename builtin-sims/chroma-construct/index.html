@@ -19,6 +19,7 @@
     <nav class="tabs" role="tablist">
       <button type="button" role="tab" class="tab on" data-tab="encode" aria-selected="true">Encode</button>
       <button type="button" role="tab" class="tab" data-tab="decode" aria-selected="false">Decode</button>
+      <button type="button" role="tab" class="tab" data-tab="lab" aria-selected="false">Rule Lab</button>
       <button type="button" role="tab" class="tab" data-tab="why" aria-selected="false">Why it stops</button>
     </nav>
 
@@ -91,6 +92,47 @@
       </div>
     </section>
 
+    <!-- RULE LAB -->
+    <section class="tabpanel" id="tab-lab" hidden>
+      <p class="sub">The codec's built-in functions only notice simple repeats. Here <b>you</b>, or an AI model, write the laws.
+        A rule is a line of maths that says what a pixel is, from where it sits and the pixels already unfolded. Every pixel a rule
+        draws exactly unfolds for free, and the construct stores the rule's text instead: an image within the image, found by intelligence.</p>
+      <div class="card">
+        <div class="row"><span class="k">Target</span><span class="v" id="lab-target">none yet</span></div>
+        <div class="row"><span class="k">Without rules</span><span class="v" id="lab-base">—</span></div>
+        <div class="try">
+          <button type="button" class="link" id="lab-puzzle">Load the puzzle: Hall of mirrors</button>
+          <button type="button" class="link" id="lab-use">Use the image from Encode</button>
+        </div>
+        <div class="progress" id="lab-prog" hidden><i></i></div>
+      </div>
+      <p class="msg" id="lab-msg" role="status"></p>
+
+      <h2>Rules</h2>
+      <div id="lab-rules"></div>
+      <div class="btns">
+        <select id="lab-preset" aria-label="Add a preset rule"><option value="">+ Add a preset rule…</option></select>
+        <button type="button" id="lab-add">+ Blank rule</button>
+      </div>
+      <div class="btns">
+        <button type="button" id="lab-test" class="primary">Test rules</button>
+        <button type="button" id="lab-sim">▶ Simulate unfolding</button>
+        <button type="button" id="lab-encode">Encode with rules</button>
+      </div>
+      <div class="card" id="lab-score" hidden></div>
+
+      <h2>Attempts</h2>
+      <ol class="rl-board" id="lab-board"><li class="hint">Each encode lands here, smallest first.</li></ol>
+
+      <details class="rl-more"><summary>The rule language</summary><pre id="lab-ref"></pre></details>
+      <details class="rl-more"><summary>Stuck on the puzzle? Hints, one at a time</summary>
+        <ol id="lab-hints"></ol>
+        <button type="button" class="link" id="lab-hint-more">Show a hint</button>
+      </details>
+      <p class="hint">An AI model can play too: connect one from this page's agent console and it can look at the image,
+        read pixels, test rules and encode, the same as you. Every rule it writes shows up here.</p>
+    </section>
+
     <!-- WHY -->
     <section class="tabpanel" id="tab-why" hidden>
       <h2>Where should the layers stop?</h2>
@@ -138,8 +180,17 @@
       <li data-st="super">Superposition</li><li data-st="layers">Layers</li><li data-st="construct">Construct</li>
     </ol>
     <canvas id="world" aria-label="The data as a 3D world of colour. Drag to turn, scroll to zoom, click a block to inspect it."></canvas>
+    <canvas id="scope" hidden aria-label="Rule Lab scope: the image, what the rules draw, or which pixels they match"></canvas>
+    <div class="hud" id="hud" hidden></div>
     <div class="empty" id="empty">Choose a file to build its world</div>
     <div class="toolbar">
+      <div class="seg" role="group" aria-label="Rule Lab view" id="scope-seg" hidden>
+        <span>Lab</span>
+        <button type="button" data-scope="world">World</button>
+        <button type="button" data-scope="image">Image</button>
+        <button type="button" data-scope="draw">Rules draw</button>
+        <button type="button" data-scope="match" class="on">Matches</button>
+      </div>
       <div class="seg" role="group" aria-label="Colour">
         <span>Colour</span>
         <button type="button" data-view="data" class="on">Data</button>
@@ -162,7 +213,9 @@
     </div>
   </main>
 </div>
+<script src="rules.js"></script>
 <script src="codec.js"></script>
 <script src="app.js"></script>
+<script src="lab.js"></script>
 </body>
 </html>

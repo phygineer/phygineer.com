@@ -3,8 +3,6 @@
   'use strict';
   const Codec = window.ChromaCodec;
   const $ = (id) => document.getElementById(id);
-  const MAX_PIXELS = 1_200_000;
-  const MAX_BYTES = 3 * 1024 * 1024;
   const MAX_LAYERS = 8;
   const TARGET_POINTS = 22000;
 
@@ -112,9 +110,9 @@
         : '<b>Data</b>: each block is one byte; its value picks a hue on the colour wheel (0 → red … 255 → violet).';
     } else if (S.view === 'guide') {
       h = W.guide ? '<b>Guide colour</b>: R = closeness of neighbours, G = how much they change, B = direction of change. It steers each bit\'s prediction.'
-        : '<b>Guide colour</b> appears once layer 1 has run.';
+        : pendingView(W, 'Guide colour');
     } else if (S.view === 'func') {
-      if (!W.smap) h = '<b>Function</b> view appears once layer 1 has run.';
+      if (!W.smap) h = pendingView(W, 'Function view');
       else {
         const counts = FUNC_COLS.map(() => 0);
         let lit = 0;
@@ -126,12 +124,16 @@
       }
     } else {
       h = W.cost ? `<b>Surprise</b>: bits spent per ${W.kind === 'image' ? 'pixel' : 'byte'} vs raw.<div class="ramp" style="background:linear-gradient(90deg,${HEAT.map((c) => `rgb(${c})`).join(',')})"></div><div class="ends"><span>0 · predicted</span><span>≥ raw · surprise</span></div>`
-        : '<b>Surprise</b> appears once layer 1 has run.';
+        : pendingView(W, 'Surprise');
     }
     if (S.height !== 'flat') h += `<br/>Height: ${S.height === 'surprise' ? 'surprise (bits spent)' : 'value'}.`;
     el.innerHTML = h;
   }
 
+  function pendingView(W, name) {
+    return W.noDetail ? `<b>${name}</b> is not kept for data this big: it would need about 8 more bytes of memory per block. The data itself is all there.`
+      : `<b>${name}</b> appears once layer 1 has run.`;
+  }
   function resize() {
     const r = cv.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);
     const w = Math.max(1, Math.round(r.width * d)), h = Math.max(1, Math.round(r.height * d));
@@ -304,24 +306,173 @@
   let E = null; // current encode job
   let busy = false;
 
+  // ---------------- big files: memory, time, and asking first ----------------
+  // There is no size cap of our own: it all runs on the visitor's device. What matters is whether this tab can
+  // hold the work, and how long it takes here, so the page measures both and asks before anything big.
+  const MB = 1048576;
+  const RECORD_MAX = 16_000_000; // above this many bytes or pixels the world keeps no per-block detail (≈ 8 bytes each)
+  const FORMAT_MAX = 0xffffffff; // the construct stores lengths in 32 bits: 4 GB at most
+  const EAGER_MAX = 24 * MB; // bigger constructs are built when saved, not kept ready in memory
+  const SLOW_S = 30; // ask before anything that takes longer than this
+  const fmtTime = (s) => (s < 60 ? `${Math.max(1, Math.round(s))} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
+  function memoryBudget() {
+    const ua = navigator.userAgent || '';
+    const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua));
+    let gb = mobile ? 0.8 : 3;
+    if (navigator.deviceMemory) gb = Math.min(gb, navigator.deviceMemory * (mobile ? 0.25 : 0.5));
+    return gb * 1024 * MB;
+  }
+  /** Peak memory for a job: the input, the output, the construct and its picture, the download, the world detail. */
+  function memoryNeed(kind, units, raw = false) {
+    const rec = units <= RECORD_MAX ? 8 * units : 0;
+    if (kind === 'image') return 24 * units + rec + 96 * MB;
+    if (raw) return 4 * units + 32 * MB;
+    return 5 * units + rec + 96 * MB;
+  }
+  let speed = null; // this device's pace: bytes and pixels per second
+  async function calibrate() {
+    if (speed) return speed;
+    const txt = demoText().subarray(0, 32768);
+    let t = performance.now();
+    await Codec.encodeByteLayer(txt, {}); // two trial runs and the layer itself
+    const bps = (3 * txt.length) / Math.max(0.01, (performance.now() - t) / 1000);
+    // pixels: a fixed start-up cost per run (the model's tables) plus a pace per pixel, fitted from two sizes
+    const img = (w, h) => {
+      const px = new Uint8Array(w * h * 4);
+      let r = 9;
+      for (let i = 0; i < px.length; i++) { r = (Math.imul(r, 1103515245) + 12345) | 0; px[i] = (i & 3) === 3 ? 255 : (((i >> 2) % w) + ((r >>> 28) & 7)) & 255; }
+      return px;
+    };
+    const fm = { forceMode: { graphic: 0, hits: 0, spans: 1 } };
+    const timeRun = async (w, h) => { const px = img(w, h); const t1 = performance.now(); await Codec.encodeImageLayer(px, w, h, 3, fm); return (performance.now() - t1) / 1000; };
+    await timeRun(64, 48); // warm-up: the first run is mostly compiling
+    const small = await timeRun(64, 48), large = await timeRun(192, 144);
+    const perPx = Math.max(1e-7, (large - small) / (192 * 144 - 64 * 48));
+    const pps = 1 / perPx, runCost = Math.max(0, small - 64 * 48 * perPx);
+    speed = { bps, pps, runCost };
+    return speed;
+  }
+  const byteTime = (n, sp) => (n + (n > 98304 ? 6 * 32768 : 2 * n)) / sp.bps;
+  function imageTime(w, h, sp) {
+    let trial = 0, runs = 1;
+    if (w * h > 4096) { const rows = Math.min(h, Math.max(4, Math.ceil(24576 / w))), bands = h <= rows * 3 ? 1 : 3; trial = 5 * bands * rows * w; runs += 5 * bands; }
+    return (w * h + trial) / sp.pps + runs * sp.runCost;
+  }
+  // formats that are compressed already: encoding them again saves almost nothing
+  const SIGS = [[[0xff, 0xd8, 0xff], 'a JPEG'], [[0x89, 0x50, 0x4e, 0x47], 'a PNG'], [[0x47, 0x49, 0x46, 0x38], 'a GIF'],
+    [[0x50, 0x4b, 0x03, 0x04], 'a ZIP archive (DOCX, XLSX, APK and JAR files are ZIPs too)'], [[0x1f, 0x8b], 'a GZIP archive'],
+    [[0x37, 0x7a, 0xbc, 0xaf], 'a 7-Zip archive'], [[0x52, 0x61, 0x72, 0x21], 'a RAR archive'], [[0xfd, 0x37, 0x7a, 0x58], 'an XZ archive'],
+    [[0x42, 0x5a, 0x68], 'a BZIP2 archive'], [[0x28, 0xb5, 0x2f, 0xfd], 'a Zstandard archive'], [[0x66, 0x4c, 0x61, 0x43], 'a FLAC audio file'],
+    [[0x4f, 0x67, 0x67, 0x53], 'an Ogg audio file'], [[0x1a, 0x45, 0xdf, 0xa3], 'a WebM/Matroska video'], [[0x49, 0x44, 0x33], 'an MP3']];
+  function sniff(head) {
+    for (const [sig, name] of SIGS) if (head.length >= sig.length && sig.every((v, i) => head[i] === v)) return name;
+    const str = (a, b) => String.fromCharCode(...head.subarray(a, b));
+    if (head.length > 12 && str(4, 8) === 'ftyp') return 'an MP4/MOV video or HEIC photo';
+    if (head.length > 12 && str(0, 4) === 'RIFF' && str(8, 12) === 'WEBP') return 'a WebP image';
+    if (head.length >= 4096) {
+      const cnt = new Uint32Array(256);
+      for (const b of head) cnt[b]++;
+      let H = 0;
+      for (const c of cnt) if (c) { const q = c / head.length; H -= q * Math.log2(q); }
+      if (H > 7.9) return 'compressed or encrypted data (its bytes look random)';
+    }
+    return null;
+  }
+  /** Show a question in the Encode tab and resolve with the chosen button's value. */
+  function ask(html, buttons) {
+    const box = $('enc-ask');
+    box.innerHTML = `<p>${html}</p><div class="btns">${buttons.map((b, i) => `<button type="button" data-i="${i}" class="${b.primary ? 'primary' : ''}">${esc(b.label)}</button>`).join('')}</div>`;
+    box.hidden = false;
+    box.scrollIntoView({ block: 'nearest' });
+    return new Promise((res) => {
+      box.onclick = (e) => {
+        const b = e.target.closest('button[data-i]');
+        if (!b) return;
+        box.hidden = true; box.onclick = null;
+        res(buttons[+b.dataset.i].value);
+      };
+    });
+  }
+  const memWarn = (budget) => `<span class="warn-t">That is more than this device can probably give one tab (≈ ${fmt(budget)}). If it runs out,
+    the browser closes only this tab ("Aw, Snap"): your file and your other tabs are safe, but the work is lost.</span>`;
+  function imageSize(file) {
+    return new Promise((res, rej) => {
+      const u = URL.createObjectURL(file), im = new Image();
+      im.onload = () => { URL.revokeObjectURL(u); res({ w: im.naturalWidth, h: im.naturalHeight }); };
+      im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('This image could not be read.')); };
+      im.src = u;
+    });
+  }
+  /** Decide how to take a file: as pixels or bytes, encoded or stored as is. Returns null when the person cancels. */
+  async function planFile(file) {
+    const budget = memoryBudget();
+    if (!$('enc-asbytes').checked && file.type.startsWith('image/')) {
+      let dim = null;
+      try { dim = await imageSize(file); } catch { /* not decodable here: store its bytes */ }
+      if (dim && dim.w * dim.h > 0) {
+        const npx = dim.w * dim.h, need = memoryNeed('image', npx);
+        msg($('enc-msg'), 'Measuring this device\'s pace…');
+        const t = imageTime(dim.w, dim.h, await calibrate());
+        msg($('enc-msg'), '');
+        if (need <= budget && t <= SLOW_S) return { image: true };
+        const lines = [`This image is <b>${dim.w}×${dim.h}</b> (${(npx / 1e6).toFixed(1)} MP). Encoding takes <b>about ${fmtTime(t)}</b> on this device (unfolding it again about as long) and needs <b>≈ ${fmt(need)}</b> of memory.`];
+        if (need > budget) lines.push(memWarn(budget));
+        if (npx > RECORD_MAX) lines.push('At this size the world keeps no per-pixel detail (to save memory), and the Rule Lab needs a smaller image.');
+        const v = await ask(lines.join('<br/>'), [{ label: need > budget ? 'Try anyway' : `Encode (≈ ${fmtTime(t)})`, value: 'go', primary: need <= budget }, { label: 'Cancel', value: null }]);
+        return v ? { image: true } : null;
+      }
+    }
+    const n = file.size;
+    if (n === 0) throw new Error('This file is empty.');
+    if (n > FORMAT_MAX) throw new Error(`This file is ${fmt(n)}. A construct stores lengths in 32 bits, so it holds at most 4 GB.`);
+    const kind = sniff(new Uint8Array(await file.slice(0, 65536).arrayBuffer()));
+    msg($('enc-msg'), 'Measuring this device\'s pace…');
+    const t = byteTime(n, await calibrate()), need = memoryNeed('bytes', n), needRaw = memoryNeed('bytes', n, true);
+    msg($('enc-msg'), '');
+    if (!kind && need <= budget && t <= SLOW_S) return { bytes: true };
+    const lines = [];
+    if (kind) lines.push(`This looks like <b>${esc(kind)}</b>, which is compressed already: encoding it again will save almost nothing.`);
+    lines.push(`Encoding ${fmt(n)} takes <b>about ${fmtTime(t)}</b> on this device (unfolding it again about as long) and needs <b>≈ ${fmt(need)}</b> of memory. Storing it as is takes a moment (≈ ${fmt(needRaw)}).`);
+    if (need > budget) lines.push(memWarn(budget));
+    else if (n > RECORD_MAX) lines.push('At this size the world keeps no per-byte detail, to save memory.');
+    const v = await ask(lines.join('<br/>'), [
+      { label: `Encode (≈ ${fmtTime(t)})`, value: 'enc', primary: !kind && need <= budget },
+      { label: 'Store as is (instant)', value: 'raw', primary: !!kind || need > budget },
+      { label: 'Cancel', value: null }]);
+    return v ? { bytes: true, raw: v === 'raw' } : null;
+  }
+  /** "… 40% · about 3 min left", from the time spent so far. */
+  function eta(f, t0) {
+    if (f < 0.03) return '';
+    const el = (performance.now() - t0) / 1000;
+    return el < 2 ? '' : ` ${Math.round(f * 100)}% · about ${fmtTime((el * (1 - f)) / f)} left`;
+  }
+  /** One cancellable job at a time; the Cancel links abort it. */
+  let job = null;
+  function startJob(cancelId) {
+    job = new AbortController();
+    const b = $(cancelId);
+    b.hidden = false;
+    b.onclick = () => { if (job) job.abort(); };
+    return job.signal;
+  }
+  function endJob(cancelId) { job = null; $(cancelId).hidden = true; }
+  const isAbort = (e) => e && e.name === 'AbortError';
+  const oom = (e) => e instanceof RangeError || /alloc|memory|too large/i.test(String(e && e.message));
+
   async function readImage(file) {
     const bmp = await createImageBitmap(file, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-    let w = bmp.width, h = bmp.height, scaled = false;
-    if (w * h > MAX_PIXELS) {
-      const ok = window.confirm(`This image is ${w}×${h} (${((w * h) / 1e6).toFixed(1)} MP). The simulator works up to 1.2 MP.\n\nScale a copy down to fit? The construct will then hold the smaller copy's exact pixels, not the original's.`);
-      if (!ok) { bmp.close(); return null; }
-      const s = Math.sqrt(MAX_PIXELS / (w * h));
-      w = Math.max(1, Math.floor(w * s)); h = Math.max(1, Math.floor(h * s)); scaled = true;
-    }
+    const w = bmp.width, h = bmp.height;
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
     const cx = c.getContext('2d', { willReadFrequently: true });
     cx.drawImage(bmp, 0, 0, w, h);
     bmp.close();
     const rgba = new Uint8Array(cx.getImageData(0, 0, w, h).data.buffer);
+    c.width = c.height = 0;
     let C = 3;
     for (let i = 3; i < rgba.length; i += 4) if (rgba[i] !== 255) { C = 4; break; }
-    return { w, h, rgba, C, scaled };
+    return { w, h, rgba, C };
   }
 
   async function encodeInput(input) {
@@ -330,52 +481,76 @@
     let ok = false;
     const em = $('enc-msg'), prog = $('enc-prog');
     msg(em, '');
+    $('enc-ask').hidden = true;
     $('enc-work').hidden = false;
     $('layers').innerHTML = '';
     msg($('layer-msg'), '');
     $('construct-preview').hidden = true;
     for (const id of ['btn-again', 'btn-auto', 'btn-save-png', 'btn-save-raw']) $(id).disabled = true;
+    const signal = startJob('enc-cancel');
+    const label = $('enc-stage');
     try {
       stage('read');
-      E = { name: input.name, mime: input.mime || '', layers: [] };
+      E = { name: input.name, mime: input.mime || '', layers: [], rules: [] };
       if (input.image) {
         Object.assign(E, { mode: 'image', w: input.image.w, h: input.image.h, C: input.image.C, data: input.image.rgba });
         E.raw = E.w * E.h * E.C;
-        $('enc-kind').textContent = `${E.w}×${E.h} pixels · ${E.C === 4 ? 'RGBA' : 'RGB'}${input.image.scaled ? ' (scaled copy)' : ''}`;
+        $('enc-kind').textContent = `${E.w}×${E.h} pixels · ${E.C === 4 ? 'RGBA' : 'RGB'}`;
       } else {
-        if (input.bytes.length > MAX_BYTES) throw new Error(`This file is ${fmt(input.bytes.length)}; the simulator works up to ${fmt(MAX_BYTES)}.`);
         if (input.bytes.length === 0) throw new Error('This file is empty.');
         Object.assign(E, { mode: 'bytes', data: input.bytes, raw: input.bytes.length });
-        $('enc-kind').textContent = 'exact file bytes';
+        $('enc-kind').textContent = input.storeRaw ? 'exact file bytes, stored as is' : 'exact file bytes';
       }
+      const units = E.mode === 'image' ? E.w * E.h : E.raw;
+      const record = units <= RECORD_MAX;
       $('enc-name').textContent = E.name;
       $('enc-raw').textContent = fmt(E.raw);
-      $('enc-deflate').textContent = '…';
       const hashIn = Codec.hashInput(E.mode, E.data, E.C);
+      label.textContent = 'Sealing its SHA-256 fingerprint…';
       E.sha = await Codec.sha256(hashIn);
-      Codec.zlibDeflate(hashIn).then((z) => { $('enc-deflate').textContent = `${fmt(z.length)} (${pct(z.length, E.raw)})`; });
+      if (E.raw <= 256 * MB) {
+        $('enc-deflate').textContent = '…';
+        const mine = E;
+        Codec.zlibDeflate(hashIn).then((z) => { if (E === mine) $('enc-deflate').textContent = `${fmt(z.length)} (${pct(z.length, E.raw)})`; }, () => { $('enc-deflate').textContent = '—'; });
+      } else $('enc-deflate').textContent = 'skipped for files this big';
 
       stage('plot');
       const W = E.mode === 'image' ? buildWorld('image', E.data, E.w, E.h, E.C) : buildWorld('bytes', E.data);
+      W.noDetail = !record;
       S.reveal = 0;
       await new Promise((r) => setTimeout(r, 250));
 
+      if (input.storeRaw) {
+        S.reveal = 1; S.dirty = true;
+        label.textContent = '';
+        restyle();
+        renderLayers();
+        msg(em, `Stored as is: the construct holds the file's ${fmt(E.raw)} exactly, with its fingerprint. Compress again still runs a layer if you want to try.`, 'ok');
+        for (const id of ['btn-again', 'btn-auto', 'btn-save-png', 'btn-save-raw']) $(id).disabled = false;
+        await refreshConstruct();
+        ok = true;
+        return ok;
+      }
+
       stage('guide');
-      let phase = 'layer', base = 0;
-      const label = $('enc-stage');
-      const opt = { record: true, sampleStep: W.step,
+      let phase = 'layer', base = 0, labelBase = '', phaseT0 = performance.now();
+      const t0 = performance.now();
+      const opt = { record, sampleStep: record ? W.step : 0, signal,
         onPhase: (p, a, b) => {
-          phase = p;
-          if (p === 'trials') { stage('guide'); label.textContent = `Choosing the configuration: trying ${a} on ${b} sample${b > 1 ? 's' : ''} of the file…`; }
-          else { base = E.mode === 'image' && E.w * E.h > 4096 ? 0.3 : 0; label.textContent = 'Layer 1: predicting every bit from its guide colour, unfolding function spans…'; }
+          phase = p; phaseT0 = performance.now();
+          if (p === 'trials') { stage('guide'); labelBase = `Choosing the configuration: trying ${a} on ${b} sample${b > 1 ? 's' : ''} of the file…`; }
+          else { base = E.mode === 'image' && E.w * E.h > 4096 ? 0.3 : 0; labelBase = 'Layer 1: predicting every bit from its guide colour, unfolding function spans…'; }
+          label.textContent = labelBase;
         },
         onProgress: (f) => {
           setProgress(prog, f);
+          // time left is judged within the layer itself: the trials run at a different pace
+          const lf = base < 1 ? Math.max(0, (f - base) / (1 - base)) : f;
+          label.textContent = labelBase + (phase === 'layer' ? eta(lf, phaseT0) : '');
           if (input.onProgress) input.onProgress(f);
           if (phase === 'layer') { S.reveal = base < 1 ? Math.max(0, (f - base) / (1 - base)) : f; S.dirty = true; stage('super'); }
         } };
       setProgress(prog, 0);
-      const t0 = performance.now();
       const r = E.mode === 'image' ? await Codec.encodeImageLayer(E.data, E.w, E.h, E.C, opt) : await Codec.encodeByteLayer(E.data, opt);
       E.l1ms = performance.now() - t0;
       // the baseline the Rule Lab measures against: the configuration chosen, and the bits each pixel cost
@@ -384,11 +559,11 @@
       W.cost = r.cost; W.guide = r.guide; W.samples = r.samples; W.smap = r.smap;
       label.textContent = '';
       restyle();
-      E.layers.push({ size: r.bytes.length, bytes: r.bytes, inLen: E.mode === 'image' ? E.w * E.h : E.raw, decl: null });
+      E.layers.push({ size: r.bytes.length, bytes: r.bytes, inLen: units, decl: null });
       stage('layers');
       renderLayers();
-      const per = (r.bytes.length * 8) / (E.mode === 'image' ? E.w * E.h : E.raw);
-      const unit = E.mode === 'image' ? 'pixel' : 'byte', units = E.mode === 'image' ? E.w * E.h : E.raw;
+      const per = (r.bytes.length * 8) / units;
+      const unit = E.mode === 'image' ? 'pixel' : 'byte';
       const sp = r.spans || { mask: 0, tokens: 0, covered: 0, perGroup: [0, 0, 0, 0] };
       const groups = Codec.GROUP_NAMES.filter((_, g) => sp.mask & (1 << g));
       const decl = [];
@@ -398,15 +573,19 @@
       const spanTxt = sp.tokens ? ` ${sp.tokens.toLocaleString()} function tokens regenerated ${pct(sp.covered, units)} of the ${unit}s without coding them one by one.` : '';
       E.layers[0].decl = decl.join(' · ');
       renderLayers();
-      msg(em, `Layer 1 done in ${(E.l1ms / 1000).toFixed(1)} s: ${per.toFixed(2)} bits per ${unit} (raw: ${E.mode === 'image' ? 8 * E.C : 8}). Declared: ${decl.join(' · ')}.${spanTxt} Click any block in the world to see its superposition.`, 'ok');
+      const secs = E.l1ms / 1000;
+      msg(em, `Layer 1 done in ${secs < 90 ? `${secs.toFixed(1)} s` : fmtTime(secs)}: ${per.toFixed(2)} bits per ${unit} (raw: ${E.mode === 'image' ? 8 * E.C : 8}). Declared: ${decl.join(' · ')}.${spanTxt}${record ? ' Click any block in the world to see its superposition.' : ''}`, 'ok');
       for (const id of ['btn-again', 'btn-auto', 'btn-save-png', 'btn-save-raw']) $(id).disabled = false;
       await refreshConstruct();
       ok = true;
     } catch (err) {
-      msg(em, err.message || String(err), 'err');
+      if (isAbort(err)) { msg(em, 'Cancelled. Nothing was kept.', 'warn'); $('enc-work').hidden = true; E = null; S.world = null; S.dirty = true; $('empty').hidden = false; }
+      else msg(em, oom(err) ? 'This tab ran out of memory for that file. Try a smaller one, or Store as is.' : err.message || String(err), 'err');
+      label.textContent = '';
       setProgress(prog, 1);
       if (input.onError) input.onError(err);
     } finally {
+      endJob('enc-cancel');
       busy = false;
       if (window.ChromaLab) window.ChromaLab.onTargetChanged();
     }
@@ -431,12 +610,15 @@
       return `<div class="layer ${grew && j > 0 ? 'grew' : ''} ${isBest ? 'best' : ''}"><span class="n">${isBest ? '★ ' : ''}${r.n}</span><div class="bar"><i style="width:${((r.size / max) * 100).toFixed(1)}%"></i></div><span class="s">${fmt(r.size)}<small>${delta}</small></span>${r.decl ? `<span class="decl">${esc(r.decl)}</span>` : ''}</div>`;
     }).join('');
   }
-  async function addLayer() {
-    const prev = E.layers[E.layers.length - 1];
-    const prog = $('enc-prog');
+  async function addLayer(signal) {
+    const prev = E.layers.length ? E.layers[E.layers.length - 1] : { bytes: E.data, size: E.raw };
+    const prog = $('enc-prog'), label = $('enc-stage'), t0 = performance.now();
+    const n = E.layers.length + 1;
     stage('layers');
     setProgress(prog, 0);
-    const r = await Codec.encodeByteLayer(prev.bytes, { onProgress: (f) => setProgress(prog, f) });
+    label.textContent = `Layer ${n}…`;
+    const r = await Codec.encodeByteLayer(prev.bytes, { signal, onProgress: (f) => { setProgress(prog, f); label.textContent = `Layer ${n}…${eta(f, t0)}`; } });
+    label.textContent = '';
     E.layers.push({ size: r.bytes.length, bytes: r.bytes, inLen: prev.bytes.length });
     renderLayers();
     return r.bytes.length < prev.size;
@@ -446,22 +628,30 @@
     busy = true;
     $('btn-again').disabled = $('btn-auto').disabled = true;
     const lm = $('layer-msg');
+    const signal = startJob('enc-cancel');
     try {
       if (E.layers.length >= MAX_LAYERS) { msg(lm, `The simulator stops at ${MAX_LAYERS} layers.`, 'warn'); return; }
       if (!auto) {
-        const shrank = await addLayer();
-        const L = E.layers, last = L[L.length - 1], before = L[L.length - 2];
-        msg(lm, shrank ? `Layer ${L.length} found a little more pattern: ${fmt(before.size - last.size)} smaller.`
-          : `Layer ${L.length} grew by ${fmt(last.size - before.size)}: layer ${L.length - 1}'s output had no pattern left to predict.`, shrank ? 'ok' : 'warn');
+        const shrank = await addLayer(signal);
+        const L = E.layers, last = L[L.length - 1], beforeSize = L.length > 1 ? L[L.length - 2].size : E.raw;
+        const what = L.length > 1 ? `layer ${L.length - 1}'s output` : 'the file';
+        msg(lm, shrank ? `Layer ${L.length} found ${L.length > 1 ? 'a little more' : 'some'} pattern: ${fmt(beforeSize - last.size)} smaller.`
+          : `Layer ${L.length} grew by ${fmt(last.size - beforeSize)}: ${what} had no pattern left to predict.`, shrank ? 'ok' : 'warn');
       } else {
         msg(lm, 'Running layers until one stops paying…');
         let shrank = true;
-        while (shrank && E.layers.length < MAX_LAYERS) shrank = await addLayer();
+        while (shrank && E.layers.length < MAX_LAYERS) shrank = await addLayer(signal);
         const L = E.layers, best = bestCount();
-        msg(lm, shrank ? `Reached ${MAX_LAYERS} layers.` : `Stopped automatically: layer ${L.length} was no smaller than layer ${L.length - 1}. The construct keeps the best, ${best === 0 ? 'the raw data' : `layer ${best}`}.`, 'ok');
+        msg(lm, shrank ? `Reached ${MAX_LAYERS} layers.` : `Stopped automatically: layer ${L.length} was no smaller than ${L.length > 1 ? `layer ${L.length - 1}` : 'the file'}. The construct keeps the best, ${best === 0 ? 'the raw data' : `layer ${best}`}.`, 'ok');
       }
       await refreshConstruct();
+    } catch (err) {
+      $('enc-stage').textContent = '';
+      setProgress($('enc-prog'), 1);
+      if (isAbort(err)) msg(lm, 'Cancelled: the layers before it are kept.', 'warn');
+      else msg(lm, oom(err) ? 'This tab ran out of memory for another layer.' : err.message || String(err), 'err');
     } finally {
+      endJob('enc-cancel');
       busy = false;
       $('btn-again').disabled = $('btn-auto').disabled = E.layers.length >= MAX_LAYERS;
     }
@@ -469,41 +659,75 @@
   $('btn-again').addEventListener('click', () => layerAction(false));
   $('btn-auto').addEventListener('click', () => layerAction(true));
 
-  function buildContainer() {
+  function constructParts() {
     const n = bestCount();
-    const layerLens = E.layers.slice(0, n).map((l) => l.inLen);
     const payload = n === 0 ? E.data : E.layers[n - 1].bytes;
-    return Codec.packConstruct({ mode: E.mode, name: E.name, mime: E.mime, origLen: E.raw, w: E.w || 0, h: E.h || 0, channels: E.C || 0, sha: E.sha, layerLens, rules: n > 0 ? E.rules : [] }, payload);
+    const meta = { mode: E.mode, name: E.name, mime: E.mime, origLen: E.raw, w: E.w || 0, h: E.h || 0, channels: E.C || 0, sha: E.sha,
+      layerLens: E.layers.slice(0, n).map((l) => l.inLen), rules: n > 0 ? E.rules : [] };
+    return { meta, payload };
   }
+  const buildContainer = () => { const { meta, payload } = constructParts(); return Codec.packConstruct(meta, payload); };
+  /** Small constructs are built at once (with a preview); big ones only when saved, so they are never held twice. */
   async function refreshConstruct() {
-    const cont = buildContainer();
-    E.container = cont;
-    E.png = await Codec.constructToPng(cont);
+    const { meta, payload } = constructParts();
+    const contLen = Codec.constructSize(meta, payload.length), pngLen = Codec.pngSizeFor(contLen);
+    E.container = null; E.png = null;
     const img = $('construct-preview');
-    if (img.src) URL.revokeObjectURL(img.src);
-    img.src = URL.createObjectURL(new Blob([E.png], { type: 'image/png' }));
-    img.hidden = false;
+    if (img.src) { URL.revokeObjectURL(img.src); img.removeAttribute('src'); }
+    img.hidden = true;
+    if (contLen <= EAGER_MAX) {
+      E.container = Codec.packConstruct(meta, payload);
+      E.png = await Codec.constructToPng(E.container);
+      img.src = URL.createObjectURL(new Blob([E.png], { type: 'image/png' }));
+      img.hidden = false;
+    }
     stage('construct');
-    $('btn-save-png').textContent = `Save construct (.png, ${fmt(E.png.length)})`;
-    $('btn-save-raw').textContent = `Save as .chroma (${fmt(cont.length)})`;
+    $('btn-save-png').textContent = `Save construct (.png, ${fmt(pngLen)})`;
+    $('btn-save-raw').textContent = `Save as .chroma (${fmt(contLen)})`;
   }
-  $('btn-save-png').addEventListener('click', () => E && E.png && download(E.png, `${baseName(E.name)}.construct.png`, 'image/png'));
-  $('btn-save-raw').addEventListener('click', () => E && E.container && download(E.container, `${baseName(E.name)}.chroma`));
+  async function save(png) {
+    if (!E || busy) return;
+    const lm = $('layer-msg');
+    try {
+      let cont = E.container, pic = E.png;
+      if (!cont) { busy = true; msg(lm, `Building the construct${png ? ' picture' : ''}…`); cont = buildContainer(); }
+      if (png && !pic) pic = await Codec.constructToPng(cont);
+      if (png) download(pic, `${baseName(E.name)}.construct.png`, 'image/png');
+      else download(cont, `${baseName(E.name)}.chroma`);
+      if (!E.container) msg(lm, 'Saved.', 'ok');
+    } catch (err) {
+      msg(lm, oom(err) ? 'This tab ran out of memory building the construct. Try Save as .chroma: it needs less.' : err.message || String(err), 'err');
+    } finally { busy = false; }
+  }
+  $('btn-save-png').addEventListener('click', () => save(true));
+  $('btn-save-raw').addEventListener('click', () => save(false));
 
   async function onEncodeFile(file) {
     if (!file || busy) return;
-    const wantBytes = $('enc-asbytes').checked;
-    if (!wantBytes && file.type.startsWith('image/')) {
+    const em = $('enc-msg');
+    msg(em, '');
+    let plan = null;
+    busy = true;
+    try { plan = await planFile(file); } catch (e) { msg(em, e.message || String(e), 'err'); } finally { busy = false; }
+    if (!plan) return;
+    if (plan.image) {
       try {
+        msg(em, 'Reading the pixels…');
         const image = await readImage(file);
-        if (!image) return;
         return encodeInput({ name: file.name, mime: file.type, image });
       } catch {
-        msg($('enc-msg'), 'This browser could not read the image\'s pixels, so its exact bytes will be stored instead.', 'warn');
+        msg(em, 'This browser could not read the image\'s pixels, so its exact bytes will be stored instead.', 'warn');
       }
     }
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    return encodeInput({ name: file.name, mime: file.type, bytes });
+    let bytes;
+    try {
+      if (file.size > 64 * MB) msg(em, `Reading ${fmt(file.size)}…`);
+      bytes = new Uint8Array(await file.arrayBuffer());
+    } catch (e) {
+      msg(em, oom(e) || e instanceof RangeError ? `This browser could not hold ${fmt(file.size)} in one piece of memory. Browsers usually allow up to about 2–4 GB.` : e.message || String(e), 'err');
+      return;
+    }
+    return encodeInput({ name: file.name, mime: file.type, bytes, storeRaw: !!plan.raw });
   }
   wireDrop($('enc-drop'), $('enc-file'), onEncodeFile);
 
@@ -585,8 +809,16 @@
     $('btn-download').hidden = true;
     try {
       stage('construct', true);
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const meta = Codec.unpackConstruct(await Codec.readConstructFile(bytes));
+      const budget = memoryBudget();
+      if (3 * file.size > budget && !window.confirm(`This construct is ${fmt(file.size)}. Unfolding it needs several times that in memory, probably more than this device can give one tab (≈ ${fmt(budget)}).\n\nIf it runs out, the browser closes only this tab: the file and your other tabs are safe. Try anyway?`)) return;
+      if (file.size > 64 * MB) msg(dm, `Reading ${fmt(file.size)}…`);
+      const meta = Codec.unpackConstruct(await Codec.readConstructFile(new Uint8Array(await file.arrayBuffer())));
+      msg(dm, '');
+      const units = meta.mode === 'image' ? meta.w * meta.h : meta.origLen;
+      const record = units <= RECORD_MAX;
+      const need = memoryNeed(meta.mode === 'image' ? 'image' : 'bytes', units, !meta.layerLens.length);
+      if (need > budget && !window.confirm(`Unfolding ${fmt(meta.origLen)} needs about ${fmt(need)} of memory, probably more than this device can give one tab (≈ ${fmt(budget)}).\n\nIf it runs out, the browser closes only this tab. Try anyway?`)) return;
+      const signal = startJob('dec-cancel');
       $('dec-work').hidden = false;
       $('dec-name').textContent = `${meta.name} · ${fmt(meta.origLen)}`;
       $('dec-kind').textContent = meta.mode === 'image' ? `image ${meta.w}×${meta.h} · ${meta.channels === 4 ? 'RGBA' : 'RGB'}` : 'file bytes';
@@ -602,26 +834,32 @@
 
       let data = meta.payload, rec = null;
       stage('layers', true);
+      const label = $('dec-stage');
       for (let i = n; i >= 1; i--) {
         mark(i, 'now');
-        const cb = (f) => setProgress(prog, f);
+        const t0 = performance.now();
+        const cb = (f) => { setProgress(prog, f); label.textContent = `Layer ${i}…${eta(f, t0)}`; };
         setProgress(prog, 0);
         if (i === 1) {
           stage('super', true);
           const kind = meta.mode === 'image' ? 'image' : 'bytes';
           const step = Math.max(1, Math.ceil(Math.sqrt((meta.mode === 'image' ? meta.w * meta.h : meta.layerLens[0]) / TARGET_POINTS)));
-          const opt = { record: true, sampleStep: step, onProgress: cb, rules: Codec.compileRules(meta.rules) };
+          const opt = { record, sampleStep: record ? step : 0, onProgress: cb, signal, rules: Codec.compileRules(meta.rules) };
           rec = kind === 'image' ? await Codec.decodeImageLayer(data, meta.w, meta.h, meta.channels, opt) : await Codec.decodeByteLayer(data, meta.layerLens[0], opt);
           data = rec.bytes;
         } else {
-          data = (await Codec.decodeByteLayer(data, meta.layerLens[i - 1], { onProgress: cb })).bytes;
+          data = (await Codec.decodeByteLayer(data, meta.layerLens[i - 1], { onProgress: cb, signal })).bytes;
         }
         mark(i, 'done');
       }
+      label.textContent = '';
+      endJob('dec-cancel');
       setProgress(prog, 1);
       stage('plot', true);
       const W = meta.mode === 'image' ? buildWorld('image', data, meta.w, meta.h, meta.channels) : buildWorld('bytes', data);
-      if (rec) { W.cost = rec.cost; W.guide = rec.guide; W.samples = rec.samples; W.smap = rec.smap; restyle(); }
+      W.noDetail = !record;
+      if (rec) { W.cost = rec.cost; W.guide = rec.guide; W.samples = rec.samples; W.smap = rec.smap; }
+      restyle();
       S.reveal = 0;
       const t0 = performance.now();
       await new Promise((res) => { const tick = () => { S.reveal = Math.min(1, (performance.now() - t0) / 1200); S.dirty = true; if (S.reveal < 1) requestAnimationFrame(tick); else res(); }; tick(); });
@@ -637,11 +875,13 @@
       v.innerHTML = good ? `<b>Exact match ✓</b> Every bit is back. SHA-256 of the result equals the one sealed in the construct:<br/><code>${sha}</code>`
         : `<b>Mismatch ✗</b> The result's fingerprint differs from the sealed one.<br/><code>${sha}</code>`;
       D = { meta, data };
-      if (meta.mode === 'image') {
+      if (meta.mode === 'image' && units <= RECORD_MAX) {
         const c = $('dec-preview');
         c.width = meta.w; c.height = meta.h;
         c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data.buffer, data.byteOffset, data.length), meta.w, meta.h), 0, 0);
         c.hidden = false;
+      }
+      if (meta.mode === 'image') {
         $('btn-download').textContent = 'Download the image (PNG, exact pixels)';
       } else {
         $('btn-download').textContent = `Download ${meta.name}`;
@@ -649,9 +889,11 @@
       $('btn-download').hidden = false;
       stage('all', true);
     } catch (err) {
-      msg(dm, err.message || String(err), 'err');
+      $('dec-stage').textContent = '';
+      msg(dm, isAbort(err) ? 'Cancelled.' : oom(err) ? 'This tab ran out of memory unfolding that construct.' : err.message || String(err), isAbort(err) ? 'warn' : 'err');
       setProgress(prog, 1);
     } finally {
+      endJob('dec-cancel');
       busy = false;
     }
   }

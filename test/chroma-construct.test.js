@@ -135,3 +135,14 @@ test('constructs without rules keep format version 1', () => {
   assert.equal(cont[4], 1);
   assert.deepEqual(Array.from(C.unpackConstruct(cont).rules), []);
 });
+
+test('size helpers match what is built, and a big construct picture round-trips', async () => {
+  const data = rand(1_500_000, 3);
+  const meta = { mode: 'bytes', name: 'big.bin', mime: 'application/octet-stream', origLen: data.length, sha: '00'.repeat(32), layerLens: [] };
+  const cont = C.packConstruct(meta, data);
+  assert.equal(C.constructSize(meta, data.length), cont.length);
+  const png = await C.constructToPng(cont);
+  assert.equal(C.pngSizeFor(cont.length), png.length);
+  const back = C.unpackConstruct(await C.readConstructFile(png));
+  assert.ok(back.crcOk && same(back.payload, data));
+});

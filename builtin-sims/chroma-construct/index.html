@@ -28,7 +28,7 @@
       <label class="drop" id="enc-drop">
         <input type="file" id="enc-file" hidden />
         <b>Choose a file or image</b>
-        <span>or drop it here · images up to 1.2 MP, files up to 3 MB</span>
+        <span>or drop it here · any size this browser can hold; big files ask first</span>
       </label>
       <label class="check"><input type="checkbox" id="enc-asbytes" /> For images, store the exact file bytes instead of the pixels</label>
       <div class="try">
@@ -39,6 +39,7 @@
         <button type="button" class="link" data-demo="noise">Try random noise</button>
       </div>
       <p class="msg" id="enc-msg" role="status"></p>
+      <div class="card ask" id="enc-ask" hidden></div>
 
       <div id="enc-work" hidden>
         <div class="card">
@@ -48,6 +49,7 @@
           <div class="row"><span class="k">Deflate (ZIP-style), for reference</span><span class="v" id="enc-deflate">—</span></div>
           <div class="progress" id="enc-prog" hidden><i></i></div>
           <p class="stage-label" id="enc-stage"></p>
+          <button type="button" class="link" id="enc-cancel" hidden>Cancel</button>
         </div>
 
         <h2>Layers</h2>
@@ -84,6 +86,8 @@
           <div class="row"><span class="k">Layers</span><span class="v" id="dec-layers">—</span></div>
           <div class="row"><span class="k">Construct check (CRC-32)</span><span class="v" id="dec-crc">—</span></div>
           <div class="progress" id="dec-prog" hidden><i></i></div>
+          <p class="stage-label" id="dec-stage"></p>
+          <button type="button" class="link" id="dec-cancel" hidden>Cancel</button>
           <ol class="unfold" id="dec-steps"></ol>
         </div>
         <div class="card verdict" id="dec-verdict" hidden></div>

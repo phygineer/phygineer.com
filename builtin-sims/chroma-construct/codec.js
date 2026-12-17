@@ -47,13 +47,24 @@
   COST[0] = 12;
 
   // ---------- growable byte buffer ----------
+  /** Growable byte output in fixed blocks, so big outputs are never copied while they grow. */
   class ByteBuf {
-    constructor(cap = 1 << 16) { this.a = new Uint8Array(cap); this.n = 0; }
+    constructor(block = 1 << 16) { this.block = block; this.full = []; this.a = new Uint8Array(block); this.n = 0; this.total = 0; }
     push(b) {
-      if (this.n === this.a.length) { const t = new Uint8Array(this.a.length * 2); t.set(this.a); this.a = t; }
+      if (this.n === this.a.length) {
+        this.full.push(this.a); this.total += this.n;
+        this.a = new Uint8Array(Math.min(1 << 22, this.a.length * 2)); this.n = 0;
+      }
       this.a[this.n++] = b;
     }
-    bytes() { return this.a.slice(0, this.n); }
+    bytes() {
+      const out = new Uint8Array(this.total + this.n);
+      let o = 0;
+      for (const f of this.full) { out.set(f, o); o += f.length; }
+      out.set(this.a.subarray(0, this.n), o);
+      this.full = []; this.a = new Uint8Array(0);
+      return out;
+    }
   }
 
   // ---------- binary arithmetic coder (32-bit, carry-less) ----------
@@ -209,6 +220,11 @@
   // ---------- helpers ----------
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
   const pause = () => new Promise((r) => setTimeout(r, 0));
+  /** Yield to the page, then stop if the job was cancelled (opt.signal: an AbortSignal). */
+  async function yieldTo(opt) {
+    await pause();
+    if (opt && opt.signal && opt.signal.aborted) { const e = new Error('Cancelled.'); e.name = 'AbortError'; throw e; }
+  }
   function q8(v) { return v === 0 ? 0 : v <= 2 ? 1 : v <= 5 ? 2 : v <= 10 ? 3 : v <= 20 ? 4 : v <= 40 ? 5 : v <= 80 ? 6 : 7; }
   function zq(z) { return z < 12 ? z : z < 20 ? 12 : z < 40 ? 13 : z < 90 ? 14 : 15; }
   /** Signed log-ish bucket of a prediction difference, 0..30 (15 = zero). */
@@ -512,7 +528,7 @@
       wh = isWordByte(v) ? Math.imul(wh ^ (v | 32), 0x01000193) + 1 : 0;
       if ((i & 2047) === 2047 && now() - last > 30) {
         if (opt.onProgress) opt.onProgress(i / n);
-        await pause();
+        await yieldTo(opt);
         last = now();
       }
     }
@@ -578,7 +594,7 @@
           for (let c = 0; c < C; c++) { const v = evs[k].at(p, c); RT[k][p * 4 + c] = v; if (v !== src[p * 4 + c]) ok = 0; }
           sp.runs[k][p] = ok;
         }
-        if ((p & 4095) === 0 && now() - t0 > 30) { await pause(); t0 = now(); }
+        if ((p & 4095) === 0 && now() - t0 > 30) { await yieldTo(opt); t0 = now(); }
       }
       for (let k = 0; k < nR; k++) { const R = sp.runs[k]; for (let p = npx - 1; p >= 0; p--) if (R[p]) R[p] = R[p + 1] + 1; }
     }
@@ -783,7 +799,7 @@
       }
       if (now() - last > 30) {
         if (opt.onProgress) opt.onProgress((y + 1) / h);
-        await pause();
+        await yieldTo(opt);
         last = now();
       }
     }
@@ -877,18 +893,23 @@
     const plen = dv.getUint32(o); o += 4;
     const crc = dv.getUint32(o); o += 4;
     if (o + plen > b.length) fail('The construct is cut short: part of it is missing.');
-    const payload = b.slice(o, o + plen);
+    const payload = b.subarray(o, o + plen);
     const crcOk = crc32(payload) === crc;
     return { mode, name, mime, origLen, w, h, channels, sha, layerLens, rules, payload, crcOk };
   }
 
   // ---------- PNG (own encoder/decoder, so colours are never colour-managed or premultiplied) ----------
   const PNG_SIG = [137, 80, 78, 71, 13, 10, 26, 10];
-  function adler32(u8) {
-    let a = 1, b = 0;
-    for (let i = 0; i < u8.length; i++) { a = (a + u8[i]) % 65521; b = (b + a) % 65521; }
-    return ((b << 16) | a) >>> 0;
+  function adlerUpdate(st, u8) {
+    let a = st[0], b = st[1];
+    for (let i = 0; i < u8.length;) {
+      const end = Math.min(u8.length, i + 5552);
+      for (; i < end; i++) { a += u8[i]; b += a; }
+      a %= 65521; b %= 65521;
+    }
+    st[0] = a; st[1] = b;
   }
+  function adler32(u8) { const st = [1, 0]; adlerUpdate(st, u8); return ((st[1] << 16) | st[0]) >>> 0; }
   function zlibStored(raw) {
     const blocks = Math.max(1, Math.ceil(raw.length / 65535));
     const out = new Uint8Array(2 + raw.length + blocks * 5 + 4);
@@ -991,13 +1012,62 @@
     return { w, h, ch, data };
   }
 
-  /** The construct as a picture: its bytes become RGB pixels in a square-ish image. */
+  /** Geometry of the construct picture for a container of n bytes. */
+  function pngLayout(n) {
+    const pixels = Math.max(1, Math.ceil(n / 3));
+    const w = gridWidth(pixels), h = Math.ceil(pixels / w), row = w * 3, rawLen = (row + 1) * h;
+    const blocks = Math.max(1, Math.ceil(rawLen / 65535)), idatLen = 2 + rawLen + blocks * 5 + 4;
+    return { w, h, row, rawLen, blocks, idatLen, total: 8 + 25 + 12 + idatLen + 12 };
+  }
+  const pngSizeFor = (n) => pngLayout(n).total;
+  /**
+   * The construct as a picture: its bytes become RGB pixels in a square-ish image (stored, unfiltered rows).
+   * Written straight into one buffer, so even a large construct is held only once more while it is built.
+   */
   async function constructToPng(container) {
-    const pixels = Math.ceil(container.length / 3);
-    const w = gridWidth(pixels), h = Math.ceil(pixels / w);
-    const data = new Uint8Array(w * h * 3);
-    data.set(container);
-    return pngEncode(data, w, h, 3, false);
+    const L = pngLayout(container.length);
+    const out = new Uint8Array(L.total), dv = new DataView(out.buffer);
+    out.set(PNG_SIG, 0);
+    const ihdr = new Uint8Array(13), hv = new DataView(ihdr.buffer);
+    hv.setUint32(0, L.w); hv.setUint32(4, L.h); ihdr[8] = 8; ihdr[9] = 2;
+    out.set(chunk('IHDR', ihdr), 8);
+    let o = 33;
+    dv.setUint32(o, L.idatLen); out.set([73, 68, 65, 84], o + 4);
+    const d0 = o + 8;
+    o = d0;
+    out[o++] = 0x78; out[o++] = 0x01;
+    const st = [1, 0];
+    let t0 = now();
+    for (let k = 0, r = 0; k < L.blocks; k++) {
+      const len = Math.min(65535, L.rawLen - r);
+      out[o++] = k === L.blocks - 1 ? 1 : 0;
+      out[o++] = len & 255; out[o++] = len >> 8; out[o++] = ~len & 255; out[o++] = (~len >> 8) & 255;
+      // raw stream position r … r+len: each row is a 0 filter byte (already 0) and then its pixels
+      let q = r;
+      while (q < r + len) {
+        const y = Math.floor(q / (L.row + 1)), col = q - y * (L.row + 1);
+        const rowEnd = Math.min(r + len, (y + 1) * (L.row + 1));
+        if (col === 0) { q++; continue; }
+        const from = y * L.row + col - 1, cnt = rowEnd - q;
+        if (from < container.length) out.set(container.subarray(from, Math.min(container.length, from + cnt)), o + (q - r));
+        q = rowEnd;
+      }
+      adlerUpdate(st, out.subarray(o, o + len));
+      o += len; r += len;
+      if (now() - t0 > 40) { await pause(); t0 = now(); }
+    }
+    const a = ((st[1] << 16) | st[0]) >>> 0;
+    dv.setUint32(o, a); o += 4;
+    dv.setUint32(o, crc32(out, d0 - 4, o)); o += 4;
+    out.set(chunk('IEND', new Uint8Array(0)), o);
+    return out;
+  }
+  /** Bytes in the container for this meta and a payload of n bytes (no need to build it). */
+  function constructSize(meta, n) {
+    const name = enc8.encode(String(meta.name || 'file').slice(0, 200)), mime = enc8.encode(String(meta.mime || '').slice(0, 100));
+    const rules = (meta.rules || []).map((r) => enc8.encode(String(r)));
+    const rlen = rules.length ? 1 + rules.reduce((t, r) => t + 2 + r.length, 0) : 0;
+    return 4 + 1 + 1 + 1 + 2 + name.length + 1 + mime.length + 4 + 4 + 4 + 1 + 32 + (meta.layerLens || []).length * 4 + rlen + 4 + 4 + n;
   }
   /** Accepts a construct PNG or a raw .chroma file and returns the container bytes. */
   async function readConstructFile(b) {
@@ -1028,7 +1098,7 @@
         if (opt.onProgress) opt.onProgress(0.3 * (done++ / modes.length));
         for (const y0 of starts) {
           const band = rgba.subarray(y0 * w * 4, (y0 + Math.min(rows, h - y0)) * w * 4);
-          size += (await runPixels(true, band, w, Math.min(rows, h - y0), C, { mode: m })).bytes.length;
+          size += (await runPixels(true, band, w, Math.min(rows, h - y0), C, { mode: m, signal: opt.signal })).bytes.length;
         }
         if (size < best) { best = size; mode = m; }
       }
@@ -1050,8 +1120,8 @@
       const parts = n <= 3 * S ? [u8] : [u8.subarray(0, S), u8.subarray((n >> 1) - (S >> 1), (n >> 1) + (S >> 1)), u8.subarray(n - S)];
       let a = 0, b = 0;
       for (const part of parts) {
-        a += (await runBytes(true, part, part.length, {})).bytes.length;
-        b += (await runBytes(true, part, part.length, { noSpans: true })).bytes.length;
+        a += (await runBytes(true, part, part.length, { signal: opt.signal })).bytes.length;
+        b += (await runBytes(true, part, part.length, { noSpans: true, signal: opt.signal })).bytes.length;
       }
       noSpans = b <= a;
     }
@@ -1095,6 +1165,6 @@
   root.ChromaCodec = {
     encodeImageLayer, decodeImageLayer, encodeByteLayer, decodeByteLayer, unfold, hashInput,
     packConstruct, unpackConstruct, constructToPng, readConstructFile, pngEncode, pngDecode, isPng,
-    sha256, crc32, zlibDeflate, gridWidth, pixelGuide, COST, GROUP_NAMES, compileRules,
+    sha256, crc32, zlibDeflate, gridWidth, pixelGuide, COST, GROUP_NAMES, compileRules, pngSizeFor, constructSize,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

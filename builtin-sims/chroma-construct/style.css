@@ -152,3 +152,7 @@ input[type=range]{width:100%;accent-color:var(--cyan)}
 @media (max-width:860px){ .hud{min-width:0;right:12px;font-size:10.5px} }
 .stage.scoping .toolbar>.seg:not(#scope-seg),.stage.scoping #btn-spin,.stage.scoping .legend,.stage.scoping .inspector,.stage.scoping .empty{display:none!important}
 .hud span{color:var(--dim)}
+.ask{border-color:rgba(255,181,71,.5);font-size:12.5px}
+.ask p{margin:0 0 4px}
+.warn-t{color:var(--amber)}
+#enc-cancel,#dec-cancel{margin-top:4px;padding:0}

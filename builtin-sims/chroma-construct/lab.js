@@ -257,7 +257,9 @@
     L.target = ok ? E : null;
     L.test = null;
     L.sim = null;
-    $('lab-target').textContent = ok ? `${E.name} · ${E.w}×${E.h}` : E ? 'the Encode tab holds a file, not an image' : 'none yet';
+    $('lab-target').textContent = ok ? `${E.name} · ${E.w}×${E.h}`
+      : E && E.mode === 'image' && E.layers && E.layers.length ? 'this image is too big for the lab (over 16 MP)'
+        : E && E.mode === 'image' ? 'none yet' : E ? 'the Encode tab holds a file, not an image' : 'none yet';
     $('lab-base').textContent = ok ? `${fmt(E.baseSize)} (layer 1, ${((E.baseSize * 8) / (E.w * E.h)).toFixed(2)} bits/pixel)` : '—';
     if (ok) {
       L.img = toCanvas(new Uint8ClampedArray(E.data.buffer, E.data.byteOffset, E.data.length).slice(), E.w, E.h);

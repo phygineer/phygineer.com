@@ -429,6 +429,12 @@
 
       ctx.clearRect(0, 0, w, h);
       ctx.font = '10px ui-monospace, Menlo, monospace';
+      // Boxes already holding text, so point labels can steer clear of them.
+      const taken = [];
+      const tick = (text, x, y) => {
+        ctx.fillText(text, x, y);
+        taken.push({ x: x - 2, y: y - 10, w: ctx.measureText(text).width + 4, h: 13 });
+      };
       const stepX = spec.step || niceStep(x1 - x0);
       const stepY = spec.step || niceStep(y1 - y0);
       ctx.lineWidth = 1;
@@ -440,7 +446,7 @@
         ctx.stroke();
         if (Math.abs(gx) > 1e-9) {
           ctx.fillStyle = '#6b6b73';
-          ctx.fillText(fmt(gx), sx(gx) + 3, Math.min(h - 4, Math.max(11, sy(0) + 12)));
+          tick(fmt(gx), sx(gx) + 3, Math.min(h - 4, Math.max(11, sy(0) + 12)));
         }
       }
       for (let gy = Math.ceil(y0 / stepY) * stepY; gy <= y1 + 1e-9; gy += stepY) {
@@ -451,7 +457,7 @@
         ctx.stroke();
         if (Math.abs(gy) > 1e-9) {
           ctx.fillStyle = '#6b6b73';
-          ctx.fillText(fmt(gy), Math.min(w - 24, Math.max(3, sx(0) + 4)), sy(gy) - 3);
+          tick(fmt(gy), Math.min(w - 24, Math.max(3, sx(0) + 4)), sy(gy) - 3);
         }
       }
 
@@ -488,6 +494,7 @@
         ctx.stroke();
       }
       ctx.setLineDash([]);
+      const labels = [];
       for (const pt of points) {
         let px;
         let py;
@@ -502,12 +509,44 @@
         ctx.beginPath();
         ctx.arc(sx(px), sy(py), 4.5, 0, Math.PI * 2);
         ctx.fill();
-        if (pt.label) {
-          ctx.font = '11px system-ui, sans-serif';
-          ctx.fillText(pt.label, sx(px) + 7, sy(py) - 7);
-          ctx.font = '10px ui-monospace, Menlo, monospace';
-        }
+        if (pt.label) labels.push({ text: pt.label, x: sx(px), y: sy(py) });
       }
+      // Labels go last: each takes the spot around its point that overlaps
+      // the least text, dots and canvas edge, on a dark backing.
+      ctx.font = '11px system-ui, sans-serif';
+      ctx.textBaseline = 'middle';
+      const dots = labels.map((l) => ({ x: l.x - 5, y: l.y - 5, w: 10, h: 10 }));
+      const overlap = (a, b) =>
+        Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
+        Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+      for (const l of labels) {
+        const lw = ctx.measureText(l.text).width + 8;
+        const lh = 16;
+        const spots = [
+          [8, -lh - 4], [8, 4], [-lw - 8, -lh - 4], [-lw - 8, 4],
+          [-lw / 2, -lh - 8], [-lw / 2, 8], [10, -lh / 2], [-lw - 10, -lh / 2],
+        ];
+        let best = null;
+        for (const [dx, dy] of spots) {
+          const r = { x: l.x + dx, y: l.y + dy, w: lw, h: lh };
+          const inside = { x: 0, y: 0, w, h };
+          let cost = (lw * lh - overlap(r, inside)) * 20;
+          for (const t of taken) cost += overlap(r, t);
+          for (const d of dots) cost += overlap(r, d) * 4;
+          if (!best || cost < best.cost) best = { r, cost };
+        }
+        const r = best.r;
+        ctx.fillStyle = 'rgba(10,10,12,0.85)';
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(r.x, r.y, r.w, r.h, 4);
+        else ctx.rect(r.x, r.y, r.w, r.h);
+        ctx.fill();
+        ctx.fillStyle = '#f4f4f5';
+        ctx.fillText(l.text, r.x + 4, r.y + lh / 2 + 0.5);
+        taken.push(r);
+      }
+      ctx.textBaseline = 'alphabetic';
+      ctx.font = '10px ui-monospace, Menlo, monospace';
 
       if (readout) {
         const text = readout.replace(/\{([^}]+)\}/g, (_, expr) => {

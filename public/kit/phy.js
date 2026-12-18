@@ -31,11 +31,14 @@
   /* Full screen ------------------------------------------------------------------------- */
   let fullscreen = false;
   const listeners = new Set();
+  // The page itself (<html>) also carries data-phy-fullscreen while full screen is on, so
+  // buttons are matched with :not(html); otherwise every tap would count as the button.
+  const FS_BUTTON = '[data-phy-fullscreen]:not(html)';
 
   function setState(on) {
     fullscreen = Boolean(on);
     document.documentElement.toggleAttribute('data-phy-fullscreen', fullscreen);
-    for (const btn of document.querySelectorAll('[data-phy-fullscreen]')) {
+    for (const btn of document.querySelectorAll(FS_BUTTON)) {
       btn.setAttribute('aria-pressed', String(fullscreen));
       btn.setAttribute('aria-label', fullscreen ? 'Exit full screen' : 'Full screen');
       btn.title = fullscreen ? 'Exit full screen' : 'Full screen';
@@ -64,7 +67,7 @@
   });
 
   document.addEventListener('click', (event) => {
-    const btn = event.target.closest('[data-phy-fullscreen]');
+    const btn = event.target.closest(FS_BUTTON);
     if (btn) toggleFullscreen();
   });
 
@@ -74,7 +77,7 @@
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
 
   function paintFullscreenIcons(on) {
-    for (const btn of document.querySelectorAll('[data-phy-fullscreen][data-phy-icon]')) {
+    for (const btn of document.querySelectorAll(FS_BUTTON + '[data-phy-icon]')) {
       btn.innerHTML = on ? ICON_SHRINK : ICON_EXPAND;
     }
   }

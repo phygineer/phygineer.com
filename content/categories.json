@@ -100,6 +100,16 @@
       "accent": "#06b6d4",
       "sort_order": 9,
       "enabled": true
+    },
+    {
+      "slug": "learning",
+      "name": "Learning",
+      "title": "Learning Reels",
+      "description": "Bite-sized lessons in an endless vertical feed: one idea per card, runnable code, quick quizzes.",
+      "icon": "book",
+      "accent": "#f5d547",
+      "sort_order": 10,
+      "enabled": true
     }
   ]
 }

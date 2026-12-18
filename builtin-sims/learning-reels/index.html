@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Learning Reels</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="/kit/phy.js" defer></script>
+  </head>
+  <body>
+    <div class="progress" aria-hidden="true"><span id="progress-fill"></span></div>
+
+    <header class="top">
+      <button type="button" class="chip topic-chip" id="topic-btn" aria-haspopup="dialog">
+        <span class="dot" aria-hidden="true"></span><span id="topic-name">Loading…</span><span aria-hidden="true">▾</span>
+      </button>
+      <div class="modes" role="radiogroup" aria-label="Feed">
+        <button type="button" role="radio" class="mode" data-mode="course" aria-checked="true">Course</button>
+        <button type="button" role="radio" class="mode" data-mode="mix" aria-checked="false">Mix</button>
+      </div>
+      <button type="button" class="chip icon-chip fs-btn" data-phy-fullscreen data-phy-icon aria-label="Full screen" title="Full screen"></button>
+    </header>
+
+    <main class="feed" id="feed" tabindex="0" aria-label="Lesson feed. Scroll or use the arrow keys for the next card."></main>
+
+    <nav class="rail" aria-label="Card actions">
+      <button type="button" class="rail-btn" id="like-btn" aria-pressed="false" aria-label="Like (L)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.5 4.5 7 4.5c2 0 3.6 1.1 5 3 1.4-1.9 3-3 5-3 3.5 0 5.6 3.5 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>
+        <span id="like-count">0</span>
+      </button>
+      <button type="button" class="rail-btn" id="save-btn" aria-pressed="false" aria-label="Save (S)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h12v17l-6-4.2-6 4.2z"/></svg>
+        <span>Save</span>
+      </button>
+      <button type="button" class="rail-btn" id="chapters-btn" aria-haspopup="dialog" aria-label="Chapters (C)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        <span>Chapters</span>
+      </button>
+    </nav>
+
+    <div class="where" id="where" aria-live="polite"></div>
+
+    <div class="sheet" id="sheet" hidden>
+      <div class="sheet-scrim" data-close></div>
+      <section class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+        <header class="sheet-head">
+          <h2 id="sheet-title">Chapters</h2>
+          <button type="button" class="chip" data-close aria-label="Close">Close</button>
+        </header>
+        <div class="sheet-body" id="sheet-body"></div>
+      </section>
+    </div>
+
+    <div class="burst" id="burst" aria-hidden="true">♥</div>
+
+    <script src="run.js"></script>
+    <script src="topics/catalog.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

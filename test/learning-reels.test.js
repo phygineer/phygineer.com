@@ -2,6 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 // Load the page's scripts the way the browser does: classic scripts sharing one global.
 const dir = new URL('../builtin-sims/learning-reels/', import.meta.url);
@@ -63,6 +67,74 @@ for (const topic of catalog) {
       });
     }
   });
+
+  test(`${topic.id}: every graph, point and readout evaluates`, () => {
+    const problems = [];
+    const compile = (expr, names) => new Function(...names, 'with (Math) { return (' + expr + '); }');
+    for (const ch of chapters) {
+      for (const [n, card] of ch.cards.entries()) {
+        const g = card.graph;
+        if (!g) continue;
+        const where = `${ch.id} card ${n + 1}`;
+        const params = Object.keys(g.params || {});
+        const args = params.map((k) => {
+          const [min, max, step, value] = g.params[k];
+          if (!(min < max) || !(step > 0)) problems.push(`${where}: param ${k} has a bad range`);
+          const v = value ?? min;
+          if (v < min || v > max) problems.push(`${where}: param ${k} starts outside its range`);
+          return v;
+        });
+        const [x0, x1] = g.x || [-10, 10];
+        for (const f of g.fns || []) {
+          const expr = typeof f === 'string' ? f : f.f;
+          try {
+            const fn = compile(expr, ['x', ...params]);
+            let finite = 0;
+            for (let i = 0; i <= 40; i++) if (Number.isFinite(fn(x0 + ((x1 - x0) * i) / 40, ...args))) finite++;
+            if (finite < 5) problems.push(`${where}: ${expr} is almost never finite on the view`);
+          } catch (err) {
+            problems.push(`${where}: ${expr}: ${err.message}`);
+          }
+        }
+        for (const pt of g.points || []) {
+          try {
+            const px = compile(String(pt[0]), params)(...args);
+            const py = compile(String(pt[1]), params)(...args);
+            if (!Number.isFinite(px) || !Number.isFinite(py)) problems.push(`${where}: point ${pt} is not finite at the defaults`);
+          } catch (err) {
+            problems.push(`${where}: point ${pt}: ${err.message}`);
+          }
+        }
+        for (const [, expr] of (g.readout || '').matchAll(/\{([^}]+)\}/g)) {
+          try {
+            compile(expr, params)(...args);
+          } catch (err) {
+            problems.push(`${where}: readout {${expr}}: ${err.message}`);
+          }
+        }
+      }
+    }
+    assert.equal(problems.length, 0, problems.join('\n'));
+  });
+
+  if (topic.lang === 'py') {
+    const python = spawnSync('python3', ['--version'], { encoding: 'utf8' });
+    test(`${topic.id}: every Python snippet prints exactly what its card says`, { skip: python.status !== 0 && 'python3 is not installed' }, () => {
+      const cwd = mkdtempSync(path.join(tmpdir(), 'reels-py-'));
+      const failures = [];
+      for (const ch of chapters) {
+        for (const [n, card] of ch.cards.entries()) {
+          if (!card.code || card.run === false) continue;
+          const r = spawnSync('python3', ['-c', card.code], { encoding: 'utf8', cwd, timeout: 20000 });
+          const got = r.stdout.replace(/\n$/, '');
+          if (r.status !== 0 || got !== card.out) {
+            failures.push(`${ch.id} card ${n + 1} (${card.t || card.quiz.ask})\n  expected: ${JSON.stringify(card.out)}\n  got:      ${JSON.stringify(got)}\n  ${r.stderr.trim().split('\n').pop() || ''}`);
+          }
+        }
+      }
+      assert.equal(failures.length, 0, failures.join('\n'));
+    });
+  }
 
   if (topic.runnable) {
     test(`${topic.id}: every runnable snippet prints exactly what its card says`, async () => {

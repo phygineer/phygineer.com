@@ -4,7 +4,7 @@
   "name": "LRN-01",
   "title": "Learning Reels",
   "category": "learning",
-  "summary": "Learn by scrolling: a full-screen vertical feed of one-idea lesson cards. JavaScript ships first, with 217 cards across 14 chapters. Every code card runs and can be edited in place, quizzes answer instantly, and an endless Mix keeps serving the cards you have not seen and the questions you missed.",
+  "summary": "Learn by scrolling: a full-screen vertical feed of one-idea lesson cards. Three topics so far: JavaScript (217 cards), Python (209) and Algebra (211, with interactive graphs you drag). JavaScript code runs and can be edited in place, quizzes answer instantly, your progress is kept between visits, and an endless Mix keeps serving the cards you have not seen and the questions you missed.",
   "icon": "book",
   "status": "active",
   "difficulty": "foundational",

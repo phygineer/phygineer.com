@@ -58,6 +58,55 @@
   };
 
   const feedEl = document.getElementById('feed');
+
+  // ---------------------------------------------------------------- saved progress
+
+  // The experiment page keeps progress for us (the frame itself is sandboxed without storage).
+  const store = () => (window.Phy && window.Phy.store) || null;
+  let saveTimer = 0;
+  function saveProgress() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 400);
+  }
+  function saveNow() {
+    const s = store();
+    if (!s || !state.topic) return;
+    const c = currentCard();
+    s.set(
+      'progress:' + state.topic.id,
+      JSON.stringify({
+        v: 1,
+        seen: [...state.seen],
+        liked: [...state.liked],
+        saved: [...state.saved],
+        quiz: [...state.quiz],
+        at: c ? c.id : state.atId,
+        mode: state.mode,
+      }),
+    );
+    s.set('topic', state.topic.id);
+  }
+  window.addEventListener('pagehide', saveNow);
+  function loadProgress(topicId) {
+    const s = store();
+    if (!s) return Promise.resolve(null);
+    return s.get('progress:' + topicId).then((text) => {
+      try {
+        const p = JSON.parse(text);
+        return p && p.v === 1 ? p : null;
+      } catch (_) {
+        return null;
+      }
+    });
+  }
+
+  function buzz(pattern) {
+    try {
+      if (navigator.vibrate) navigator.vibrate(pattern);
+    } catch (_) {
+      /* not allowed here */
+    }
+  }
   const $ = (id) => document.getElementById(id);
 
   // ---------------------------------------------------------------- text helpers
@@ -268,9 +317,14 @@
           '<button type="button" class="btn" data-act="edit">Edit</button>' +
           '<span class="spacer"></span><button type="button" class="btn" data-act="reset" hidden>Reset</button></div>' +
           '<pre class="out" aria-live="polite"></pre>';
+      } else if (card.out != null) {
+        // Code this frame cannot run: show what it prints (after answering, on a quiz).
+        const hide = card.quiz && entry.answered == null ? ' hidden' : '';
+        html += '<pre class="out out-static"' + hide + '><span class="out-label">Output</span>' + esc(card.out) + '</pre>';
       }
       html += '</div>';
     }
+    if (card.graph) html += '<div class="graph"></div>';
     if (card.quiz) {
       html += '<div class="opts">';
       card.quiz.options.forEach((o, i) => {
@@ -292,7 +346,190 @@
     if (entry.kind === 'cover') el.innerHTML = renderCover();
     else if (entry.kind === 'end') el.innerHTML = renderEnd();
     else if (entry.kind === 'mixhead') el.innerHTML = renderMixHead();
-    else el.innerHTML = renderCard(entry);
+    else {
+      el.innerHTML = renderCard(entry);
+      const box = el.querySelector('.graph');
+      if (box) mountGraph(box, entry.card.card.graph);
+    }
+  }
+
+  // ---------------------------------------------------------------- interactive graphs
+
+  const GRAPH_COLORS = ['accent', '#60a5fa', '#f472b6', '#4ade80'];
+
+  /** Compile a maths expression written in JavaScript syntax, with Math's functions in scope. */
+  function compile(expr, names) {
+    return new Function(...names, 'with (Math) { return (' + expr + '); }');
+  }
+
+  function fmt(v) {
+    if (typeof v !== 'number') return String(v);
+    if (!Number.isFinite(v)) return v > 0 ? '∞' : v < 0 ? '−∞' : 'undefined';
+    const r = Math.round(v * 1000) / 1000;
+    return (Object.is(r, -0) ? 0 : r).toString().replace('-', '−');
+  }
+
+  function niceStep(span) {
+    const raw = span / 8;
+    const p = Math.pow(10, Math.floor(Math.log10(raw)));
+    const n = raw / p;
+    return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * p;
+  }
+
+  function mountGraph(box, spec) {
+    const params = Object.keys(spec.params || {});
+    const values = {};
+    for (const k of params) {
+      const [min, , , value] = spec.params[k];
+      values[k] = value != null ? value : min;
+    }
+    const scope = ['x', ...params];
+    const fns = (spec.fns || []).map((f, i) => {
+      const def = typeof f === 'string' ? { f } : f;
+      return { ...def, fn: compile(def.f, scope), color: def.color || GRAPH_COLORS[i % GRAPH_COLORS.length] };
+    });
+    const points = (spec.points || []).map((pt) => ({
+      x: compile(String(pt[0]), params),
+      y: compile(String(pt[1]), params),
+      label: pt[2] || '',
+    }));
+    const readout = spec.readout || '';
+
+    let html = '<canvas class="graph-canvas" aria-hidden="true"></canvas>';
+    if (fns.some((f) => f.label)) {
+      html += '<div class="legend">';
+      for (const f of fns) if (f.label) html += '<span><i style="background:' + (f.color === 'accent' ? 'var(--accent)' : f.color) + '"></i>' + inline(f.label) + '</span>';
+      html += '</div>';
+    }
+    if (readout) html += '<p class="readout"></p>';
+    for (const k of params) {
+      const [min, max, step] = spec.params[k];
+      html +=
+        '<label class="param"><span><b>' + esc(k) + '</b> = <output>' + fmt(values[k]) + '</output></span>' +
+        '<input type="range" min="' + min + '" max="' + max + '" step="' + step + '" value="' + values[k] + '" data-param="' + esc(k) + '"></label>';
+    }
+    box.innerHTML = html;
+    const canvas = box.querySelector('canvas');
+    const ctx = canvas.getContext('2d');
+    const accent = () => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#f5d547';
+
+    function draw() {
+      const w = Math.max(200, box.clientWidth);
+      const h = Math.round(Math.min(280, w * 0.62));
+      const dpr = window.devicePixelRatio || 1;
+      canvas.style.height = h + 'px';
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const [x0, x1] = spec.x || [-10, 10];
+      const [y0, y1] = spec.y || [-10 * (h / w), 10 * (h / w)];
+      const sx = (x) => ((x - x0) / (x1 - x0)) * w;
+      const sy = (y) => h - ((y - y0) / (y1 - y0)) * h;
+      const args = params.map((k) => values[k]);
+
+      ctx.clearRect(0, 0, w, h);
+      ctx.font = '10px ui-monospace, Menlo, monospace';
+      const stepX = spec.step || niceStep(x1 - x0);
+      const stepY = spec.step || niceStep(y1 - y0);
+      ctx.lineWidth = 1;
+      for (let gx = Math.ceil(x0 / stepX) * stepX; gx <= x1 + 1e-9; gx += stepX) {
+        ctx.strokeStyle = Math.abs(gx) < 1e-9 ? '#5b5b63' : '#1d1d22';
+        ctx.beginPath();
+        ctx.moveTo(Math.round(sx(gx)) + 0.5, 0);
+        ctx.lineTo(Math.round(sx(gx)) + 0.5, h);
+        ctx.stroke();
+        if (Math.abs(gx) > 1e-9) {
+          ctx.fillStyle = '#6b6b73';
+          ctx.fillText(fmt(gx), sx(gx) + 3, Math.min(h - 4, Math.max(11, sy(0) + 12)));
+        }
+      }
+      for (let gy = Math.ceil(y0 / stepY) * stepY; gy <= y1 + 1e-9; gy += stepY) {
+        ctx.strokeStyle = Math.abs(gy) < 1e-9 ? '#5b5b63' : '#1d1d22';
+        ctx.beginPath();
+        ctx.moveTo(0, Math.round(sy(gy)) + 0.5);
+        ctx.lineTo(w, Math.round(sy(gy)) + 0.5);
+        ctx.stroke();
+        if (Math.abs(gy) > 1e-9) {
+          ctx.fillStyle = '#6b6b73';
+          ctx.fillText(fmt(gy), Math.min(w - 24, Math.max(3, sx(0) + 4)), sy(gy) - 3);
+        }
+      }
+
+      ctx.lineWidth = 2.5;
+      ctx.lineJoin = 'round';
+      const samples = Math.round(w * 1.5);
+      for (const f of fns) {
+        ctx.strokeStyle = f.color === 'accent' ? accent() : f.color;
+        ctx.setLineDash(f.dashed ? [6, 5] : []);
+        ctx.beginPath();
+        let drawing = false;
+        let lastY = null;
+        for (let i = 0; i <= samples; i++) {
+          const x = x0 + ((x1 - x0) * i) / samples;
+          let y;
+          try {
+            y = f.fn(x, ...args);
+          } catch (_) {
+            y = NaN;
+          }
+          const ok = typeof y === 'number' && Number.isFinite(y);
+          // Break the line at gaps and at vertical asymptotes.
+          if (!ok || (lastY != null && Math.abs(y - lastY) > (y1 - y0) * 1.5)) {
+            drawing = false;
+            lastY = ok ? y : null;
+            if (!ok) continue;
+          }
+          const py = Math.max(-h, Math.min(2 * h, sy(y)));
+          if (drawing) ctx.lineTo(sx(x), py);
+          else ctx.moveTo(sx(x), py);
+          drawing = true;
+          lastY = y;
+        }
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      for (const pt of points) {
+        let px;
+        let py;
+        try {
+          px = pt.x(...args);
+          py = pt.y(...args);
+        } catch (_) {
+          continue;
+        }
+        if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
+        ctx.fillStyle = '#f4f4f5';
+        ctx.beginPath();
+        ctx.arc(sx(px), sy(py), 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        if (pt.label) {
+          ctx.font = '11px system-ui, sans-serif';
+          ctx.fillText(pt.label, sx(px) + 7, sy(py) - 7);
+          ctx.font = '10px ui-monospace, Menlo, monospace';
+        }
+      }
+
+      if (readout) {
+        const text = readout.replace(/\{([^}]+)\}/g, (_, expr) => {
+          try {
+            return fmt(compile(expr, params)(...args));
+          } catch (_) {
+            return '?';
+          }
+        });
+        box.querySelector('.readout').innerHTML = inline(text);
+      }
+    }
+
+    box.addEventListener('input', (e) => {
+      const k = e.target.dataset && e.target.dataset.param;
+      if (!k) return;
+      values[k] = Number(e.target.value);
+      e.target.previousElementSibling.querySelector('output').textContent = fmt(values[k]);
+      draw();
+    });
+    new ResizeObserver(() => draw()).observe(box);
+    draw();
   }
 
   // Fill reels shortly before they scroll into view.
@@ -317,7 +554,9 @@
     const entry = state.feed[i];
     if (entry && entry.kind === 'card') state.seen.add(entry.card.id);
     if (i >= state.feed.length - 4) appendMix(8);
+    if (entry && entry.kind === 'card') state.atId = entry.card.id;
     updateChrome();
+    saveProgress();
   }
 
   // ---------------------------------------------------------------- chrome: rail, progress, where
@@ -345,8 +584,12 @@
 
   function toggleSet(set, id) {
     if (set.has(id)) set.delete(id);
-    else set.add(id);
+    else {
+      set.add(id);
+      buzz(10);
+    }
     updateChrome();
+    saveProgress();
   }
 
   $('like-btn').addEventListener('click', () => {
@@ -375,7 +618,9 @@
       if (c) {
         state.liked.add(c.id);
         updateChrome();
+        saveProgress();
         burst();
+        buzz(12);
       }
       lastTap.t = 0;
       return;
@@ -493,8 +738,9 @@
     why.innerHTML =
       '<p>' + (right ? '<strong class="good">Right.</strong> ' : '<strong class="bad">Not quite.</strong> ') + inline(quiz.why) + '</p>';
     why.hidden = false;
-    const bar = reel.querySelector('.code-bar');
-    if (bar) bar.hidden = false;
+    for (const el of reel.querySelectorAll('.code-bar, .out-static')) el.hidden = false;
+    buzz(right ? 15 : [30, 50, 30]);
+    saveProgress();
   }
 
   // ---------------------------------------------------------------- navigation
@@ -562,6 +808,7 @@
     } else {
       buildFeed(0);
     }
+    saveProgress();
   }
   for (const b of document.querySelectorAll('.top .mode')) b.addEventListener('click', () => setMode(b.dataset.mode));
 
@@ -588,6 +835,16 @@
     }
     const row = e.target.closest('.row');
     if (row) onRow(row);
+    if (e.target.closest('[data-reset]') && confirm('Forget what you have seen, liked, saved and answered in ' + state.topic.title + '?')) {
+      state.seen = new Set();
+      state.liked = new Set();
+      state.saved = new Set();
+      state.quiz = new Map();
+      state.atId = null;
+      closeSheet();
+      buildFeed(0);
+      saveNow();
+    }
   });
   $('chapters-btn').addEventListener('click', () => openSheet('chapters'));
   $('topic-btn').addEventListener('click', () => openSheet('topics'));
@@ -614,6 +871,7 @@
           '<span class="bar"><i style="width:' + ((seen / ch.cards.length) * 100).toFixed(0) + '%"></i></span></span>' +
           '<span class="meta">' + seen + '/' + ch.cards.length + '</span></button>';
       });
+      html += '<button type="button" class="reset-btn" data-reset>Reset progress for ' + esc(state.topic.title) + '</button>';
     } else if (sheetTab === 'saved') {
       const saved = state.cards.filter((x) => state.saved.has(x.id));
       if (!saved.length) html += '<p class="empty">Nothing saved yet. Tap the bookmark on a card (or press S) to keep it here.</p>';
@@ -629,7 +887,7 @@
           '<span><span class="name">' + esc(t.title) + '</span><span class="sub">' + esc(t.tagline || '') + '</span></span>' +
           '<span class="meta">' + esc(t.level || '') + '</span></button>';
       }
-      html += '<p class="empty">More topics are on the way: Python, algebra, calculus and more.</p>';
+      html += '<p class="empty">More topics are on the way.</p>';
     }
     $('sheet-body').innerHTML = html;
   }
@@ -641,7 +899,7 @@
       closeSheet();
       if (state.mode !== 'course') {
         state.mode = 'course';
-        for (const b of document.querySelectorAll('.top .mode')) b.setAttribute('aria-checked', String(b.dataset.mode === 'course'));
+        setModeButtons();
         buildFeed(1 + idx);
       } else jumpTo(1 + idx);
     } else if (row.dataset.card) {
@@ -649,7 +907,7 @@
       closeSheet();
       if (state.mode !== 'course') {
         state.mode = 'course';
-        for (const b of document.querySelectorAll('.top .mode')) b.setAttribute('aria-checked', String(b.dataset.mode === 'course'));
+        setModeButtons();
         buildFeed(1 + idx);
       } else jumpTo(1 + idx);
     } else if (row.dataset.topic) {
@@ -661,19 +919,31 @@
 
   // ---------------------------------------------------------------- start
 
+  function setModeButtons() {
+    for (const b of document.querySelectorAll('.top .mode')) b.setAttribute('aria-checked', String(b.dataset.mode === state.mode));
+  }
+
   function openTopic(topic) {
+    if (state.topic) saveNow();
     $('topic-name').textContent = topic.title;
     document.documentElement.style.setProperty('--accent', topic.accent || '#f5d547');
-    loadTopic(topic).then(
-      (chapters) => {
+    Promise.all([loadTopic(topic), loadProgress(topic.id)]).then(
+      ([chapters, progress]) => {
         state.topic = topic;
         state.chapters = chapters;
         state.cards = flatten(chapters);
-        state.seen = new Set();
-        state.liked = new Set();
-        state.saved = new Set();
-        state.quiz = new Map();
-        buildFeed(0);
+        const known = new Set(state.cards.map((c) => c.id));
+        const keep = (list) => new Set((list || []).filter((id) => known.has(id)));
+        const p = progress || {};
+        state.seen = keep(p.seen);
+        state.liked = keep(p.liked);
+        state.saved = keep(p.saved);
+        state.quiz = new Map((p.quiz || []).filter(([id]) => known.has(id)));
+        state.mode = p.mode === 'mix' ? 'mix' : 'course';
+        state.atId = known.has(p.at) ? p.at : null;
+        setModeButtons();
+        const at = state.atId ? state.cards.findIndex((c) => c.id === state.atId) : -1;
+        buildFeed(state.mode === 'course' && at >= 0 ? at + 1 : 0);
         feedEl.focus({ preventScroll: true });
       },
       (err) => {
@@ -682,5 +952,10 @@
     );
   }
 
-  if (catalog.length) openTopic(catalog[0]);
+  if (catalog.length) {
+    const s = store();
+    (s ? s.get('topic') : Promise.resolve(null)).then((id) => {
+      openTopic(catalog.find((t) => t.id === id) || catalog[0]);
+    });
+  }
 })();

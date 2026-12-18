@@ -71,8 +71,36 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && isFocused() && !document.fullscreenElement) setFocus(false);
 });
 
+/*
+ * Small key-value storage for the simulation, which is sandboxed and has none of its own.
+ * Each experiment gets its own namespace, so one simulation cannot read another's values.
+ */
+const SIM_KEY = /^[\w.:-]{1,80}$/;
+const SIM_VALUE_MAX = 512 * 1024;
+const simStoreKey = (key) => `phy-sim:${slug}:${key}`;
+function simStoreGet(key) {
+  if (typeof key !== 'string' || !SIM_KEY.test(key)) return null;
+  try {
+    return localStorage.getItem(simStoreKey(key));
+  } catch {
+    return null;
+  }
+}
+function simStoreSet(key, value) {
+  if (typeof key !== 'string' || !SIM_KEY.test(key) || typeof value !== 'string' || value.length > SIM_VALUE_MAX) return;
+  try {
+    localStorage.setItem(simStoreKey(key), value);
+  } catch {
+    /* Storage full or blocked: the simulation simply forgets. */
+  }
+}
+
 window.addEventListener('message', (event) => {
   if (!simWindow || event.source !== simWindow || !event.data || typeof event.data !== 'object') return;
+  if (event.data.phy === 'store-get') {
+    simWindow.postMessage({ phy: 'store-value', id: event.data.id, value: simStoreGet(event.data.key) }, '*');
+  }
+  if (event.data.phy === 'store-set') simStoreSet(event.data.key, event.data.value);
   if (event.data.phy === 'fullscreen') setFocus(event.data.on ?? !isFocused());
   if (event.data.phy === 'hello') {
     document.body.classList.add('sim-has-kit');

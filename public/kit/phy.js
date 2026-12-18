@@ -7,6 +7,8 @@
  *   full screen; opened on its own, the sim uses the Fullscreen API directly.
  * - [data-phy-tabs] groups: buttons with aria-controls show one panel at a time.
  * - window.Phy.fitSquare(el, box): keep el the largest square that fits in box.
+ * - window.Phy.store: get(key) → Promise<string|null>, set(key, value). Sandboxed sims have no
+ *   storage of their own, so inside the experiment page the page keeps small values for them.
  */
 (function () {
   const embedded = window.parent !== window;
@@ -117,6 +119,53 @@
     return fit;
   }
 
+  /* Storage ----------------------------------------------------------------------------- */
+  const pendingGets = new Map();
+  let getSeq = 0;
+  window.addEventListener('message', (event) => {
+    if (event.source !== window.parent || !event.data || event.data.phy !== 'store-value') return;
+    const resolve = pendingGets.get(event.data.id);
+    if (!resolve) return;
+    pendingGets.delete(event.data.id);
+    resolve(typeof event.data.value === 'string' ? event.data.value : null);
+  });
+  function localStore() {
+    try {
+      return window.localStorage;
+    } catch {
+      return null; // sandboxed without same-origin
+    }
+  }
+  const store = {
+    get(key) {
+      if (!embedded) {
+        const ls = localStore();
+        return Promise.resolve(ls ? ls.getItem('phy-sim:' + location.pathname + ':' + key) : null);
+      }
+      return new Promise((resolve) => {
+        const id = ++getSeq;
+        pendingGets.set(id, resolve);
+        window.parent.postMessage({ phy: 'store-get', id, key }, '*');
+        // An older page, or one that is not the experiment page, never answers.
+        setTimeout(() => {
+          if (pendingGets.delete(id)) resolve(null);
+        }, 1500);
+      });
+    },
+    set(key, value) {
+      if (!embedded) {
+        const ls = localStore();
+        try {
+          if (ls) ls.setItem('phy-sim:' + location.pathname + ':' + key, String(value));
+        } catch {
+          /* full or blocked */
+        }
+        return;
+      }
+      window.parent.postMessage({ phy: 'store-set', key, value: String(value) }, '*');
+    },
+  };
+
   function init() {
     document.body.classList.add('phy');
     initRanges(document);
@@ -136,5 +185,6 @@
     isFullscreen: () => fullscreen,
     onFullscreen: (fn) => listeners.add(fn),
     toggleFullscreen,
+    store,
   };
 })();

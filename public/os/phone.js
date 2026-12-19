@@ -9,7 +9,7 @@
  *
  * Pure helpers do not touch DOM or IndexedDB at import time so node:test can import them.
  */
-import { getIconSvg, iconLabel } from './catalog.js';
+import { iconLabel, createIconNode as createSharedIconNode } from './catalog.js';
 import {
   addAppToFolder,
   createUserFolder,
@@ -477,16 +477,7 @@ function createNavIcon(kind) {
 }
 
 function createAppIconNode(iconName, className = 'os-phone-tile-icon') {
-  const wrap = document.createElement('span');
-  wrap.className = className;
-  wrap.setAttribute('aria-hidden', 'true');
-  const svgMarkup = getIconSvg(iconName);
-  const parsed = new DOMParser().parseFromString(svgMarkup, 'image/svg+xml');
-  const svg = parsed.documentElement;
-  if (svg && svg.nodeName.toLowerCase() === 'svg') {
-    wrap.append(document.importNode(svg, true));
-  }
-  return wrap;
+  return createSharedIconNode(iconName, className);
 }
 
 /**

@@ -64,6 +64,24 @@ export function getIconSvg(icon, fallback = DEFAULT_APP_ICON) {
   return ICON_SVGS[resolveIconName(icon, fallback)];
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/**
+ * Build a decorative icon node from the trusted SVGs in public/icons.js.
+ * Parsed as SVG and checked for the SVG namespace, so it always renders.
+ */
+export function createIconNode(icon, className = 'os-app-icon', doc = globalThis.document) {
+  const wrap = doc.createElement('span');
+  wrap.className = className;
+  wrap.setAttribute('aria-hidden', 'true');
+  const parsed = new DOMParser().parseFromString(getIconSvg(icon), 'image/svg+xml');
+  const svg = parsed.documentElement;
+  if (svg && svg.namespaceURI === SVG_NS && svg.localName === 'svg') {
+    wrap.append(doc.importNode(svg, true));
+  }
+  return wrap;
+}
+
 /**
  * Map /rest/categories JSON into normalized category objects in display order.
  */

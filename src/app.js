@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +12,43 @@ import { createApiRouter } from './routes/api.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(__dirname, '..', 'public');
+
+// Everything an installed desktop caches comes from these folders. Their
+// contents decide the cache version, so each deploy installs a fresh snapshot
+// without anyone having to bump CACHE_VERSION by hand.
+const RELEASE_DIRS = [publicDir, path.join(__dirname, '..', 'builtin-sims'), path.join(__dirname, '..', 'content')];
+
+export function computeReleaseId(dirs = RELEASE_DIRS) {
+  const hash = createHash('sha256');
+  const walk = (dir) => {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile()) {
+        hash.update(path.relative(dir, full) + '\0');
+        hash.update(readFileSync(full));
+      }
+    }
+  };
+  for (const dir of dirs) walk(dir);
+  return hash.digest('hex').slice(0, 12);
+}
+
+/**
+ * Serve public/os/cache.js with the release id appended to CACHE_VERSION.
+ */
+export function stampCacheModule(source, releaseId) {
+  return String(source).replace(
+    /export const CACHE_VERSION = '([^']+)';/,
+    (_, base) => `export const CACHE_VERSION = '${base}-${releaseId}';`,
+  );
+}
 
 // Simulations run in a sandbox with an opaque origin, even when opened directly,
 // so their scripts cannot read the site's storage or call its API as the site.
@@ -85,8 +124,13 @@ export function createApp({
   repo = createCatalogRepository(loadCatalog({ builtinSims })),
   osMcpHub = createOsMcpHub(),
   osMcpToolProvider = null,
+  releaseId = computeReleaseId(),
 } = {}) {
   const app = express();
+  const cacheModule = stampCacheModule(
+    readFileSync(path.join(publicDir, 'os', 'cache.js'), 'utf8'),
+    releaseId,
+  );
 
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -108,6 +152,12 @@ export function createApp({
       res.type('application/manifest+json; charset=utf-8');
     }
     next();
+  });
+  // The service worker imports this module, and browsers compare imported
+  // scripts when checking for updates, so a new release id starts an update.
+  app.get('/os/cache.js', (_req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    res.type('text/javascript; charset=utf-8').send(cacheModule);
   });
   app.use(express.static(publicDir, { index: false }));
 
@@ -150,6 +200,11 @@ export function createApp({
 
   // Phygineer Web OS MCP endpoint at /mcp (and bridge/pairing routes).
   app.use(createOsMcpRouter({ hub: osMcpHub, toolProvider: osMcpToolProvider, builtinSims }));
+
+  // The old public pages are gone; send their links to the desktop.
+  for (const legacy of ['/about', '/support', '/index.html', '/about.html', '/support.html']) {
+    app.get(legacy, (_req, res) => res.redirect(301, '/'));
+  }
 
   // Legacy category links open the Web OS shell with the Store filtered to that category.
   app.get('/categories/:slug', (req, res) => {

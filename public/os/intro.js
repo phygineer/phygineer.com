@@ -3,7 +3,7 @@
  * Pure helpers (state decision, timeline, widget selection, sketch geometry) do not touch
  * DOM or IndexedDB at import time, safe to import in Node tests.
  */
-import { getIconSvg } from './catalog.js';
+import { createIconNode as createSharedIconNode } from './catalog.js';
 import { SETTINGS } from './keys.js';
 
 export const INTRO_SEEN_KEY = 'intro:seen';
@@ -436,16 +436,7 @@ export function prefersReducedMotion(win = typeof window !== 'undefined' ? windo
 /* -------------------------------------------------------------------------- */
 
 function createWidgetIconNode(doc, iconName) {
-  const wrap = doc.createElement('span');
-  wrap.className = 'os-intro-widget-icon';
-  wrap.setAttribute('aria-hidden', 'true');
-  const svgMarkup = getIconSvg(iconName);
-  const parsed = new DOMParser().parseFromString(svgMarkup, 'image/svg+xml');
-  const svg = parsed.documentElement;
-  if (svg && svg.nodeName.toLowerCase() === 'svg') {
-    wrap.append(doc.importNode(svg, true));
-  }
-  return wrap;
+  return createSharedIconNode(iconName, 'os-intro-widget-icon', doc);
 }
 
 function createSketchSvg(doc, { reducedMotion = false } = {}) {

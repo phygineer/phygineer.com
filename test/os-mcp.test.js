@@ -32,6 +32,8 @@ import { createMemoryBackend, createStore } from '../public/os/storage.js';
 
 const DESKTOP_A = '11111111-1111-4111-8111-111111111111';
 const DESKTOP_B = '22222222-2222-4222-8222-222222222222';
+const DESKTOP_C = '33333333-3333-4333-8333-333333333333';
+const DESKTOP_D = '44444444-4444-4444-8444-444444444444';
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 
 /** Read server-sent events from a fetch response, one at a time. */
@@ -99,6 +101,7 @@ describe('OS MCP pure helpers', () => {
     assert.equal(isOsMcpPath('/experiments/foo/s/bar'), false);
 
     assert.equal(isOsMcpBridgePath('/mcp/bridge'), true);
+    assert.equal(isOsMcpBridgePath('/mcp/bridge/resume'), true);
     assert.equal(isOsMcpBridgePath('/mcp'), false);
     assert.equal(isOsMcpBridgePath('/mcp/sessions'), false);
   });
@@ -596,6 +599,80 @@ describe('/mcp endpoint, bridge, pairing, revocation, and isolation', () => {
     assert.match(offlineCall.content[0].text, /not paired|not open/i);
 
     desktopB.close();
+    await new Promise((r) => setTimeout(r, 250));
+  });
+  async function pairWith(desktop, desktopId, agentName) {
+    const agent = await connectAgent();
+    const pair = parseJsonText(await agent.client.callTool({ name: 'pair', arguments: { agent_name: agentName } }));
+    assert.equal((await desktop.next()).event, 'pair_request');
+    const approved = await (
+      await postJson('/mcp/pair/approve', {
+        desktop: desktopId,
+        token: desktop.token,
+        code: pair.code,
+        access_level: 'full',
+      })
+    ).json();
+    assert.equal(approved.ok, true);
+    assert.equal((await desktop.next()).event, 'paired');
+    return agent;
+  }
+
+  it('does not hand paired agents to a new connection that cannot prove it is the same desktop', async () => {
+    const real = await openDesktopBridge(DESKTOP_C, 'tab-real-cccc');
+    const agent = await pairWith(real, DESKTOP_C, 'Victim Bot');
+
+    // Someone who only knows the desktop id opens a stream for it.
+    const intruder = await openDesktopBridge(DESKTOP_C, 'tab-intruder-cc');
+    assert.equal((await real.next()).event, 'replaced');
+    assert.deepEqual(intruder.hello.paired_agents, []);
+    assert.equal(intruder.hello.resume_required, true);
+
+    // Until it proves itself, it gets no calls and cannot act for the agents.
+    const blocked = await agent.client.callTool({ name: 'desktop_ping', arguments: { value: 'x' } });
+    assert.equal(blocked.isError, true);
+    assert.match(blocked.content[0].text, /reconnecting/i);
+    const revoke = await postJson('/mcp/pair/revoke', { desktop: DESKTOP_C, token: intruder.token });
+    assert.equal(revoke.status, 403);
+    assert.equal(hub.listAgents(DESKTOP_C).length, 1);
+
+    // A wrong previous token disconnects the agents instead of handing them over.
+    const guess = await postJson('/mcp/bridge/resume', {
+      desktop: DESKTOP_C,
+      token: intruder.token,
+      previous_token: 'guessed-token',
+    });
+    assert.equal(guess.status, 403);
+    assert.equal(hub.listAgents(DESKTOP_C).length, 0);
+
+    intruder.close();
+    await new Promise((r) => setTimeout(r, 250));
+  });
+
+  it('keeps paired agents when a reloaded desktop proves it holds the previous token', async () => {
+    const before = await openDesktopBridge(DESKTOP_D, 'tab-before-dddd');
+    const agent = await pairWith(before, DESKTOP_D, 'Reload Bot');
+
+    const after = await openDesktopBridge(DESKTOP_D, 'tab-after-ddddd');
+    assert.equal(after.hello.resume_required, true);
+    const resumed = await postJson('/mcp/bridge/resume', {
+      desktop: DESKTOP_D,
+      token: after.token,
+      previous_token: before.token,
+    });
+    assert.equal(resumed.status, 200);
+    const body = await resumed.json();
+    assert.equal(body.paired_agents.length, 1);
+    assert.equal(body.paired_agents[0].agent_name, 'Reload Bot');
+
+    const callPromise = agent.client.callTool({ name: 'desktop_ping', arguments: { value: 'again' } });
+    const call = await after.next();
+    assert.equal(call.event, 'call');
+    const reply = await postJson('/mcp/bridge', { desktop: DESKTOP_D, token: after.token, id: call.data.id, result: 'ok' });
+    assert.equal(reply.status, 204);
+    assert.equal((await callPromise).content[0].text, 'ok');
+
+    after.close();
     await new Promise((r) => setTimeout(r, 250));
   });
 });

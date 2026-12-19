@@ -141,9 +141,13 @@ describe('app routes and /rest', () => {
     assert.equal(catRedirect.status, 301);
     assert.equal(catRedirect.headers.get('location'), '/?store=physics');
 
+    for (const route of ['/about', '/support', '/about.html', '/support.html', '/index.html']) {
+      const res = await fetch(`${baseUrl}${route}`, { redirect: 'manual' });
+      assert.equal(res.status, 301, route);
+      assert.equal(res.headers.get('location'), '/', route);
+    }
+
     for (const route of [
-      '/about',
-      '/support',
       '/mcp/sessions',
       '/experiments/pendulum/s/0f8fad5b-d9cb-469f-a165-70867728950e',
     ]) {
@@ -385,6 +389,45 @@ describe('catalog files', () => {
       );
     } finally {
       await rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('offline release version', () => {
+  it('stamps cache.js with a release id that follows file contents', async () => {
+    const { computeReleaseId, stampCacheModule } = await import('../src/app.js');
+    const source = "export const CACHE_VERSION = 'v11';\nexport const X = 1;";
+    assert.equal(stampCacheModule(source, 'abc123'), "export const CACHE_VERSION = 'v11-abc123';\nexport const X = 1;");
+
+    const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const dir = await mkdtemp(path.join(tmpdir(), 'release-'));
+    try {
+      await writeFile(path.join(dir, 'a.js'), 'one');
+      const first = computeReleaseId([dir]);
+      assert.match(first, /^[0-9a-f]{12}$/);
+      assert.equal(computeReleaseId([dir]), first);
+      await writeFile(path.join(dir, 'a.js'), 'two');
+      assert.notEqual(computeReleaseId([dir]), first);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('serves the stamped cache module without HTTP caching', async () => {
+    const app = createApp({ releaseId: 'feedfacecafe' });
+    const server = await new Promise((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    try {
+      const res = await fetch(`http://127.0.0.1:${server.address().port}/os/cache.js`);
+      assert.equal(res.status, 200);
+      assert.match(res.headers.get('content-type'), /javascript/);
+      assert.equal(res.headers.get('cache-control'), 'no-cache');
+      assert.match(await res.text(), /export const CACHE_VERSION = 'v\d+-feedfacecafe';/);
+    } finally {
+      server.closeAllConnections?.();
+      await new Promise((resolve) => server.close(resolve));
     }
   });
 });

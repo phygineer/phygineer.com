@@ -34,7 +34,7 @@ const ACCESS_LEVEL_SET = new Set(ACCESS_LEVELS);
 const DESKTOP_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TAB_RE = /^[A-Za-z0-9-]{8,64}$/;
 const OS_MCP_PATH = /^\/mcp(?:\/(?:bridge(?:\/windows)?|pair\/approve|pair\/revoke))?\/?$/;
-const OS_MCP_BRIDGE_PATH = /^\/mcp\/bridge(?:\/windows)?\/?$/;
+const OS_MCP_BRIDGE_PATH = /^\/mcp\/bridge(?:\/windows|\/resume)?\/?$/;
 
 // Unambiguous uppercase alphanumeric alphabet (no 0/O/1/I).
 export const PAIR_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -146,6 +146,7 @@ export function createOsMcpHub({
   callsPerMinute = 120,
   keepAliveMs = 25_000,
   graceMs = 45_000,
+  claimMs = 60_000,
   pairCodeTtlMs = 5 * 60_000,
   maxPairAttemptsPerMinute = 10,
   now = () => Date.now(),
@@ -253,6 +254,7 @@ export function createOsMcpHub({
 
   function removeDesktop(desktop, reason, { dropBindings = false } = {}) {
     clearTimeout(desktop.graceTimer);
+    clearTimeout(desktop.claimTimer);
     closeConn(desktop.conn);
     desktop.conn = null;
     for (const [, waiting] of desktop.pending) {
@@ -268,11 +270,14 @@ export function createOsMcpHub({
     }
   }
 
-  function verifyDesktop(desktopId, token) {
+  // A connection that has not yet proved it is the desktop the agents paired
+  // with (see claim) can do nothing on their behalf.
+  function verifyDesktop(desktopId, token, { allowUnclaimed = false } = {}) {
     const desktop = desktops.get(desktopId);
     if (!desktop || !sameSecret(token, desktop.token)) {
       return null;
     }
+    if (!desktop.claimed && !allowUnclaimed) return null;
     return desktop;
   }
 
@@ -293,11 +298,64 @@ export function createOsMcpHub({
     }
   }
 
+  function expireClaim(desktop) {
+    desktop.claimed = true;
+    desktop.previousToken = null;
+    desktop.claimTimer = null;
+    const reason = 'The desktop reconnected without proving it was the same one; pair again.';
+    for (const [, waiting] of desktop.pending) {
+      clearTimeout(waiting.timer);
+      waiting.reject(new SessionError('revoked', reason));
+    }
+    desktop.pending.clear();
+    dropBindingsForDesktop(desktop.desktopId, reason);
+  }
+
+  /**
+   * Let a new connection take over the agents paired with this desktop by
+   * proving it holds the previous connection's token. A wrong token drops them.
+   */
+  function claim(desktopId, token, previousToken) {
+    const desktop = verifyDesktop(desktopId, token, { allowUnclaimed: true });
+    if (!desktop) {
+      return { ok: false, status: 403, error: 'forbidden', message: 'Not the desktop that holds this connection.' };
+    }
+    if (desktop.claimed) {
+      return { ok: true, status: 200, pairedAgents: listAgents(desktopId) };
+    }
+    if (!desktop.previousToken || !sameSecret(previousToken, desktop.previousToken)) {
+      clearTimeout(desktop.claimTimer);
+      expireClaim(desktop);
+      return {
+        ok: false,
+        status: 403,
+        error: 'not_resumed',
+        message: 'Could not confirm this is the same desktop. Paired agents were disconnected.',
+      };
+    }
+    clearTimeout(desktop.claimTimer);
+    desktop.claimTimer = null;
+    desktop.claimed = true;
+    desktop.previousToken = null;
+    for (const [id, waiting] of desktop.pending) {
+      write(desktop.conn, 'call', callEvent(id, waiting));
+    }
+    if (desktop.openApps.length > 0) notifyWindowsChanged(desktopId);
+    return { ok: true, status: 200, pairedAgents: listAgents(desktopId) };
+  }
+
   /**
    * Register an SSE response as the bridge stream for one desktop id.
    */
   function attach(desktopId, res, { tab = null, openApps = null } = {}) {
     let desktop = desktops.get(desktopId);
+    // Anyone can open a stream for a desktop id. When agents are paired with it,
+    // the new stream only takes them over after proving it holds the previous
+    // connection's secret token (claim); otherwise the pairings are dropped.
+    const previousToken = desktop?.token ?? null;
+    const previousApps = desktop?.openApps ?? [];
+    const hadBindings = listAgents(desktopId).length > 0;
+    if (hadBindings) openApps = null;
     const sameTab = Boolean(desktop && tab && desktop.tab === tab);
     const hadOpenApps = Boolean(desktop && desktop.openApps?.length > 0);
     if (desktop && !sameTab) {
@@ -312,7 +370,10 @@ export function createOsMcpHub({
         desktopId,
         tab,
         token: null,
-        openApps: Array.isArray(openApps) ? sanitizeOpenApps(openApps) : [],
+        openApps: Array.isArray(openApps) ? sanitizeOpenApps(openApps) : previousApps,
+        claimed: true,
+        previousToken: null,
+        claimTimer: null,
         pending: new Map(),
         recent: [],
         pairAttempts: [],
@@ -322,7 +383,7 @@ export function createOsMcpHub({
         graceTimer: null,
       };
       desktops.set(desktopId, desktop);
-      if (hadOpenApps || desktop.openApps.length > 0) {
+      if (!hadBindings && (hadOpenApps || desktop.openApps.length > 0)) {
         notifyWindowsChanged(desktopId);
       }
     } else {
@@ -348,14 +409,28 @@ export function createOsMcpHub({
     desktop.conn = conn;
     desktop.token = randomBytes(24).toString('base64url');
     desktop.connectedAt = now();
+    clearTimeout(desktop.claimTimer);
+    desktop.claimTimer = null;
+    desktop.claimed = !hadBindings;
+    desktop.previousToken = hadBindings ? previousToken : null;
+    if (!desktop.claimed) {
+      desktop.claimTimer = setTimeout(() => {
+        if (desktop.claimed || desktops.get(desktopId) !== desktop) return;
+        expireClaim(desktop);
+      }, claimMs);
+      desktop.claimTimer.unref?.();
+    }
 
     write(conn, 'hello', {
       token: desktop.token,
       desktop_id: desktopId,
-      paired_agents: listAgents(desktopId),
+      paired_agents: desktop.claimed ? listAgents(desktopId) : [],
+      resume_required: !desktop.claimed,
     });
-    for (const [id, waiting] of desktop.pending) {
-      write(conn, 'call', callEvent(id, waiting));
+    if (desktop.claimed) {
+      for (const [id, waiting] of desktop.pending) {
+        write(conn, 'call', callEvent(id, waiting));
+      }
     }
 
     return {
@@ -592,6 +667,11 @@ export function createOsMcpHub({
     if (!desktop) {
       return Promise.reject(new SessionError('offline', 'The paired desktop is not open.'));
     }
+    if (!desktop.claimed) {
+      return Promise.reject(
+        new SessionError('offline', 'The paired desktop is reconnecting; call the tool again shortly.'),
+      );
+    }
 
     const current = now();
     desktop.recent = desktop.recent.filter((t) => current - t < 60_000);
@@ -672,7 +752,7 @@ export function createOsMcpHub({
       paired: true,
       access_level: binding.accessLevel,
       paired_at: new Date(binding.pairedAt).toISOString(),
-      desktop_online: Boolean(desktop?.conn),
+      desktop_online: Boolean(desktop?.conn && desktop.claimed),
       ...(desktop && !desktop.conn ? { waiting_for_desktop: true } : {}),
       calls_running: callsRunning,
     };
@@ -715,6 +795,7 @@ export function createOsMcpHub({
 
   return {
     attach,
+    claim,
     registerSession,
     unregisterSession,
     requestPairing,
@@ -1128,6 +1209,21 @@ export function createOsMcpRouter({
       changed: result.changed,
       open_apps: result.openApps,
     });
+  });
+
+  // A reconnected desktop proves it is the same one: POST /mcp/bridge/resume
+  // with the previous connection's token in the body (never in a URL).
+  router.post('/mcp/bridge/resume', (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const rawDesktop = String(body.desktop ?? '');
+    if (!isDesktopId(rawDesktop)) {
+      return res.status(400).json({ error: 'Invalid desktop id' });
+    }
+    const result = hub.claim(rawDesktop.toLowerCase(), body.token, body.previous_token);
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.message, code: result.error });
+    }
+    return res.status(200).json({ ok: true, paired_agents: result.pairedAgents });
   });
 
   // Desktop bridge reply: POST /mcp/bridge

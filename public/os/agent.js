@@ -141,6 +141,26 @@ export async function getOrCreateDesktopId(store, { randomUuidFn = null } = {}) 
   return nextId;
 }
 
+// The bridge token proves a reloaded tab is the desktop agents paired with.
+// sessionStorage keeps it for this tab only and drops it when the tab closes.
+const TOKEN_KEY_PREFIX = 'phy-bridge-token:';
+
+function readSavedToken(desktopId) {
+  try {
+    return globalThis.sessionStorage?.getItem(TOKEN_KEY_PREFIX + desktopId) || null;
+  } catch {
+    return null;
+  }
+}
+
+function saveToken(desktopId, token) {
+  try {
+    if (token) globalThis.sessionStorage?.setItem(TOKEN_KEY_PREFIX + desktopId, token);
+  } catch {
+    /* Storage can be unavailable; agents then need pairing again after a reload. */
+  }
+}
+
 /** Shorten a desktop id for display in Settings (never the secret bridge token). */
 export function shortDesktopId(desktopId) {
   if (!isValidDesktopId(desktopId)) return '—';
@@ -455,16 +475,26 @@ export function createAgentBridge({
     const es = new EventSourceImpl(url);
     source = es;
 
-    es.addEventListener('hello', (event) => {
+    es.addEventListener('hello', async (event) => {
       const data = parseSseJson(event.data);
       if (!data || stopped) return;
+      const previousToken = token || readSavedToken(desktopId);
       token = data.token || null;
+      saveToken(desktopId, token);
       state.connected = true;
       state.replaced = false;
       state.status = 'connected';
       state.error = null;
       state.pairedAgents = Array.isArray(data.paired_agents) ? data.paired_agents : [];
       lastSyncedKey = '';
+      // Paired agents stay with this desktop only once it proves it is the same
+      // one, using the token of its previous connection.
+      if (data.resume_required) {
+        emit();
+        const agents = await resumeBridge(previousToken);
+        if (stopped || token !== data.token) return;
+        state.pairedAgents = agents;
+      }
       if (openApps.length > 0) {
         void pushOpenApps(true);
       }
@@ -538,6 +568,21 @@ export function createAgentBridge({
     });
 
     return desktopId;
+  }
+
+  async function resumeBridge(previousToken) {
+    if (!fetchImpl || !desktopId || !token) return [];
+    try {
+      const res = await fetchImpl('/mcp/bridge/resume', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ desktop: desktopId, token, previous_token: previousToken || '' }),
+      });
+      const body = await res.json().catch(() => null);
+      return res.ok && Array.isArray(body?.paired_agents) ? body.paired_agents : [];
+    } catch {
+      return [];
+    }
   }
 
   function stop() {

@@ -5,7 +5,7 @@
  * one icon on another creates a folder, dropping on a folder adds/merges, and
  * folders open in place.
  */
-import { getIconSvg, iconLabel } from './catalog.js';
+import { iconLabel, createIconNode as createSharedIconNode } from './catalog.js';
 
 export const DESKTOP_PADDING = 24;
 export const DESKTOP_ICON_WIDTH = 92;
@@ -518,16 +518,7 @@ export function hitTestDropTarget(entries, draggedId, centerX, centerY) {
 /* -------------------------------------------------------------------------- */
 
 function createIconNode(iconName, className = 'os-desktop-glyph') {
-  const wrap = document.createElement('span');
-  wrap.className = className;
-  wrap.setAttribute('aria-hidden', 'true');
-  const svgMarkup = getIconSvg(iconName);
-  const parsed = new DOMParser().parseFromString(svgMarkup, 'image/svg+xml');
-  const svg = parsed.documentElement;
-  if (svg && svg.nodeName.toLowerCase() === 'svg') {
-    wrap.append(document.importNode(svg, true));
-  }
-  return wrap;
+  return createSharedIconNode(iconName, className);
 }
 
 function setIconTransform(el, x, y) {

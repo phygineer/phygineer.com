@@ -5,7 +5,7 @@
  * (kv:<slug>:*) only after confirmation.
  * Pure helpers do not touch DOM or IndexedDB at import time.
  */
-import { getIconSvg } from './catalog.js';
+import { createIconNode as createSharedIconNode } from './catalog.js';
 import { KV, isValidSlug } from './keys.js';
 
 export const STORE_WINDOW_ID = 'os-store';
@@ -246,16 +246,7 @@ export async function unsubscribeApp({
 /* -------------------------------------------------------------------------- */
 
 function createIconNode(iconName, className = 'os-app-icon') {
-  const wrap = document.createElement('span');
-  wrap.className = className;
-  wrap.setAttribute('aria-hidden', 'true');
-  const svgMarkup = getIconSvg(iconName);
-  const parsed = new DOMParser().parseFromString(svgMarkup, 'image/svg+xml');
-  const svg = parsed.documentElement;
-  if (svg && svg.nodeName.toLowerCase() === 'svg') {
-    wrap.append(document.importNode(svg, true));
-  }
-  return wrap;
+  return createSharedIconNode(iconName, className);
 }
 
 function createBackIcon() {

@@ -4,7 +4,7 @@
  * apps, and focuses or restores running windows.
  * Pure helpers do not touch DOM or IndexedDB at import time.
  */
-import { getIconSvg } from './catalog.js';
+import { createIconNode as createSharedIconNode } from './catalog.js';
 import { FILES_WINDOW_ID } from './files.js';
 import { SETTINGS_WINDOW_ID } from './settings.js';
 import { STORE_WINDOW_ID } from './store.js';
@@ -181,16 +181,7 @@ export function getDockItems(state, catalogApps = [], openWindows = []) {
 /* -------------------------------------------------------------------------- */
 
 function createIconNode(iconName) {
-  const wrap = document.createElement('span');
-  wrap.className = 'dock-app-icon';
-  wrap.setAttribute('aria-hidden', 'true');
-  const svgMarkup = getIconSvg(iconName);
-  const parsed = new DOMParser().parseFromString(svgMarkup, 'image/svg+xml');
-  const svg = parsed.documentElement;
-  if (svg && svg.nodeName.toLowerCase() === 'svg') {
-    wrap.append(document.importNode(svg, true));
-  }
-  return wrap;
+  return createSharedIconNode(iconName, 'dock-app-icon');
 }
 
 /**

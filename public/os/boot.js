@@ -3,6 +3,7 @@ import { migrateLegacy } from './migrate.js';
 import { fetchCatalog } from './catalog.js';
 import { createState, initState } from './state.js';
 import { createWindowManager } from './wm.js';
+import { openAppWindow } from './app-frame.js';
 
 document.documentElement.dataset.ready = 'true';
 
@@ -21,16 +22,17 @@ if (match) {
   note.className = 'os-note';
   note.setAttribute('role', 'status');
   note.setAttribute('aria-live', 'polite');
-  note.textContent = `Opening ${requestedSlug}… (coming soon)`;
+  note.textContent = `Opening ${requestedSlug}…`;
   document.body.append(note);
 }
 
 async function boot() {
+  let store = null;
   let state = createState();
   const catalogPromise = fetchCatalog().catch(() => null);
 
   try {
-    const store = await openStorage();
+    store = await openStorage();
     const persistence = requestPersistence();
     await migrateLegacy({ localStorageLike: window.localStorage, store });
     state = await initState(store);
@@ -47,14 +49,23 @@ async function boot() {
     dockEl: document.querySelector('.os-dock'),
   });
 
-  if (note && requestedSlug && catalog) {
-    const found = catalog.apps.some((app) => app.slug === requestedSlug);
-    if (!found) {
+  const openApp = (slug) => {
+    const app = catalog?.apps.find((item) => item.slug === slug);
+    if (!app) return null;
+    return openAppWindow({ wm, app, store });
+  };
+
+  if (requestedSlug && catalog) {
+    const handle = openApp(requestedSlug);
+    if (handle) {
+      note?.remove();
+      note = null;
+    } else if (note) {
       note.textContent = `App not found: ${requestedSlug}`;
     }
   }
 
-  return { state, catalog, wm };
+  return { state, catalog, wm, store, openApp };
 }
 
 boot();

@@ -389,6 +389,10 @@ body {
   display: block;
 }
 
+.os-window.is-interacting .os-window-body iframe {
+  pointer-events: none;
+}
+
 /* Sits outside the inert body so clicking anywhere on an unfocused window focuses it. */
 .os-window-focus-shield {
   position: absolute;

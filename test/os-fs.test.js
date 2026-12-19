@@ -27,6 +27,7 @@ import {
   FILES_WINDOW_ID,
   buildDataUrl,
   detectAppOwnerSlug,
+  suggestAppForFile,
   formatFileSize,
   getBreadcrumbSegments,
   isTextMime,
@@ -486,6 +487,12 @@ test('files helpers and dock system-window exclusion', () => {
   );
   assert.equal(detectAppOwnerSlug('/apps/orbit-golf/level.json'), 'orbit-golf');
   assert.equal(detectAppOwnerSlug('/docs/notes.txt'), null);
+  assert.equal(suggestAppForFile({ name: 'Report.PDF' }), 'pdf-studio');
+  assert.equal(suggestAppForFile({ name: 'x', mime: 'image/jpeg' }), 'image-studio');
+  assert.equal(suggestAppForFile({ name: 'song.m4a' }), 'audio-studio');
+  assert.equal(suggestAppForFile({ name: 'clip.mov' }), 'video-studio');
+  assert.equal(suggestAppForFile({ name: 'todo.md' }), 'notes');
+  assert.equal(suggestAppForFile({ name: 'data.bin' }), null);
 
   const dockItems = getDockItems(
     { subscribed: [], pinned: [] },

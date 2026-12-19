@@ -1,5 +1,5 @@
 export const CACHE_PREFIX = 'phygineer-webos-';
-export const CACHE_VERSION = 'v11';
+export const CACHE_VERSION = 'v12';
 
 export const SHELL_CACHE = `${CACHE_PREFIX}shell-${CACHE_VERSION}`;
 export const APPS_CACHE = `${CACHE_PREFIX}apps-${CACHE_VERSION}`;

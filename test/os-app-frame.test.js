@@ -77,7 +77,7 @@ test('app-frame: APP_SANDBOX matches required tokens and never allows same-origi
   );
   const tokens = APP_SANDBOX.split(/\s+/);
   assert.equal(tokens.includes('allow-same-origin'), false);
-  assert.equal(APP_ALLOW, 'fullscreen; accelerometer; gyroscope');
+  assert.equal(APP_ALLOW, 'fullscreen; accelerometer; gyroscope; camera; microphone; clipboard-write');
 });
 
 test('app-frame: buildAppUrl builds encoded sim URLs and rejects invalid slugs', () => {
@@ -513,8 +513,8 @@ test('app-frame: all published catalog apps resolve and serve sandboxed HTML at 
     const slugs = category => enabled.filter(app => app.category_slug === category).map(app => app.slug).sort();
     assert.deepEqual(slugs('games'), ['cup-and-ball-shuffle', 'jigsaw-studio', 'ludo', 'snakes-and-ladders']);
     assert.deepEqual(slugs('simulators'), ['face-designer', 'humanoid-simulator']);
-    assert.equal(slugs('tools').length, 13);
-    assert.equal(enabled.length, 19);
+    assert.equal(slugs('tools').length, 6);
+    assert.equal(enabled.length, 12);
 
     const results = await Promise.all(
       enabled.map(async (exp) => {

@@ -1,0 +1,178 @@
+{
+  "format": "phygineer-session-mcp@1",
+  "enabled": true,
+  "instructions": "QR Studio makes and reads QR codes and barcodes in the person's browser. content_types lists the fields each kind of QR code needs (link, Wi-Fi, contact, UPI payment, location…). make_qr and make_barcode show the code in the window, save it into Files under /apps/qr-studio and return a picture of it. scan reads every code in an image; for files outside this app's folder call files.open_in_app with slug \"qr-studio\" first.",
+  "tools": [
+    {
+      "name": "content_types",
+      "title": "List QR content types",
+      "description": "The kinds of QR code and the fields each one takes.",
+      "method": "content_types",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "readOnly": true
+    },
+    {
+      "name": "make_qr",
+      "title": "Make a QR code",
+      "description": "Make a QR code. For a link or plain text pass text; for other kinds pass fields (see content_types).",
+      "method": "make_qr",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "url",
+              "text",
+              "wifi",
+              "contact",
+              "email",
+              "phone",
+              "sms",
+              "upi",
+              "geo"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "object"
+          },
+          "style": {
+            "type": "object",
+            "properties": {
+              "shape": {
+                "type": "string",
+                "enum": [
+                  "square",
+                  "rounded",
+                  "dots"
+                ]
+              },
+              "fg": {
+                "type": "string",
+                "description": "Hex colour"
+              },
+              "bg": {
+                "type": "string"
+              },
+              "transparent": {
+                "type": "boolean"
+              },
+              "ecl": {
+                "type": "string",
+                "enum": [
+                  "L",
+                  "M",
+                  "Q",
+                  "H"
+                ]
+              },
+              "margin": {
+                "type": "integer",
+                "enum": [
+                  0,
+                  2,
+                  4
+                ]
+              }
+            }
+          },
+          "name": {
+            "type": "string",
+            "description": "Output file name without extension."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "png",
+              "svg"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 128,
+            "maximum": 4096
+          }
+        }
+      }
+    },
+    {
+      "name": "make_barcode",
+      "title": "Make a barcode",
+      "description": "Make a 1D barcode.",
+      "method": "make_barcode",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "CODE128",
+              "EAN13",
+              "UPC",
+              "EAN8",
+              "CODE39",
+              "ITF14"
+            ]
+          },
+          "show_text": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string",
+            "description": "Output file name without extension."
+          },
+          "file_format": {
+            "type": "string",
+            "enum": [
+              "png",
+              "svg"
+            ]
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+    },
+    {
+      "name": "scan",
+      "title": "Read codes in an image",
+      "description": "Read every QR code and barcode in an image file.",
+      "method": "scan",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "File path. For files outside this app's folder call files.open_in_app first."
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "readOnly": true
+    }
+  ]
+}

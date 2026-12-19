@@ -1,0 +1,21 @@
+.stage { background: var(--bg); }
+.view { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; }
+.preview {
+  width: min(420px, 80%); aspect-ratio: 1; display: grid; place-items: center;
+  padding: 0; border-radius: 18px;
+  background: repeating-conic-gradient(#00000010 0 25%, #0000 0 50%) 0 0 / 18px 18px;
+  box-shadow: 0 2px 20px #0002;
+}
+.preview.bar { aspect-ratio: auto; width: min(560px, 90%); padding: 0; background: transparent; box-shadow: none; }
+.preview svg { width: 100%; height: auto; display: block; border-radius: 12px; }
+.preview.bar svg { border-radius: 6px; box-shadow: 0 2px 20px #0002; }
+.preview .err { color: var(--err); text-align: center; padding: 24px; font-weight: 550; }
+.caption { margin: 0; color: var(--muted); font-size: 13px; text-align: center; max-width: 520px; word-break: break-all; }
+.scanbox { position: absolute; inset: 0; display: grid; place-items: center; }
+.scanbox video, .scanbox canvas { max-width: calc(100% - 48px); max-height: calc(100% - 48px); border-radius: 14px; box-shadow: 0 2px 20px #0003; background: #000; }
+.results { display: flex; flex-direction: column; gap: 8px; }
+.result { padding: 10px; border-radius: 10px; background: var(--surface-2); display: flex; flex-direction: column; gap: 6px; }
+.result .fmt { font-size: 11px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.result .txt { word-break: break-word; white-space: pre-wrap; font-size: 13.5px; }
+.result .acts { display: flex; gap: 6px; }
+textarea.input { min-height: 110px; }

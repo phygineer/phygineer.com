@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en" data-app="video-studio" data-group="tools">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Video Studio</title>
+<link rel="stylesheet" href="/kit/app.css">
+<link rel="stylesheet" href="/kit/studio-ui.css">
+<link rel="stylesheet" href="style.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <div class="name"><i data-i="video"></i>Video Studio</div>
+    <div class="doc" id="doc-name"></div>
+    <div class="grow"></div>
+    <button class="btn ghost" id="snapshot" hidden title="Save this frame as a picture"><i data-i="camera"></i><span>Save frame</span></button>
+    <button class="btn" id="add"><i data-i="upload"></i><span>Open</span></button>
+  </header>
+
+  <div class="work" id="work">
+    <main class="stage" id="stage">
+      <div class="empty" id="empty">
+        <div class="big"><i data-i="video"></i></div>
+        <h2>Open a video</h2>
+        <p>Trim, shrink, convert to MP4 or WebM, rotate, remove the sound or take it out as audio. Uses your device's video hardware.</p>
+        <div class="row"><button class="btn primary" id="open"><i data-i="upload"></i>Choose video</button></div>
+        <small>Everything runs on this device. Nothing is uploaded.</small>
+      </div>
+      <div class="player" id="player" hidden>
+        <div class="screen"><video id="video" playsinline preload="auto"></video></div>
+        <div class="controls">
+          <button class="btn primary icon round" id="play" title="Play or pause (Space)"><i data-i="play"></i></button>
+          <div class="time"><b id="t-now">0:00.00</b><span id="t-range"></span></div>
+          <span class="spacer"></span>
+          <button class="btn sm" id="set-in" title="Start here (I)">Start here</button>
+          <button class="btn sm" id="set-out" title="End here (O)">End here</button>
+          <button class="btn sm ghost" id="reset-trim">Reset</button>
+        </div>
+        <div class="timeline" id="timeline">
+          <div class="frames" id="frames"></div>
+          <div class="dim left" id="dim-l"></div>
+          <div class="dim right" id="dim-r"></div>
+          <div class="trim" id="trim"><span class="grip l" data-g="in"></span><span class="grip r" data-g="out"></span></div>
+          <div class="head" id="head"></div>
+        </div>
+      </div>
+    </main>
+
+    <aside class="side" id="side" hidden>
+      <div class="sec">
+        <h3>Source</h3>
+        <div class="stat"><span>Length</span><b id="i-len">–</b></div>
+        <div class="stat"><span>Size</span><b id="i-res">–</b></div>
+        <div class="stat"><span>Frame rate</span><b id="i-fps">–</b></div>
+        <div class="stat"><span>Codecs</span><b id="i-codec">–</b></div>
+        <div class="stat"><span>File</span><b id="i-size">–</b></div>
+      </div>
+      <div class="sec">
+        <h3>Output</h3>
+        <div class="chips" id="fmt">
+          <button data-f="mp4" aria-pressed="true">MP4</button>
+          <button data-f="webm">WebM</button>
+          <button data-f="mp3">MP3 audio</button>
+          <button data-f="m4a">M4A audio</button>
+        </div>
+        <div class="field" data-video><label for="res">Resolution</label>
+          <select class="input" id="res">
+            <option value="0">Same as source</option>
+            <option value="2160">4K · 2160p</option>
+            <option value="1080">Full HD · 1080p</option>
+            <option value="720">HD · 720p</option>
+            <option value="480">480p</option>
+            <option value="360">360p</option>
+          </select></div>
+        <div class="field" data-video><label for="quality">Quality</label>
+          <select class="input" id="quality">
+            <option value="very-high">Very high</option>
+            <option value="high" selected>High</option>
+            <option value="medium">Medium (smaller)</option>
+            <option value="low">Low (smallest)</option>
+          </select></div>
+        <div class="field" data-video><label for="fps">Frame rate</label>
+          <select class="input" id="fps"><option value="0">Same as source</option><option value="60">60</option><option value="30">30</option><option value="24">24</option><option value="15">15</option></select></div>
+        <div class="field" data-video><span class="label">Rotate</span>
+          <div class="chips" id="rotate"><button data-r="0" aria-pressed="true">None</button><button data-r="90">90° ↻</button><button data-r="180">180°</button><button data-r="270">90° ↺</button></div></div>
+        <label class="check" data-video><input type="checkbox" id="mute"> Remove sound</label>
+        <p class="hint" id="estimate"></p>
+      </div>
+      <div class="actions">
+        <div class="field"><label for="name">File name</label><input class="input" id="name" value="video" autocomplete="off"></div>
+        <button class="btn primary block" id="export"><i data-i="download"></i>Export</button>
+        <button class="btn block" id="cancel" hidden>Cancel</button>
+      </div>
+    </aside>
+  </div>
+</div>
+<script src="/kit/studio-ui.js"></script>
+<script src="vendor/mediabunny.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

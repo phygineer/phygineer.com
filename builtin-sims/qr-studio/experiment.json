@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "qr-studio",
+  "name": "TOO-03",
+  "title": "QR Studio",
+  "category": "tools",
+  "summary": "Make QR codes for links, Wi-Fi, contacts, UPI payments and more with your own colours, shapes and logo; make EAN, UPC and Code 128 barcodes; and read codes from a photo or the camera. Save as PNG or SVG. Nothing is uploaded.",
+  "icon": "qr",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 3,
+  "enabled": true
+}

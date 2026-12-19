@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en" data-app="notes" data-group="tools">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Notes</title>
+<link rel="stylesheet" href="/kit/app.css">
+<link rel="stylesheet" href="/kit/studio-ui.css">
+<link rel="stylesheet" href="style.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <button class="btn ghost icon" id="toggle-list" title="Show or hide the note list"><i data-i="merge"></i></button>
+    <div class="name"><i data-i="note"></i>Notes</div>
+    <div class="doc" id="status"></div>
+    <div class="grow"></div>
+    <div class="seg" id="view">
+      <button data-v="edit" aria-pressed="true">Write</button>
+      <button data-v="split">Split</button>
+      <button data-v="read">Read</button>
+    </div>
+    <div class="menu">
+      <button class="btn ghost icon" title="More"><i data-i="more"></i></button>
+      <div class="pop" hidden>
+        <button id="export-md"><i data-i="download"></i>Download Markdown</button>
+        <button id="export-html"><i data-i="download"></i>Download web page</button>
+        <button id="print"><i data-i="file"></i>Print or save as PDF</button>
+        <button id="import"><i data-i="upload"></i>Import Markdown or text…</button>
+        <button id="delete" class="danger"><i data-i="trash"></i>Move note to Trash</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="notes" id="notes">
+    <nav class="list" id="list-pane">
+      <div class="list-top">
+        <div class="search"><i data-i="search"></i><input id="search" placeholder="Search notes" autocomplete="off"></div>
+        <button class="btn icon" id="new" title="New note (Ctrl+Alt+N)"><i data-i="plus"></i></button>
+      </div>
+      <div class="items" id="items"></div>
+      <p class="where" id="where"></p>
+    </nav>
+    <main class="editor-wrap" id="editor-wrap">
+      <div class="editor" id="editor"></div>
+      <article class="preview" id="preview"></article>
+    </main>
+  </div>
+</div>
+<script src="/kit/studio-ui.js"></script>
+<script src="vendor/editor.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

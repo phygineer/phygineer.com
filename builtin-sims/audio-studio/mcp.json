@@ -1,0 +1,286 @@
+{
+  "format": "phygineer-session-mcp@1",
+  "enabled": true,
+  "instructions": "Audio Studio edits sound in the person's browser. Open a file with open (for files outside this app's folder call files.open_in_app with slug \"audio-studio\" first; video files give their sound). Times are in seconds of the current clip, which changes after keep or remove. levels shows loudness over time so you can find silences and loud parts. save encodes and writes into Files under /apps/audio-studio.",
+  "tools": [
+    {
+      "name": "describe",
+      "title": "Describe",
+      "description": "Length, channels, sample rate, peak level and available formats.",
+      "method": "describe",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "readOnly": true
+    },
+    {
+      "name": "open",
+      "title": "Open a file",
+      "description": "Open an audio or video file.",
+      "method": "open",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "File path. For files outside this app's folder call files.open_in_app first."
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "levels",
+      "title": "Loudness over time",
+      "description": "Peak level in dB at evenly spaced points, to find silences and loud parts.",
+      "method": "levels",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 500
+          }
+        }
+      },
+      "readOnly": true
+    },
+    {
+      "name": "keep",
+      "title": "Keep a part",
+      "description": "Keep only start–end and drop the rest.",
+      "method": "keep",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds"
+          },
+          "end": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds"
+          }
+        }
+      }
+    },
+    {
+      "name": "remove",
+      "title": "Delete a part",
+      "description": "Delete start–end; what follows moves up.",
+      "method": "remove",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds"
+          },
+          "end": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ]
+      }
+    },
+    {
+      "name": "silence",
+      "title": "Silence a part",
+      "description": "Make start–end silent without changing the length.",
+      "method": "silence",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds"
+          },
+          "end": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ]
+      }
+    },
+    {
+      "name": "fade",
+      "title": "Fade",
+      "description": "Fade in at the start or out at the end.",
+      "method": "fade",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "direction": {
+            "type": "string",
+            "enum": [
+              "in",
+              "out"
+            ]
+          },
+          "seconds": {
+            "type": "number",
+            "minimum": 0.05
+          }
+        }
+      }
+    },
+    {
+      "name": "volume",
+      "title": "Change volume",
+      "description": "Raise or lower the volume in dB, for the whole clip or start–end.",
+      "method": "volume",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "db": {
+            "type": "number",
+            "minimum": -48,
+            "maximum": 48
+          },
+          "start": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds"
+          },
+          "end": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds"
+          }
+        },
+        "required": [
+          "db"
+        ]
+      }
+    },
+    {
+      "name": "normalize",
+      "title": "Normalize",
+      "description": "Raise the volume so the loudest peak is −1 dB.",
+      "method": "normalize",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds"
+          },
+          "end": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds"
+          }
+        }
+      }
+    },
+    {
+      "name": "undo",
+      "title": "Undo",
+      "description": "Undo the last edit.",
+      "method": "undo",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "save",
+      "title": "Save",
+      "description": "Encode the clip (or start–end) and save it into Files.",
+      "method": "save",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "mp3",
+              "m4a",
+              "opus",
+              "flac",
+              "wav"
+            ]
+          },
+          "bitrate": {
+            "type": "integer",
+            "enum": [
+              64000,
+              128000,
+              192000,
+              320000
+            ]
+          },
+          "mono": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string",
+            "description": "Output file name without extension."
+          },
+          "start": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds"
+          },
+          "end": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds"
+          }
+        }
+      }
+    }
+  ]
+}

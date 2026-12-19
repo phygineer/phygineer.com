@@ -2,7 +2,8 @@
 
 A personal browser desktop with offline tools, games and MCP-enabled simulators.
 
-[Phygineer Web OS](https://phygineer.com) ships with 13 tools, four games and four simulators.
+[Phygineer Web OS](https://phygineer.com) ships with six tools (PDF, Image, QR, Notes, Audio and Video Studio),
+four games and two simulators.
 This repository is the whole site: a small Node.js/Express server that serves the Web OS shell,
 a catalog kept as JSON files in the repo, built-in simulations in sandboxed iframes, and a paired
 MCP endpoint at `/mcp` that lets AI agents control an open desktop.
@@ -23,6 +24,12 @@ npm run dev
 
 The Web OS runs at http://localhost:3000. Run tests with `npm test`; check the catalog alone with
 `npm run build`.
+
+The tools use open-source libraries (pdf.js, pdf-lib, Mediabunny, WaveSurfer, CodeMirror, marked,
+DOMPurify, ZXing, fflate). `npm run vendor` bundles them with esbuild into each app's `vendor/`
+(loaded with `<script>` tags) and `assets/` (fetched at runtime: workers and WebAssembly). The
+output is committed, so the site itself still has no build step. Run it again after updating any
+of those packages.
 
 ## Architecture & Routes
 
@@ -164,7 +171,7 @@ Pages are served from `/experiments/<slug>/sim/…` with a `sandbox` CSP header 
 
 Every Store app sets `data-app` to its slug and `data-group` to its category on the root HTML element.
 Load `/kit/app.css` after app styles and defer `/kit/appearance.js` for live Web OS font and accent changes.
-Tools load `/kit/tools.css` before their own styles. Image and PDF tools also use `/kit/files.css`.
+Tools load `/kit/studio-ui.css` and `/kit/studio-ui.js` (see below) before their own files.
 The offline packager embeds these resources and their fonts. Keep scene and board styling local.
 Additional shared components include the following files.
 
@@ -175,6 +182,12 @@ Additional shared components include the following files.
 - `/kit/phy.css`: the dark lab kit (`.phy-bar`, `.phy-layout`, `.phy-panel`, `.phy-btn`, `.phy-tabs`,
   `.phy-stats`, `.phy-log`, …). `/kit/studio.css` is the shared layer of the 3D agent simulators
   (Humanoid, Face Designer).
+- `/kit/studio-ui.css` and `/kit/studio-ui.js` (`window.Studio`): the layout and helpers shared by
+  the tools: top bar, side panel, empty and drop states, buttons, toasts and progress; file pick,
+  whole-window drop and download; `host` for Files (`read`, `write`, `list`, `remove`, and
+  `onOpen` for files opened with "Open with…"); `saveToFiles`; `workerFromAsset` (sandboxed
+  apps can only start classic workers from blob URLs); and `tools(api)`, which answers the
+  `mcp.json` tool calls.
 
 All `postMessage` replies in `public/os/app-frame.js` verify `event.source` against the expected
 window's iframe and reply with `'*'` because the sandboxed frame origin is opaque.

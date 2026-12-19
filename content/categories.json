@@ -14,8 +14,8 @@
     {
       "slug": "tools",
       "name": "Tools",
-      "title": "Everyday Developer Utilities",
-      "description": "Handy general-purpose tools for dates and time zones, text, encoding and data formats. Everything runs in your browser.",
+      "title": "Everyday Studio Tools",
+      "description": "Work with PDFs, photos, audio, video, QR codes and notes. Everything runs on your device, and files save into Files.",
       "icon": "wrench",
       "accent": "#14b8a6",
       "sort_order": 8,

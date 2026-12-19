@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en" data-app="image-studio" data-group="tools">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Image Studio</title>
+<link rel="stylesheet" href="/kit/app.css">
+<link rel="stylesheet" href="/kit/studio-ui.css">
+<link rel="stylesheet" href="style.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <div class="name"><i data-i="image"></i>Image Studio</div>
+    <div class="doc" id="doc-name"></div>
+    <div class="grow"></div>
+    <div class="group" id="edit-tools" hidden>
+      <button class="btn ghost icon" id="undo" title="Undo (Ctrl+Z)" disabled><i data-i="undo"></i></button>
+      <button class="btn ghost icon" id="redo" title="Redo (Ctrl+Shift+Z)" disabled><i data-i="redo"></i></button>
+      <span class="sep"></span>
+      <button class="btn ghost icon" id="rot-l" title="Rotate left"><i data-i="rotl"></i></button>
+      <button class="btn ghost icon" id="rot-r" title="Rotate right"><i data-i="rotr"></i></button>
+      <button class="btn ghost icon" id="flip-h" title="Flip horizontal"><i data-i="fliph"></i></button>
+      <button class="btn ghost icon" id="flip-v" title="Flip vertical"><i data-i="flipv"></i></button>
+      <button class="btn ghost" id="crop" title="Crop (C)"><i data-i="crop"></i><span>Crop</span></button>
+      <span class="sep"></span>
+      <button class="btn ghost" id="compare" title="Hold to see the original"><i data-i="eye"></i><span>Original</span></button>
+      <span class="sep"></span>
+    </div>
+    <button class="btn" id="add"><i data-i="plus"></i><span>Add images</span></button>
+  </header>
+
+  <div class="work" id="work">
+    <main class="stage" id="stage">
+      <div class="empty" id="empty">
+        <div class="big"><i data-i="image"></i></div>
+        <h2>Open images</h2>
+        <p>Crop, rotate, adjust colours, resize and convert to JPEG, PNG or WebP. Open several to edit them as a batch.</p>
+        <div class="row"><button class="btn primary" id="open"><i data-i="upload"></i>Choose images</button></div>
+        <small>Location and camera details are removed when you save. Nothing is uploaded.</small>
+      </div>
+      <div class="canvas-wrap" id="canvas-wrap" hidden>
+        <div class="frame" id="frame">
+          <canvas id="view"></canvas>
+          <div class="crop" id="crop-box" hidden>
+            <div class="shade"></div>
+            <div class="grid3"></div>
+            <span class="h nw" data-h="nw"></span><span class="h ne" data-h="ne"></span>
+            <span class="h sw" data-h="sw"></span><span class="h se" data-h="se"></span>
+            <span class="h n" data-h="n"></span><span class="h s" data-h="s"></span>
+            <span class="h w" data-h="w"></span><span class="h e" data-h="e"></span>
+          </div>
+        </div>
+      </div>
+      <div class="cropbar" id="cropbar" hidden>
+        <div class="chips" id="aspects">
+          <button data-a="free" aria-pressed="true">Free</button>
+          <button data-a="orig">Original</button>
+          <button data-a="1">1:1</button>
+          <button data-a="1.3333">4:3</button>
+          <button data-a="1.5">3:2</button>
+          <button data-a="1.7778">16:9</button>
+          <button data-a="0.8">4:5</button>
+          <button data-a="0.5625">9:16</button>
+        </div>
+        <span class="spacer"></span>
+        <span class="muted small" id="crop-size"></span>
+        <button class="btn sm ghost" id="crop-cancel">Cancel</button>
+        <button class="btn sm primary" id="crop-apply">Apply crop</button>
+      </div>
+      <div class="strip" id="strip" hidden></div>
+    </main>
+
+    <aside class="side" id="side" hidden>
+      <div class="sec">
+        <h3>Adjust</h3>
+        <div class="field"><label for="a-bright">Brightness <output id="o-bright">0</output></label><input type="range" id="a-bright" min="-100" max="100" value="0"></div>
+        <div class="field"><label for="a-contrast">Contrast <output id="o-contrast">0</output></label><input type="range" id="a-contrast" min="-100" max="100" value="0"></div>
+        <div class="field"><label for="a-sat">Saturation <output id="o-sat">0</output></label><input type="range" id="a-sat" min="-100" max="100" value="0"></div>
+        <div class="field"><label for="a-warm">Warmth <output id="o-warm">0</output></label><input type="range" id="a-warm" min="-100" max="100" value="0"></div>
+        <div class="field"><label for="a-blur">Blur <output id="o-blur">0</output></label><input type="range" id="a-blur" min="0" max="20" value="0"></div>
+        <div class="chips">
+          <button id="f-bw" aria-pressed="false">Black &amp; white</button>
+          <button id="f-sepia" aria-pressed="false">Sepia</button>
+          <button id="f-reset">Reset adjustments</button>
+        </div>
+      </div>
+
+      <div class="sec">
+        <h3>Size</h3>
+        <div class="row2">
+          <div class="field"><label for="w">Width</label><input class="input" id="w" type="number" min="1"></div>
+          <div class="field"><label for="hgt">Height</label><input class="input" id="hgt" type="number" min="1"></div>
+        </div>
+        <label class="check"><input type="checkbox" id="lock" checked> Keep proportions</label>
+        <div class="chips" id="scales">
+          <button data-s="1">100%</button><button data-s="0.75">75%</button><button data-s="0.5">50%</button><button data-s="0.25">25%</button>
+          <button data-max="1920">1920 px</button><button data-max="1080">1080 px</button>
+        </div>
+      </div>
+
+      <div class="sec">
+        <h3>Save as</h3>
+        <div class="seg" id="fmt">
+          <button data-v="image/jpeg" aria-pressed="true">JPEG</button>
+          <button data-v="image/png">PNG</button>
+          <button data-v="image/webp">WebP</button>
+          <button data-v="image/avif" id="fmt-avif" hidden>AVIF</button>
+        </div>
+        <div class="field" id="q-row"><label for="q">Quality <output id="o-q">85</output></label><input type="range" id="q" min="10" max="100" value="85"></div>
+        <div class="field" id="bg-row" hidden><label for="bg">Background for transparency</label><input class="input" id="bg" type="color" value="#ffffff"></div>
+        <div class="stat"><span>Original</span><b id="st-orig">–</b></div>
+        <div class="stat"><span>New file</span><b id="st-new">–</b></div>
+      </div>
+
+      <div class="actions">
+        <div class="field"><label for="name">File name</label><input class="input" id="name" autocomplete="off"></div>
+        <button class="btn primary block" id="save"><i data-i="download"></i>Save image</button>
+        <button class="btn block" id="save-all" hidden>Apply to all and save ZIP</button>
+      </div>
+    </aside>
+  </div>
+</div>
+<script src="/kit/studio-ui.js"></script>
+<script src="vendor/fflate.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en" data-app="audio-studio" data-group="tools">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Audio Studio</title>
+<link rel="stylesheet" href="/kit/app.css">
+<link rel="stylesheet" href="/kit/studio-ui.css">
+<link rel="stylesheet" href="style.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <div class="name"><i data-i="music"></i>Audio Studio</div>
+    <div class="doc" id="doc-name"></div>
+    <div class="grow"></div>
+    <div class="group" id="edit-tools" hidden>
+      <button class="btn ghost icon" id="undo" title="Undo (Ctrl+Z)" disabled><i data-i="undo"></i></button>
+      <button class="btn ghost icon" id="redo" title="Redo (Ctrl+Shift+Z)" disabled><i data-i="redo"></i></button>
+      <span class="sep"></span>
+    </div>
+    <button class="btn" id="record"><i data-i="mic"></i><span>Record</span></button>
+    <button class="btn" id="add"><i data-i="upload"></i><span>Open</span></button>
+  </header>
+
+  <div class="work" id="work">
+    <main class="stage" id="stage">
+      <div class="empty" id="empty">
+        <div class="big"><i data-i="music"></i></div>
+        <h2>Open or record audio</h2>
+        <p>Trim, cut, fade and level audio, then save as MP3, M4A, Opus, WAV or FLAC. Video files work too: their sound is taken out.</p>
+        <div class="row">
+          <button class="btn primary" id="open"><i data-i="upload"></i>Choose file</button>
+          <button class="btn" id="record2"><i data-i="mic"></i>Record</button>
+        </div>
+        <small>Everything runs on this device. Nothing is uploaded.</small>
+      </div>
+
+      <div class="editor" id="editor" hidden>
+        <div class="wave-card">
+          <div class="wave" id="wave"></div>
+          <div class="ruler"><span id="t-start">0:00</span><span id="t-end"></span></div>
+        </div>
+        <div class="transport">
+          <button class="btn primary icon round" id="play" title="Play or pause (Space)"><i data-i="play"></i></button>
+          <div class="time"><b id="t-now">0:00.00</b><span id="t-total"></span></div>
+          <div class="sel-info" id="sel-info">Drag across the waveform to select</div>
+          <span class="spacer"></span>
+          <label class="zoom"><i data-i="zoomout"></i><input type="range" id="zoom" min="0" max="400" value="0"><i data-i="zoomin"></i></label>
+        </div>
+        <div class="tools">
+          <button class="btn" id="trim" disabled><i data-i="crop"></i>Keep selection</button>
+          <button class="btn" id="cut" disabled><i data-i="scissors"></i>Delete selection</button>
+          <button class="btn" id="silence" disabled>Silence selection</button>
+          <span class="sep"></span>
+          <button class="btn" id="fade-in">Fade in</button>
+          <button class="btn" id="fade-out">Fade out</button>
+          <button class="btn" id="normalize"><i data-i="wand"></i>Normalize</button>
+        </div>
+        <p class="hint center" id="tool-hint">Fades and volume apply to the selection, or to the whole clip when nothing is selected.</p>
+      </div>
+
+      <div class="rec" id="rec" hidden>
+        <div class="rec-dot"></div>
+        <div class="rec-time" id="rec-time">0:00</div>
+        <canvas id="meter" width="600" height="80"></canvas>
+        <button class="btn primary" id="rec-stop"><i data-i="stop"></i>Stop</button>
+      </div>
+    </main>
+
+    <aside class="side" id="side" hidden>
+      <div class="sec">
+        <h3>Clip</h3>
+        <div class="stat"><span>Length</span><b id="st-len">–</b></div>
+        <div class="stat"><span>Channels</span><b id="st-ch">–</b></div>
+        <div class="stat"><span>Sample rate</span><b id="st-sr">–</b></div>
+        <div class="stat"><span>Peak level</span><b id="st-peak">–</b></div>
+      </div>
+      <div class="sec">
+        <h3>Volume</h3>
+        <div class="field"><label for="gain">Change <output id="o-gain">0 dB</output></label><input type="range" id="gain" min="-24" max="24" step="1" value="0"></div>
+        <button class="btn block" id="apply-gain" disabled>Apply volume</button>
+      </div>
+      <div class="sec">
+        <h3>Save as</h3>
+        <div class="chips" id="fmt"></div>
+        <div class="field" id="q-row"><label for="quality">Quality</label>
+          <select class="input" id="quality">
+            <option value="64000">Small · 64 kbps</option>
+            <option value="128000">Good · 128 kbps</option>
+            <option value="192000" selected>High · 192 kbps</option>
+            <option value="320000">Best · 320 kbps</option>
+          </select></div>
+        <label class="check"><input type="checkbox" id="mono"> Mono (half the size for speech)</label>
+        <p class="hint" id="fmt-hint"></p>
+      </div>
+      <div class="actions">
+        <div class="field"><label for="name">File name</label><input class="input" id="name" value="audio" autocomplete="off"></div>
+        <button class="btn primary block" id="save"><i data-i="download"></i>Save audio</button>
+        <button class="btn block" id="save-sel" disabled>Save selection only</button>
+      </div>
+    </aside>
+  </div>
+</div>
+<script src="/kit/studio-ui.js"></script>
+<script src="vendor/mediabunny.js"></script>
+<script src="vendor/wavesurfer.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,171 @@
+{
+  "format": "phygineer-session-mcp@1",
+  "enabled": true,
+  "instructions": "Video Studio converts and trims video in the person's browser with hardware encoders. Open a file with open (for files outside this app's folder call files.open_in_app with slug \"video-studio\" first). frame returns a picture at a time so you can see what is in the video. export writes the result into Files under /apps/video-studio; videos over 16 MB are offered as a download instead.",
+  "tools": [
+    {
+      "name": "describe",
+      "title": "Describe",
+      "description": "Length, size, frame rate, codecs and the current trim.",
+      "method": "describe",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "readOnly": true
+    },
+    {
+      "name": "open",
+      "title": "Open a video",
+      "description": "Open a video file.",
+      "method": "open",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "File path. For files outside this app's folder call files.open_in_app first."
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "frame",
+      "title": "See a frame",
+      "description": "A JPEG of the video at a time, to see what is in it.",
+      "method": "frame",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "time": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 64,
+            "maximum": 1920
+          }
+        }
+      },
+      "readOnly": true
+    },
+    {
+      "name": "set_trim",
+      "title": "Set trim",
+      "description": "Set the part to keep; shown on the timeline.",
+      "method": "set_trim",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds"
+          },
+          "end": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds"
+          }
+        }
+      }
+    },
+    {
+      "name": "export",
+      "title": "Export",
+      "description": "Convert the trimmed part (or start–end) and save it.",
+      "method": "export",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "mp4",
+              "webm",
+              "mp3",
+              "m4a"
+            ]
+          },
+          "start": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds"
+          },
+          "end": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds"
+          },
+          "height": {
+            "type": "integer",
+            "enum": [
+              0,
+              2160,
+              1080,
+              720,
+              480,
+              360
+            ],
+            "description": "0 keeps the size"
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "very-high",
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "fps": {
+            "type": "integer",
+            "enum": [
+              0,
+              60,
+              30,
+              24,
+              15
+            ]
+          },
+          "mute": {
+            "type": "boolean"
+          },
+          "rotate": {
+            "type": "integer",
+            "enum": [
+              0,
+              90,
+              180,
+              270
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Output file name without extension."
+          }
+        }
+      }
+    }
+  ]
+}

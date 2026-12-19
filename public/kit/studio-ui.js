@@ -1,0 +1,315 @@
+// Studio UI: shared helpers for the file tools. Classic script, exposes window.Studio.
+// Apps run in an opaque sandbox: files come from the picker, drag and drop, or the
+// desktop (file-open / fs.* messages), and results leave as downloads or saves to Files.
+(function () {
+  'use strict';
+  const embedded = window.parent !== window;
+
+  // ---------- DOM ----------
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  function h(tag, props, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k === 'text') el.textContent = v;
+      else if (k === 'html') el.innerHTML = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+      else if (k in el && typeof v !== 'string') el[k] = v;
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid);
+    return el;
+  }
+
+  // ---------- Icons (Lucide-style strokes) ----------
+  const P = {
+    upload: '<path d="M12 15V3m0 0L7 8m5-5 5 5"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>',
+    download: '<path d="M12 3v12m0 0-5-5m5 5 5-5"/><path d="M5 19h14"/>',
+    save: '<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M8 3v5h8M8 21v-7h8v7"/>',
+    folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    x: '<path d="M6 6l12 12M18 6 6 18"/>',
+    check: '<path d="m5 12 5 5 9-10"/>',
+    trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+    undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+    redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
+    rotl: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+    rotr: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+    fliph: '<path d="M12 3v18"/><path d="m8 7-5 5 5 5zM16 7l5 5-5 5z"/>',
+    flipv: '<path d="M3 12h18"/><path d="m7 8 5-5 5 5zM7 16l5 5 5-5z"/>',
+    crop: '<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>',
+    copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
+    scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/>',
+    play: '<path d="M7 4v16l13-8z"/>',
+    pause: '<path d="M7 4h4v16H7zM13 4h4v16h-4z"/>',
+    stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+    camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4"/>',
+    file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+    pdf: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+    image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>',
+    music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+    video: '<rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3"/>',
+    note: '<path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+    qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h4v4h-4"/>',
+    scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/>',
+    zoomin: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/>',
+    zoomout: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M8 11h6"/>',
+    sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+    split: '<path d="M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3M12 4v16"/>',
+    merge: '<path d="M8 6h8M8 12h8M8 18h8"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>',
+    more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+    eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    wand: '<path d="m15 4 1 2 2 1-2 1-1 2-1-2-2-1 2-1zM4 20 14 10"/>',
+    volume: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>',
+  };
+  function icon(name, cls = '') {
+    const span = document.createElement('span');
+    span.innerHTML = `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[name] || P.file}</svg>`;
+    return span.firstChild;
+  }
+  // Fill <i data-i="name"></i> placeholders in static markup.
+  function hydrateIcons(root = document) {
+    for (const el of $$('i[data-i]', root)) el.replaceWith(icon(el.dataset.i));
+  }
+
+  // ---------- Formatting ----------
+  const fmtBytes = (n) => {
+    if (!Number.isFinite(n)) return '';
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB';
+    if (n < 1073741824) return (n / 1048576).toFixed(n < 10485760 ? 2 : 1) + ' MB';
+    return (n / 1073741824).toFixed(2) + ' GB';
+  };
+  const fmtTime = (s, ms = false) => {
+    if (!Number.isFinite(s)) return '0:00';
+    const sign = s < 0 ? '-' : '';
+    s = Math.abs(s);
+    const hr = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    const ss = ms ? sec.toFixed(2).padStart(5, '0') : String(Math.floor(sec)).padStart(2, '0');
+    return sign + (hr ? hr + ':' + String(m).padStart(2, '0') : m) + ':' + ss;
+  };
+  const baseName = (name) => String(name || 'file').replace(/\.[^./]+$/, '').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 100) || 'file';
+  const extOf = (name) => (String(name).match(/\.([^./]+)$/) || [, ''])[1].toLowerCase();
+
+  // ---------- Feedback ----------
+  let toastEl, toastTimer;
+  function toast(msg, kind) {
+    toastEl ||= document.body.appendChild(h('div', { class: 'toast', role: 'status' }));
+    toastEl.textContent = msg;
+    toastEl.classList.toggle('err', kind === 'error');
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), kind === 'error' ? 4000 : 2200);
+  }
+  // progress(null) hides, progress(true) is indeterminate, progress(0..1) is a fraction.
+  function progress(value) {
+    const bar = $('.bar');
+    if (!bar) return;
+    let el = $('.progress', bar);
+    if (!el) el = bar.appendChild(h('div', { class: 'progress' }, h('i')));
+    el.hidden = value == null || value === false;
+    el.classList.toggle('indeterminate', value === true);
+    if (typeof value === 'number') el.firstChild.style.width = Math.round(Math.max(0, Math.min(1, value)) * 100) + '%';
+  }
+  // Run an async job with progress and error reporting.
+  async function task(label, fn) {
+    progress(true);
+    try {
+      return await fn((f) => progress(f));
+    } catch (err) {
+      console.error(err);
+      toast((label ? label + ': ' : '') + (err?.message || err), 'error');
+      throw err;
+    } finally {
+      progress(null);
+    }
+  }
+
+  // ---------- Files in ----------
+  function pick({ accept = '', multiple = false } = {}) {
+    return new Promise((resolve) => {
+      const input = h('input', { type: 'file', accept, multiple, hidden: true });
+      input.addEventListener('change', () => { resolve(Array.from(input.files || [])); input.remove(); });
+      input.addEventListener('cancel', () => { resolve([]); input.remove(); });
+      document.body.append(input);
+      input.click();
+    });
+  }
+  const accepts = (file, accept) => {
+    if (!accept) return true;
+    return accept.split(',').map((s) => s.trim().toLowerCase()).some((rule) =>
+      rule.startsWith('.') ? file.name.toLowerCase().endsWith(rule)
+        : rule.endsWith('/*') ? (file.type || '').startsWith(rule.slice(0, -1))
+          : file.type === rule);
+  };
+  // Whole-window drag and drop.
+  function onDrop(handler, { accept = '', label = 'Drop files to open' } = {}) {
+    let depth = 0;
+    const root = document.documentElement;
+    root.dataset.drop = label;
+    const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
+    addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth++; root.classList.add('dropping'); });
+    addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+    addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; root.classList.remove('dropping'); } });
+    addEventListener('drop', (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault(); depth = 0; root.classList.remove('dropping');
+      const files = Array.from(e.dataTransfer.files || []);
+      const ok = files.filter((f) => accepts(f, accept));
+      if (files.length && !ok.length) toast('That file type is not supported here', 'error');
+      if (ok.length) handler(ok);
+    });
+  }
+
+  // ---------- Desktop bridge (fs.*, file-open) ----------
+  let seq = 0;
+  const pending = new Map();
+  const openHandlers = [];
+  function request(type, payload) {
+    if (!embedded) return Promise.reject(new Error('Files are only available on the Phygineer desktop'));
+    return new Promise((resolve, reject) => {
+      const id = 'studio-' + (++seq);
+      const timer = setTimeout(() => { pending.delete(id); reject(new Error('The desktop did not answer')); }, 15000);
+      pending.set(id, { resolve, reject, timer });
+      parent.postMessage({ ...payload, phy: type, id }, '*');
+    });
+  }
+  function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  // A desktop file record (with content) as a browser File.
+  function recordToFile(rec) {
+    const bytes = rec.encoding === 'base64' ? b64ToBytes(rec.content || '') : new TextEncoder().encode(rec.content || '');
+    return new File([bytes], rec.name || 'file', { type: rec.mime || '' });
+  }
+  const host = {
+    embedded,
+    read: (path) => request('fs.read', { path }),
+    list: (path = '') => request('fs.list', { path }),
+    remove: (path) => request('fs.delete', { path }),
+    write: (path, content, opts = {}) => request('fs.write', { path, content, ...opts }),
+    async readFile(path) { return recordToFile(await host.read(path)); },
+    onOpen(fn) { openHandlers.push(fn); },
+  };
+  addEventListener('message', (e) => {
+    if (e.source !== parent) return;
+    const d = e.data;
+    if (!d || typeof d !== 'object') return;
+    if (d.phy === 'fs.result' && pending.has(d.id)) {
+      const p = pending.get(d.id);
+      pending.delete(d.id);
+      clearTimeout(p.timer);
+      d.ok ? p.resolve(d.data) : p.reject(Object.assign(new Error(d.error?.message || 'File error'), { code: d.error?.code }));
+    } else if (d.phy === 'file-open' && d.file?.path) {
+      host.read(d.file.path).then(recordToFile).then((file) => {
+        for (const fn of openHandlers) fn(file, d.file.path);
+      }, (err) => toast('Could not open ' + d.file.name + ': ' + err.message, 'error'));
+    }
+  });
+  if (embedded) {
+    const hello = () => parent.postMessage({ phy: 'hello' }, '*');
+    document.readyState === 'loading' ? addEventListener('DOMContentLoaded', hello) : hello();
+  }
+
+  // ---------- Files out ----------
+  function download(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = h('a', { href: url, download: name, hidden: true });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  // Save into this app's own folder on the desktop (Files > apps > <app>).
+  async function saveToFiles(blob, name) {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const rec = await host.write(name, bytes, { mime: blob.type || undefined, overwrite: true });
+    return rec?.path || name;
+  }
+  // Shared "Download / Save to Files" output: downloads in a plain browser.
+  async function output(blob, name) {
+    if (!embedded) { download(blob, name); return { name, size: blob.size }; }
+    download(blob, name);
+    return { name, size: blob.size };
+  }
+
+  // ---------- Assets (work online and in the packaged offline copy) ----------
+  async function asset(path) {
+    const res = await fetch(path);
+    if (!res.ok) throw new Error('Could not load ' + path);
+    return res;
+  }
+  async function workerFromAsset(path, opts) {
+    const src = await (await asset(path)).text();
+    // Sandboxed pages can start classic workers from blob URLs, not module workers.
+    return new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), opts);
+  }
+
+  // ---------- Agent tools (sim_call protocol used by mcp.json) ----------
+  function tools(api) {
+    addEventListener('message', (e) => {
+      const d = e.data;
+      if (!d || d.sim_call == null || !e.source) return;
+      const reply = (msg) => e.source.postMessage({ sim_result: d.sim_call, ...msg }, '*');
+      if (d.method === '__phygineer_ping') return reply({ result: true });
+      const fn = api[d.method];
+      if (typeof fn !== 'function') return reply({ error: `Unknown tool "${d.method}"` });
+      Promise.resolve()
+        .then(() => fn(...(Array.isArray(d.args) ? d.args : [])))
+        .then((result) => reply({ result: result === undefined ? { ok: true } : result }),
+          (err) => reply({ error: String(err?.message || err) }));
+    });
+  }
+  // Tools that take a file: a path the user opened in this app or a file in its own folder.
+  async function fileArg(path) {
+    if (typeof path !== 'string' || !path) throw new Error('Give a file path. Use files.open_in_app first for files outside this app\'s folder.');
+    return host.readFile(path);
+  }
+  // Tools that produce a file: save it to the app's folder so the agent can find it.
+  async function saveResult(blob, name) {
+    const path = await saveToFiles(blob, name);
+    return { path, name, size: blob.size, type: blob.type };
+  }
+  async function blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(blob);
+    });
+  }
+
+  // ---------- Segmented controls & menus ----------
+  function seg(el, onChange) {
+    const buttons = $$('button', el);
+    const set = (val) => {
+      for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.v === val));
+      onChange?.(val);
+    };
+    for (const b of buttons) b.addEventListener('click', () => set(b.dataset.v));
+    return { set, get: () => buttons.find((b) => b.getAttribute('aria-pressed') === 'true')?.dataset.v };
+  }
+  document.addEventListener('click', (e) => {
+    const trigger = e.target.closest('.menu > .btn');
+    for (const m of $$('.menu > .pop')) {
+      if (trigger && m.parentElement === trigger.parentElement) m.hidden = !m.hidden;
+      else m.hidden = true;
+    }
+  });
+
+  window.Studio = {
+    $, $$, h, icon, hydrateIcons, fmtBytes, fmtTime, baseName, extOf,
+    toast, progress, task, pick, onDrop, accepts, host, download, saveToFiles, output,
+    asset, workerFromAsset, tools, fileArg, saveResult, blobToDataUrl, seg, b64ToBytes,
+  };
+  document.readyState === 'loading' ? addEventListener('DOMContentLoaded', () => hydrateIcons()) : hydrateIcons();
+})();

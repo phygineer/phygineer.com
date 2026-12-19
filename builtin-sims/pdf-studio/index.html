@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en" data-app="pdf-studio" data-group="tools">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PDF Studio</title>
+<link rel="stylesheet" href="/kit/app.css">
+<link rel="stylesheet" href="/kit/studio-ui.css">
+<link rel="stylesheet" href="style.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <div class="name"><i data-i="pdf"></i>PDF Studio</div>
+    <div class="doc" id="doc-name"></div>
+    <div class="grow"></div>
+    <div class="group" id="edit-tools" hidden>
+      <button class="btn ghost icon" id="undo" title="Undo (Ctrl+Z)" disabled><i data-i="undo"></i></button>
+      <button class="btn ghost icon" id="redo" title="Redo (Ctrl+Shift+Z)" disabled><i data-i="redo"></i></button>
+      <span class="sep"></span>
+      <button class="btn ghost icon" id="rot-l" title="Rotate left"><i data-i="rotl"></i></button>
+      <button class="btn ghost icon" id="rot-r" title="Rotate right"><i data-i="rotr"></i></button>
+      <button class="btn ghost icon" id="dup" title="Duplicate"><i data-i="copy"></i></button>
+      <button class="btn ghost icon danger" id="del" title="Delete (Del)"><i data-i="trash"></i></button>
+      <span class="sep"></span>
+      <button class="btn ghost icon" id="zoom-out" title="Smaller thumbnails"><i data-i="zoomout"></i></button>
+      <button class="btn ghost icon" id="zoom-in" title="Larger thumbnails"><i data-i="zoomin"></i></button>
+      <span class="sep"></span>
+    </div>
+    <button class="btn" id="add"><i data-i="plus"></i><span>Add files</span></button>
+  </header>
+
+  <div class="work" id="work">
+    <main class="stage" id="stage">
+      <div class="empty" id="empty">
+        <div class="big"><i data-i="pdf"></i></div>
+        <h2>Open a PDF</h2>
+        <p>Drop PDFs or images here. Add several to merge them, then drag pages to reorder.</p>
+        <div class="row"><button class="btn primary" id="open"><i data-i="upload"></i>Choose files</button></div>
+        <small>Everything runs on this device. Nothing is uploaded.</small>
+      </div>
+      <div class="selbar" id="selbar" hidden>
+        <span id="sel-count"></span>
+        <button class="btn sm ghost" id="sel-all">Select all</button>
+        <button class="btn sm ghost" id="sel-none">Clear</button>
+      </div>
+      <div class="grid" id="grid" hidden></div>
+    </main>
+
+    <aside class="side" id="side" hidden>
+      <div class="sec">
+        <h3>Document</h3>
+        <div class="stat"><span>Pages</span><b id="st-pages">0</b></div>
+        <div class="stat"><span>Selected</span><b id="st-sel">0</b></div>
+        <div class="files" id="sources"></div>
+      </div>
+
+      <div class="sec">
+        <h3>Split</h3>
+        <div class="seg" id="split-mode">
+          <button data-v="each" aria-pressed="true">Each page</button>
+          <button data-v="every">Every N</button>
+          <button data-v="ranges">Ranges</button>
+        </div>
+        <div class="field" id="split-n-row" hidden>
+          <label for="split-n">Pages per file</label>
+          <input class="input" id="split-n" type="number" min="1" value="2">
+        </div>
+        <div class="field" id="split-r-row" hidden>
+          <label for="split-r">Ranges, one file each</label>
+          <input class="input mono" id="split-r" placeholder="1-3, 4-8, 9-">
+        </div>
+        <button class="btn block" id="split"><i data-i="split"></i>Split into ZIP</button>
+      </div>
+
+      <div class="sec">
+        <h3>Pages as images</h3>
+        <div class="row2">
+          <div class="field">
+            <label for="img-fmt">Format</label>
+            <select class="input" id="img-fmt"><option value="png">PNG</option><option value="jpeg" selected>JPEG</option><option value="webp">WebP</option></select>
+          </div>
+          <div class="field">
+            <label for="img-dpi">Resolution</label>
+            <select class="input" id="img-dpi"><option value="72">72 dpi</option><option value="150" selected>150 dpi</option><option value="300">300 dpi</option></select>
+          </div>
+        </div>
+        <button class="btn block" id="to-images"><i data-i="image"></i>Export images</button>
+      </div>
+
+      <div class="actions">
+        <div class="field">
+          <label for="name">File name</label>
+          <input class="input" id="name" value="document" autocomplete="off">
+        </div>
+        <button class="btn primary block" id="save"><i data-i="download"></i>Save PDF</button>
+        <button class="btn block" id="save-sel" disabled>Save selected pages</button>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<dialog class="viewer" id="viewer">
+  <div class="viewer-bar">
+    <b id="viewer-title"></b>
+    <span class="spacer"></span>
+    <button class="btn ghost icon" id="viewer-prev" title="Previous">‹</button>
+    <button class="btn ghost icon" id="viewer-next" title="Next">›</button>
+    <button class="btn ghost icon" id="viewer-close" title="Close"><i data-i="x"></i></button>
+  </div>
+  <div class="viewer-body"><canvas id="viewer-canvas"></canvas></div>
+</dialog>
+
+<script src="/kit/studio-ui.js"></script>
+<script src="vendor/pdfjs.js"></script>
+<script src="vendor/pdf-lib.js"></script>
+<script src="vendor/fflate.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

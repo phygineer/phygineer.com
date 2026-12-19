@@ -11,7 +11,8 @@ import { createAppFileGrants, createFs, resolveAppAccess } from './fs.js';
 // Never include allow-same-origin: apps run in an opaque origin.
 export const APP_SANDBOX =
   'allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads';
-export const APP_ALLOW = 'fullscreen; accelerometer; gyroscope';
+// Camera and microphone still ask the person first (QR scanning, audio recording).
+export const APP_ALLOW = 'fullscreen; accelerometer; gyroscope; camera; microphone; clipboard-write';
 const SIM_PROBE_METHOD = '__phygineer_ping';
 
 const HANDLED_MESSAGES = new Set([

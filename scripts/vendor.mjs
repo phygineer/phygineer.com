@@ -1,0 +1,77 @@
+// Copies third-party browser libraries into the apps that use them.
+// Run after changing a library version: `npm run vendor`. The output is committed,
+// so the site itself has no build step and works offline.
+import { build } from 'esbuild';
+import { copyFile, mkdir } from 'node:fs/promises';
+import path from 'node:path';
+
+const root = path.resolve(import.meta.dirname, '..');
+const sims = path.join(root, 'builtin-sims');
+const mod = (p) => path.join(root, 'node_modules', p);
+
+async function bundle(app, out, contents, globalName, { format = 'iife' } = {}) {
+  const dir = path.join(sims, app, path.dirname(out));
+  await mkdir(dir, { recursive: true });
+  await build({
+    stdin: { contents, resolveDir: root, loader: 'js' },
+    bundle: true,
+    minify: true,
+    format,
+    globalName,
+    target: 'es2022',
+    legalComments: 'none',
+    outfile: path.join(sims, app, out),
+    logLevel: 'warning',
+  });
+}
+
+async function copy(app, out, from) {
+  await mkdir(path.dirname(path.join(sims, app, out)), { recursive: true });
+  await copyFile(mod(from), path.join(sims, app, out));
+}
+
+// PDF Studio: pdf.js renders pages, pdf-lib writes files, fflate zips splits.
+await bundle('pdf-studio', 'vendor/pdfjs.js', `export * from 'pdfjs-dist/build/pdf.min.mjs';`, 'pdfjsLib');
+// Sandboxed pages can only start classic workers from blob URLs, so bundle the worker as one.
+await bundle('pdf-studio', 'assets/pdf.worker.js', `export * from 'pdfjs-dist/build/pdf.worker.min.mjs';`, 'pdfjsWorker');
+await copy('pdf-studio', 'vendor/pdf-lib.js', 'pdf-lib/dist/pdf-lib.min.js');
+await bundle('pdf-studio', 'vendor/fflate.js', `export { zipSync } from 'fflate';`, 'fflate');
+
+// Image Studio: fflate zips batch exports.
+await bundle('image-studio', 'vendor/fflate.js', `export { zipSync } from 'fflate';`, 'fflate');
+
+// QR Studio: generators plus the ZXing reader (WebAssembly).
+await bundle('qr-studio', 'vendor/codes.js', `
+  import qrcode from 'qrcode-generator';
+  import JsBarcode from 'jsbarcode';
+  import { readBarcodes, prepareZXingModule } from 'zxing-wasm/reader';
+  export { qrcode, JsBarcode, readBarcodes, prepareZXingModule };
+`, 'Codes');
+await copy('qr-studio', 'assets/zxing_reader.wasm', 'zxing-wasm/dist/reader/zxing_reader.wasm');
+
+// Notes: CodeMirror editor, Markdown preview with sanitizing.
+await bundle('notes', 'vendor/editor.js', `
+  export { EditorView, basicSetup } from 'codemirror';
+  export { EditorState, Compartment } from '@codemirror/state';
+  export { keymap } from '@codemirror/view';
+  export { indentWithTab } from '@codemirror/commands';
+  export { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+  export { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+  export { tags } from '@lezer/highlight';
+  export { marked } from 'marked';
+  export { default as DOMPurify } from 'dompurify';
+`, 'Editor');
+
+// Audio and Video Studio: Mediabunny reads, cuts and encodes media with WebCodecs.
+// The MP3 encoder registers itself with this same copy of Mediabunny.
+for (const app of ['audio-studio', 'video-studio']) {
+  await bundle(app, 'vendor/mediabunny.js', `
+    export * from 'mediabunny';
+    export { registerMp3Encoder } from '@mediabunny/mp3-encoder';
+  `, 'Mediabunny');
+}
+await bundle('audio-studio', 'vendor/wavesurfer.js', `
+  export { default as WaveSurfer } from 'wavesurfer.js';
+  export { default as RegionsPlugin } from 'wavesurfer.js/dist/plugins/regions.esm.js';
+`, 'WS');
+console.log('Vendored libraries into builtin-sims/*/vendor and assets.');

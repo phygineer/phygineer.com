@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en" data-app="qr-studio" data-group="tools">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>QR Studio</title>
+<link rel="stylesheet" href="/kit/app.css">
+<link rel="stylesheet" href="/kit/studio-ui.css">
+<link rel="stylesheet" href="style.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <div class="name"><i data-i="qr"></i>QR Studio</div>
+    <div class="grow"></div>
+    <div class="seg" id="mode">
+      <button data-v="qr" aria-pressed="true">QR code</button>
+      <button data-v="barcode">Barcode</button>
+      <button data-v="scan">Scan</button>
+    </div>
+    <div class="grow"></div>
+  </header>
+
+  <div class="work">
+    <main class="stage">
+      <section class="view" id="view-make">
+        <div class="preview" id="preview"></div>
+        <p class="caption" id="caption"></p>
+      </section>
+      <section class="view" id="view-scan" hidden>
+        <div class="scanbox" id="scanbox">
+          <video id="video" playsinline muted hidden></video>
+          <canvas id="scan-canvas" hidden></canvas>
+          <div class="empty" id="scan-empty">
+            <div class="big"><i data-i="scan"></i></div>
+            <h2>Read a code</h2>
+            <p>Drop a photo or screenshot with QR codes or barcodes, or use the camera.</p>
+            <div class="row">
+              <button class="btn primary" id="scan-file"><i data-i="upload"></i>Choose image</button>
+              <button class="btn" id="scan-cam"><i data-i="camera"></i>Use camera</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <aside class="side">
+      <!-- QR code -->
+      <div class="sec" data-for="qr">
+        <h3>Content</h3>
+        <div class="chips" id="types">
+          <button data-t="url" aria-pressed="true">Link</button>
+          <button data-t="text">Text</button>
+          <button data-t="wifi">Wi-Fi</button>
+          <button data-t="contact">Contact</button>
+          <button data-t="email">Email</button>
+          <button data-t="phone">Phone</button>
+          <button data-t="sms">SMS</button>
+          <button data-t="upi">UPI payment</button>
+          <button data-t="geo">Location</button>
+        </div>
+        <div id="fields" class="sec"></div>
+      </div>
+      <div class="sec" data-for="qr">
+        <h3>Style</h3>
+        <div class="chips" id="shape">
+          <button data-s="square" aria-pressed="true">Square</button>
+          <button data-s="rounded">Rounded</button>
+          <button data-s="dots">Dots</button>
+        </div>
+        <div class="row2">
+          <div class="field"><label for="fg">Colour</label><input class="input" type="color" id="fg" value="#111111"></div>
+          <div class="field"><label for="bgc">Background</label><input class="input" type="color" id="bgc" value="#ffffff"></div>
+        </div>
+        <label class="check"><input type="checkbox" id="transparent"> Transparent background</label>
+        <div class="row2">
+          <div class="field"><label for="ecl">Error correction</label>
+            <select class="input" id="ecl"><option value="L">Low 7%</option><option value="M" selected>Medium 15%</option><option value="Q">High 25%</option><option value="H">Highest 30%</option></select></div>
+          <div class="field"><label for="margin">Margin</label>
+            <select class="input" id="margin"><option value="0">None</option><option value="2">Small</option><option value="4" selected>Standard</option></select></div>
+        </div>
+        <div class="field">
+          <span class="label">Logo in the middle</span>
+          <div class="chips"><button id="logo-add">Add logo…</button><button id="logo-remove" hidden>Remove logo</button></div>
+        </div>
+      </div>
+
+      <!-- Barcode -->
+      <div class="sec" data-for="barcode" hidden>
+        <h3>Barcode</h3>
+        <div class="field"><label for="bc-format">Type</label>
+          <select class="input" id="bc-format">
+            <option value="CODE128">Code 128 (any text)</option>
+            <option value="EAN13">EAN-13 (retail)</option>
+            <option value="UPC">UPC-A (retail, US)</option>
+            <option value="EAN8">EAN-8</option>
+            <option value="CODE39">Code 39</option>
+            <option value="ITF14">ITF-14 (cartons)</option>
+          </select></div>
+        <div class="field"><label for="bc-value">Value</label><input class="input mono" id="bc-value" value="PHY-2026-0001" autocomplete="off"></div>
+        <p class="hint" id="bc-hint"></p>
+        <label class="check"><input type="checkbox" id="bc-text" checked> Show the value under the bars</label>
+        <div class="row2">
+          <div class="field"><label for="bc-fg">Colour</label><input class="input" type="color" id="bc-fg" value="#111111"></div>
+          <div class="field"><label for="bc-bg">Background</label><input class="input" type="color" id="bc-bg" value="#ffffff"></div>
+        </div>
+      </div>
+
+      <!-- Scan -->
+      <div class="sec" data-for="scan" hidden>
+        <h3>Found</h3>
+        <p class="hint" id="scan-status">Nothing scanned yet.</p>
+        <div class="results" id="results"></div>
+      </div>
+
+      <div class="actions" data-for="qr barcode">
+        <div class="field"><label for="name">File name</label><input class="input" id="name" value="qr-code" autocomplete="off"></div>
+        <div class="row2">
+          <button class="btn primary" id="save-png"><i data-i="download"></i>PNG</button>
+          <button class="btn" id="save-svg"><i data-i="download"></i>SVG</button>
+        </div>
+        <button class="btn block" id="copy-img"><i data-i="copy"></i>Copy image</button>
+      </div>
+    </aside>
+  </div>
+</div>
+<script src="/kit/studio-ui.js"></script>
+<script src="vendor/codes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

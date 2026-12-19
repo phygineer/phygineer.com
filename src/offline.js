@@ -1,7 +1,7 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 
-const kit = new Set(['/kit/phy.js', '/kit/phy.css', '/kit/studio.css', '/kit/app.css', '/kit/tools.css', '/kit/files.css', '/kit/appearance.js']);
+const kit = new Set(['/kit/phy.js', '/kit/phy.css', '/kit/studio.css', '/kit/app.css', '/kit/appearance.js', '/kit/studio-ui.css', '/kit/studio-ui.js']);
 
 // Opaque sandbox frames cannot rely on the parent service worker for subresources.
 // Package local dependencies into the document without granting same-origin access.
@@ -28,14 +28,12 @@ export async function packageApp(slug, sims, publicDir) {
   const urls = new Map(await Promise.all([...names].map(async name => [name, await asset(name)])));
   const page = html.replace(refs, (_, start, name, end) => start + urls.get(name) + end);
 
-  // Face Studio fetches its face mesh at runtime.
-  const files = [];
-  if (slug === 'face-designer') files.push('assets/head.json', 'assets/head.bin');
+  // Files under assets/ (meshes, workers, WebAssembly) are fetched at runtime,
+  // so serve them from data URLs through a fetch shim.
+  const files = await listAssets(path.join(path.dirname(sims.resolve(slug, 'index.html')), 'assets'));
   if (!files.length) return page;
   const local = {};
-  for (const file of files) {
-    local[file] = data(file.endsWith('.json') ? 'application/json' : 'application/octet-stream', await read(file));
-  }
+  for (const file of files) local[file] = data(mimeType(file), await read(file));
   const bootstrap = `<base href="/experiments/${slug}/sim/"><script>
     (() => {
       const files = new Map(Object.entries(${JSON.stringify(local)}).map(([key, url]) => [new URL(key, document.baseURI).href, url]));
@@ -44,4 +42,23 @@ export async function packageApp(slug, sims, publicDir) {
     })();
   </script>`;
   return page.replace(/<head>/i, () => '<head>' + bootstrap);
+}
+
+const MIME = { '.json': 'application/json', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm' };
+const mimeType = (file) => MIME[path.extname(file)] || 'application/octet-stream';
+
+async function listAssets(dir, prefix = 'assets/') {
+  let entries;
+  try {
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const out = [];
+  for (const entry of entries) {
+    if (entry.name.startsWith('.')) continue;
+    if (entry.isDirectory()) out.push(...await listAssets(path.join(dir, entry.name), prefix + entry.name + '/'));
+    else out.push(prefix + entry.name);
+  }
+  return out.sort();
 }

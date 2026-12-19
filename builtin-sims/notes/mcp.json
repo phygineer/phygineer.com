@@ -1,0 +1,155 @@
+{
+  "format": "phygineer-session-mcp@1",
+  "enabled": true,
+  "instructions": "Notes keeps Markdown notes as .md files in Files under /apps/notes on the person's desktop. list_notes shows them, read_note returns the Markdown, create_note makes a new one (its first line becomes the title and file name), and update_note replaces or appends text. The person sees every change live.",
+  "tools": [
+    {
+      "name": "list_notes",
+      "title": "List notes",
+      "description": "Every note with its title, word count and last change.",
+      "method": "list_notes",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "readOnly": true
+    },
+    {
+      "name": "read_note",
+      "title": "Read a note",
+      "description": "The Markdown text of a note.",
+      "method": "read_note",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Note file name (e.g. \"Shopping.md\") or its title."
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "readOnly": true
+    },
+    {
+      "name": "open_note",
+      "title": "Show a note",
+      "description": "Open a note in the window.",
+      "method": "open_note",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Note file name (e.g. \"Shopping.md\") or its title."
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "search_notes",
+      "title": "Search notes",
+      "description": "Notes containing some text, with an excerpt.",
+      "method": "search_notes",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "readOnly": true
+    },
+    {
+      "name": "create_note",
+      "title": "Create a note",
+      "description": "Create a note from Markdown. Start with a \"# Title\" line.",
+      "method": "create_note",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      }
+    },
+    {
+      "name": "update_note",
+      "title": "Edit a note",
+      "description": "Replace a note's text, or append to it.",
+      "method": "update_note",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Note file name (e.g. \"Shopping.md\") or its title."
+          },
+          "text": {
+            "type": "string",
+            "description": "New full text"
+          },
+          "append": {
+            "type": "string",
+            "description": "Text to add at the end"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "delete_note",
+      "title": "Delete a note",
+      "description": "Move a note to the Trash.",
+      "method": "delete_note",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Note file name (e.g. \"Shopping.md\") or its title."
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    }
+  ]
+}

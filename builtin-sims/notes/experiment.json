@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "notes",
+  "name": "TOO-04",
+  "title": "Notes",
+  "category": "tools",
+  "summary": "Write in Markdown with a clean editor and a live formatted view: headings, tables, code and tick-box tasks. Notes save automatically as .md files in Files, and export as a web page or PDF.",
+  "icon": "note",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 4,
+  "enabled": true
+}

@@ -515,6 +515,22 @@ export const OS_TOOLS = Object.freeze([
     },
   }),
   defineTool({
+    name: 'files.open_in_app',
+    group: 'files',
+    title: 'Open file in app',
+    description:
+      'Open a file in an app (for example a PDF in "pdf-studio", a photo in "image-studio"). The app window opens if needed and gets read access to that file only; then use the app\'s own tools on it.',
+    minAccess: 'use_apps',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'File path, for example /Documents/report.pdf.' },
+        slug: { type: 'string', description: 'App slug.' },
+      },
+      required: ['path', 'slug'],
+    },
+  }),
+  defineTool({
     name: 'files.write',
     group: 'files',
     title: 'Write file',

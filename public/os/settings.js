@@ -137,6 +137,51 @@ export function applyThemeSetting(settings, theme) {
   return base;
 }
 
+export function isStandaloneMode({
+  matchMedia = typeof globalThis.matchMedia === 'function' ? globalThis.matchMedia : null,
+  nav = typeof navigator !== 'undefined' ? navigator : null,
+} = {}) {
+  if (nav?.standalone === true) return true;
+  if (typeof matchMedia === 'function') {
+    try {
+      if (matchMedia('(display-mode: standalone)')?.matches) return true;
+    } catch {
+      /* ignore matchMedia errors */
+    }
+  }
+  return false;
+}
+
+/**
+ * Describe install status and Safari's 7-day storage eviction protection for Settings.
+ */
+export function getInstallProtectionStatus({
+  standalone = false,
+  installAvailable = false,
+} = {}) {
+  if (standalone) {
+    return {
+      tone: 'ok',
+      title: 'Installed',
+      detail: 'Running as an installed app protects your local storage from Safari’s 7-day eviction.',
+    };
+  }
+  if (installAvailable) {
+    return {
+      tone: 'muted',
+      title: 'Ready to install',
+      detail:
+        'Installing Phygineer to your Home Screen or desktop also protects your local storage from Safari’s 7-day eviction.',
+    };
+  }
+  return {
+    tone: 'muted',
+    title: 'Not installed',
+    detail:
+      'Installing Phygineer from your browser’s Share or install menu also protects your local storage from Safari’s 7-day eviction.',
+  };
+}
+
 /**
  * Build a human-readable label and tone for navigator.storage.persist() status.
  */
@@ -291,6 +336,7 @@ export function createSettingsView({
   state,
   store = null,
   agent = null,
+  pwa = null,
   replayIntro = null,
   initialSection = 'general',
   persistencePromise = null,
@@ -476,7 +522,40 @@ export function createSettingsView({
   usageTrack.append(usageFill);
   usageCard.append(usageLabel, usageTrack);
 
-  storagePanel.append(storageTitle, persistCard, usageCard);
+  const installCard = makeCard(
+    'App installation',
+    'Install Phygineer to use it offline in its own window.',
+  );
+  const installRow = document.createElement('div');
+  installRow.className = 'os-settings-kv-row';
+  const installBadge = document.createElement('span');
+  installBadge.className = 'os-settings-badge';
+  installRow.append(installBadge);
+  const installDetail = document.createElement('p');
+  installDetail.className = 'os-settings-card-desc';
+  const installBtn = document.createElement('button');
+  installBtn.type = 'button';
+  installBtn.className = 'os-btn os-btn-secondary';
+  installBtn.textContent = 'Install app';
+  installBtn.hidden = true;
+  installBtn.addEventListener('click', async () => {
+    if (typeof pwa?.promptInstall !== 'function') return;
+    installBtn.disabled = true;
+    try {
+      const outcome = await pwa.promptInstall();
+      if (outcome === 'accepted') {
+        setStatus('Phygineer is installing.');
+      } else if (outcome === 'dismissed') {
+        setStatus('Installation dismissed.');
+      }
+    } finally {
+      installBtn.disabled = false;
+      renderPersistence();
+    }
+  });
+  installCard.append(installRow, installDetail, installBtn);
+
+  storagePanel.append(storageTitle, persistCard, installCard, usageCard);
   panels.set('storage', storagePanel);
 
   /* ------------------------------ Backup ------------------------------- */
@@ -1120,6 +1199,16 @@ export function createSettingsView({
     persistBadge.dataset.tone = info.tone;
     persistDetail.textContent = info.detail;
 
+    const standalone =
+      typeof pwa?.isStandalone === 'function' ? pwa.isStandalone() : isStandaloneMode();
+    const installAvailable =
+      !standalone && typeof pwa?.canInstall === 'function' ? pwa.canInstall() : false;
+    const installInfo = getInstallProtectionStatus({ standalone, installAvailable });
+    installBadge.textContent = installInfo.title;
+    installBadge.dataset.tone = installInfo.tone;
+    installDetail.textContent = installInfo.detail;
+    installBtn.hidden = !installAvailable;
+
     usageLabel.textContent = storageEstimate.label;
     usageFill.style.transform = `scaleX(${Math.max(0, Math.min(1, storageEstimate.percent / 100))})`;
     usageTrack.hidden = !storageEstimate.supported;
@@ -1216,6 +1305,8 @@ export function createSettingsView({
   }
 
   const unsubscribeState = state.subscribe(() => render());
+  const unsubscribePwa =
+    typeof pwa?.subscribe === 'function' ? pwa.subscribe(() => renderPersistence()) : null;
 
   selectSection(activeSection);
   render();
@@ -1230,6 +1321,7 @@ export function createSettingsView({
       if (typeof unsubscribeState === 'function') unsubscribeState();
       if (typeof unsubscribeAgent === 'function') unsubscribeAgent();
       if (typeof unsubscribeActivity === 'function') unsubscribeActivity();
+      if (typeof unsubscribePwa === 'function') unsubscribePwa();
     },
   };
 }
@@ -1242,6 +1334,7 @@ export function openSettingsWindow({
   state,
   store = null,
   agent = null,
+  pwa = null,
   replayIntro = null,
   initialSection = 'general',
   persistencePromise = null,
@@ -1262,6 +1355,7 @@ export function openSettingsWindow({
     state,
     store,
     agent,
+    pwa,
     replayIntro,
     initialSection,
     persistencePromise,

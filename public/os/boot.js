@@ -19,6 +19,7 @@ import {
   applyThemeSetting,
   applyThemeToDocument,
   getConfirmationSettings,
+  isStandaloneMode,
   openSettingsWindow,
 } from './settings.js';
 import {
@@ -84,7 +85,79 @@ if (initialRoute.name === 'app') {
   setNote(`Opening ${initialRoute.slug}…`);
 }
 
+function createPwaController() {
+  let deferredPrompt = null;
+  const listeners = new Set();
+
+  const notify = () => {
+    for (const listener of listeners) {
+      try {
+        listener();
+      } catch {
+        /* ignore subscriber errors */
+      }
+    }
+  };
+
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    deferredPrompt = event;
+    notify();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredPrompt = null;
+    notify();
+  });
+
+  if (
+    'serviceWorker' in navigator &&
+    (window.location.protocol === 'https:' ||
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1')
+  ) {
+    navigator.serviceWorker
+      .register('/os/sw.js', { scope: '/', type: 'module' })
+      .catch(() => {
+        /* Service worker registration is progressive enhancement. */
+      });
+  }
+
+  return {
+    isStandalone: () => isStandaloneMode(),
+    canInstall: () => Boolean(deferredPrompt),
+    async promptInstall() {
+      if (!deferredPrompt) return null;
+      const promptEvent = deferredPrompt;
+      deferredPrompt = null;
+      notify();
+      try {
+        await promptEvent.prompt();
+        const choice = await promptEvent.userChoice;
+        return choice?.outcome || null;
+      } catch {
+        return null;
+      }
+    },
+    cacheApp(slug) {
+      try {
+        navigator.serviceWorker?.controller?.postMessage({
+          type: 'CACHE_APP_URLS',
+          urls: [`/experiments/${encodeURIComponent(slug)}/sim/index.html`],
+        });
+      } catch {
+        /* ignore */
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
 async function boot() {
+  const pwa = createPwaController();
   let store = null;
   let state = createState();
   let persistencePromise = null;
@@ -245,6 +318,7 @@ async function boot() {
     if (!app) return null;
     drawer?.close();
     clearNote();
+    pwa.cacheApp(app.slug);
 
     if (fromRoute && visitSubs.add(app.slug, state.get().subscribed)) {
       showKeepBanner(app);
@@ -363,6 +437,7 @@ async function boot() {
       state,
       store,
       agent,
+      pwa,
       replayIntro,
       initialSection: initialSection || 'general',
       persistencePromise,

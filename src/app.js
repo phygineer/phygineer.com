@@ -97,6 +97,15 @@ export function createApp({
     isSessionPath(req.path) || isOsMcpBridgePath(req.path) ? sessionJson(req, res, next) : next(),
   );
   app.use(express.json());
+  app.use((req, res, next) => {
+    if (req.path === '/os/sw.js') {
+      res.set('Service-Worker-Allowed', '/');
+      res.set('Cache-Control', 'no-cache');
+    } else if (req.path === '/os/manifest.webmanifest') {
+      res.type('application/manifest+json; charset=utf-8');
+    }
+    next();
+  });
   app.use(express.static(publicDir, { index: false }));
 
   const shellPath = path.join(publicDir, 'os', 'index.html');

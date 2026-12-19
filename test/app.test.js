@@ -149,13 +149,13 @@ describe('app routes and /rest', () => {
     }
   });
 
-  it('has no admin console, catalog MCP or write API any more', async () => {
+  it('has no admin console or write API, and /mcp requires an MCP session', async () => {
     assert.equal((await fetch(`${baseUrl}/admin`)).status, 404);
     assert.equal((await fetch(`${baseUrl}/admin.js`)).status, 404);
     assert.equal(
       (await fetch(`${baseUrl}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }))
         .status,
-      404,
+      400,
     );
     for (const [method, url] of [
       ['POST', '/rest/auth/login'],

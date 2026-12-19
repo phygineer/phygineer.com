@@ -5,6 +5,7 @@ import express from 'express';
 import { createBuiltinSims } from './builtin-sims.js';
 import { createCatalogRepository, loadCatalog } from './catalog.js';
 import { createSessionHub, createSessionMcpRouter, isSessionPath } from './session-mcp.js';
+import { createOsMcpHub, createOsMcpRouter, isOsMcpBridgePath } from './os-mcp.js';
 import { createApiRouter } from './routes/api.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -83,14 +84,18 @@ export function createApp({
   builtinSims = createBuiltinSims(),
   repo = createCatalogRepository(loadCatalog({ builtinSims })),
   sessionHub = createSessionHub(),
+  osMcpHub = createOsMcpHub(),
+  osMcpToolProvider = null,
 } = {}) {
   const app = express();
 
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
-  // Session pages post tool results back, and those can carry rendered images.
+  // Session pages and OS desktops post tool results back, and those can carry rendered images.
   const sessionJson = express.json({ limit: '24mb' });
-  app.use((req, res, next) => (isSessionPath(req.path) ? sessionJson(req, res, next) : next()));
+  app.use((req, res, next) =>
+    isSessionPath(req.path) || isOsMcpBridgePath(req.path) ? sessionJson(req, res, next) : next(),
+  );
   app.use(express.json());
   app.use(express.static(publicDir, { index: false }));
 
@@ -123,6 +128,9 @@ export function createApp({
   });
 
   app.use('/rest', createApiRouter(repo, { builtinSims }));
+
+  // Phygineer Web OS MCP endpoint at /mcp (and bridge/pairing routes).
+  app.use(createOsMcpRouter({ hub: osMcpHub, toolProvider: osMcpToolProvider }));
 
   // Live MCP sessions of experiments: /experiments/<slug>/s/<guid>, and the helper at /mcp/sessions.
   app.use(createSessionMcpRouter({ repo, builtinSims, hub: sessionHub, publicDir }));

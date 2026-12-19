@@ -1,3 +1,4 @@
+import { createAgentBridge, showPairingDialog } from './agent.js';
 import { openStorage, requestPersistence } from './storage.js';
 import { migrateLegacy } from './migrate.js';
 import { fetchCatalog } from './catalog.js';
@@ -67,6 +68,17 @@ async function boot() {
 
   const catalog = (await catalogPromise) ?? { categories: [], apps: [] };
   const fs = store ? createFs(store) : null;
+  const agent = createAgentBridge({
+    store,
+    onPairRequest(req) {
+      showPairingDialog({
+        agentName: req.agent_name,
+        onApprove: ({ code, accessLevel }) => agent.approvePairing({ code, accessLevel }),
+        onDismiss: () => agent.dismissPairRequest(),
+      });
+    },
+  });
+  void agent.start();
   const catalogBySlug = new Map(catalog.apps.map((app) => [app.slug, app]));
   const catalogSlugs = new Set(catalogBySlug.keys());
   const desktopRoot = document.getElementById('desktop');
@@ -294,6 +306,7 @@ async function boot() {
       wm,
       state,
       store,
+      agent,
       replayIntro,
       initialSection: initialSection || 'general',
       persistencePromise,
@@ -401,6 +414,7 @@ async function boot() {
     wm,
     store,
     fs,
+    agent,
     desktop,
     dock,
     drawer,

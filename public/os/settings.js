@@ -4,6 +4,13 @@
  * this module without a DOM or IndexedDB.
  */
 import {
+  ACCESS_LEVELS,
+  DEFAULT_ACCESS_LEVEL,
+  getAccessLevelLabel,
+  shortDesktopId,
+  validatePairingInput,
+} from './agent.js';
+import {
   backupToFolder,
   clearBackupDirHandle,
   downloadBackupFile,
@@ -283,6 +290,7 @@ function formatTimestamp(iso) {
 export function createSettingsView({
   state,
   store = null,
+  agent = null,
   replayIntro = null,
   initialSection = 'general',
   persistencePromise = null,
@@ -690,13 +698,219 @@ export function createSettingsView({
 
   const pairingCard = makeCard(
     'Agent pairing',
-    'Connect an MCP agent to control windows and apps. Pairing controls and the activity log are configured here once connected.',
+    'Connect an MCP agent to control windows and apps. Enter the pairing code shown by your agent and pick an access level.',
   );
-  const pairingNote = document.createElement('div');
-  pairingNote.className = 'os-settings-placeholder';
-  pairingNote.textContent =
-    'No agent connected yet. Pair an MCP agent here to grant controlled access to your desktop and apps.';
-  pairingCard.append(pairingNote);
+
+  let renderAgentsState = () => {};
+  let unsubscribeAgent = null;
+
+  if (!agent) {
+    const pairingNote = document.createElement('div');
+    pairingNote.className = 'os-settings-placeholder';
+    pairingNote.textContent =
+      'No agent connected yet. Pair an MCP agent here to grant controlled access to your desktop and apps.';
+    pairingCard.append(pairingNote);
+  } else {
+    const bridgeMeta = document.createElement('div');
+    bridgeMeta.className = 'os-settings-kv-row os-agent-bridge-row';
+
+    const bridgeBadge = document.createElement('span');
+    bridgeBadge.className = 'os-settings-badge';
+
+    const desktopIdLabel = document.createElement('span');
+    desktopIdLabel.className = 'os-agent-desktop-id';
+
+    bridgeMeta.append(bridgeBadge, desktopIdLabel);
+
+    const pairForm = document.createElement('form');
+    pairForm.className = 'os-agent-pair-form';
+    pairForm.noValidate = true;
+
+    const codeWrap = document.createElement('label');
+    codeWrap.className = 'os-agent-field';
+    const codeLabel = document.createElement('span');
+    codeLabel.className = 'os-pair-label';
+    codeLabel.textContent = 'Pairing code';
+    const codeInput = document.createElement('input');
+    codeInput.type = 'text';
+    codeInput.className = 'os-pair-code-input os-agent-code-input';
+    codeInput.placeholder = 'ABC-DEF';
+    codeInput.maxLength = 10;
+    codeInput.autocomplete = 'off';
+    codeInput.spellcheck = false;
+    codeInput.setAttribute('aria-label', 'Pairing code');
+    codeInput.addEventListener('input', () => {
+      codeInput.value = codeInput.value.toUpperCase();
+    });
+    codeWrap.append(codeLabel, codeInput);
+
+    const levelWrap = document.createElement('label');
+    levelWrap.className = 'os-agent-field';
+    const levelLabel = document.createElement('span');
+    levelLabel.className = 'os-pair-label';
+    levelLabel.textContent = 'Access level';
+    const levelSelect = document.createElement('select');
+    levelSelect.className = 'os-agent-level-select';
+    levelSelect.setAttribute('aria-label', 'Access level');
+    for (const level of ACCESS_LEVELS) {
+      const opt = document.createElement('option');
+      opt.value = level.id;
+      opt.textContent = level.label;
+      if (level.id === DEFAULT_ACCESS_LEVEL) opt.selected = true;
+      levelSelect.append(opt);
+    }
+    levelWrap.append(levelLabel, levelSelect);
+
+    const approveBtn = document.createElement('button');
+    approveBtn.type = 'submit';
+    approveBtn.className = 'os-btn os-btn-primary';
+    approveBtn.textContent = 'Approve';
+
+    pairForm.append(codeWrap, levelWrap, approveBtn);
+
+    const pairFeedback = document.createElement('p');
+    pairFeedback.className = 'os-pair-error';
+    pairFeedback.setAttribute('role', 'alert');
+    pairFeedback.hidden = true;
+
+    pairForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      pairFeedback.hidden = true;
+      pairFeedback.textContent = '';
+
+      const check = validatePairingInput({
+        code: codeInput.value,
+        accessLevel: levelSelect.value,
+      });
+      if (!check.ok) {
+        pairFeedback.textContent = check.error;
+        pairFeedback.hidden = false;
+        codeInput.focus();
+        return;
+      }
+
+      approveBtn.disabled = true;
+      try {
+        const res = await agent.approvePairing({
+          code: check.code,
+          accessLevel: check.accessLevel,
+        });
+        if (res?.ok) {
+          codeInput.value = '';
+          setStatus(`Paired ${res.agent?.agent_name || 'agent'} (${getAccessLevelLabel(res.agent?.access_level)}).`);
+        } else {
+          pairFeedback.textContent = res?.error || 'Could not approve pairing code.';
+          pairFeedback.hidden = false;
+          codeInput.focus();
+        }
+      } catch (err) {
+        pairFeedback.textContent = err?.message || 'Could not approve pairing code.';
+        pairFeedback.hidden = false;
+      } finally {
+        approveBtn.disabled = false;
+      }
+    });
+
+    const listHeader = document.createElement('div');
+    listHeader.className = 'os-agent-list-header';
+    const listTitle = document.createElement('h4');
+    listTitle.className = 'os-agent-list-title';
+    listTitle.textContent = 'Paired agents';
+    const revokeAllBtn = document.createElement('button');
+    revokeAllBtn.type = 'button';
+    revokeAllBtn.className = 'os-btn os-btn-sm os-btn-ghost';
+    revokeAllBtn.textContent = 'Revoke all';
+    revokeAllBtn.addEventListener('click', async () => {
+      revokeAllBtn.disabled = true;
+      try {
+        const res = await agent.revokeAll();
+        if (res?.ok) setStatus('Revoked all paired agents.');
+        else setStatus(res?.error || 'Could not revoke agents.', { isError: true });
+      } finally {
+        revokeAllBtn.disabled = false;
+      }
+    });
+    listHeader.append(listTitle, revokeAllBtn);
+
+    const agentList = document.createElement('div');
+    agentList.className = 'os-agent-list';
+
+    pairingCard.append(bridgeMeta, pairForm, pairFeedback, listHeader, agentList);
+
+    renderAgentsState = () => {
+      const info = agent.getState();
+      if (info.status === 'connected') {
+        bridgeBadge.textContent = 'Bridge connected';
+        bridgeBadge.dataset.tone = 'ok';
+      } else if (info.status === 'replaced') {
+        bridgeBadge.textContent = 'Open in another tab';
+        bridgeBadge.dataset.tone = 'warn';
+      } else if (info.status === 'connecting') {
+        bridgeBadge.textContent = 'Connecting…';
+        bridgeBadge.dataset.tone = 'muted';
+      } else {
+        bridgeBadge.textContent = 'Disconnected';
+        bridgeBadge.dataset.tone = 'muted';
+      }
+      desktopIdLabel.textContent = `Desktop ID: ${shortDesktopId(info.desktopId)}`;
+      approveBtn.disabled = !info.connected;
+
+      const paired = Array.isArray(info.pairedAgents) ? info.pairedAgents : [];
+      revokeAllBtn.hidden = paired.length < 2;
+      agentList.replaceChildren();
+
+      if (paired.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'os-settings-placeholder';
+        empty.textContent = 'No agents paired with this desktop.';
+        agentList.append(empty);
+        return;
+      }
+
+      for (const item of paired) {
+        const row = document.createElement('div');
+        row.className = 'os-agent-row';
+
+        const meta = document.createElement('div');
+        meta.className = 'os-agent-row-meta';
+
+        const name = document.createElement('span');
+        name.className = 'os-agent-row-name';
+        name.textContent = item.agent_name || 'MCP agent';
+
+        const detail = document.createElement('span');
+        detail.className = 'os-agent-row-detail';
+        const levelText = getAccessLevelLabel(item.access_level);
+        const timeText = item.paired_at ? ` · Paired ${formatTimestamp(item.paired_at)}` : '';
+        detail.textContent = `${levelText}${timeText}`;
+
+        meta.append(name, detail);
+
+        const revokeBtn = document.createElement('button');
+        revokeBtn.type = 'button';
+        revokeBtn.className = 'os-btn os-btn-sm os-btn-danger';
+        revokeBtn.textContent = 'Revoke';
+        revokeBtn.setAttribute('aria-label', `Revoke ${item.agent_name || 'agent'}`);
+        revokeBtn.addEventListener('click', async () => {
+          revokeBtn.disabled = true;
+          try {
+            const res = await agent.revokeAgent(item.session_id);
+            if (res?.ok) setStatus(`Revoked ${item.agent_name || 'agent'}.`);
+            else setStatus(res?.error || 'Could not revoke agent.', { isError: true });
+          } finally {
+            revokeBtn.disabled = false;
+          }
+        });
+
+        row.append(meta, revokeBtn);
+        agentList.append(row);
+      }
+    };
+
+    if (typeof agent.subscribe === 'function') {
+      unsubscribeAgent = agent.subscribe(() => renderAgentsState());
+    }
+  }
 
   const confirmCard = makeCard(
     'Confirmation prompts',
@@ -865,6 +1079,7 @@ export function createSettingsView({
     renderPersistence();
     renderBackupMeta();
     renderFolderState();
+    renderAgentsState();
   }
 
   async function loadAsyncInfo() {
@@ -913,6 +1128,7 @@ export function createSettingsView({
     shouldConfirmOverwritingImports: () => shouldConfirmOverwritingImports(state.get().settings),
     destroy() {
       if (typeof unsubscribeState === 'function') unsubscribeState();
+      if (typeof unsubscribeAgent === 'function') unsubscribeAgent();
     },
   };
 }
@@ -924,6 +1140,7 @@ export function openSettingsWindow({
   wm,
   state,
   store = null,
+  agent = null,
   replayIntro = null,
   initialSection = 'general',
   persistencePromise = null,
@@ -943,6 +1160,7 @@ export function openSettingsWindow({
   const view = createSettingsView({
     state,
     store,
+    agent,
     replayIntro,
     initialSection,
     persistencePromise,

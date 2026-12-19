@@ -203,6 +203,16 @@ export function createWindowManager({
     return Boolean(reducedMotionQuery?.matches);
   }
 
+  function isPhoneLayout() {
+    return typeof document !== 'undefined' && document.documentElement?.dataset?.layout === 'phone';
+  }
+
+  function clearInlineRect(el) {
+    el.style.width = '';
+    el.style.height = '';
+    el.style.transform = '';
+  }
+
   function announce(message) {
     liveRegion.textContent = '';
     // Re-assign on next frame so screen readers announce repeated messages.
@@ -410,7 +420,12 @@ export function createWindowManager({
     win.snap = next.snap;
     win.restoreRect = next.restoreRect;
     syncWindowChrome(win);
-    applyRectFlip(win, next.rect);
+    if (isPhoneLayout()) {
+      win.rect = next.rect;
+      clearInlineRect(win.el);
+    } else {
+      applyRectFlip(win, next.rect);
+    }
     savePlacement(win);
     if (typeof win.onMaximize === 'function') {
       win.onMaximize(win.snap === 'maximize', win.handle);
@@ -430,7 +445,12 @@ export function createWindowManager({
     win.snap = null;
     win.restoreRect = null;
     syncWindowChrome(win);
-    applyRectFlip(win, next.rect);
+    if (isPhoneLayout()) {
+      win.rect = next.rect;
+      clearInlineRect(win.el);
+    } else {
+      applyRectFlip(win, next.rect);
+    }
     savePlacement(win);
     if (typeof win.onMaximize === 'function') {
       win.onMaximize(false, win.handle);
@@ -459,14 +479,21 @@ export function createWindowManager({
       applyFocusState();
     }
 
-    const anchor = getDockAnchor(id);
-    const scale = 0.22;
-    const tx = anchor.x - (win.rect.width * scale) / 2;
-    const ty = anchor.y - (win.rect.height * scale) / 2;
-
     if (prefersReducedMotion()) {
       win.el.hidden = true;
+    } else if (isPhoneLayout()) {
+      win.el.classList.add('is-animating');
+      win.el.style.opacity = '0';
+      win.el.style.transform = 'translate3d(0, 28px, 0) scale(0.97)';
+      runTransition(win, () => {
+        if (win.minimized) win.el.hidden = true;
+        if (isPhoneLayout()) clearInlineRect(win.el);
+      });
     } else {
+      const anchor = getDockAnchor(id);
+      const scale = 0.22;
+      const tx = anchor.x - (win.rect.width * scale) / 2;
+      const ty = anchor.y - (win.rect.height * scale) / 2;
       win.el.classList.add('is-animating');
       win.el.style.opacity = '0';
       setWindowTransform(win.el, tx, ty, scale, scale);
@@ -504,25 +531,44 @@ export function createWindowManager({
     focusedId = id;
     applyFocusState();
 
-    setWindowSize(win.el, win.rect.width, win.rect.height);
-
-    if (prefersReducedMotion()) {
-      win.el.style.opacity = '1';
-      setWindowTransform(win.el, win.rect.x, win.rect.y, 1, 1);
+    if (isPhoneLayout()) {
+      clearInlineRect(win.el);
+      if (prefersReducedMotion()) {
+        win.el.style.opacity = '1';
+      } else {
+        clearAnimTimer(win);
+        win.el.classList.remove('is-animating');
+        win.el.style.opacity = '0';
+        win.el.style.transform = 'translate3d(0, 28px, 0) scale(0.97)';
+        void win.el.offsetWidth;
+        win.el.classList.add('is-animating');
+        win.el.style.opacity = '1';
+        win.el.style.transform = 'translate3d(0, 0, 0) scale(1)';
+        runTransition(win, () => {
+          if (isPhoneLayout()) clearInlineRect(win.el);
+        });
+      }
     } else {
-      const anchor = getDockAnchor(id);
-      const scale = 0.22;
-      const tx = anchor.x - (win.rect.width * scale) / 2;
-      const ty = anchor.y - (win.rect.height * scale) / 2;
-      clearAnimTimer(win);
-      win.el.classList.remove('is-animating');
-      win.el.style.opacity = '0';
-      setWindowTransform(win.el, tx, ty, scale, scale);
-      void win.el.offsetWidth;
-      win.el.classList.add('is-animating');
-      win.el.style.opacity = '1';
-      setWindowTransform(win.el, win.rect.x, win.rect.y, 1, 1);
-      runTransition(win);
+      setWindowSize(win.el, win.rect.width, win.rect.height);
+
+      if (prefersReducedMotion()) {
+        win.el.style.opacity = '1';
+        setWindowTransform(win.el, win.rect.x, win.rect.y, 1, 1);
+      } else {
+        const anchor = getDockAnchor(id);
+        const scale = 0.22;
+        const tx = anchor.x - (win.rect.width * scale) / 2;
+        const ty = anchor.y - (win.rect.height * scale) / 2;
+        clearAnimTimer(win);
+        win.el.classList.remove('is-animating');
+        win.el.style.opacity = '0';
+        setWindowTransform(win.el, tx, ty, scale, scale);
+        void win.el.offsetWidth;
+        win.el.classList.add('is-animating');
+        win.el.style.opacity = '1';
+        setWindowTransform(win.el, win.rect.x, win.rect.y, 1, 1);
+        runTransition(win);
+      }
     }
 
     savePlacement(win);
@@ -558,6 +604,11 @@ export function createWindowManager({
 
     if (win.minimized || prefersReducedMotion()) {
       finalize();
+    } else if (isPhoneLayout()) {
+      win.el.classList.add('is-animating');
+      win.el.style.opacity = '0';
+      win.el.style.transform = 'translate3d(0, 24px, 0) scale(0.97)';
+      runTransition(win, finalize);
     } else {
       win.el.classList.add('is-animating');
       win.el.style.opacity = '0';
@@ -570,6 +621,7 @@ export function createWindowManager({
 
   function attachDrag(win) {
     win.titlebar.addEventListener('pointerdown', (event) => {
+      if (isPhoneLayout()) return;
       if (event.button !== 0) return;
       if (event.target.closest('button')) return;
 
@@ -918,7 +970,9 @@ export function createWindowManager({
 
     attachDrag(win);
     syncWindowChrome(win);
-    setWindowSize(el, win.rect.width, win.rect.height);
+    if (!isPhoneLayout()) {
+      setWindowSize(el, win.rect.width, win.rect.height);
+    }
 
     windows.set(id, win);
     zOrder.push(id);
@@ -926,7 +980,22 @@ export function createWindowManager({
     layer.append(el);
     applyFocusState();
 
-    if (prefersReducedMotion()) {
+    if (isPhoneLayout()) {
+      clearInlineRect(el);
+      if (prefersReducedMotion()) {
+        el.style.opacity = '1';
+      } else {
+        el.style.opacity = '0';
+        el.style.transform = 'translate3d(0, 24px, 0) scale(0.97)';
+        void el.offsetWidth;
+        el.classList.add('is-animating');
+        el.style.opacity = '1';
+        el.style.transform = 'translate3d(0, 0, 0) scale(1)';
+        runTransition(win, () => {
+          if (isPhoneLayout()) clearInlineRect(el);
+        });
+      }
+    } else if (prefersReducedMotion()) {
       el.style.opacity = '1';
       setWindowTransform(el, win.rect.x, win.rect.y, 1, 1);
     } else {
@@ -946,6 +1015,12 @@ export function createWindowManager({
   }
 
   function handleViewportResize() {
+    if (isPhoneLayout()) {
+      for (const win of windows.values()) {
+        if (!win.closing) clearInlineRect(win.el);
+      }
+      return;
+    }
     const workArea = getWorkArea();
     for (const win of windows.values()) {
       if (win.closing) continue;
@@ -968,6 +1043,27 @@ export function createWindowManager({
           setWindowSize(win.el, clamped.width, clamped.height);
           setWindowTransform(win.el, clamped.x, clamped.y);
         }
+      }
+    }
+  }
+
+  function syncLayout() {
+    if (isPhoneLayout()) {
+      updateSnapPreview(null);
+      for (const win of windows.values()) {
+        if (win.closing) continue;
+        clearAnimTimer(win);
+        win.el.classList.remove('is-animating', 'is-interacting');
+        clearInlineRect(win.el);
+        win.el.style.opacity = win.minimized ? '0' : '1';
+      }
+    } else {
+      handleViewportResize();
+      for (const win of windows.values()) {
+        if (win.closing) continue;
+        clearAnimTimer(win);
+        win.el.classList.remove('is-animating');
+        win.el.style.opacity = win.minimized ? '0' : '1';
       }
     }
   }
@@ -1031,6 +1127,7 @@ export function createWindowManager({
     getWindows,
     getFocusedId,
     getWorkArea,
+    syncLayout,
     destroy,
   };
 }

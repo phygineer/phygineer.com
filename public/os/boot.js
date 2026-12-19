@@ -46,6 +46,7 @@ import {
   unpinApp,
 } from './dock.js';
 import { createDrawer } from './drawer.js';
+import { createPhoneShell, resolveLayoutMode } from './phone.js';
 import { maybePlayIntro, replayIntro as playIntroReplay } from './intro.js';
 import {
   buildDocumentTitle,
@@ -55,6 +56,7 @@ import {
   resolveWindowRoute,
 } from './router.js';
 
+document.documentElement.dataset.layout = resolveLayoutMode(window.innerWidth);
 document.documentElement.dataset.ready = 'true';
 
 const initialRoute = parseRoute(window.location.pathname);
@@ -137,6 +139,7 @@ async function boot() {
   let keepBannerSlug = null;
   let dock = null;
   let drawer = null;
+  let phone = null;
   let booted = false;
   let handlingPopstate = false;
   let historyMode = 'replace';
@@ -218,6 +221,7 @@ async function boot() {
     getDockTarget: (id) => dock?.getTargetElement(id) ?? null,
     onChange: (windows) => {
       dock?.render();
+      phone?.syncWindows(windows);
       syncRouteFromWindows(windows);
       void agent.syncOpenApps(
         windows.map((w) => w.slug).filter((slug) => catalogSlugs.has(slug)),
@@ -397,6 +401,17 @@ async function boot() {
     onToggleApps: () => drawer.toggle(),
     onToggleFiles: toggleFiles,
     onToggleStore: toggleStore,
+    onToggleSettings: () => toggleSettings(),
+  });
+
+  phone = createPhoneShell({
+    root: desktopRoot,
+    state,
+    catalog,
+    wm,
+    openApp,
+    onToggleStore: toggleStore,
+    onToggleFiles: toggleFiles,
     onToggleSettings: () => toggleSettings(),
   });
 
@@ -702,6 +717,7 @@ async function boot() {
     desktop,
     dock,
     drawer,
+    phone,
     visitSubs,
     intro,
     openApp,

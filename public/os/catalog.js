@@ -21,8 +21,6 @@ const ICON_LABELS = new Map([
   ['generator-toolkit', 'Generator'],
   ['face-designer', 'Face Studio'],
   ['humanoid-simulator', 'Humanoid'],
-  ['detective-simulator', 'Detective'],
-  ['chroma-construct', 'Chroma'],
   ['jigsaw-studio', 'Jigsaw'],
   ['cup-and-ball-shuffle', 'Cups & Ball'],
 ]);

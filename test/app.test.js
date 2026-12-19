@@ -313,7 +313,7 @@ describe('catalog files', () => {
     const { categories, experiments } = loadCatalog();
     assert.deepEqual(categories.map(c => c.slug).sort(), ['games', 'simulators', 'tools']);
     assert.ok(experiments.every(exp => exp.enabled));
-    assert.equal(experiments.length, 21);
+    assert.equal(experiments.length, 19);
     const slugs = new Set(categories.map((c) => c.slug));
     for (const exp of experiments) assert.ok(slugs.has(exp.category), `${exp.slug} has a known category`);
     for (const slug of createBuiltinSims().list()) {

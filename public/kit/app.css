@@ -51,8 +51,6 @@
 
 /* These workspaces have dark scene overlays and colour-coded instruments. */
 :root:is([data-group="simulators"], [data-app="jigsaw-studio"]) { color-scheme: dark; }
-:root[data-app="chroma-construct"] { --cyan: var(--accent); }
-:root[data-app="detective-simulator"] { --gold: var(--accent); }
 :root[data-app="jigsaw-studio"] { --table: var(--bg); }
 
 html[data-app] body {

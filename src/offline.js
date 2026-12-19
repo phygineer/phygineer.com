@@ -1,4 +1,4 @@
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const kit = new Set(['/kit/phy.js', '/kit/phy.css', '/kit/studio.css', '/kit/app.css', '/kit/tools.css', '/kit/files.css', '/kit/appearance.js']);
@@ -19,11 +19,6 @@ export async function packageApp(slug, sims, publicDir) {
       return data('text/css', css);
     }
     if (name.endsWith('.css')) return data('text/css', await read(name));
-    if (name === 'app.js' && slug === 'chroma-construct') {
-      const files = ['rules.js', 'codec.js', 'jobs.js'];
-      const urls = Object.fromEntries(await Promise.all(files.map(async file => [file, await script(file)])));
-      return data('text/javascript', String(await read(name)).replace('new URL(f, document.baseURI).href', () => '(' + JSON.stringify(urls) + ')[f]'));
-    }
     return script(name);
   }
 
@@ -33,13 +28,9 @@ export async function packageApp(slug, sims, publicDir) {
   const urls = new Map(await Promise.all([...names].map(async name => [name, await asset(name)])));
   const page = html.replace(refs, (_, start, name, end) => start + urls.get(name) + end);
 
-  // These apps fetch local data at runtime, including the face mesh and case files.
+  // Face Studio fetches its face mesh at runtime.
   const files = [];
   if (slug === 'face-designer') files.push('assets/head.json', 'assets/head.bin');
-  if (slug === 'detective-simulator') {
-    const dir = path.dirname(sims.resolve(slug, 'cases/index.json'));
-    for (const file of await readdir(dir)) if (file.endsWith('.json')) files.push('cases/' + file);
-  }
   if (!files.length) return page;
   const local = {};
   for (const file of files) {

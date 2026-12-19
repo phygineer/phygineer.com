@@ -612,41 +612,41 @@ describe('/mcp live tool groups, access levels, and tools/list_changed', () => {
 
     const beforeOpen = (await appClient.listTools()).tools.map((t) => t.name);
     assert.ok(beforeOpen.includes('windows.open'));
-    assert.equal(beforeOpen.some((n) => n.startsWith('apps.chroma-construct.')), false);
+    assert.equal(beforeOpen.some((n) => n.startsWith('apps.face-designer.')), false);
 
-    // Open chroma-construct window -> dynamic app tools appear & tools/list_changed fires.
+    // Open face-designer window -> dynamic app tools appear & tools/list_changed fires.
     const openRes = await postJson('/mcp/bridge/windows', {
       desktop: DESKTOP_A,
       token: desktop.token,
-      open_apps: ['chroma-construct'],
+      open_apps: ['face-designer'],
     });
     assert.equal(openRes.status, 200);
     await new Promise((r) => setTimeout(r, 80));
 
     const afterOpen = (await appClient.listTools()).tools.map((t) => t.name);
-    assert.ok(afterOpen.includes('apps.chroma-construct.describe'));
-    assert.ok(afterOpen.includes('apps.chroma-construct.load_target'));
+    assert.ok(afterOpen.includes('apps.face-designer.describe'));
+    assert.ok(afterOpen.includes('apps.face-designer.reset'));
 
     // Calling the app tool pushes method + mapped args + app_slug down the bridge.
     const callPromise = appClient.callTool({
-      name: 'apps.chroma-construct.load_target',
-      arguments: { name: 'hall_of_mirrors' },
+      name: 'apps.face-designer.reset',
+      arguments: { seed: 1, task: 'free' },
     });
     const callEvent = await desktop.next();
     assert.equal(callEvent.event, 'call');
-    assert.equal(callEvent.data.tool, 'apps.chroma-construct.load_target');
-    assert.equal(callEvent.data.app_slug, 'chroma-construct');
-    assert.equal(callEvent.data.method, 'load_target');
-    assert.deepEqual(callEvent.data.args, ['hall_of_mirrors']);
+    assert.equal(callEvent.data.tool, 'apps.face-designer.reset');
+    assert.equal(callEvent.data.app_slug, 'face-designer');
+    assert.equal(callEvent.data.method, 'reset');
+    assert.deepEqual(callEvent.data.args, [1, 'free']);
     await postJson('/mcp/bridge', {
       desktop: DESKTOP_A,
       token: desktop.token,
       id: callEvent.data.id,
-      result: { ok: true, target: 'hall_of_mirrors' },
+      result: { ok: true, task: 'free' },
     });
     const appResult = await callPromise;
     assert.equal(appResult.isError, undefined);
-    assert.deepEqual(parseJsonText(appResult), { ok: true, target: 'hall_of_mirrors' });
+    assert.deepEqual(parseJsonText(appResult), { ok: true, task: 'free' });
 
     // Closing the window removes the app's tools again.
     const closeRes = await postJson('/mcp/bridge/windows', {
@@ -656,7 +656,7 @@ describe('/mcp live tool groups, access levels, and tools/list_changed', () => {
     });
     assert.equal(closeRes.status, 200);
     const afterClose = (await appClient.listTools()).tools.map((t) => t.name);
-    assert.equal(afterClose.some((n) => n.startsWith('apps.chroma-construct.')), false);
+    assert.equal(afterClose.some((n) => n.startsWith('apps.face-designer.')), false);
 
     // Full-control agent sees destructive tools flagged with destructiveHint.
     const fullClient = await pairClient(desktop, 'full', 'Admin');

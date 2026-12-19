@@ -302,11 +302,6 @@ export function createWidgets({ root, state, catalog, store, wm, openApp, person
   const addButton = document.querySelector('.widget-add');
   addButton.onclick = () => edit();
   root.append(layer);
-  root.addEventListener('contextmenu', event => {
-    if (event.target !== root && event.target !== layer) return;
-    event.preventDefault();
-    edit();
-  });
   if (phoneHeader) {
     const toggle = button('Widgets', () => {
       const opened = layer.classList.toggle('phone-open');

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
@@ -30,6 +31,51 @@ function handleError(err, _req, res, _next) {
   return res.status(500).json({ error: 'Internal server error' });
 }
 
+export const DEFAULT_SHELL_TITLE = 'Phygineer';
+export const DEFAULT_SHELL_DESCRIPTION =
+  'Interactive first-principles experiments in physics, chemistry, biology and mathematics.';
+
+export function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function normalizeMetaText(value) {
+  return String(value ?? '').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Replace <title> and <meta name="description"> in the Web OS shell HTML.
+ */
+export function injectShellMeta(
+  html,
+  { title = DEFAULT_SHELL_TITLE, description = DEFAULT_SHELL_DESCRIPTION } = {},
+) {
+  const safeTitle = escapeHtml(normalizeMetaText(title) || DEFAULT_SHELL_TITLE);
+  const safeDescription = escapeHtml(normalizeMetaText(description) || DEFAULT_SHELL_DESCRIPTION);
+  const titleTag = `<title>${safeTitle}</title>`;
+  const descTag = `<meta name="description" content="${safeDescription}">`;
+
+  let out = String(html);
+  if (/<title>[\s\S]*?<\/title>/i.test(out)) {
+    out = out.replace(/<title>[\s\S]*?<\/title>/i, () => titleTag);
+  } else {
+    out = out.replace(/<\/head>/i, () => `  ${titleTag}\n  </head>`);
+  }
+
+  if (/<meta\s+name=["']description["'][^>]*>/i.test(out)) {
+    out = out.replace(/<meta\s+name=["']description["'][^>]*>/i, () => descTag);
+  } else {
+    out = out.replace(/<\/head>/i, () => `  ${descTag}\n  </head>`);
+  }
+
+  return out;
+}
+
 /**
  * Create and configure the Express application.
  */
@@ -48,12 +94,29 @@ export function createApp({
   app.use(express.json());
   app.use(express.static(publicDir, { index: false }));
 
+  const shellPath = path.join(publicDir, 'os', 'index.html');
   const sendShell = (_req, res) => {
-    res.sendFile(path.join(publicDir, 'os', 'index.html'));
+    res.sendFile(shellPath);
   };
 
   app.get('/', sendShell);
-  app.get('/apps/:slug', sendShell);
+  app.get('/apps/:slug', async (req, res, next) => {
+    try {
+      const [html, exp] = await Promise.all([
+        readFile(shellPath, 'utf8'),
+        repo.getExperiment(req.params.slug),
+      ]);
+      const body = exp
+        ? injectShellMeta(html, {
+            title: `${exp.title} — ${DEFAULT_SHELL_TITLE}`,
+            description: exp.summary || DEFAULT_SHELL_DESCRIPTION,
+          })
+        : html;
+      return res.type('html').send(body);
+    } catch (err) {
+      return next(err);
+    }
+  });
 
   app.get('/health', (_req, res) => {
     res.redirect(307, '/rest/health');

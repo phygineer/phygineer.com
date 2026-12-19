@@ -139,6 +139,41 @@ body {
   animation: os-note-in var(--duration-normal) var(--ease-fluid) both;
 }
 
+.os-keep-banner {
+  position: fixed;
+  top: max(var(--space-4), env(safe-area-inset-top));
+  left: 50%;
+  z-index: var(--z-note);
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2) var(--space-3);
+  max-width: calc(100vw - 2 * var(--space-4));
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  box-shadow: var(--shadow-note);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  pointer-events: auto;
+  animation: os-note-in var(--duration-normal) var(--ease-fluid) both;
+}
+
+.os-keep-text {
+  line-height: 1.3;
+}
+
+.os-keep-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 @keyframes os-note-in {
   from {
     opacity: 0;
@@ -1863,7 +1898,8 @@ body {
     animation: none;
   }
 
-  .os-note {
+  .os-note,
+  .os-keep-banner {
     animation: none;
   }
 }

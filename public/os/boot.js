@@ -4,30 +4,43 @@ import { fetchCatalog } from './catalog.js';
 import { createState, initState } from './state.js';
 import { createWindowManager } from './wm.js';
 import { openAppWindow } from './app-frame.js';
-import { STORE_WINDOW_ID, openStoreWindow } from './store.js';
+import { STORE_WINDOW_ID, openStoreWindow, subscribeApp } from './store.js';
 import { createDesktop } from './desktop.js';
 import { createDock } from './dock.js';
 import { createDrawer } from './drawer.js';
+import {
+  buildDocumentTitle,
+  computeHistoryUpdate,
+  createVisitSubscriptions,
+  parseRoute,
+  resolveWindowRoute,
+} from './router.js';
 
 document.documentElement.dataset.ready = 'true';
 
-const match = window.location.pathname.match(/^\/apps\/([^/]+)\/?$/);
+const initialRoute = parseRoute(window.location.pathname);
 let note = null;
-let requestedSlug = null;
 
-if (match) {
-  requestedSlug = match[1];
-  try {
-    requestedSlug = decodeURIComponent(requestedSlug);
-  } catch {
-    /* keep raw segment */
+function setNote(text) {
+  if (!note) {
+    note = document.createElement('div');
+    note.className = 'os-note';
+    note.setAttribute('role', 'status');
+    note.setAttribute('aria-live', 'polite');
+    document.body.append(note);
   }
-  note = document.createElement('div');
-  note.className = 'os-note';
-  note.setAttribute('role', 'status');
-  note.setAttribute('aria-live', 'polite');
-  note.textContent = `Opening ${requestedSlug}…`;
-  document.body.append(note);
+  note.textContent = text;
+}
+
+function clearNote() {
+  if (note) {
+    note.remove();
+    note = null;
+  }
+}
+
+if (initialRoute.name === 'app') {
+  setNote(`Opening ${initialRoute.slug}…`);
 }
 
 async function boot() {
@@ -46,36 +59,155 @@ async function boot() {
   }
 
   const catalog = (await catalogPromise) ?? { categories: [], apps: [] };
+  const catalogBySlug = new Map(catalog.apps.map((app) => [app.slug, app]));
+  const catalogSlugs = new Set(catalogBySlug.keys());
   const desktopRoot = document.getElementById('desktop');
   const dockEl = document.querySelector('.os-dock');
 
+  const visitSubs = createVisitSubscriptions();
+  let keepBanner = null;
+  let keepBannerSlug = null;
   let dock = null;
   let drawer = null;
+  let booted = false;
+  let handlingPopstate = false;
+  let historyMode = 'replace';
+
+  function dismissKeepBanner() {
+    if (keepBanner) {
+      keepBanner.remove();
+      keepBanner = null;
+    }
+    keepBannerSlug = null;
+  }
+
+  function showKeepBanner(app) {
+    dismissKeepBanner();
+    keepBannerSlug = app.slug;
+
+    const banner = document.createElement('div');
+    banner.className = 'os-keep-banner';
+    banner.setAttribute('role', 'region');
+    banner.setAttribute('aria-label', `Keep ${app.title}`);
+
+    const text = document.createElement('span');
+    text.className = 'os-keep-text';
+    text.setAttribute('role', 'status');
+    text.setAttribute('aria-live', 'polite');
+    text.textContent = `${app.title} is open for this visit.`;
+
+    const actions = document.createElement('div');
+    actions.className = 'os-keep-actions';
+
+    const keepBtn = document.createElement('button');
+    keepBtn.type = 'button';
+    keepBtn.className = 'os-btn os-btn-sm os-btn-primary';
+    keepBtn.textContent = 'Keep';
+    keepBtn.addEventListener('click', async () => {
+      await subscribeApp({ state, slug: app.slug });
+      visitSubs.remove(app.slug);
+      dismissKeepBanner();
+    });
+
+    const dismissBtn = document.createElement('button');
+    dismissBtn.type = 'button';
+    dismissBtn.className = 'os-btn os-btn-sm os-btn-ghost';
+    dismissBtn.textContent = 'Dismiss';
+    dismissBtn.setAttribute('aria-label', `Dismiss keep prompt for ${app.title}`);
+    dismissBtn.addEventListener('click', () => {
+      dismissKeepBanner();
+    });
+
+    actions.append(keepBtn, dismissBtn);
+    banner.append(text, actions);
+    document.body.append(banner);
+    keepBanner = banner;
+  }
+
+  function syncRouteFromWindows(windows) {
+    const target = resolveWindowRoute(windows, catalogSlugs);
+    document.title = target.title;
+
+    const decision = computeHistoryUpdate({
+      currentPathname: window.location.pathname,
+      targetPath: target.path,
+      mode: booted ? historyMode : 'replace',
+      fromPopstate: handlingPopstate,
+    });
+    historyMode = 'replace';
+
+    if (decision.action === 'push') {
+      window.history.pushState({ slug: target.slug }, '', decision.path);
+    } else if (decision.action === 'replace') {
+      window.history.replaceState({ slug: target.slug }, '', decision.path);
+    }
+  }
 
   const wm = createWindowManager({
     root: desktopRoot,
     state,
     dockEl,
     getDockTarget: (id) => dock?.getTargetElement(id) ?? null,
-    onChange: () => dock?.render(),
+    onChange: (windows) => {
+      dock?.render();
+      syncRouteFromWindows(windows);
+    },
   });
 
-  const openApp = (slug) => {
-    const app = catalog.apps.find((item) => item.slug === slug);
+  state.subscribe((event) => {
+    const pruned = visitSubs.syncWithSubscribed(event.state.subscribed);
+    if (keepBannerSlug && pruned.includes(keepBannerSlug)) {
+      dismissKeepBanner();
+    }
+  });
+
+  const openApp = (slug, { fromRoute = false } = {}) => {
+    const app = catalogBySlug.get(slug);
     if (!app) return null;
     drawer?.close();
-    return openAppWindow({ wm, app, store });
+    clearNote();
+
+    if (fromRoute && visitSubs.add(app.slug, state.get().subscribed)) {
+      showKeepBanner(app);
+    }
+
+    historyMode = booted && !handlingPopstate ? 'push' : 'replace';
+    return openAppWindow({
+      wm,
+      app,
+      store,
+      onFocus: () => {
+        historyMode = booted && !handlingPopstate ? 'push' : 'replace';
+      },
+      onMinimize: () => {
+        historyMode = 'replace';
+      },
+      onClose: () => {
+        historyMode = 'replace';
+        if (visitSubs.remove(app.slug) && keepBannerSlug === app.slug) {
+          dismissKeepBanner();
+        }
+      },
+    });
   };
 
   const toggleStore = () => {
     drawer?.close();
     const existing = wm.getWindow(STORE_WINDOW_ID);
     if (existing) {
-      if (existing.isMinimized()) existing.restore();
-      else if (wm.getFocusedId() === STORE_WINDOW_ID) existing.minimize();
-      else existing.focus();
+      if (existing.isMinimized()) {
+        historyMode = booted && !handlingPopstate ? 'push' : 'replace';
+        existing.restore();
+      } else if (wm.getFocusedId() === STORE_WINDOW_ID) {
+        historyMode = 'replace';
+        existing.minimize();
+      } else {
+        historyMode = booted && !handlingPopstate ? 'push' : 'replace';
+        existing.focus();
+      }
       return existing;
     }
+    historyMode = booted && !handlingPopstate ? 'push' : 'replace';
     return openStoreWindow({
       wm,
       catalog,
@@ -117,17 +249,56 @@ async function boot() {
     onToggleStore: toggleStore,
   });
 
-  if (requestedSlug && catalog.apps.length > 0) {
-    const handle = openApp(requestedSlug);
+  const onPopState = () => {
+    const route = parseRoute(window.location.pathname);
+    handlingPopstate = true;
+    try {
+      if (route.name === 'app') {
+        if (route.valid && catalogSlugs.has(route.slug)) {
+          openApp(route.slug, { fromRoute: true });
+        } else {
+          setNote(`App not found: ${route.slug}`);
+          document.title = buildDocumentTitle('');
+        }
+      } else if (route.name === 'home') {
+        clearNote();
+        for (const win of wm.getWindows()) {
+          if (!win.minimized && catalogSlugs.has(win.slug)) {
+            wm.minimize(win.id);
+          }
+        }
+        document.title = buildDocumentTitle('');
+      }
+    } finally {
+      handlingPopstate = false;
+    }
+  };
+
+  window.addEventListener('popstate', onPopState);
+
+  if (initialRoute.name === 'app') {
+    const handle = initialRoute.valid ? openApp(initialRoute.slug, { fromRoute: true }) : null;
     if (handle) {
-      note?.remove();
-      note = null;
-    } else if (note) {
-      note.textContent = `App not found: ${requestedSlug}`;
+      clearNote();
+    } else if (catalog.apps.length > 0 || !initialRoute.valid) {
+      setNote(`App not found: ${initialRoute.slug}`);
     }
   }
 
-  return { state, catalog, wm, store, desktop, dock, drawer, openApp, toggleStore };
+  booted = true;
+  return {
+    state,
+    catalog,
+    wm,
+    store,
+    desktop,
+    dock,
+    drawer,
+    visitSubs,
+    openApp,
+    toggleStore,
+    dismissKeepBanner,
+  };
 }
 
 boot();

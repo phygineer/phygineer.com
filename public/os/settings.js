@@ -959,7 +959,107 @@ export function createSettingsView({
   }
   confirmCard.append(toggleList);
 
-  agentsPanel.append(agentsTitle, pairingCard, confirmCard);
+  const activityCard = makeCard(
+    'Activity log',
+    'Every tool call made by a paired agent appears here with its time, arguments summary, and result.',
+  );
+  const activityHeader = document.createElement('div');
+  activityHeader.className = 'os-agent-list-header';
+  const activityCount = document.createElement('span');
+  activityCount.className = 'os-agent-list-title';
+  activityCount.textContent = '0 calls';
+  const clearLogBtn = document.createElement('button');
+  clearLogBtn.type = 'button';
+  clearLogBtn.className = 'os-btn os-btn-sm os-btn-ghost';
+  clearLogBtn.textContent = 'Clear log';
+  clearLogBtn.setAttribute('aria-label', 'Clear agent activity log');
+  activityHeader.append(activityCount, clearLogBtn);
+
+  const activityList = document.createElement('div');
+  activityList.className = 'os-agent-activity-list';
+  activityList.setAttribute('role', 'log');
+  activityList.setAttribute('aria-live', 'polite');
+
+  activityCard.append(activityHeader, activityList);
+
+  const activityLog = agent?.activityLog || null;
+  let unsubscribeActivity = null;
+
+  function formatActivityTime(ts) {
+    try {
+      return new Date(ts).toLocaleTimeString(undefined, {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+    } catch {
+      return '';
+    }
+  }
+
+  function renderActivityLog() {
+    const entries = activityLog ? activityLog.list() : [];
+    activityCount.textContent = `${entries.length} call${entries.length === 1 ? '' : 's'}`;
+    clearLogBtn.disabled = entries.length === 0;
+    activityList.replaceChildren();
+
+    if (entries.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'os-settings-placeholder';
+      empty.textContent = 'No agent activity yet.';
+      activityList.append(empty);
+      return;
+    }
+
+    for (const entry of entries) {
+      const row = document.createElement('div');
+      row.className = 'os-agent-activity-row';
+
+      const top = document.createElement('div');
+      top.className = 'os-agent-activity-top';
+
+      const toolEl = document.createElement('span');
+      toolEl.className = 'os-agent-activity-tool';
+      toolEl.textContent = entry.tool;
+
+      const meta = document.createElement('span');
+      meta.className = 'os-agent-activity-meta';
+      const statusBadge = document.createElement('span');
+      statusBadge.className = 'os-settings-badge os-agent-activity-status';
+      statusBadge.dataset.tone =
+        entry.status === 'ok' ? 'ok' : entry.status === 'cancelled' ? 'warn' : 'danger';
+      statusBadge.textContent = entry.status;
+      const timeEl = document.createElement('time');
+      timeEl.dateTime = entry.isoTime || '';
+      timeEl.textContent = formatActivityTime(entry.time);
+      meta.append(statusBadge, timeEl);
+      top.append(toolEl, meta);
+
+      const argsEl = document.createElement('div');
+      argsEl.className = 'os-agent-activity-detail';
+      argsEl.textContent = `Args: ${entry.argsSummary}`;
+
+      const resultEl = document.createElement('div');
+      resultEl.className = 'os-agent-activity-detail';
+      resultEl.textContent = `Result: ${entry.resultSummary}`;
+
+      row.append(top, argsEl, resultEl);
+      activityList.append(row);
+    }
+  }
+
+  clearLogBtn.addEventListener('click', () => {
+    if (!activityLog) return;
+    activityLog.clear();
+    setStatus('Activity log cleared.');
+  });
+
+  if (activityLog && typeof activityLog.subscribe === 'function') {
+    unsubscribeActivity = activityLog.subscribe(() => renderActivityLog());
+  }
+  renderActivityLog();
+
+  agentsPanel.append(agentsTitle, pairingCard, confirmCard, activityCard);
   panels.set('agents', agentsPanel);
 
   /* ----------------------------- Tab wiring ---------------------------- */
@@ -1129,6 +1229,7 @@ export function createSettingsView({
     destroy() {
       if (typeof unsubscribeState === 'function') unsubscribeState();
       if (typeof unsubscribeAgent === 'function') unsubscribeAgent();
+      if (typeof unsubscribeActivity === 'function') unsubscribeActivity();
     },
   };
 }

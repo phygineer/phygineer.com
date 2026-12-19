@@ -1,4 +1,10 @@
-import { createAgentBridge, showPairingDialog } from './agent.js';
+import {
+  createAgentBridge,
+  createAgentCallRunner,
+  createAgentIndicator,
+  setWindowAgentBadge,
+  showPairingDialog,
+} from './agent.js';
 import { openStorage, requestPersistence } from './storage.js';
 import { migrateLegacy } from './migrate.js';
 import { fetchCatalog } from './catalog.js';
@@ -6,11 +12,39 @@ import { createState, initState } from './state.js';
 import { createWindowManager } from './wm.js';
 import { openAppWindow } from './app-frame.js';
 import { createFs } from './fs.js';
+import { exportBackup, getLastBackupInfo, importBackup } from './backup.js';
 import { FILES_WINDOW_ID, openFilesWindow } from './files.js';
-import { SETTINGS_WINDOW_ID, applyThemeToDocument, openSettingsWindow } from './settings.js';
-import { STORE_WINDOW_ID, openStoreWindow, subscribeApp } from './store.js';
-import { createDesktop } from './desktop.js';
-import { createDock } from './dock.js';
+import {
+  SETTINGS_WINDOW_ID,
+  applyThemeSetting,
+  applyThemeToDocument,
+  getConfirmationSettings,
+  openSettingsWindow,
+} from './settings.js';
+import {
+  STORE_WINDOW_ID,
+  filterStoreApps,
+  openStoreWindow,
+  showConfirmDialog,
+  subscribeApp,
+  unsubscribeApp,
+} from './store.js';
+import {
+  addAppToFolder,
+  clampIconPosition,
+  createDesktop,
+  createUserFolder,
+  removeAppFromFolder,
+  renameFolder,
+  splitFolder,
+} from './desktop.js';
+import {
+  createDock,
+  getDockItems,
+  pinApp,
+  reorderPinned,
+  unpinApp,
+} from './dock.js';
 import { createDrawer } from './drawer.js';
 import { maybePlayIntro, replayIntro as playIntroReplay } from './intro.js';
 import {
@@ -68,6 +102,8 @@ async function boot() {
 
   const catalog = (await catalogPromise) ?? { categories: [], apps: [] };
   const fs = store ? createFs(store) : null;
+  let runAgentCall = null;
+  let wmRef = null;
   const agent = createAgentBridge({
     store,
     onPairRequest(req) {
@@ -76,6 +112,18 @@ async function boot() {
         onApprove: ({ code, accessLevel }) => agent.approvePairing({ code, accessLevel }),
         onDismiss: () => agent.dismissPairRequest(),
       });
+    },
+    onToolCall(payload, meta) {
+      if (typeof runAgentCall !== 'function') {
+        throw new Error('Desktop is still starting up.');
+      }
+      return runAgentCall(payload, meta);
+    },
+    onWindowActivity(windowId, activity) {
+      const win = wmRef?.getWindow(windowId);
+      if (win?.agentSlot) {
+        setWindowAgentBadge(win.agentSlot, activity);
+      }
     },
   });
   void agent.start();
@@ -171,8 +219,12 @@ async function boot() {
     onChange: (windows) => {
       dock?.render();
       syncRouteFromWindows(windows);
+      void agent.syncOpenApps(
+        windows.map((w) => w.slug).filter((slug) => catalogSlugs.has(slug)),
+      );
     },
   });
+  wmRef = wm;
 
   state.subscribe((event) => {
     if (event.changed?.settings) {
@@ -400,6 +452,237 @@ async function boot() {
     }
   }
 
+  const resolveWindowId = (id) => {
+    if (id === 'store') return STORE_WINDOW_ID;
+    if (id === 'files') return FILES_WINDOW_ID;
+    if (id === 'settings') return SETTINGS_WINDOW_ID;
+    return String(id ?? '').trim();
+  };
+
+  const openWindowBySlug = (slug) => {
+    const key = String(slug ?? '').trim();
+    if (key === 'store') return toggleStore();
+    if (key === 'files') return toggleFiles();
+    if (key === 'settings') return toggleSettings();
+    return openApp(key);
+  };
+
+  const requireFs = () => {
+    if (!fs) throw new Error('File system is unavailable in this browser.');
+    return fs;
+  };
+
+  const requireStore = () => {
+    if (!store) throw new Error('Storage is unavailable in this browser.');
+    return store;
+  };
+
+  runAgentCall = createAgentCallRunner({
+    getSettings: () => state.get().settings,
+    confirmFn: ({ title, message, confirmLabel, danger }) =>
+      showConfirmDialog({ title, message, confirmLabel, danger }),
+    callAppTool: async (slug, method, args) => {
+      const win = wm.getWindow(slug);
+      if (!win || typeof win.callSim !== 'function') {
+        throw new Error(`App "${slug}" is not open or does not support live agent calls.`);
+      }
+      return win.callSim(method, args);
+    },
+    handlers: {
+      'desktop.get': () => {
+        const s = state.get();
+        return { icons: s.icons, folders: s.folders, subscribed: s.subscribed };
+      },
+      'desktop.move_icon': async ({ id, x, y }) => {
+        const pos = clampIconPosition({ x, y }, wm.getWorkArea());
+        await state.update((draft) => {
+          draft.icons[id] = pos;
+        });
+        return { id, ...pos };
+      },
+      'desktop.create_folder': async ({ name, apps = [] }) => {
+        const next = await state.update((draft) =>
+          createUserFolder(draft, name, Array.isArray(apps) ? apps : []),
+        );
+        return { folders: next.folders };
+      },
+      'desktop.rename_folder': async ({ id, name }) => {
+        const next = await state.update((draft) => renameFolder(draft, id, name));
+        return { folder: next.folders[id] || null };
+      },
+      'desktop.add_to_folder': async ({ folder_id, slug }) => {
+        const next = await state.update((draft) => addAppToFolder(draft, folder_id, slug));
+        return { folder: next.folders[folder_id] || null };
+      },
+      'desktop.remove_from_folder': async ({ folder_id, slug }) => {
+        const next = await state.update((draft) => removeAppFromFolder(draft, folder_id, slug));
+        return { folders: next.folders };
+      },
+      'desktop.split_folder': async ({ id }) => {
+        const next = await state.update((draft) => splitFolder(draft, id));
+        return { folders: next.folders };
+      },
+
+      'dock.list': () => ({
+        items: getDockItems(state.get(), catalog.apps, wm.getWindows()),
+      }),
+      'dock.pin': async ({ slug }) => {
+        const next = await state.update((draft) => pinApp(draft, slug, { requireSubscribed: true }));
+        return { pinned: next.pinned };
+      },
+      'dock.unpin': async ({ slug }) => {
+        const next = await state.update((draft) => unpinApp(draft, slug));
+        return { pinned: next.pinned };
+      },
+      'dock.reorder': async ({ slug, index }) => {
+        const next = await state.update((draft) => reorderPinned(draft, slug, index));
+        return { pinned: next.pinned };
+      },
+
+      'windows.list': () => ({ windows: wm.getWindows() }),
+      'windows.open': ({ slug }) => {
+        const win = openWindowBySlug(slug);
+        if (!win) throw new Error(`Unknown window or app "${slug}".`);
+        return { id: win.id, slug: win.slug, title: win.title };
+      },
+      'windows.focus': ({ id }) => {
+        const ok = wm.focus(resolveWindowId(id));
+        if (!ok) throw new Error(`Window "${id}" is not open.`);
+        return { focused: resolveWindowId(id) };
+      },
+      'windows.minimize': ({ id }) => {
+        const ok = wm.minimize(resolveWindowId(id));
+        if (!ok) throw new Error(`Window "${id}" is not open or already minimized.`);
+        return { minimized: resolveWindowId(id) };
+      },
+      'windows.maximize': ({ id }) => {
+        const ok = wm.snap(resolveWindowId(id), 'maximize');
+        if (!ok) throw new Error(`Window "${id}" is not open.`);
+        return { maximized: resolveWindowId(id) };
+      },
+      'windows.snap': ({ id, zone }) => {
+        const targetId = resolveWindowId(id);
+        const ok = zone === 'none' ? wm.unsnap(targetId) : wm.snap(targetId, zone);
+        if (!ok) throw new Error(`Window "${id}" is not open.`);
+        return { id: targetId, zone };
+      },
+      'windows.close': ({ id }) => {
+        const ok = wm.close(resolveWindowId(id));
+        if (!ok) throw new Error(`Window "${id}" is not open.`);
+        return { closed: resolveWindowId(id) };
+      },
+
+      'store.list_categories': () => ({ categories: catalog.categories }),
+      'store.search': ({ category = 'all', query = '' }) => {
+        const subscribed = new Set(state.get().subscribed);
+        const items = filterStoreApps(catalog.apps, { category, query }).map((app) => ({
+          ...app,
+          subscribed: subscribed.has(app.slug),
+        }));
+        return { items };
+      },
+      'store.subscribe': async ({ slug }) => {
+        if (!catalogBySlug.has(slug)) throw new Error(`App "${slug}" not found.`);
+        const next = await subscribeApp({ state, slug });
+        return { slug, subscribed: next.subscribed.includes(slug) };
+      },
+      'store.unsubscribe': async ({ slug }) => {
+        if (!catalogBySlug.has(slug)) throw new Error(`App "${slug}" not found.`);
+        // User confirmation (or toggle override) was already checked by createAgentCallRunner.
+        const result = await unsubscribeApp({
+          state,
+          store,
+          slug,
+          confirmed: true,
+        });
+        const win = wm.getWindow(slug);
+        if (win) win.close();
+        return result;
+      },
+
+      'apps.list': () => {
+        const subscribed = new Set(state.get().subscribed);
+        const openSlugs = new Set(wm.getWindows().map((w) => w.slug));
+        return {
+          apps: catalog.apps.map((app) => ({
+            ...app,
+            subscribed: subscribed.has(app.slug),
+            open: openSlugs.has(app.slug),
+          })),
+        };
+      },
+      'apps.get': ({ slug }) => {
+        const app = catalogBySlug.get(slug);
+        if (!app) throw new Error(`App "${slug}" not found.`);
+        const subscribed = state.get().subscribed.includes(slug);
+        const open = Boolean(wm.getWindow(slug));
+        return { ...app, subscribed, open };
+      },
+      'apps.open': ({ slug }) => {
+        const win = openApp(slug);
+        if (!win) throw new Error(`App "${slug}" not found.`);
+        return { id: win.id, slug: win.slug, title: win.title };
+      },
+
+      'files.list': async ({ path = '/' }) => ({
+        path,
+        entries: await requireFs().list(path),
+      }),
+      'files.search': async ({ query, dir = '/' }) => ({
+        query,
+        entries: await requireFs().search(query, { dir }),
+      }),
+      'files.read': async ({ path }) => requireFs().readFile(path),
+      'files.write': async ({ path, content, mime, encoding }) =>
+        requireFs().writeFile(path, content, {
+          createParents: true,
+          ...(mime ? { mime } : {}),
+          ...(encoding ? { encoding } : {}),
+        }),
+      'files.mkdir': async ({ path }) => requireFs().mkdir(path, { recursive: true }),
+      'files.move': async ({ from, to, overwrite = false }) =>
+        requireFs().move(from, to, { overwrite, createParents: true }),
+      'files.trash': async ({ path }) => requireFs().remove(path),
+      'files.list_trash': async () => ({ items: await requireFs().listTrash() }),
+      'files.restore': async ({ id }) => requireFs().restoreTrash(id, { onConflict: 'rename' }),
+      'files.empty_trash': async () => requireFs().emptyTrash(),
+
+      'settings.get': () => {
+        const s = state.get().settings;
+        return {
+          theme: s.theme,
+          confirmations: getConfirmationSettings(s),
+        };
+      },
+      'settings.set_theme': async ({ theme }) => {
+        const next = await state.update((draft) => {
+          draft.settings = applyThemeSetting(draft.settings, theme);
+        });
+        applyThemeToDocument(next.settings.theme);
+        return { theme: next.settings.theme };
+      },
+
+      'backup.info': async () => getLastBackupInfo(requireStore()),
+      'backup.export': async () => exportBackup(requireStore()),
+      'backup.import': async ({ backup }) => {
+        const result = await importBackup(requireStore(), backup, {
+          state,
+          confirmed: true,
+        });
+        applyThemeToDocument(state.get().settings.theme);
+        const filesWin = wm.getWindow(FILES_WINDOW_ID);
+        filesWin?.refresh?.();
+        return result;
+      },
+    },
+  });
+
+  const agentIndicator = createAgentIndicator({
+    agent,
+    root: document.body,
+    onOpenSettings: (section) => toggleSettings(section),
+  });
+
   booted = true;
   const intro = await maybePlayIntro({
     store,
@@ -415,6 +698,7 @@ async function boot() {
     store,
     fs,
     agent,
+    agentIndicator,
     desktop,
     dock,
     drawer,

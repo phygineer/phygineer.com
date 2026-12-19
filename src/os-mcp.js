@@ -8,6 +8,8 @@ import {
   isInitializeRequest,
 } from '@modelcontextprotocol/sdk/types.js';
 import { SessionError, toToolContent } from './session-mcp.js';
+import { authorizeToolCall, listToolsForSession } from '../public/os/agent-tools.js';
+import { isValidSlug } from '../public/os/keys.js';
 
 /**
  * Phygineer Web OS MCP endpoint (/mcp).
@@ -31,8 +33,8 @@ const ACCESS_LEVEL_SET = new Set(ACCESS_LEVELS);
 
 const DESKTOP_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TAB_RE = /^[A-Za-z0-9-]{8,64}$/;
-const OS_MCP_PATH = /^\/mcp(?:\/(?:bridge|pair\/approve|pair\/revoke))?\/?$/;
-const OS_MCP_BRIDGE_PATH = /^\/mcp\/bridge\/?$/;
+const OS_MCP_PATH = /^\/mcp(?:\/(?:bridge(?:\/windows)?|pair\/approve|pair\/revoke))?\/?$/;
+const OS_MCP_BRIDGE_PATH = /^\/mcp\/bridge(?:\/windows)?\/?$/;
 
 // Unambiguous uppercase alphanumeric alphabet (no 0/O/1/I).
 export const PAIR_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -93,6 +95,29 @@ function publicAgent(binding) {
   };
 }
 
+function sanitizeOpenApps(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const slug = item.trim().toLowerCase();
+    if (!isValidSlug(slug) || seen.has(slug)) continue;
+    seen.add(slug);
+    out.push(slug);
+  }
+  out.sort();
+  return out;
+}
+
+function sameSlugList(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
 function callEvent(id, waiting) {
   return {
     id,
@@ -102,6 +127,8 @@ function callEvent(id, waiting) {
     input: waiting.input,
     session_id: waiting.sessionId,
     access_level: waiting.accessLevel,
+    ...(waiting.appSlug ? { app_slug: waiting.appSlug } : {}),
+    ...(waiting.confirmation ? { confirmation: waiting.confirmation } : {}),
   };
 }
 
@@ -129,7 +156,28 @@ export function createOsMcpHub({
   const sessionCodes = new Map();
   const expiredCodes = new Map();
   const sessionHooks = new Map();
+  const windowListeners = new Set();
   let seq = 0;
+
+  function notifyWindowsChanged(desktopId) {
+    for (const fn of [...windowListeners]) {
+      try {
+        fn(desktopId);
+      } catch {
+        /* Isolate listener errors. */
+      }
+    }
+  }
+
+  function onWindowsChanged(listener) {
+    if (typeof listener !== 'function') {
+      throw new TypeError('onWindowsChanged() expects a function');
+    }
+    windowListeners.add(listener);
+    return () => {
+      windowListeners.delete(listener);
+    };
+  }
 
   const write = (conn, event, data) => {
     if (conn && !conn.res.writableEnded) {
@@ -248,9 +296,10 @@ export function createOsMcpHub({
   /**
    * Register an SSE response as the bridge stream for one desktop id.
    */
-  function attach(desktopId, res, { tab = null } = {}) {
+  function attach(desktopId, res, { tab = null, openApps = null } = {}) {
     let desktop = desktops.get(desktopId);
     const sameTab = Boolean(desktop && tab && desktop.tab === tab);
+    const hadOpenApps = Boolean(desktop && desktop.openApps?.length > 0);
     if (desktop && !sameTab) {
       write(desktop.conn, 'replaced', { reason: 'This desktop was opened in another tab.' });
       removeDesktop(desktop, 'The desktop was reopened in another tab; call the tool again.', {
@@ -263,6 +312,7 @@ export function createOsMcpHub({
         desktopId,
         tab,
         token: null,
+        openApps: Array.isArray(openApps) ? sanitizeOpenApps(openApps) : [],
         pending: new Map(),
         recent: [],
         pairAttempts: [],
@@ -272,10 +322,20 @@ export function createOsMcpHub({
         graceTimer: null,
       };
       desktops.set(desktopId, desktop);
+      if (hadOpenApps || desktop.openApps.length > 0) {
+        notifyWindowsChanged(desktopId);
+      }
     } else {
       clearTimeout(desktop.graceTimer);
       desktop.graceTimer = null;
       closeConn(desktop.conn);
+      if (Array.isArray(openApps)) {
+        const nextApps = sanitizeOpenApps(openApps);
+        if (!sameSlugList(desktop.openApps, nextApps)) {
+          desktop.openApps = nextApps;
+          notifyWindowsChanged(desktopId);
+        }
+      }
     }
 
     const conn = {
@@ -570,6 +630,8 @@ export function createOsMcpHub({
         args,
         tool: meta.tool,
         input: meta.input,
+        appSlug: meta.appSlug || null,
+        confirmation: meta.confirmation || null,
         sessionId,
         accessLevel: binding.accessLevel,
       };
@@ -616,6 +678,30 @@ export function createOsMcpHub({
     };
   }
 
+  function setOpenApps(desktopId, token, slugs) {
+    const desktop = verifyDesktop(desktopId, token);
+    if (!desktop) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'forbidden',
+        message: 'Not the desktop that holds this connection.',
+      };
+    }
+    const next = sanitizeOpenApps(slugs);
+    const changed = !sameSlugList(desktop.openApps, next);
+    desktop.openApps = next;
+    if (changed) {
+      notifyWindowsChanged(desktopId);
+    }
+    return { ok: true, status: 200, changed, openApps: [...next] };
+  }
+
+  function getOpenApps(desktopId) {
+    const desktop = desktops.get(desktopId);
+    return desktop ? [...desktop.openApps] : [];
+  }
+
   function closeAll() {
     for (const desktop of [...desktops.values()]) {
       removeDesktop(desktop, 'Server shutting down.', { dropBindings: true });
@@ -624,6 +710,7 @@ export function createOsMcpHub({
     sessionCodes.clear();
     expiredCodes.clear();
     sessionHooks.clear();
+    windowListeners.clear();
   }
 
   return {
@@ -633,6 +720,9 @@ export function createOsMcpHub({
     requestPairing,
     approvePairing,
     revoke,
+    setOpenApps,
+    getOpenApps,
+    onWindowsChanged,
     call,
     settle,
     getBinding,
@@ -680,33 +770,84 @@ const STATUS_TOOL = {
 
 /**
  * Mount the /mcp Streamable HTTP endpoint, the /mcp/bridge SSE/POST bridge,
- * and /mcp/pair/{approve,revoke}.
+ * /mcp/bridge/windows open-app updates, and /mcp/pair/{approve,revoke}.
  *
- * `toolProvider` is an optional Step 12 extension hook:
- *   ({ sessionId, binding }) => Array<{ name, title?, description, inputSchema, annotations?, method?, args? }>
+ * When `toolProvider` is omitted, the router serves the full OS tool table from
+ * public/os/agent-tools.js filtered by each session's access level, plus dynamic
+ * `apps.<slug>.<tool>` tools for every open app with an enabled mcp.json manifest.
  */
-export function createOsMcpRouter({ hub = createOsMcpHub(), toolProvider = null } = {}) {
+export function createOsMcpRouter({
+  hub = createOsMcpHub(),
+  toolProvider = null,
+  builtinSims = null,
+} = {}) {
   const router = express.Router();
   const mcpSessions = new Map();
+
+  function resolveOpenApps(desktopId) {
+    if (!builtinSims || typeof builtinSims.mcp !== 'function' || typeof hub.getOpenApps !== 'function') {
+      return [];
+    }
+    const slugs = hub.getOpenApps(desktopId);
+    const openApps = [];
+    for (const slug of slugs) {
+      const manifest = builtinSims.mcp(slug);
+      if (manifest?.enabled) {
+        openApps.push({ slug, title: slug, manifest });
+      }
+    }
+    return openApps;
+  }
 
   function buildToolsForSession(sessionId) {
     const binding = hub.getBinding(sessionId);
     if (!binding) {
       return [PAIR_TOOL];
     }
-    const extra = typeof toolProvider === 'function' ? toolProvider({ sessionId, binding }) || [] : [];
-    const normalizedExtra = extra
-      .filter((t) => t && t.name && t.name !== PAIR_TOOL.name && t.name !== STATUS_TOOL.name)
-      .map((t) => ({
-        name: t.name,
-        ...(t.title ? { title: t.title } : {}),
-        description: t.description || '',
-        inputSchema: t.inputSchema || { type: 'object', properties: {} },
-        ...(t.annotations ? { annotations: t.annotations } : {}),
-        method: t.method || t.name,
-        args: t.args,
-      }));
-    return [STATUS_TOOL, ...normalizedExtra];
+    if (typeof toolProvider === 'function') {
+      const extra = toolProvider({ sessionId, binding }) || [];
+      const normalizedExtra = extra
+        .filter((t) => t && t.name && t.name !== PAIR_TOOL.name && t.name !== STATUS_TOOL.name)
+        .map((t) => ({
+          name: t.name,
+          ...(t.title ? { title: t.title } : {}),
+          description: t.description || '',
+          inputSchema: t.inputSchema || { type: 'object', properties: {} },
+          ...(t.annotations ? { annotations: t.annotations } : {}),
+          method: t.method || t.name,
+          args: t.args,
+        }));
+      return [STATUS_TOOL, ...normalizedExtra];
+    }
+
+    const openApps = resolveOpenApps(binding.desktopId);
+    const allowed = listToolsForSession({ accessLevel: binding.accessLevel, openApps }).map((t) => ({
+      name: t.name,
+      ...(t.title ? { title: t.title } : {}),
+      description: t.description || '',
+      inputSchema: t.inputSchema || { type: 'object', properties: {} },
+      annotations: {
+        readOnlyHint: Boolean(t.readOnly),
+        destructiveHint: Boolean(t.confirmation),
+        openWorldHint: false,
+      },
+      method: t.method || t.name,
+      args: t.args,
+      appSlug: t.appSlug || null,
+      confirmation: t.confirmation || null,
+    }));
+    return [STATUS_TOOL, ...allowed];
+  }
+
+  if (typeof hub.onWindowsChanged === 'function') {
+    hub.onWindowsChanged((desktopId) => {
+      for (const [sessionId, entry] of mcpSessions) {
+        const binding = hub.getBinding(sessionId);
+        if (binding && binding.desktopId === desktopId) {
+          notifyToolsChanged(entry.server);
+        }
+      }
+    });
   }
 
   function createSessionServer(getSessionId) {
@@ -723,8 +864,9 @@ export function createOsMcpRouter({ hub = createOsMcpHub(), toolProvider = null 
 
     server.setRequestHandler(ListToolsRequestSchema, () => {
       const sessionId = getSessionId();
+      // Remove internal dispatch fields from ListTools output.
       const tools = buildToolsForSession(sessionId).map(
-        ({ method: _m, args: _a, ...toolDef }) => toolDef,
+        ({ method: _m, args: _a, appSlug: _s, confirmation: _c, ...toolDef }) => toolDef,
       );
       return { tools };
     });
@@ -757,10 +899,23 @@ export function createOsMcpRouter({ hub = createOsMcpHub(), toolProvider = null 
         return text(hub.statusForSession(sessionId));
       }
 
-      const tools = buildToolsForSession(sessionId);
-      const tool = tools.find((t) => t.name === params.name);
-      if (!tool) {
-        return fail(`Unknown tool "${params.name}".`);
+      let tool = null;
+      if (typeof toolProvider === 'function') {
+        const tools = buildToolsForSession(sessionId);
+        tool = tools.find((t) => t.name === params.name);
+        if (!tool) {
+          return fail(`Unknown tool "${params.name}".`);
+        }
+      } else {
+        const auth = authorizeToolCall({
+          toolName: params.name,
+          accessLevel: binding.accessLevel,
+          openApps: resolveOpenApps(binding.desktopId),
+        });
+        if (!auth.ok) {
+          return fail(auth.error);
+        }
+        tool = auth.tool;
       }
 
       try {
@@ -770,6 +925,8 @@ export function createOsMcpRouter({ hub = createOsMcpHub(), toolProvider = null 
         const result = await hub.call(sessionId, tool.method || tool.name, callArgs, {
           tool: tool.name,
           input,
+          appSlug: tool.appSlug || null,
+          confirmation: tool.confirmation || null,
         });
         return { content: toToolContent(result) };
       } catch (err) {
@@ -920,7 +1077,7 @@ export function createOsMcpRouter({ hub = createOsMcpHub(), toolProvider = null 
     }
   });
 
-  // Desktop bridge SSE stream: GET /mcp/bridge?desktop=<uuid>&tab=<id>
+  // Desktop bridge SSE stream: GET /mcp/bridge?desktop=<uuid>&tab=<id>&open_apps=<slugs>
   router.get('/mcp/bridge', (req, res) => {
     const rawDesktop = String(req.query.desktop ?? '');
     if (!isDesktopId(rawDesktop)) {
@@ -929,6 +1086,14 @@ export function createOsMcpRouter({ hub = createOsMcpHub(), toolProvider = null 
     const desktopId = rawDesktop.toLowerCase();
     const rawTab = String(req.query.tab ?? '');
     const tab = TAB_RE.test(rawTab) ? rawTab : null;
+    const rawOpenApps = req.query.open_apps;
+    const openApps =
+      typeof rawOpenApps === 'string'
+        ? rawOpenApps
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : null;
 
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
@@ -939,9 +1104,30 @@ export function createOsMcpRouter({ hub = createOsMcpHub(), toolProvider = null 
     res.flushHeaders?.();
     res.write('retry: 2000\n\n');
 
-    const handle = hub.attach(desktopId, res, { tab });
+    const handle = hub.attach(desktopId, res, { tab, openApps });
     req.on('close', () => handle.detach());
     return undefined;
+  });
+
+  // Desktop updates open app slugs (drives dynamic apps.<slug>.<tool> & tools/list_changed).
+  router.post('/mcp/bridge/windows', (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const rawDesktop = String(body.desktop ?? '');
+    if (!isDesktopId(rawDesktop)) {
+      return res.status(400).json({ error: 'Invalid desktop id' });
+    }
+    if (!Array.isArray(body.open_apps)) {
+      return res.status(400).json({ error: 'open_apps must be an array of app slugs' });
+    }
+    const result = hub.setOpenApps(rawDesktop.toLowerCase(), body.token, body.open_apps);
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.message, code: result.error });
+    }
+    return res.status(200).json({
+      ok: true,
+      changed: result.changed,
+      open_apps: result.openApps,
+    });
   });
 
   // Desktop bridge reply: POST /mcp/bridge

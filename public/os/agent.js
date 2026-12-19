@@ -3,7 +3,17 @@
  * Pure constants and helpers have no DOM or IndexedDB access at import time,
  * so node:test can import this module directly.
  */
-import { DESKTOP } from './keys.js';
+import { DESKTOP, isValidSlug } from './keys.js';
+import {
+  buildConfirmationPrompt,
+  createActivityLog,
+  getToolByName,
+  hasAccessLevel,
+  needsConfirmation,
+  parseAppToolName,
+  summarizeArgs,
+  summarizeResult,
+} from './agent-tools.js';
 
 export const DESKTOP_ID_KEY = 'desktop:id';
 
@@ -155,21 +165,27 @@ export function parseSseJson(raw) {
  */
 export function createAgentBridge({
   store = null,
+  activityLog = null,
   EventSourceImpl = typeof EventSource !== 'undefined' ? EventSource : null,
   fetchImpl = typeof fetch !== 'undefined' ? (...args) => fetch(...args) : null,
   randomUuidFn = null,
   onPairRequest = null,
   onToolCall = null,
+  onWindowActivity = null,
   onChange = null,
 } = {}) {
   const tabId = createTabId();
   const listeners = new Set();
+  const log = activityLog || createActivityLog();
+  const activeCounts = new Map(); // window slug -> active call count
 
   let desktopId = null;
   let token = null;
   let source = null;
   let started = false;
   let stopped = false;
+  let openApps = [];
+  let lastSyncedKey = '';
 
   const state = {
     desktopId: null,
@@ -178,8 +194,24 @@ export function createAgentBridge({
     replaced: false,
     pairedAgents: [],
     pendingRequest: null,
+    activeWindows: {},
     error: null,
   };
+
+  function normalizeOpenApps(slugs) {
+    if (!Array.isArray(slugs)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const raw of slugs) {
+      if (typeof raw !== 'string') continue;
+      const slug = raw.trim().toLowerCase();
+      if (!isValidSlug(slug) || seen.has(slug)) continue;
+      seen.add(slug);
+      out.push(slug);
+    }
+    out.sort();
+    return out;
+  }
 
   function snapshot() {
     return {
@@ -189,6 +221,7 @@ export function createAgentBridge({
       replaced: state.replaced,
       pairedAgents: state.pairedAgents.map((a) => ({ ...a })),
       pendingRequest: state.pendingRequest ? { ...state.pendingRequest } : null,
+      activeWindows: { ...state.activeWindows },
       error: state.error,
     };
   }
@@ -245,29 +278,144 @@ export function createAgentBridge({
     }
   }
 
-  async function handleCall(payload) {
-    if (!payload || payload.id == null || !desktopId || !token) return;
-    let body;
-    if (typeof onToolCall !== 'function') {
-      body = {
-        desktop: desktopId,
-        token,
-        id: payload.id,
-        error: 'Agent tool execution is not configured in this shell yet.',
-      };
+  function setWindowActive(windowId, agentName, delta) {
+    if (!windowId) return;
+    const nextCount = Math.max(0, (activeCounts.get(windowId) || 0) + delta);
+    if (nextCount === 0) {
+      activeCounts.delete(windowId);
+      delete state.activeWindows[windowId];
     } else {
+      activeCounts.set(windowId, nextCount);
+      state.activeWindows[windowId] = {
+        active: true,
+        count: nextCount,
+        agentName: agentName || 'Agent',
+      };
+    }
+    if (typeof onWindowActivity === 'function') {
       try {
-        const result = await onToolCall(payload);
-        body = { desktop: desktopId, token, id: payload.id, result: result ?? null };
-      } catch (err) {
-        body = {
-          desktop: desktopId,
-          token,
-          id: payload.id,
-          error: err?.message || 'Tool call failed.',
-        };
+        onWindowActivity(windowId, nextCount > 0 ? state.activeWindows[windowId] : null);
+      } catch {
+        /* Isolate listener errors. */
       }
     }
+    emit();
+  }
+
+  function clearAllWindowActivity() {
+    if (activeCounts.size === 0) return;
+    const ids = [...activeCounts.keys()];
+    activeCounts.clear();
+    state.activeWindows = {};
+    if (typeof onWindowActivity === 'function') {
+      for (const id of ids) {
+        try {
+          onWindowActivity(id, null);
+        } catch {
+          /* Isolate listener errors. */
+        }
+      }
+    }
+    emit();
+  }
+
+  function findAgentName(sessionId) {
+    const found = state.pairedAgents.find((a) => a.session_id === sessionId);
+    return found?.agent_name || 'MCP agent';
+  }
+
+  function inferTargetWindow(payload) {
+    if (payload.app_slug) return payload.app_slug;
+    const parsedApp = parseAppToolName(payload.tool);
+    if (parsedApp) return parsedApp.slug;
+    if (
+      typeof payload.tool === 'string' &&
+      payload.tool.startsWith('windows.') &&
+      payload.input &&
+      typeof payload.input === 'object'
+    ) {
+      const target = payload.input.id || payload.input.slug;
+      if (typeof target === 'string' && target.trim()) return target.trim();
+    }
+    if (payload.tool === 'apps.open' && typeof payload.input?.slug === 'string') {
+      return payload.input.slug.trim();
+    }
+    return null;
+  }
+
+  async function pushOpenApps(force = false) {
+    if (!desktopId || !token || !state.connected) return false;
+    const key = openApps.join(',');
+    if (!force && key === lastSyncedKey) return true;
+    const res = await postJson('/mcp/bridge/windows', {
+      desktop: desktopId,
+      token,
+      open_apps: openApps,
+    });
+    if (res.ok) {
+      lastSyncedKey = key;
+      return true;
+    }
+    return false;
+  }
+
+  function syncOpenApps(slugs) {
+    openApps = normalizeOpenApps(slugs);
+    if (state.connected && desktopId && token) {
+      return pushOpenApps(false);
+    }
+    return Promise.resolve(false);
+  }
+
+  async function handleCall(payload) {
+    if (!payload || payload.id == null || !desktopId || !token) return;
+    const startedAt = Date.now();
+    const toolName = typeof payload.tool === 'string' && payload.tool ? payload.tool : payload.method || 'unknown';
+    const agentName = findAgentName(payload.session_id);
+    const targetWindow = inferTargetWindow(payload);
+    const argsForLog = payload.input !== undefined ? payload.input : payload.args;
+
+    if (targetWindow) {
+      setWindowActive(targetWindow, agentName, +1);
+    }
+
+    let body;
+    let status = 'ok';
+    let resultSummary = '';
+    if (typeof onToolCall !== 'function') {
+      const message = 'Agent tool execution is not configured in this shell yet.';
+      body = { desktop: desktopId, token, id: payload.id, error: message };
+      status = 'error';
+      resultSummary = summarizeResult(null, message);
+    } else {
+      try {
+        const result = await onToolCall(payload, { agentName });
+        body = { desktop: desktopId, token, id: payload.id, result: result ?? null };
+        resultSummary = summarizeResult(result, null);
+      } catch (err) {
+        const message = err?.message || 'Tool call failed.';
+        body = { desktop: desktopId, token, id: payload.id, error: message };
+        status = err?.code === 'USER_CANCELLED' ? 'cancelled' : 'error';
+        resultSummary = summarizeResult(null, message);
+      }
+    }
+
+    if (targetWindow) {
+      setWindowActive(targetWindow, agentName, -1);
+    }
+
+    log.add({
+      time: startedAt,
+      tool: toolName,
+      argsSummary: summarizeArgs(argsForLog),
+      resultSummary,
+      status,
+      durationMs: Date.now() - startedAt,
+      agentName,
+      sessionId: payload.session_id || null,
+      appSlug: payload.app_slug || parseAppToolName(toolName)?.slug || null,
+    });
+
     await postJson('/mcp/bridge', body);
   }
 
@@ -302,7 +450,8 @@ export function createAgentBridge({
     state.status = 'connecting';
     emit();
 
-    const url = `/mcp/bridge?desktop=${encodeURIComponent(desktopId)}&tab=${encodeURIComponent(tabId)}`;
+    const openAppsParam = openApps.length > 0 ? `&open_apps=${encodeURIComponent(openApps.join(','))}` : '';
+    const url = `/mcp/bridge?desktop=${encodeURIComponent(desktopId)}&tab=${encodeURIComponent(tabId)}${openAppsParam}`;
     const es = new EventSourceImpl(url);
     source = es;
 
@@ -315,6 +464,10 @@ export function createAgentBridge({
       state.status = 'connected';
       state.error = null;
       state.pairedAgents = Array.isArray(data.paired_agents) ? data.paired_agents : [];
+      lastSyncedKey = '';
+      if (openApps.length > 0) {
+        void pushOpenApps(true);
+      }
       emit();
     });
 
@@ -352,6 +505,9 @@ export function createAgentBridge({
       const data = parseSseJson(event.data);
       if (!data || !data.session_id || stopped) return;
       state.pairedAgents = state.pairedAgents.filter((a) => a.session_id !== data.session_id);
+      if (state.pairedAgents.length === 0) {
+        clearAllWindowActivity();
+      }
       emit();
     });
 
@@ -364,6 +520,7 @@ export function createAgentBridge({
       state.error = data?.reason || 'This desktop was opened in another tab.';
       token = null;
       closeSource();
+      clearAllWindowActivity();
       emit();
     });
 
@@ -388,6 +545,7 @@ export function createAgentBridge({
     closeSource();
     token = null;
     state.connected = false;
+    clearAllWindowActivity();
     if (!state.replaced) {
       state.status = 'disconnected';
     }
@@ -441,6 +599,9 @@ export function createAgentBridge({
     } else {
       state.pairedAgents = [];
     }
+    if (state.pairedAgents.length === 0) {
+      clearAllWindowActivity();
+    }
     emit();
     return { ok: true, revoked: res.data?.revoked ?? 0 };
   }
@@ -455,15 +616,17 @@ export function createAgentBridge({
     emit();
   }
 
-  return {
+    return {
     start,
     stop,
     approvePairing,
     revokeAgent,
     revokeAll,
+    syncOpenApps,
     dismissPairRequest,
     getState: snapshot,
     subscribe,
+    activityLog: log,
   };
 }
 
@@ -694,4 +857,208 @@ export function showPairingDialog({
 
   codeInput.focus();
   return handle;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                     Defense-in-depth tool call runner                      */
+/* -------------------------------------------------------------------------- */
+
+function cancelledError(message = 'Action cancelled by user.') {
+  const err = new Error(message);
+  err.code = 'USER_CANCELLED';
+  return err;
+}
+
+/**
+ * Create a pure-friendly dispatcher that verifies access levels and user
+ * confirmation toggles before invoking OS handlers or app sim_call bridges.
+ *
+ * `handlers` maps static OS tool names (e.g. "desktop.get") to async (input, ctx) => result.
+ * `callAppTool` handles dynamic `apps.<slug>.<tool>` calls via app-frame.js.
+ */
+export function createAgentCallRunner({
+  getSettings = () => ({}),
+  confirmFn = null,
+  handlers = {},
+  callAppTool = null,
+} = {}) {
+  return async function runAgentCall(payload, meta = {}) {
+    if (!payload || typeof payload !== 'object') {
+      throw new Error('Malformed agent tool call.');
+    }
+    const toolName =
+      typeof payload.tool === 'string' && payload.tool ? payload.tool : payload.method || '';
+    const accessLevel = payload.access_level;
+    const input = payload.input && typeof payload.input === 'object' ? payload.input : {};
+    const agentName = meta.agentName || 'An agent';
+
+    const staticTool = getToolByName(toolName);
+    if (staticTool) {
+      if (!hasAccessLevel(accessLevel, staticTool.minAccess)) {
+        throw new Error(
+          `Tool "${staticTool.name}" requires "${staticTool.minAccess}" access (this agent has "${accessLevel}").`,
+        );
+      }
+
+      const settings = typeof getSettings === 'function' ? getSettings() : {};
+      if (needsConfirmation(staticTool, settings)) {
+        if (typeof confirmFn !== 'function') {
+          throw cancelledError('Confirmation required to run this action.');
+        }
+        const prompt = buildConfirmationPrompt(staticTool, input, { agentName });
+        const approved = await confirmFn(prompt);
+        if (!approved) {
+          throw cancelledError(`User declined "${staticTool.title || staticTool.name}".`);
+        }
+      }
+
+      const handler = Object.hasOwn(handlers, staticTool.name) ? handlers[staticTool.name] : null;
+      if (typeof handler !== 'function') {
+        throw new Error(`Tool "${staticTool.name}" is not implemented on this desktop.`);
+      }
+      return handler(input, { tool: staticTool, agentName, confirmed: true });
+    }
+
+    const parsedApp = parseAppToolName(toolName);
+    if (parsedApp) {
+      if (!hasAccessLevel(accessLevel, 'use_apps')) {
+        throw new Error(
+          `Tool "${toolName}" requires "use_apps" access (this agent has "${accessLevel}").`,
+        );
+      }
+      if (typeof callAppTool !== 'function') {
+        throw new Error(`App tool "${toolName}" cannot run on this desktop.`);
+      }
+      const method = payload.method || parsedApp.tool;
+      const args = Array.isArray(payload.args) ? payload.args : [];
+      return callAppTool(parsedApp.slug, method, args, {
+        tool: toolName,
+        input,
+        agentName,
+      });
+    }
+
+    throw new Error(`Unknown tool "${toolName}".`);
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/*                     Window badge & desktop-wide indicator                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Update a window title bar's agent badge slot (created by wm.js).
+ * Uses textContent only — never innerHTML.
+ */
+export function setWindowAgentBadge(slotEl, activity = null) {
+  if (!slotEl || typeof document === 'undefined') return;
+  slotEl.replaceChildren();
+  if (!activity || !activity.active) {
+    slotEl.removeAttribute('data-active');
+    return;
+  }
+
+  const label =
+    typeof activity.agentName === 'string' && activity.agentName.trim()
+      ? activity.agentName.trim()
+      : 'Agent';
+
+  const badge = document.createElement('span');
+  badge.className = 'os-win-agent-badge';
+  badge.setAttribute('role', 'status');
+  badge.setAttribute('aria-label', `${label} is driving this window`);
+  badge.title = `${label} is driving this window`;
+
+  const dot = document.createElement('span');
+  dot.className = 'os-agent-dot';
+  dot.setAttribute('aria-hidden', 'true');
+
+  const text = document.createElement('span');
+  text.className = 'os-win-agent-badge-text';
+  text.textContent = label;
+
+  badge.append(dot, text);
+  slotEl.append(badge);
+  slotEl.setAttribute('data-active', 'true');
+}
+
+/**
+ * Mount the desktop-wide agent indicator pill with a Disconnect button.
+ * Stays hidden when no agent is paired so the desktop stays minimalist.
+ */
+export function createAgentIndicator({
+  agent,
+  root = null,
+  onOpenSettings = null,
+} = {}) {
+  if (!agent || typeof document === 'undefined') return null;
+
+  const host = root || document.body;
+  const bar = document.createElement('div');
+  bar.className = 'os-agent-indicator';
+  bar.setAttribute('role', 'region');
+  bar.setAttribute('aria-label', 'Connected AI agent');
+  bar.hidden = true;
+
+  const dot = document.createElement('span');
+  dot.className = 'os-agent-dot';
+  dot.setAttribute('aria-hidden', 'true');
+
+  const statusBtn = document.createElement('button');
+  statusBtn.type = 'button';
+  statusBtn.className = 'os-agent-indicator-status';
+  statusBtn.title = 'Open Settings → Agents';
+  statusBtn.addEventListener('click', () => {
+    if (typeof onOpenSettings === 'function') onOpenSettings('agents');
+  });
+
+  const disconnectBtn = document.createElement('button');
+  disconnectBtn.type = 'button';
+  disconnectBtn.className = 'os-agent-indicator-disconnect';
+  disconnectBtn.textContent = 'Disconnect';
+  disconnectBtn.setAttribute('aria-label', 'Disconnect all paired agents');
+  disconnectBtn.addEventListener('click', async () => {
+    disconnectBtn.disabled = true;
+    try {
+      await agent.revokeAll();
+    } finally {
+      disconnectBtn.disabled = false;
+    }
+  });
+
+  bar.append(dot, statusBtn, disconnectBtn);
+  host.append(bar);
+
+  function render() {
+    const info = agent.getState();
+    const paired = Array.isArray(info.pairedAgents) ? info.pairedAgents : [];
+    if (paired.length === 0) {
+      bar.hidden = true;
+      bar.classList.remove('is-busy');
+      return;
+    }
+    const isBusy = Object.keys(info.activeWindows || {}).length > 0;
+    bar.hidden = false;
+    bar.classList.toggle('is-busy', isBusy);
+
+    if (paired.length === 1) {
+      const name = paired[0].agent_name || 'MCP agent';
+      statusBtn.textContent = isBusy ? `${name} active` : `${name} connected`;
+    } else {
+      statusBtn.textContent = isBusy
+        ? `${paired.length} agents · active`
+        : `${paired.length} agents connected`;
+    }
+  }
+
+  const unsubscribe = typeof agent.subscribe === 'function' ? agent.subscribe(render) : () => {};
+  render();
+
+  return {
+    element: bar,
+    destroy() {
+      unsubscribe();
+      bar.remove();
+    },
+  };
 }

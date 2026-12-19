@@ -130,7 +130,7 @@ export function createApp({
   app.use('/rest', createApiRouter(repo, { builtinSims }));
 
   // Phygineer Web OS MCP endpoint at /mcp (and bridge/pairing routes).
-  app.use(createOsMcpRouter({ hub: osMcpHub, toolProvider: osMcpToolProvider }));
+  app.use(createOsMcpRouter({ hub: osMcpHub, toolProvider: osMcpToolProvider, builtinSims }));
 
   // Live MCP sessions of experiments: /experiments/<slug>/s/<guid>, and the helper at /mcp/sessions.
   app.use(createSessionMcpRouter({ repo, builtinSims, hub: sessionHub, publicDir }));

@@ -10,6 +10,7 @@ import { createAppFileGrants, createFs, resolveAppAccess } from './fs.js';
 export const APP_SANDBOX =
   'allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads';
 export const APP_ALLOW = 'fullscreen; accelerometer; gyroscope';
+const SIM_PROBE_METHOD = '__phygineer_ping';
 
 const HANDLED_MESSAGES = new Set([
   'hello',
@@ -21,6 +22,129 @@ const HANDLED_MESSAGES = new Set([
   'fs.list',
   'fs.delete',
 ]);
+
+/**
+ * Create a caller that invokes simulation methods in one sandboxed iframe via
+ * the existing sim_call / sim_result postMessage protocol (matching public/session-bridge.js).
+ * Strictly verifies event.source === frameWindow and only resolves calls this OS initiated.
+ * App messages can never invoke OS tools through this caller.
+ */
+export function createSimCaller({
+  getFrameWindow,
+  windowTarget = null,
+  timeoutMs = 55_000,
+  probeTimeoutMs = 500,
+  readyTimeoutMs = 60_000,
+  now = () => Date.now(),
+} = {}) {
+  let seq = 0;
+  let readyPromise = null;
+  let disposed = false;
+  const waiting = new Map();
+
+  function rejectAll(message) {
+    for (const [id, entry] of waiting) {
+      waiting.delete(id);
+      clearTimeout(entry.timer);
+      entry.reject(new Error(message));
+    }
+  }
+
+  function handleMessage(event) {
+    if (disposed) return false;
+    const frameWindow = typeof getFrameWindow === 'function' ? getFrameWindow() : null;
+    if (!frameWindow || !event || event.source !== frameWindow) return false;
+    const msg = event.data;
+    if (!msg || typeof msg !== 'object' || Array.isArray(msg) || msg.sim_result == null) {
+      return false;
+    }
+    const entry = waiting.get(msg.sim_result);
+    if (!entry) return false;
+    waiting.delete(msg.sim_result);
+    clearTimeout(entry.timer);
+    if ('error' in msg) entry.reject(new Error(String(msg.error)));
+    else entry.resolve(msg.result);
+    return true;
+  }
+
+  if (windowTarget && typeof windowTarget.addEventListener === 'function') {
+    windowTarget.addEventListener('message', handleMessage);
+  }
+
+  function send(method, args, callTimeoutMs) {
+    if (disposed) {
+      return Promise.reject(new Error('App window is closed.'));
+    }
+    const frameWindow = typeof getFrameWindow === 'function' ? getFrameWindow() : null;
+    if (!frameWindow || typeof frameWindow.postMessage !== 'function') {
+      return Promise.reject(new Error('App window is not available.'));
+    }
+    const id = `os-sim-${++seq}`;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        waiting.delete(id);
+        const err = new Error(`The app did not answer "${method}" in time.`);
+        err.code = 'SIM_TIMEOUT';
+        reject(err);
+      }, callTimeoutMs);
+      waiting.set(id, { resolve, reject, timer });
+      try {
+        frameWindow.postMessage({ sim_call: id, method, args }, '*');
+      } catch (err) {
+        waiting.delete(id);
+        clearTimeout(timer);
+        reject(err);
+      }
+    });
+  }
+
+  function whenReady() {
+    readyPromise ??= (async () => {
+      const deadline = now() + readyTimeoutMs;
+      while (!disposed && now() < deadline) {
+        try {
+          await send(SIM_PROBE_METHOD, [], probeTimeoutMs);
+          return;
+        } catch (err) {
+          if (err?.code !== 'SIM_TIMEOUT') return; // Any reply confirms the listener is up.
+        }
+      }
+      readyPromise = null;
+      throw new Error('The app is still loading or does not support live agent calls.');
+    })();
+    return readyPromise;
+  }
+
+  function resetReady() {
+    readyPromise = null;
+  }
+
+  function dispose() {
+    disposed = true;
+    readyPromise = null;
+    rejectAll('App window was closed.');
+    if (windowTarget && typeof windowTarget.removeEventListener === 'function') {
+      windowTarget.removeEventListener('message', handleMessage);
+    }
+  }
+
+  async function call(method, args = [], opts = {}) {
+    if (typeof method !== 'string' || !method.trim()) {
+      throw new TypeError('callSim() requires a method name');
+    }
+    if (opts.skipProbe !== true) {
+      await whenReady();
+    }
+    return send(method, Array.isArray(args) ? args : [], opts.timeoutMs ?? timeoutMs);
+  }
+
+  return {
+    call,
+    handleMessage,
+    resetReady,
+    dispose,
+  };
+}
 
 export function buildAppUrl(slug) {
   if (!isValidSlug(slug)) {
@@ -286,7 +410,20 @@ export function openAppWindow({
     },
   });
 
+  const simCaller = createSimCaller({
+    getFrameWindow,
+    windowTarget: null,
+  });
+
+  const onFrameLoad = () => {
+    simCaller.resetReady();
+  };
+  if (typeof frame.addEventListener === 'function') {
+    frame.addEventListener('load', onFrameLoad);
+  }
+
   const onMessage = (event) => {
+    if (simCaller.handleMessage(event)) return;
     void messageHandler(event);
   };
 
@@ -317,6 +454,10 @@ export function openAppWindow({
       handle = null;
       fileGrants.clear();
       pendingOpenFiles.length = 0;
+      simCaller.dispose();
+      if (typeof frame.removeEventListener === 'function') {
+        frame.removeEventListener('load', onFrameLoad);
+      }
       if (windowTarget && typeof windowTarget.removeEventListener === 'function') {
         windowTarget.removeEventListener('message', onMessage);
       }
@@ -324,6 +465,7 @@ export function openAppWindow({
     },
   });
 
+  handle.callSim = (method, args, opts) => simCaller.call(method, args, opts);
   handle.grantFile = (filePath, perms) => fileGrants.grant(filePath, perms);
   handle.openFile = (fileRecord, { writable = false } = {}) => {
     if (!fileRecord || typeof fileRecord.path !== 'string') return;

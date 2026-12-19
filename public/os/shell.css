@@ -3359,6 +3359,181 @@ body {
   color: var(--color-text-muted);
 }
 
+.os-settings-badge[data-tone="danger"] {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+/* Window title bar agent badge */
+.os-win-agent-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 10rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.os-win-agent-badge-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.os-agent-dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  flex: none;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+}
+
+.os-win-agent-badge .os-agent-dot,
+.os-agent-indicator.is-busy .os-agent-dot {
+  animation: os-agent-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes os-agent-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.8);
+  }
+}
+
+/* Desktop-wide agent indicator with Disconnect button */
+.os-agent-indicator {
+  position: fixed;
+  top: max(var(--space-3), env(safe-area-inset-top));
+  right: max(var(--space-3), env(safe-area-inset-right));
+  z-index: var(--z-dock);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0.3rem 0.35rem 0.3rem 0.65rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-note);
+  color: var(--color-text);
+  font-size: var(--text-xs);
+  transition: transform var(--duration-fast) var(--ease-fluid);
+}
+
+.os-agent-indicator[hidden] {
+  display: none;
+}
+
+.os-agent-indicator-status {
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  padding: 0.2rem 0.35rem;
+  cursor: pointer;
+}
+
+.os-agent-indicator-status:hover {
+  background: var(--color-surface-hover);
+}
+
+.os-agent-indicator-status:focus-visible,
+.os-agent-indicator-disconnect:focus-visible {
+  outline: 2px solid var(--color-accent-ring);
+  outline-offset: 2px;
+}
+
+.os-agent-indicator-disconnect {
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  font: inherit;
+  font-weight: 600;
+  padding: 0.22rem 0.65rem;
+  cursor: pointer;
+  transition: transform var(--duration-fast) var(--ease-fluid);
+}
+
+.os-agent-indicator-disconnect:hover:not(:disabled) {
+  transform: translate3d(0, -1px, 0);
+}
+
+.os-agent-indicator-disconnect:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Settings -> Agents activity log */
+.os-agent-activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 18rem;
+  overflow-y: auto;
+}
+
+.os-agent-activity-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.os-agent-activity-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.os-agent-activity-tool {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-text);
+  word-break: break-word;
+}
+
+.os-agent-activity-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.7rem;
+  color: var(--color-text-muted);
+}
+
+.os-agent-activity-status {
+  text-transform: uppercase;
+  font-size: 0.65rem;
+  letter-spacing: 0.03em;
+}
+
+.os-agent-activity-detail {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+  word-break: break-word;
+}
+
 @media (max-width: 640px) {
   .os-agent-pair-form {
     grid-template-columns: 1fr;
@@ -3406,7 +3581,11 @@ body {
   .os-theme-option,
   .os-settings-usage-fill,
   .os-settings-switch,
-  .os-settings-switch::before {
+  .os-settings-switch::before,
+  .os-agent-indicator,
+  .os-agent-indicator-disconnect,
+  .os-win-agent-badge .os-agent-dot,
+  .os-agent-indicator.is-busy .os-agent-dot {
     transition: none;
     animation: none;
   }

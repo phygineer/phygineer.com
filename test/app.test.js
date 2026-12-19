@@ -110,16 +110,27 @@ describe('app routes and /rest', () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  it('serves landing, category, experiment, about and support pages with client modules', async () => {
-    for (const route of ['/', '/categories/physics', '/experiments/pendulum', '/about', '/support']) {
-      assert.equal((await fetch(`${baseUrl}${route}`)).status, 200, route);
+  it('serves the Web OS shell at / and /apps/:slug', async () => {
+    for (const route of ['/', '/apps/double-pendulum-chaos', '/apps/no-such-app']) {
+      const res = await fetch(`${baseUrl}${route}`);
+      assert.equal(res.status, 200, route);
+      assert.match(res.headers.get('content-type'), /text\/html/, route);
+      const html = await res.text();
+      assert.match(html, /data-shell="phygineer-webos"/, route);
+      assert.match(html, /aria-label="Dock"/, route);
+      assert.match(html, /Apps/, route);
+      assert.match(html, /Store/, route);
     }
 
-    const homeHtml = await (await fetch(`${baseUrl}/`)).text();
-    assert.match(homeHtml, /id="global-search"/);
-    assert.match(homeHtml, /id="topics-grid"/);
-    assert.match(homeHtml, /id="db-status"/);
-    assert.doesNotMatch(homeHtml, /href="\/admin"/);
+    for (const asset of ['/os/theme.css', '/os/shell.css', '/os/boot.js']) {
+      assert.equal((await fetch(`${baseUrl}${asset}`)).status, 200, asset);
+    }
+  });
+
+  it('still serves legacy category, experiment, about and support pages with client modules', async () => {
+    for (const route of ['/categories/physics', '/experiments/pendulum', '/about', '/support']) {
+      assert.equal((await fetch(`${baseUrl}${route}`)).status, 200, route);
+    }
 
     const aboutHtml = await (await fetch(`${baseUrl}/about`)).text();
     assert.match(aboutHtml, /id="stage-canvas"/);
@@ -164,14 +175,14 @@ describe('app routes and /rest', () => {
     }
   });
 
-  it('serves the site icon at /icon.png and redirects /favicon.ico', async () => {
+  it('serves the site icon at /icon.png and /favicon.ico', async () => {
     const iconRes = await fetch(`${baseUrl}/icon.png`);
     assert.equal(iconRes.status, 200);
     assert.equal(iconRes.headers.get('content-type'), 'image/png');
 
     const favRes = await fetch(`${baseUrl}/favicon.ico`, { redirect: 'manual' });
-    assert.equal(favRes.status, 302);
-    assert.equal(favRes.headers.get('location'), '/icon.png');
+    assert.equal(favRes.status, 200);
+    assert.match(favRes.headers.get('content-type'), /^image\//);
   });
 
   it('reports status, catalog counts and node version at /rest/health (and redirects /health)', async () => {
@@ -244,6 +255,10 @@ describe('app routes and /rest', () => {
     const redirect = await fetch(`${baseUrl}/experiments/pendulum/sim`, { redirect: 'manual' });
     assert.equal(redirect.status, 302);
     assert.equal(redirect.headers.get('location'), '/experiments/pendulum/sim/index.html');
+
+    const trailingSlash = await fetch(`${baseUrl}/experiments/pendulum/sim/`);
+    assert.equal(trailingSlash.status, 200);
+    assert.match(await trailingSlash.text(), /Pendulum/);
 
     const page = await fetch(`${baseUrl}/experiments/pendulum/sim/index.html`);
     assert.equal(page.status, 200);

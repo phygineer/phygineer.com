@@ -46,11 +46,14 @@ export function createApp({
   const sessionJson = express.json({ limit: '24mb' });
   app.use((req, res, next) => (isSessionPath(req.path) ? sessionJson(req, res, next) : next()));
   app.use(express.json());
-  app.use(express.static(publicDir));
+  app.use(express.static(publicDir, { index: false }));
 
-  app.get('/favicon.ico', (_req, res) => {
-    res.redirect(302, '/icon.png');
-  });
+  const sendShell = (_req, res) => {
+    res.sendFile(path.join(publicDir, 'os', 'index.html'));
+  };
+
+  app.get('/', sendShell);
+  app.get('/apps/:slug', sendShell);
 
   app.get('/health', (_req, res) => {
     res.redirect(307, '/rest/health');

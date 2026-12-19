@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en" data-shell="phygineer-webos">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Phygineer</title>
+    <meta name="description" content="Your personal browser desktop with offline tools, games and simulators.">
+    <link rel="icon" href="/favicon.ico" sizes="48x48">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="manifest" href="/os/manifest.webmanifest">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Phygineer">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="theme-color" content="#3b82f6">
+    <link rel="stylesheet" href="/os/theme.css">
+    <link rel="stylesheet" href="/os/shell.css">
+    <link rel="stylesheet" href="/os/personalization.css">
+    <script type="module" src="/os/boot.js"></script>
+  </head>
+  <body>
+    <main class="os-desktop" id="desktop" aria-label="Desktop"></main>
+
+    <nav class="os-dock" aria-label="Dock">
+      <button type="button" class="dock-item" data-dock-action="apps" title="Apps" aria-expanded="false">
+        <svg class="dock-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="4" y="4" width="6.5" height="6.5" rx="1.5"></rect>
+          <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"></rect>
+          <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"></rect>
+          <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"></rect>
+        </svg>
+        <span class="dock-label">Apps</span>
+      </button>
+
+      <button type="button" class="dock-item" data-dock-action="files" title="Files">
+        <svg class="dock-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"></path>
+        </svg>
+        <span class="dock-label">Files</span>
+      </button>
+
+      <button type="button" class="dock-item" data-dock-action="store" title="Store">
+        <svg class="dock-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 9.5 5.5 4.5h13L20 9.5"></path>
+          <path d="M4 9.5a2.67 2.67 0 0 0 5.33 0 2.67 2.67 0 0 0 5.34 0 2.67 2.67 0 0 0 5.33 0"></path>
+          <path d="M5.5 11.75V19a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-7.25"></path>
+          <path d="M10 20v-4.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V20"></path>
+        </svg>
+        <span class="dock-label">Store</span>
+      </button>
+
+      <button type="button" class="dock-item widget-add" title="Add widget" aria-label="Add widget">
+        <svg class="dock-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="3" width="8" height="8" rx="2"/>
+          <rect x="3" y="15" width="8" height="6" rx="2"/>
+          <rect x="15" y="12" width="6" height="9" rx="2"/>
+          <path d="M15 6h6m-3-3v6"/>
+        </svg>
+        <span class="dock-label">Widgets</span>
+      </button>
+
+      <button type="button" class="dock-item" data-dock-action="settings" title="Settings">
+        <svg class="dock-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"></path>
+        </svg>
+        <span class="dock-label">Settings</span>
+      </button>
+    </nav>
+  </body>
+</html>

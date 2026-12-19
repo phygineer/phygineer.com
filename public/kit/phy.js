@@ -9,6 +9,11 @@
  * - window.Phy.fitSquare(el, box): keep el the largest square that fits in box.
  * - window.Phy.store: get(key) → Promise<string|null>, set(key, value). Sandboxed sims have no
  *   storage of their own, so inside the experiment page the page keeps small values for them.
+ * - window.Phy.onPause(fn) / onResume(fn) / isPaused(): optional hooks called when the Web OS
+ *   pauses or resumes an unfocused window. Apps that ignore them keep running.
+ * - window.Phy.fs: read(path), write(path, content, opts), list(path), delete(path).
+ *   Inside the Web OS each app sees only its own folder unless the user opens a file into it.
+ * - window.Phy.onOpenFile(fn): optional hook called when the user opens a file from Files into the app.
  */
 (function () {
   const embedded = window.parent !== window;
@@ -169,12 +174,198 @@
     },
   };
 
+  /* File system ------------------------------------------------------------------------- */
+  const pendingFs = new Map();
+  let fsSeq = 0;
+  const openFileListeners = new Set();
+
+  window.addEventListener('message', (event) => {
+    if (event.source !== window.parent || !event.data || typeof event.data !== 'object') return;
+    if (event.data.phy === 'fs.result') {
+      const pending = pendingFs.get(event.data.id);
+      if (!pending) return;
+      pendingFs.delete(event.data.id);
+      clearTimeout(pending.timer);
+      if (event.data.ok) {
+        pending.resolve(event.data.data);
+      } else {
+        const errInfo = event.data.error || {};
+        const err = new Error(errInfo.message || 'File system error');
+        if (errInfo.code) err.code = errInfo.code;
+        pending.reject(err);
+      }
+      return;
+    }
+    if (event.data.phy === 'file-open' && event.data.file) {
+      for (const fn of openFileListeners) {
+        try {
+          fn(event.data.file);
+        } catch {
+          /* A listener error should not break other hooks or the app itself. */
+        }
+      }
+    }
+  });
+
+  function sendFsRequest(type, payload) {
+    if (!embedded) {
+      return Promise.reject(new Error('File system is only available inside Phygineer Web OS'));
+    }
+    return new Promise((resolve, reject) => {
+      const id = ++fsSeq;
+      const timer = setTimeout(() => {
+        if (pendingFs.delete(id)) {
+          reject(new Error('File system request timed out'));
+        }
+      }, 5000);
+      pendingFs.set(id, { resolve, reject, timer });
+      window.parent.postMessage({ ...payload, phy: type, id }, '*');
+    });
+  }
+
+  const fs = {
+    read(path) {
+      return sendFsRequest('fs.read', { path });
+    },
+    write(path, content, options = {}) {
+      const payload = { path, content };
+      if (options && typeof options === 'object') {
+        if (typeof options.mime === 'string') payload.mime = options.mime;
+        if (typeof options.encoding === 'string') payload.encoding = options.encoding;
+        if (typeof options.overwrite === 'boolean') payload.overwrite = options.overwrite;
+      }
+      return sendFsRequest('fs.write', payload);
+    },
+    list(path = '') {
+      return sendFsRequest('fs.list', { path });
+    },
+    delete(path) {
+      return sendFsRequest('fs.delete', { path });
+    },
+  };
+
+  /* Pause / resume ---------------------------------------------------------------------- */
+  let paused = false;
+  const pauseListeners = new Set();
+  const resumeListeners = new Set();
+
+  function setPaused(next) {
+    const flag = Boolean(next);
+    if (flag === paused) return;
+    paused = flag;
+    document.documentElement.toggleAttribute('data-phy-paused', paused);
+    const list = paused ? pauseListeners : resumeListeners;
+    for (const fn of list) {
+      try {
+        fn();
+      } catch {
+        /* A listener error should not break other hooks or the app itself. */
+      }
+    }
+  }
+
+  window.addEventListener('message', (event) => {
+    if (event.source !== window.parent || !event.data || typeof event.data !== 'object') return;
+    if (event.data.phy === 'pause') setPaused(true);
+    else if (event.data.phy === 'resume') setPaused(false);
+  });
+
+  // The simulator owns the recording blob. Its opaque URL can only be read
+  // inside this frame, so pass bytes to the OS through the normal file bridge.
+  function initVideoExport() {
+    const link = document.querySelector('#clip-download[download]');
+    const note = document.getElementById('clip-note');
+    const record = document.getElementById('tool-record');
+    const menu = document.querySelector('.menu-list #export');
+    const panel = link?.closest('#clip-panel');
+    const details = menu?.closest('details');
+    if (!panel || !note || !record || !details) return;
+
+    const save = document.createElement('button');
+    save.type = 'button';
+    save.className = link.className;
+    save.id = 'clip-export';
+    link.before(save);
+    // Keep the original link as the recorder's source of URL and filename.
+    link.style.display = 'none';
+    const action = document.createElement('button');
+    action.type = 'button';
+    action.setAttribute('role', 'menuitem');
+    action.id = 'export-video';
+    menu.before(action);
+    note.setAttribute('role', 'status');
+
+    let saving = false;
+    let lastUrl = '';
+    let savedPath = '';
+    function sync() {
+      const ready = !link.hidden && !panel.hidden && link.protocol === 'blob:';
+      const recording = record.getAttribute('aria-pressed') === 'true';
+      if (ready && lastUrl !== link.href) {
+        lastUrl = link.href;
+        link.style.display = 'none';
+        savedPath = '';
+        note.textContent = 'Export this recording to your app folder in Web OS Files.';
+      }
+      save.hidden = !ready;
+      save.disabled = action.disabled = saving || (ready && Boolean(savedPath));
+      save.textContent = saving ? 'Saving…' : savedPath ? 'Saved to Files' : 'Export video';
+      action.textContent = ready ? save.textContent : recording ? 'Stop recording' : 'Record video';
+    }
+
+    async function exportClip() {
+      if (saving || save.hidden || savedPath) return;
+      const url = link.href;
+      const name = link.download;
+      saving = true;
+      sync();
+      try {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error('Recording unavailable.');
+        const blob = await response.blob();
+        if (!blob.size) throw new Error('The clip is empty.');
+        const mime = blob.type.split(';')[0];
+        const file = await fs.write(name, await blob.arrayBuffer(), { mime, overwrite: false });
+        if (url === link.href) {
+          savedPath = file.path;
+          note.textContent = 'Saved in Files: ' + savedPath;
+        }
+      } catch (error) {
+        if (url === link.href) {
+          note.textContent = error.code === 'EFBIG'
+            ? 'This clip exceeds the 16 MB Files limit. Record a shorter clip or download it to your computer.'
+            : 'Could not export video: ' + error.message;
+          // Offer an explicit fallback without starting a browser download.
+          link.textContent = 'Download to computer';
+          link.style.display = '';
+        }
+      } finally {
+        saving = false;
+        sync();
+      }
+    }
+    save.addEventListener('click', exportClip);
+    action.addEventListener('click', () => {
+      details.open = false;
+      if (save.hidden) record.click();
+      else void exportClip();
+    });
+    const observer = new MutationObserver(sync);
+    for (const element of [link, record, panel]) {
+      observer.observe(element, { attributeFilter: ['hidden', 'href', 'aria-pressed'] });
+    }
+    sync();
+  }
+
   function init() {
     document.body.classList.add('phy');
     initRanges(document);
     initTabs(document);
     paintFullscreenIcons(false);
-    if (embedded) window.parent.postMessage({ phy: 'hello' }, '*');
+    if (embedded) {
+      initVideoExport();
+      window.parent.postMessage({ phy: 'hello' }, '*');
+    }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
@@ -188,6 +379,23 @@
     isFullscreen: () => fullscreen,
     onFullscreen: (fn) => listeners.add(fn),
     toggleFullscreen,
+    isPaused: () => paused,
+    onPause: (fn) => {
+      if (typeof fn !== 'function') return () => {};
+      pauseListeners.add(fn);
+      return () => pauseListeners.delete(fn);
+    },
+    onResume: (fn) => {
+      if (typeof fn !== 'function') return () => {};
+      resumeListeners.add(fn);
+      return () => resumeListeners.delete(fn);
+    },
     store,
+    fs,
+    onOpenFile: (fn) => {
+      if (typeof fn !== 'function') return () => {};
+      openFileListeners.add(fn);
+      return () => openFileListeners.delete(fn);
+    },
   };
 })();

@@ -1,0 +1,1282 @@
+import { randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import express from 'express';
+import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import {
+  CallToolRequestSchema,
+  ListToolsRequestSchema,
+  isInitializeRequest,
+} from '@modelcontextprotocol/sdk/types.js';
+import { SessionError, toToolContent } from './session-mcp.js';
+import { authorizeToolCall, listToolsForSession } from '../public/os/agent-tools.js';
+import { isValidSlug } from '../public/os/keys.js';
+
+/**
+ * Phygineer Web OS MCP endpoint (/mcp).
+ *
+ * One Streamable HTTP endpoint for AI agents. Each open desktop browser tab holds an SSE stream
+ * open at /mcp/bridge?desktop=<uuid>&tab=<id>; tool calls are pushed down that stream, run by the
+ * desktop, and results are POSTed back to /mcp/bridge.
+ *
+ * Pairing binds one MCP session to one desktop:
+ *   1. An unpaired MCP connection can only call `pair`, which returns a short code and asks the
+ *      user to enter it in Phygineer Web OS.
+ *   2. The user enters the code in Settings → Agents (or the pairing dialog), chooses an access
+ *      level (view, use_apps, full), and approves via POST /mcp/pair/approve.
+ *   3. Revoking via POST /mcp/pair/revoke drops the binding immediately and fails calls in flight.
+ *
+ * Everything is held in memory for a single Node process, just like src/session-mcp.js.
+ */
+
+export const ACCESS_LEVELS = Object.freeze(['view', 'use_apps', 'full']);
+const ACCESS_LEVEL_SET = new Set(ACCESS_LEVELS);
+
+const DESKTOP_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const TAB_RE = /^[A-Za-z0-9-]{8,64}$/;
+const OS_MCP_PATH = /^\/mcp(?:\/(?:bridge(?:\/windows)?|pair\/approve|pair\/revoke))?\/?$/;
+const OS_MCP_BRIDGE_PATH = /^\/mcp\/bridge(?:\/windows|\/resume)?\/?$/;
+
+// Unambiguous uppercase alphanumeric alphabet (no 0/O/1/I).
+export const PAIR_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const PAIR_CODE_LENGTH = 6;
+const PAIR_CODE_RE = new RegExp(`^[${PAIR_CODE_ALPHABET}]{${PAIR_CODE_LENGTH}}$`);
+const MAX_EXPIRED_CODES = 256;
+
+export const isDesktopId = (value) => DESKTOP_ID_RE.test(String(value ?? ''));
+export const isOsMcpPath = (pathname) => OS_MCP_PATH.test(String(pathname ?? ''));
+export const isOsMcpBridgePath = (pathname) => OS_MCP_BRIDGE_PATH.test(String(pathname ?? ''));
+export const isValidAccessLevel = (level) => typeof level === 'string' && ACCESS_LEVEL_SET.has(level);
+
+/**
+ * Strip spaces and hyphens and uppercase a user-entered pairing code.
+ * Returns the 6-character normalized code, or null if malformed.
+ */
+export function normalizePairCode(raw) {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.replace(/[\s-]+/g, '').toUpperCase();
+  return PAIR_CODE_RE.test(cleaned) ? cleaned : null;
+}
+
+/** Format a 6-character pairing code as ABC-DEF for easy reading. */
+export function formatPairCode(code) {
+  const normalized = normalizePairCode(code);
+  if (!normalized) return String(code ?? '');
+  return `${normalized.slice(0, 3)}-${normalized.slice(3)}`;
+}
+
+/** Generate a cryptographically random pairing code (unformatted 6 chars). */
+export function generatePairCode() {
+  let out = '';
+  for (let i = 0; i < PAIR_CODE_LENGTH; i++) {
+    out += PAIR_CODE_ALPHABET[randomInt(PAIR_CODE_ALPHABET.length)];
+  }
+  return out;
+}
+
+function sameSecret(given, expected) {
+  if (!expected) return false;
+  const a = Buffer.from(String(given ?? ''));
+  const b = Buffer.from(String(expected));
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function sanitizeAgentName(value) {
+  if (typeof value !== 'string') return 'MCP agent';
+  const cleaned = value.replace(/\s+/g, ' ').trim().slice(0, 80);
+  return cleaned || 'MCP agent';
+}
+
+function publicAgent(binding) {
+  return {
+    session_id: binding.sessionId,
+    agent_name: binding.agentName,
+    access_level: binding.accessLevel,
+    paired_at: new Date(binding.pairedAt).toISOString(),
+  };
+}
+
+function sanitizeOpenApps(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const slug = item.trim().toLowerCase();
+    if (!isValidSlug(slug) || seen.has(slug)) continue;
+    seen.add(slug);
+    out.push(slug);
+  }
+  out.sort();
+  return out;
+}
+
+function sameSlugList(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function callEvent(id, waiting) {
+  return {
+    id,
+    method: waiting.method,
+    args: waiting.args,
+    tool: waiting.tool,
+    input: waiting.input,
+    session_id: waiting.sessionId,
+    access_level: waiting.accessLevel,
+    ...(waiting.appSlug ? { app_slug: waiting.appSlug } : {}),
+    ...(waiting.confirmation ? { confirmation: waiting.confirmation } : {}),
+  };
+}
+
+const text = (value) => ({
+  content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }],
+});
+const fail = (message) => ({ ...text(message), isError: true });
+
+/**
+ * In-memory registry of open desktops, pending pairing codes, and MCP-session bindings.
+ */
+export function createOsMcpHub({
+  callTimeoutMs = 60_000,
+  maxPending = 4,
+  callsPerMinute = 120,
+  keepAliveMs = 25_000,
+  graceMs = 45_000,
+  claimMs = 60_000,
+  pairCodeTtlMs = 5 * 60_000,
+  maxPairAttemptsPerMinute = 10,
+  now = () => Date.now(),
+} = {}) {
+  const desktops = new Map();
+  const bindings = new Map();
+  const pairCodes = new Map();
+  const sessionCodes = new Map();
+  const expiredCodes = new Map();
+  const sessionHooks = new Map();
+  const windowListeners = new Set();
+  let seq = 0;
+
+  function notifyWindowsChanged(desktopId) {
+    for (const fn of [...windowListeners]) {
+      try {
+        fn(desktopId);
+      } catch {
+        /* Isolate listener errors. */
+      }
+    }
+  }
+
+  function onWindowsChanged(listener) {
+    if (typeof listener !== 'function') {
+      throw new TypeError('onWindowsChanged() expects a function');
+    }
+    windowListeners.add(listener);
+    return () => {
+      windowListeners.delete(listener);
+    };
+  }
+
+  const write = (conn, event, data) => {
+    if (conn && !conn.res.writableEnded) {
+      conn.res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    }
+  };
+
+  function closeConn(conn) {
+    if (!conn) return;
+    clearInterval(conn.keepAlive);
+    if (!conn.res.writableEnded) conn.res.end();
+  }
+
+  function listAgents(desktopId) {
+    const out = [];
+    for (const binding of bindings.values()) {
+      if (binding.desktopId === desktopId) {
+        out.push(publicAgent(binding));
+      }
+    }
+    return out;
+  }
+
+  function pruneExpiredCodes() {
+    const current = now();
+    for (const [code, entry] of pairCodes) {
+      if (entry.expiresAt <= current) {
+        pairCodes.delete(code);
+        if (sessionCodes.get(entry.sessionId) === code) {
+          sessionCodes.delete(entry.sessionId);
+        }
+        expiredCodes.set(code, current);
+      }
+    }
+    for (const [code, expiredAt] of expiredCodes) {
+      if (current - expiredAt > pairCodeTtlMs) {
+        expiredCodes.delete(code);
+      }
+    }
+    while (expiredCodes.size > MAX_EXPIRED_CODES) {
+      const oldest = expiredCodes.keys().next().value;
+      expiredCodes.delete(oldest);
+    }
+  }
+
+  function clearSessionCode(sessionId) {
+    const prev = sessionCodes.get(sessionId);
+    if (prev) {
+      sessionCodes.delete(sessionId);
+      pairCodes.delete(prev);
+    }
+  }
+
+  function rejectPendingForSession(desktop, sessionId, err) {
+    if (!desktop) return;
+    for (const [id, waiting] of desktop.pending) {
+      if (waiting.sessionId === sessionId) {
+        desktop.pending.delete(id);
+        clearTimeout(waiting.timer);
+        waiting.reject(err);
+      }
+    }
+  }
+
+  function dropBindingsForDesktop(desktopId, reason) {
+    for (const [sessionId, binding] of bindings) {
+      if (binding.desktopId !== desktopId) continue;
+      bindings.delete(sessionId);
+      const hooks = sessionHooks.get(sessionId);
+      hooks?.onRevoked?.(reason);
+    }
+  }
+
+  function removeDesktop(desktop, reason, { dropBindings = false } = {}) {
+    clearTimeout(desktop.graceTimer);
+    clearTimeout(desktop.claimTimer);
+    closeConn(desktop.conn);
+    desktop.conn = null;
+    for (const [, waiting] of desktop.pending) {
+      clearTimeout(waiting.timer);
+      waiting.reject(new SessionError('offline', reason));
+    }
+    desktop.pending.clear();
+    if (desktops.get(desktop.desktopId) === desktop) {
+      desktops.delete(desktop.desktopId);
+    }
+    if (dropBindings) {
+      dropBindingsForDesktop(desktop.desktopId, reason);
+    }
+  }
+
+  // A connection that has not yet proved it is the desktop the agents paired
+  // with (see claim) can do nothing on their behalf.
+  function verifyDesktop(desktopId, token, { allowUnclaimed = false } = {}) {
+    const desktop = desktops.get(desktopId);
+    if (!desktop || !sameSecret(token, desktop.token)) {
+      return null;
+    }
+    if (!desktop.claimed && !allowUnclaimed) return null;
+    return desktop;
+  }
+
+  function registerSession(sessionId, hooks = {}) {
+    sessionHooks.set(sessionId, hooks);
+  }
+
+  function unregisterSession(sessionId, reason = 'Agent disconnected.') {
+    clearSessionCode(sessionId);
+    sessionHooks.delete(sessionId);
+    const binding = bindings.get(sessionId);
+    if (!binding) return;
+    bindings.delete(sessionId);
+    const desktop = desktops.get(binding.desktopId);
+    if (desktop) {
+      rejectPendingForSession(desktop, sessionId, new SessionError('revoked', reason));
+      write(desktop.conn, 'revoked', { session_id: sessionId, reason });
+    }
+  }
+
+  function expireClaim(desktop) {
+    desktop.claimed = true;
+    desktop.previousToken = null;
+    desktop.claimTimer = null;
+    const reason = 'The desktop reconnected without proving it was the same one; pair again.';
+    for (const [, waiting] of desktop.pending) {
+      clearTimeout(waiting.timer);
+      waiting.reject(new SessionError('revoked', reason));
+    }
+    desktop.pending.clear();
+    dropBindingsForDesktop(desktop.desktopId, reason);
+  }
+
+  /**
+   * Let a new connection take over the agents paired with this desktop by
+   * proving it holds the previous connection's token. A wrong token drops them.
+   */
+  function claim(desktopId, token, previousToken) {
+    const desktop = verifyDesktop(desktopId, token, { allowUnclaimed: true });
+    if (!desktop) {
+      return { ok: false, status: 403, error: 'forbidden', message: 'Not the desktop that holds this connection.' };
+    }
+    if (desktop.claimed) {
+      return { ok: true, status: 200, pairedAgents: listAgents(desktopId) };
+    }
+    if (!desktop.previousToken || !sameSecret(previousToken, desktop.previousToken)) {
+      clearTimeout(desktop.claimTimer);
+      expireClaim(desktop);
+      return {
+        ok: false,
+        status: 403,
+        error: 'not_resumed',
+        message: 'Could not confirm this is the same desktop. Paired agents were disconnected.',
+      };
+    }
+    clearTimeout(desktop.claimTimer);
+    desktop.claimTimer = null;
+    desktop.claimed = true;
+    desktop.previousToken = null;
+    for (const [id, waiting] of desktop.pending) {
+      write(desktop.conn, 'call', callEvent(id, waiting));
+    }
+    if (desktop.openApps.length > 0) notifyWindowsChanged(desktopId);
+    return { ok: true, status: 200, pairedAgents: listAgents(desktopId) };
+  }
+
+  /**
+   * Register an SSE response as the bridge stream for one desktop id.
+   */
+  function attach(desktopId, res, { tab = null, openApps = null } = {}) {
+    let desktop = desktops.get(desktopId);
+    // Anyone can open a stream for a desktop id. When agents are paired with it,
+    // the new stream only takes them over after proving it holds the previous
+    // connection's secret token (claim); otherwise the pairings are dropped.
+    const previousToken = desktop?.token ?? null;
+    const previousApps = desktop?.openApps ?? [];
+    const hadBindings = listAgents(desktopId).length > 0;
+    if (hadBindings) openApps = null;
+    const sameTab = Boolean(desktop && tab && desktop.tab === tab);
+    const hadOpenApps = Boolean(desktop && desktop.openApps?.length > 0);
+    if (desktop && !sameTab) {
+      write(desktop.conn, 'replaced', { reason: 'This desktop was opened in another tab.' });
+      removeDesktop(desktop, 'The desktop was reopened in another tab; call the tool again.', {
+        dropBindings: false,
+      });
+      desktop = null;
+    }
+    if (!desktop) {
+      desktop = {
+        desktopId,
+        tab,
+        token: null,
+        openApps: Array.isArray(openApps) ? sanitizeOpenApps(openApps) : previousApps,
+        claimed: true,
+        previousToken: null,
+        claimTimer: null,
+        pending: new Map(),
+        recent: [],
+        pairAttempts: [],
+        lastCallAt: null,
+        connectedAt: null,
+        conn: null,
+        graceTimer: null,
+      };
+      desktops.set(desktopId, desktop);
+      if (!hadBindings && (hadOpenApps || desktop.openApps.length > 0)) {
+        notifyWindowsChanged(desktopId);
+      }
+    } else {
+      clearTimeout(desktop.graceTimer);
+      desktop.graceTimer = null;
+      closeConn(desktop.conn);
+      if (Array.isArray(openApps)) {
+        const nextApps = sanitizeOpenApps(openApps);
+        if (!sameSlugList(desktop.openApps, nextApps)) {
+          desktop.openApps = nextApps;
+          notifyWindowsChanged(desktopId);
+        }
+      }
+    }
+
+    const conn = {
+      res,
+      keepAlive: setInterval(() => {
+        if (!res.writableEnded) res.write(': keep-alive\n\n');
+      }, keepAliveMs),
+    };
+    conn.keepAlive.unref?.();
+    desktop.conn = conn;
+    desktop.token = randomBytes(24).toString('base64url');
+    desktop.connectedAt = now();
+    clearTimeout(desktop.claimTimer);
+    desktop.claimTimer = null;
+    desktop.claimed = !hadBindings;
+    desktop.previousToken = hadBindings ? previousToken : null;
+    if (!desktop.claimed) {
+      desktop.claimTimer = setTimeout(() => {
+        if (desktop.claimed || desktops.get(desktopId) !== desktop) return;
+        expireClaim(desktop);
+      }, claimMs);
+      desktop.claimTimer.unref?.();
+    }
+
+    write(conn, 'hello', {
+      token: desktop.token,
+      desktop_id: desktopId,
+      paired_agents: desktop.claimed ? listAgents(desktopId) : [],
+      resume_required: !desktop.claimed,
+    });
+    if (desktop.claimed) {
+      for (const [id, waiting] of desktop.pending) {
+        write(conn, 'call', callEvent(id, waiting));
+      }
+    }
+
+    return {
+      token: desktop.token,
+      detach() {
+        if (desktop.conn !== conn) return;
+        clearInterval(conn.keepAlive);
+        desktop.conn = null;
+        if (!desktop.tab) {
+          removeDesktop(desktop, 'The desktop was closed.', { dropBindings: true });
+          return;
+        }
+        desktop.graceTimer = setTimeout(() => {
+          removeDesktop(desktop, 'The desktop was closed.', { dropBindings: true });
+        }, graceMs);
+        desktop.graceTimer.unref?.();
+      },
+    };
+  }
+
+  /**
+   * Generate a short single-use pairing code for an unpaired MCP session.
+   * Never includes the code in the pair_request event pushed to desktops.
+   */
+  function requestPairing(sessionId, { agentName } = {}) {
+    pruneExpiredCodes();
+    if (bindings.has(sessionId)) {
+      return {
+        ok: false,
+        error: 'already_paired',
+        message: 'This agent is already paired with a desktop. Ask the user to revoke access first to pair again.',
+      };
+    }
+
+    clearSessionCode(sessionId);
+    let code = generatePairCode();
+    while (pairCodes.has(code)) {
+      code = generatePairCode();
+    }
+
+    const createdAt = now();
+    const expiresAt = createdAt + pairCodeTtlMs;
+    const cleanName = sanitizeAgentName(agentName);
+    pairCodes.set(code, {
+      code,
+      sessionId,
+      agentName: cleanName,
+      createdAt,
+      expiresAt,
+    });
+    sessionCodes.set(sessionId, code);
+    expiredCodes.delete(code);
+
+    const payload = {
+      agent_name: cleanName,
+      expires_at: new Date(expiresAt).toISOString(),
+    };
+    for (const desktop of desktops.values()) {
+      write(desktop.conn, 'pair_request', payload);
+    }
+
+    return {
+      ok: true,
+      code: formatPairCode(code),
+      raw_code: code,
+      expires_at: payload.expires_at,
+      expires_in_seconds: Math.max(1, Math.round(pairCodeTtlMs / 1000)),
+    };
+  }
+
+  /**
+   * Approve a pairing code from an authenticated desktop connection.
+   */
+  function approvePairing(desktopId, token, { code, accessLevel } = {}) {
+    const desktop = verifyDesktop(desktopId, token);
+    if (!desktop) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'forbidden',
+        message: 'Not the desktop that holds this connection.',
+      };
+    }
+
+    pruneExpiredCodes();
+
+    if (!isValidAccessLevel(accessLevel)) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'invalid_access_level',
+        message: `Access level must be one of: ${ACCESS_LEVELS.join(', ')}.`,
+      };
+    }
+
+    const current = now();
+    desktop.pairAttempts = desktop.pairAttempts.filter((t) => current - t < 60_000);
+    if (desktop.pairAttempts.length >= maxPairAttemptsPerMinute) {
+      return {
+        ok: false,
+        status: 429,
+        error: 'rate_limited',
+        message: 'Too many pairing attempts. Wait a minute and try again.',
+      };
+    }
+
+    const normalized = normalizePairCode(code);
+    if (!normalized) {
+      desktop.pairAttempts.push(current);
+      return {
+        ok: false,
+        status: 400,
+        error: 'invalid_code',
+        message: 'Invalid pairing code.',
+      };
+    }
+
+    const entry = pairCodes.get(normalized);
+    if (!entry) {
+      if (expiredCodes.has(normalized)) {
+        return {
+          ok: false,
+          status: 410,
+          error: 'expired_code',
+          message: 'Pairing code expired. Ask the agent to request a new code.',
+        };
+      }
+      desktop.pairAttempts.push(current);
+      return {
+        ok: false,
+        status: 400,
+        error: 'invalid_code',
+        message: 'Invalid pairing code.',
+      };
+    }
+
+    if (entry.expiresAt <= current) {
+      pairCodes.delete(normalized);
+      if (sessionCodes.get(entry.sessionId) === normalized) {
+        sessionCodes.delete(entry.sessionId);
+      }
+      expiredCodes.set(normalized, current);
+      return {
+        ok: false,
+        status: 410,
+        error: 'expired_code',
+        message: 'Pairing code expired. Ask the agent to request a new code.',
+      };
+    }
+
+    if (sessionHooks.size > 0 && !sessionHooks.has(entry.sessionId)) {
+      pairCodes.delete(normalized);
+      sessionCodes.delete(entry.sessionId);
+      return {
+        ok: false,
+        status: 410,
+        error: 'session_closed',
+        message: 'The agent disconnected before pairing completed. Ask it to connect again.',
+      };
+    }
+
+    pairCodes.delete(normalized);
+    sessionCodes.delete(entry.sessionId);
+
+    const binding = {
+      sessionId: entry.sessionId,
+      desktopId,
+      agentName: entry.agentName,
+      accessLevel,
+      pairedAt: current,
+    };
+    bindings.set(entry.sessionId, binding);
+
+    const agent = publicAgent(binding);
+    write(desktop.conn, 'paired', agent);
+    sessionHooks.get(entry.sessionId)?.onPaired?.(agent);
+
+    return { ok: true, status: 200, agent };
+  }
+
+  /**
+   * Revoke one paired agent (by sessionId) or all agents bound to this desktop.
+   * Immediately rejects all in-flight calls belonging to revoked session(s).
+   */
+  function revoke(desktopId, token, sessionId = null) {
+    const desktop = verifyDesktop(desktopId, token);
+    if (!desktop) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'forbidden',
+        message: 'Not the desktop that holds this connection.',
+      };
+    }
+
+    const targets = [];
+    for (const binding of bindings.values()) {
+      if (binding.desktopId !== desktopId) continue;
+      if (sessionId && binding.sessionId !== sessionId) continue;
+      targets.push(binding);
+    }
+
+    if (sessionId && targets.length === 0) {
+      return {
+        ok: false,
+        status: 404,
+        error: 'not_found',
+        message: 'No paired agent with that id on this desktop.',
+      };
+    }
+
+    const reason = 'Agent access was revoked by the user.';
+    for (const binding of targets) {
+      bindings.delete(binding.sessionId);
+      rejectPendingForSession(desktop, binding.sessionId, new SessionError('revoked', reason));
+      write(desktop.conn, 'revoked', { session_id: binding.sessionId, reason });
+      sessionHooks.get(binding.sessionId)?.onRevoked?.(reason);
+    }
+
+    return { ok: true, status: 200, revoked: targets.length };
+  }
+
+  /**
+   * Dispatch a tool call from a paired MCP session ONLY to its own paired desktop.
+   */
+  function call(sessionId, method, args, meta = {}) {
+    const binding = bindings.get(sessionId);
+    if (!binding) {
+      return Promise.reject(
+        new SessionError('unpaired', 'This agent is not paired with a desktop. Call pair first.'),
+      );
+    }
+    const desktop = desktops.get(binding.desktopId);
+    if (!desktop) {
+      return Promise.reject(new SessionError('offline', 'The paired desktop is not open.'));
+    }
+    if (!desktop.claimed) {
+      return Promise.reject(
+        new SessionError('offline', 'The paired desktop is reconnecting; call the tool again shortly.'),
+      );
+    }
+
+    const current = now();
+    desktop.recent = desktop.recent.filter((t) => current - t < 60_000);
+    if (desktop.recent.length >= callsPerMinute) {
+      return Promise.reject(
+        new SessionError('rate', `Too many calls: at most ${callsPerMinute} a minute per desktop.`),
+      );
+    }
+    if (desktop.pending.size >= maxPending) {
+      return Promise.reject(
+        new SessionError('busy', `At most ${maxPending} calls can run at once on a desktop.`),
+      );
+    }
+    desktop.recent.push(current);
+    desktop.lastCallAt = current;
+
+    const id = `os${++seq}`;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        desktop.pending.delete(id);
+        const away = desktop.conn
+          ? ''
+          : ' The desktop is in the background or offline; it must be open to answer.';
+        reject(
+          new SessionError(
+            'timeout',
+            `The desktop did not answer within ${Math.round(callTimeoutMs / 1000)} s.${away}`,
+          ),
+        );
+      }, callTimeoutMs);
+      const waiting = {
+        resolve,
+        reject,
+        timer,
+        method,
+        args,
+        tool: meta.tool,
+        input: meta.input,
+        appSlug: meta.appSlug || null,
+        confirmation: meta.confirmation || null,
+        sessionId,
+        accessLevel: binding.accessLevel,
+      };
+      desktop.pending.set(id, waiting);
+      write(desktop.conn, 'call', callEvent(id, waiting));
+    });
+  }
+
+  /** Deliver a desktop's reply to a pending call. */
+  function settle(desktopId, token, id, reply) {
+    const desktop = verifyDesktop(desktopId, token);
+    if (!desktop) return 'forbidden';
+    const waiting = desktop.pending.get(String(id));
+    if (!waiting) return 'unknown';
+    desktop.pending.delete(String(id));
+    clearTimeout(waiting.timer);
+    if (reply?.error != null) waiting.reject(new SessionError('os', String(reply.error)));
+    else waiting.resolve(reply?.result ?? null);
+    return 'ok';
+  }
+
+  function getBinding(sessionId) {
+    const binding = bindings.get(sessionId);
+    return binding ? { ...binding } : null;
+  }
+
+  function statusForSession(sessionId) {
+    const binding = bindings.get(sessionId);
+    if (!binding) return { paired: false };
+    const desktop = desktops.get(binding.desktopId);
+    let callsRunning = 0;
+    if (desktop) {
+      for (const waiting of desktop.pending.values()) {
+        if (waiting.sessionId === sessionId) callsRunning += 1;
+      }
+    }
+    return {
+      paired: true,
+      access_level: binding.accessLevel,
+      paired_at: new Date(binding.pairedAt).toISOString(),
+      desktop_online: Boolean(desktop?.conn && desktop.claimed),
+      ...(desktop && !desktop.conn ? { waiting_for_desktop: true } : {}),
+      calls_running: callsRunning,
+    };
+  }
+
+  function setOpenApps(desktopId, token, slugs) {
+    const desktop = verifyDesktop(desktopId, token);
+    if (!desktop) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'forbidden',
+        message: 'Not the desktop that holds this connection.',
+      };
+    }
+    const next = sanitizeOpenApps(slugs);
+    const changed = !sameSlugList(desktop.openApps, next);
+    desktop.openApps = next;
+    if (changed) {
+      notifyWindowsChanged(desktopId);
+    }
+    return { ok: true, status: 200, changed, openApps: [...next] };
+  }
+
+  function getOpenApps(desktopId) {
+    const desktop = desktops.get(desktopId);
+    return desktop ? [...desktop.openApps] : [];
+  }
+
+  function closeAll() {
+    for (const desktop of [...desktops.values()]) {
+      removeDesktop(desktop, 'Server shutting down.', { dropBindings: true });
+    }
+    pairCodes.clear();
+    sessionCodes.clear();
+    expiredCodes.clear();
+    sessionHooks.clear();
+    windowListeners.clear();
+  }
+
+  return {
+    attach,
+    claim,
+    registerSession,
+    unregisterSession,
+    requestPairing,
+    approvePairing,
+    revoke,
+    setOpenApps,
+    getOpenApps,
+    onWindowsChanged,
+    call,
+    settle,
+    getBinding,
+    listAgents,
+    statusForSession,
+    closeAll,
+    get desktopCount() {
+      return desktops.size;
+    },
+    get bindingCount() {
+      return bindings.size;
+    },
+    get pendingCodeCount() {
+      pruneExpiredCodes();
+      return pairCodes.size;
+    },
+  };
+}
+
+const PAIR_TOOL = {
+  name: 'pair',
+  title: 'Pair with a desktop',
+  description:
+    'Request a short pairing code to connect this agent to an open Phygineer Web OS desktop. ' +
+    'Show the code to the user and ask them to enter it in Settings → Agents (or the pairing dialog) and pick an access level.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      agent_name: {
+        type: 'string',
+        description: 'Optional display name for this agent shown to the user during pairing.',
+      },
+    },
+  },
+  annotations: { readOnlyHint: false, openWorldHint: false },
+};
+
+const STATUS_TOOL = {
+  name: 'status',
+  title: 'Pairing status',
+  description: 'Check whether this agent is paired with a Phygineer Web OS desktop and its access level.',
+  inputSchema: { type: 'object', properties: {} },
+  annotations: { readOnlyHint: true, openWorldHint: false },
+};
+
+/**
+ * Mount the /mcp Streamable HTTP endpoint, the /mcp/bridge SSE/POST bridge,
+ * /mcp/bridge/windows open-app updates, and /mcp/pair/{approve,revoke}.
+ *
+ * When `toolProvider` is omitted, the router serves the full OS tool table from
+ * public/os/agent-tools.js filtered by each session's access level, plus dynamic
+ * `apps.<slug>.<tool>` tools for every open app with an enabled mcp.json manifest.
+ */
+export function createOsMcpRouter({
+  hub = createOsMcpHub(),
+  toolProvider = null,
+  builtinSims = null,
+} = {}) {
+  const router = express.Router();
+  const mcpSessions = new Map();
+
+  function resolveOpenApps(desktopId) {
+    if (!builtinSims || typeof builtinSims.mcp !== 'function' || typeof hub.getOpenApps !== 'function') {
+      return [];
+    }
+    const slugs = hub.getOpenApps(desktopId);
+    const openApps = [];
+    for (const slug of slugs) {
+      const manifest = builtinSims.mcp(slug);
+      if (manifest?.enabled) {
+        openApps.push({ slug, title: slug, manifest });
+      }
+    }
+    return openApps;
+  }
+
+  function buildToolsForSession(sessionId) {
+    const binding = hub.getBinding(sessionId);
+    if (!binding) {
+      return [PAIR_TOOL];
+    }
+    if (typeof toolProvider === 'function') {
+      const extra = toolProvider({ sessionId, binding }) || [];
+      const normalizedExtra = extra
+        .filter((t) => t && t.name && t.name !== PAIR_TOOL.name && t.name !== STATUS_TOOL.name)
+        .map((t) => ({
+          name: t.name,
+          ...(t.title ? { title: t.title } : {}),
+          description: t.description || '',
+          inputSchema: t.inputSchema || { type: 'object', properties: {} },
+          ...(t.annotations ? { annotations: t.annotations } : {}),
+          method: t.method || t.name,
+          args: t.args,
+        }));
+      return [STATUS_TOOL, ...normalizedExtra];
+    }
+
+    const openApps = resolveOpenApps(binding.desktopId);
+    const allowed = listToolsForSession({ accessLevel: binding.accessLevel, openApps }).map((t) => ({
+      name: t.name,
+      ...(t.title ? { title: t.title } : {}),
+      description: t.description || '',
+      inputSchema: t.inputSchema || { type: 'object', properties: {} },
+      annotations: {
+        readOnlyHint: Boolean(t.readOnly),
+        destructiveHint: Boolean(t.confirmation),
+        openWorldHint: false,
+      },
+      method: t.method || t.name,
+      args: t.args,
+      appSlug: t.appSlug || null,
+      confirmation: t.confirmation || null,
+    }));
+    return [STATUS_TOOL, ...allowed];
+  }
+
+  if (typeof hub.onWindowsChanged === 'function') {
+    hub.onWindowsChanged((desktopId) => {
+      for (const [sessionId, entry] of mcpSessions) {
+        const binding = hub.getBinding(sessionId);
+        if (binding && binding.desktopId === desktopId) {
+          notifyToolsChanged(entry.server);
+        }
+      }
+    });
+  }
+
+  function createSessionServer(getSessionId) {
+    const server = new Server(
+      { name: 'phygineer-os', title: 'Phygineer Web OS', version: '1.0.0' },
+      {
+        capabilities: { tools: { listChanged: true } },
+        instructions:
+          'This MCP server controls an open Phygineer Web OS desktop. ' +
+          'Before calling desktop tools, call `pair` to get a short code and ask the user to enter it in Phygineer Web OS ' +
+          '(Settings → Agents or the pairing dialog) and choose an access level.',
+      },
+    );
+
+    server.setRequestHandler(ListToolsRequestSchema, () => {
+      const sessionId = getSessionId();
+      // Remove internal dispatch fields from ListTools output.
+      const tools = buildToolsForSession(sessionId).map(
+        ({ method: _m, args: _a, appSlug: _s, confirmation: _c, ...toolDef }) => toolDef,
+      );
+      return { tools };
+    });
+
+    server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+      const sessionId = getSessionId();
+      const input = params.arguments && typeof params.arguments === 'object' ? params.arguments : {};
+
+      if (params.name === PAIR_TOOL.name) {
+        const result = hub.requestPairing(sessionId, { agentName: input.agent_name });
+        if (!result.ok) {
+          return fail(result.message);
+        }
+        return text({
+          code: result.code,
+          expires_at: result.expires_at,
+          expires_in_seconds: result.expires_in_seconds,
+          message:
+            `Ask the user to enter code ${result.code} in Phygineer Web OS (Settings → Agents or the pairing dialog), ` +
+            'pick an access level (View only, Use apps, or Full control), and approve pairing.',
+        });
+      }
+
+      const binding = hub.getBinding(sessionId);
+      if (!binding) {
+        return fail('Not paired with any desktop. Call `pair` first and ask the user to enter the code in Phygineer Web OS.');
+      }
+
+      if (params.name === STATUS_TOOL.name) {
+        return text(hub.statusForSession(sessionId));
+      }
+
+      let tool = null;
+      if (typeof toolProvider === 'function') {
+        const tools = buildToolsForSession(sessionId);
+        tool = tools.find((t) => t.name === params.name);
+        if (!tool) {
+          return fail(`Unknown tool "${params.name}".`);
+        }
+      } else {
+        const auth = authorizeToolCall({
+          toolName: params.name,
+          accessLevel: binding.accessLevel,
+          openApps: resolveOpenApps(binding.desktopId),
+        });
+        if (!auth.ok) {
+          return fail(auth.error);
+        }
+        tool = auth.tool;
+      }
+
+      try {
+        const callArgs = Array.isArray(tool.args)
+          ? tool.args.map((name) => (name === '$' ? input : input[name]))
+          : [input];
+        const result = await hub.call(sessionId, tool.method || tool.name, callArgs, {
+          tool: tool.name,
+          input,
+          appSlug: tool.appSlug || null,
+          confirmation: tool.confirmation || null,
+        });
+        return { content: toToolContent(result) };
+      } catch (err) {
+        return fail(err?.message || 'Tool call failed.');
+      }
+    });
+
+    return server;
+  }
+
+  function notifyToolsChanged(server) {
+    try {
+      const p = server.sendToolListChanged();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {
+      /* Client may not have an open GET SSE stream. */
+    }
+  }
+
+  // Streamable HTTP endpoint: POST /mcp
+  router.post('/mcp', async (req, res) => {
+    const headerSessionId = req.headers['mcp-session-id'];
+    const existingId = typeof headerSessionId === 'string' && headerSessionId ? headerSessionId : null;
+
+    try {
+      if (existingId) {
+        const entry = mcpSessions.get(existingId);
+        if (!entry) {
+          return res.status(404).json({
+            jsonrpc: '2.0',
+            error: { code: -32001, message: 'Session not found' },
+            id: req.body?.id ?? null,
+          });
+        }
+        await entry.transport.handleRequest(req, res, req.body);
+        return undefined;
+      }
+
+      if (!isInitializeRequest(req.body)) {
+        return res.status(400).json({
+          jsonrpc: '2.0',
+          error: { code: -32000, message: 'Bad Request: No valid session ID provided' },
+          id: req.body?.id ?? null,
+        });
+      }
+
+      let sessionId = null;
+      const server = createSessionServer(() => sessionId);
+      const transport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: () => randomUUID(),
+        enableJsonResponse: true,
+        onsessioninitialized: (sid) => {
+          sessionId = sid;
+          mcpSessions.set(sid, { transport, server, sessionId: sid });
+          hub.registerSession(sid, {
+            onPaired: () => notifyToolsChanged(server),
+            onRevoked: () => notifyToolsChanged(server),
+          });
+        },
+        onsessionclosed: (sid) => {
+          mcpSessions.delete(sid);
+          hub.unregisterSession(sid, 'Agent session closed.');
+        },
+      });
+
+      transport.onclose = () => {
+        if (sessionId && mcpSessions.has(sessionId)) {
+          mcpSessions.delete(sessionId);
+          hub.unregisterSession(sessionId, 'Agent disconnected.');
+        }
+      };
+
+      await server.connect(transport);
+      await transport.handleRequest(req, res, req.body);
+      return undefined;
+    } catch (err) {
+      console.error('OS MCP request failed', err);
+      if (!res.headersSent) {
+        return res.status(500).json({
+          jsonrpc: '2.0',
+          error: { code: -32603, message: 'Internal error' },
+          id: null,
+        });
+      }
+      return undefined;
+    }
+  });
+
+  // Streamable HTTP SSE stream for server notifications: GET /mcp
+  router.get('/mcp', async (req, res) => {
+    const headerSessionId = req.headers['mcp-session-id'];
+    const sessionId = typeof headerSessionId === 'string' && headerSessionId ? headerSessionId : null;
+    if (!sessionId) {
+      return res.status(400).json({
+        jsonrpc: '2.0',
+        error: { code: -32000, message: 'Bad Request: Missing mcp-session-id header' },
+        id: null,
+      });
+    }
+    const entry = mcpSessions.get(sessionId);
+    if (!entry) {
+      return res.status(404).json({
+        jsonrpc: '2.0',
+        error: { code: -32001, message: 'Session not found' },
+        id: null,
+      });
+    }
+    try {
+      await entry.transport.handleRequest(req, res);
+      return undefined;
+    } catch (err) {
+      console.error('OS MCP GET failed', err);
+      if (!res.headersSent) {
+        return res.status(500).json({ error: 'Internal error' });
+      }
+      return undefined;
+    }
+  });
+
+  // Close a Streamable HTTP session: DELETE /mcp
+  router.delete('/mcp', async (req, res) => {
+    const headerSessionId = req.headers['mcp-session-id'];
+    const sessionId = typeof headerSessionId === 'string' && headerSessionId ? headerSessionId : null;
+    if (!sessionId) {
+      return res.status(400).json({
+        jsonrpc: '2.0',
+        error: { code: -32000, message: 'Bad Request: Missing mcp-session-id header' },
+        id: null,
+      });
+    }
+    const entry = mcpSessions.get(sessionId);
+    if (!entry) {
+      return res.status(404).json({
+        jsonrpc: '2.0',
+        error: { code: -32001, message: 'Session not found' },
+        id: null,
+      });
+    }
+    try {
+      await entry.transport.handleRequest(req, res);
+      return undefined;
+    } catch (err) {
+      console.error('OS MCP DELETE failed', err);
+      if (!res.headersSent) {
+        return res.status(500).json({ error: 'Internal error' });
+      }
+      return undefined;
+    }
+  });
+
+  // Desktop bridge SSE stream: GET /mcp/bridge?desktop=<uuid>&tab=<id>&open_apps=<slugs>
+  router.get('/mcp/bridge', (req, res) => {
+    const rawDesktop = String(req.query.desktop ?? '');
+    if (!isDesktopId(rawDesktop)) {
+      return res.status(400).json({ error: 'Invalid desktop id' });
+    }
+    const desktopId = rawDesktop.toLowerCase();
+    const rawTab = String(req.query.tab ?? '');
+    const tab = TAB_RE.test(rawTab) ? rawTab : null;
+    const rawOpenApps = req.query.open_apps;
+    const openApps =
+      typeof rawOpenApps === 'string'
+        ? rawOpenApps
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : null;
+
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    res.flushHeaders?.();
+    res.write('retry: 2000\n\n');
+
+    const handle = hub.attach(desktopId, res, { tab, openApps });
+    req.on('close', () => handle.detach());
+    return undefined;
+  });
+
+  // Desktop updates open app slugs (drives dynamic apps.<slug>.<tool> & tools/list_changed).
+  router.post('/mcp/bridge/windows', (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const rawDesktop = String(body.desktop ?? '');
+    if (!isDesktopId(rawDesktop)) {
+      return res.status(400).json({ error: 'Invalid desktop id' });
+    }
+    if (!Array.isArray(body.open_apps)) {
+      return res.status(400).json({ error: 'open_apps must be an array of app slugs' });
+    }
+    const result = hub.setOpenApps(rawDesktop.toLowerCase(), body.token, body.open_apps);
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.message, code: result.error });
+    }
+    return res.status(200).json({
+      ok: true,
+      changed: result.changed,
+      open_apps: result.openApps,
+    });
+  });
+
+  // A reconnected desktop proves it is the same one: POST /mcp/bridge/resume
+  // with the previous connection's token in the body (never in a URL).
+  router.post('/mcp/bridge/resume', (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const rawDesktop = String(body.desktop ?? '');
+    if (!isDesktopId(rawDesktop)) {
+      return res.status(400).json({ error: 'Invalid desktop id' });
+    }
+    const result = hub.claim(rawDesktop.toLowerCase(), body.token, body.previous_token);
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.message, code: result.error });
+    }
+    return res.status(200).json({ ok: true, paired_agents: result.pairedAgents });
+  });
+
+  // Desktop bridge reply: POST /mcp/bridge
+  router.post('/mcp/bridge', (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const rawDesktop = String(body.desktop ?? '');
+    if (!isDesktopId(rawDesktop) || body.id == null) {
+      return res.status(400).json({ error: 'Bad request' });
+    }
+    const outcome = hub.settle(rawDesktop.toLowerCase(), body.token, body.id, body);
+    if (outcome === 'forbidden') {
+      return res.status(403).json({ error: 'Not the desktop that holds this connection' });
+    }
+    if (outcome === 'unknown') {
+      return res.status(404).json({ error: 'No such call (it may have timed out)' });
+    }
+    return res.status(204).end();
+  });
+
+  // Desktop approves a pairing code: POST /mcp/pair/approve
+  router.post('/mcp/pair/approve', (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const rawDesktop = String(body.desktop ?? '');
+    if (!isDesktopId(rawDesktop)) {
+      return res.status(400).json({ error: 'Invalid desktop id' });
+    }
+    const result = hub.approvePairing(rawDesktop.toLowerCase(), body.token, {
+      code: body.code,
+      accessLevel: body.access_level,
+    });
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.message, code: result.error });
+    }
+    return res.status(200).json({ ok: true, agent: result.agent });
+  });
+
+  // Desktop revokes one or all paired agents: POST /mcp/pair/revoke
+  router.post('/mcp/pair/revoke', (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const rawDesktop = String(body.desktop ?? '');
+    if (!isDesktopId(rawDesktop)) {
+      return res.status(400).json({ error: 'Invalid desktop id' });
+    }
+    const sessionId =
+      typeof body.session_id === 'string' && body.session_id.trim()
+        ? body.session_id.trim()
+        : null;
+    const result = hub.revoke(rawDesktop.toLowerCase(), body.token, sessionId);
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.message, code: result.error });
+    }
+    return res.status(200).json({ ok: true, revoked: result.revoked });
+  });
+
+  return router;
+}

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { readFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -110,41 +111,77 @@ describe('app routes and /rest', () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  it('serves landing, category, experiment, about and support pages with client modules', async () => {
-    for (const route of ['/', '/categories/physics', '/experiments/pendulum', '/about', '/support']) {
-      assert.equal((await fetch(`${baseUrl}${route}`)).status, 200, route);
+  it('serves the Web OS shell at / and /apps/:slug', async () => {
+    for (const route of ['/', '/apps/double-pendulum-chaos', '/apps/no-such-app']) {
+      const res = await fetch(`${baseUrl}${route}`);
+      assert.equal(res.status, 200, route);
+      assert.match(res.headers.get('content-type'), /text\/html/, route);
+      const html = await res.text();
+      assert.match(html, /data-shell="phygineer-webos"/, route);
+      assert.match(html, /aria-label="Dock"/, route);
+      assert.match(html, /Apps/, route);
+      assert.match(html, /Store/, route);
     }
 
-    const homeHtml = await (await fetch(`${baseUrl}/`)).text();
-    assert.match(homeHtml, /id="global-search"/);
-    assert.match(homeHtml, /id="topics-grid"/);
-    assert.match(homeHtml, /id="db-status"/);
-    assert.doesNotMatch(homeHtml, /href="\/admin"/);
-
-    const aboutHtml = await (await fetch(`${baseUrl}/about`)).text();
-    assert.match(aboutHtml, /id="stage-canvas"/);
-    assert.match(aboutHtml, /open source research lab/i);
-    assert.match(aboutHtml, /github\.com\/phygineer\/phygineer\.com/);
-
-    const supportHtml = await (await fetch(`${baseUrl}/support`)).text();
-    assert.match(supportHtml, /support@phygineer\.com/);
-
-    const expHtml = await (await fetch(`${baseUrl}/experiments/pendulum`)).text();
-    assert.match(expHtml, /class="lab-fullscreen"/);
-    assert.match(expHtml, /id="fullscreen-btn"/);
-
-    for (const asset of ['/home.js', '/category.js', '/experiment.js', '/about.js', '/support.js', '/ui.js', '/stage.js']) {
+    for (const asset of ['/os/theme.css', '/os/shell.css', '/os/boot.js']) {
       assert.equal((await fetch(`${baseUrl}${asset}`)).status, 200, asset);
     }
   });
 
-  it('has no admin console, catalog MCP or write API any more', async () => {
+  it('redirects legacy /experiments/:slug and /categories/:slug routes and retires old pages and assets', async () => {
+    const expRedirect = await fetch(`${baseUrl}/experiments/pendulum`, { redirect: 'manual' });
+    assert.equal(expRedirect.status, 301);
+    assert.equal(expRedirect.headers.get('location'), '/apps/pendulum');
+
+    const unknownExpRedirect = await fetch(`${baseUrl}/experiments/unknown-app`, { redirect: 'manual' });
+    assert.equal(unknownExpRedirect.status, 301);
+    assert.equal(unknownExpRedirect.headers.get('location'), '/apps/unknown-app');
+
+    const catRedirect = await fetch(`${baseUrl}/categories/physics`, { redirect: 'manual' });
+    assert.equal(catRedirect.status, 301);
+    assert.equal(catRedirect.headers.get('location'), '/?store=physics');
+
+    for (const route of ['/about', '/support', '/about.html', '/support.html', '/index.html']) {
+      const res = await fetch(`${baseUrl}${route}`, { redirect: 'manual' });
+      assert.equal(res.status, 301, route);
+      assert.equal(res.headers.get('location'), '/', route);
+    }
+
+    for (const route of [
+      '/mcp/sessions',
+      '/experiments/pendulum/s/0f8fad5b-d9cb-469f-a165-70867728950e',
+    ]) {
+      assert.equal((await fetch(`${baseUrl}${route}`)).status, 404, route);
+    }
+
+    for (const asset of [
+      '/home.js',
+      '/category.js',
+      '/experiment.js',
+      '/about.js',
+      '/support.js',
+      '/ui.js',
+      '/stage.js',
+      '/oscillator.js',
+      '/agent-console.js',
+      '/session-bridge.js',
+      '/styles.css',
+    ]) {
+      assert.equal((await fetch(`${baseUrl}${asset}`)).status, 404, asset);
+    }
+
+    for (const asset of ['/icons.js', '/kit/phy.js', '/kit/phy.css', '/kit/studio.css']) {
+      assert.equal((await fetch(`${baseUrl}${asset}`)).status, 200, asset);
+    }
+  });
+
+  it('has no admin console or write API, and /mcp requires an MCP session', async () => {
     assert.equal((await fetch(`${baseUrl}/admin`)).status, 404);
     assert.equal((await fetch(`${baseUrl}/admin.js`)).status, 404);
     assert.equal(
       (await fetch(`${baseUrl}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }))
         .status,
-      404,
+      400,
     );
     for (const [method, url] of [
       ['POST', '/rest/auth/login'],
@@ -164,14 +201,14 @@ describe('app routes and /rest', () => {
     }
   });
 
-  it('serves the site icon at /icon.png and redirects /favicon.ico', async () => {
+  it('serves the site icon at /icon.png and /favicon.ico', async () => {
     const iconRes = await fetch(`${baseUrl}/icon.png`);
     assert.equal(iconRes.status, 200);
     assert.equal(iconRes.headers.get('content-type'), 'image/png');
 
     const favRes = await fetch(`${baseUrl}/favicon.ico`, { redirect: 'manual' });
-    assert.equal(favRes.status, 302);
-    assert.equal(favRes.headers.get('location'), '/icon.png');
+    assert.equal(favRes.status, 200);
+    assert.match(favRes.headers.get('content-type'), /^image\//);
   });
 
   it('reports status, catalog counts and node version at /rest/health (and redirects /health)', async () => {
@@ -245,6 +282,10 @@ describe('app routes and /rest', () => {
     assert.equal(redirect.status, 302);
     assert.equal(redirect.headers.get('location'), '/experiments/pendulum/sim/index.html');
 
+    const trailingSlash = await fetch(`${baseUrl}/experiments/pendulum/sim/`);
+    assert.equal(trailingSlash.status, 200);
+    assert.match(await trailingSlash.text(), /Pendulum/);
+
     const page = await fetch(`${baseUrl}/experiments/pendulum/sim/index.html`);
     assert.equal(page.status, 200);
     assert.match(page.headers.get('content-security-policy'), /^sandbox allow-scripts/);
@@ -270,11 +311,31 @@ describe('app routes and /rest', () => {
 describe('catalog files', () => {
   it('loads the catalog that ships in the repo', () => {
     const { categories, experiments } = loadCatalog();
-    assert.ok(categories.length > 0);
+    assert.deepEqual(categories.map(c => c.slug).sort(), ['games', 'simulators', 'tools']);
+    assert.ok(experiments.every(exp => exp.enabled));
+    assert.equal(experiments.length, 21);
     const slugs = new Set(categories.map((c) => c.slug));
     for (const exp of experiments) assert.ok(slugs.has(exp.category), `${exp.slug} has a known category`);
     for (const slug of createBuiltinSims().list()) {
       assert.ok(experiments.some((e) => e.slug === slug), `builtin-sims/${slug} is in the catalog`);
+    }
+  });
+
+  it('loads shared styles and authorizes the exact appearance script in restricted apps', async () => {
+    const bytes = await readFile(new URL('../public/kit/appearance.js', import.meta.url));
+    const integrity = 'sha256-' + createHash('sha256').update(bytes).digest('base64');
+    for (const { slug, category } of loadCatalog().experiments) {
+      const html = await readFile(new URL(`../builtin-sims/${slug}/index.html`, import.meta.url), 'utf8');
+      const head = html.split('</head>')[0];
+      assert.ok(head.includes('href="/kit/app.css"'), slug);
+      assert.ok(head.includes('src="/kit/appearance.js"'), slug);
+      if (category === 'tools') assert.ok(head.includes('href="/kit/tools.css"'), slug);
+      if (head.includes('Content-Security-Policy')) {
+        assert.ok(head.includes(`integrity="${integrity}"`), slug);
+        assert.ok(head.includes(`'${integrity}'`), slug);
+        assert.match(head, /style-src [^;]*data:/);
+        assert.match(head, /font-src [^;]*data:/);
+      }
     }
   });
 
@@ -328,6 +389,45 @@ describe('catalog files', () => {
       );
     } finally {
       await rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('offline release version', () => {
+  it('stamps cache.js with a release id that follows file contents', async () => {
+    const { computeReleaseId, stampCacheModule } = await import('../src/app.js');
+    const source = "export const CACHE_VERSION = 'v11';\nexport const X = 1;";
+    assert.equal(stampCacheModule(source, 'abc123'), "export const CACHE_VERSION = 'v11-abc123';\nexport const X = 1;");
+
+    const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const dir = await mkdtemp(path.join(tmpdir(), 'release-'));
+    try {
+      await writeFile(path.join(dir, 'a.js'), 'one');
+      const first = computeReleaseId([dir]);
+      assert.match(first, /^[0-9a-f]{12}$/);
+      assert.equal(computeReleaseId([dir]), first);
+      await writeFile(path.join(dir, 'a.js'), 'two');
+      assert.notEqual(computeReleaseId([dir]), first);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('serves the stamped cache module without HTTP caching', async () => {
+    const app = createApp({ releaseId: 'feedfacecafe' });
+    const server = await new Promise((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    try {
+      const res = await fetch(`http://127.0.0.1:${server.address().port}/os/cache.js`);
+      assert.equal(res.status, 200);
+      assert.match(res.headers.get('content-type'), /javascript/);
+      assert.equal(res.headers.get('cache-control'), 'no-cache');
+      assert.match(await res.text(), /export const CACHE_VERSION = 'v\d+-feedfacecafe';/);
+    } finally {
+      server.closeAllConnections?.();
+      await new Promise((resolve) => server.close(resolve));
     }
   });
 });

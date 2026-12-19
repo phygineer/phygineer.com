@@ -37,16 +37,19 @@ export function createApiRouter(repo, { builtinSims = { has: () => false } } = {
 
   router.get('/experiments', async (req, res, next) => {
     try {
-      res.json(
-        await repo.listExperiments({
-          category: String(req.query.category ?? ''),
-          q: String(req.query.q ?? ''),
-          status: String(req.query.status ?? ''),
-          difficulty: String(req.query.difficulty ?? ''),
-          page: req.query.page,
-          limit: req.query.limit,
-        }),
-      );
+      const result = await repo.listExperiments({
+        category: String(req.query.category ?? ''),
+        q: String(req.query.q ?? ''),
+        status: String(req.query.status ?? ''),
+        difficulty: String(req.query.difficulty ?? ''),
+        page: req.query.page,
+        limit: req.query.limit,
+      });
+      const items = result.items.map((experiment) => ({
+        ...experiment,
+        mcp_enabled: Boolean(builtinSims.has(experiment.slug) && builtinSims.mcp?.(experiment.slug)),
+      }));
+      res.json({ ...result, items });
     } catch (err) {
       next(err);
     }

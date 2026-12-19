@@ -3,32 +3,12 @@
  * Loaded after each simulator's own styles; it restyles the top bar (episode group, history,
  * Submit, More menu, full screen), the glass overlays on the stage and the tabbed side panel.
  */
-:root {
-  --bg: #05080d;
-  --surface: #0b1118;
-  --surface-2: #111924;
-  --border: rgba(160, 190, 220, 0.13);
-  --glass: rgba(8, 13, 20, 0.72);
-  --glow: 0 0 0 1px rgba(34, 197, 94, 0.35), 0 0 22px rgba(34, 197, 94, 0.18);
-}
-body {
-  background:
-    radial-gradient(1100px 520px at 12% -10%, rgba(34, 197, 94, 0.08), transparent 60%),
-    radial-gradient(900px 480px at 110% 10%, rgba(56, 189, 248, 0.07), transparent 60%),
-    var(--bg);
-}
 button, select, input[type="number"] {
   border-radius: 9px;
   background: rgba(255, 255, 255, 0.035);
   transition: border-color 0.15s, background 0.15s, color 0.15s, box-shadow 0.15s;
 }
-button:hover:not(:disabled) { border-color: rgba(34, 197, 94, 0.6); background: rgba(34, 197, 94, 0.07); }
-button.primary {
-  border-color: transparent; color: #03140a; font-weight: 700;
-  background: linear-gradient(135deg, #34d399, #22c55e 55%, #16a34a);
-  box-shadow: 0 6px 22px rgba(34, 197, 94, 0.28);
-}
-button.primary:hover:not(:disabled) { filter: brightness(1.08); color: #03140a; background: linear-gradient(135deg, #34d399, #22c55e 55%, #16a34a); }
+button:hover:not(:disabled) { border-color: var(--accent-soft); background: var(--accent-soft); }
 button svg, summary svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 button.primary svg path { fill: currentColor; stroke: none; }
 
@@ -41,7 +21,7 @@ button.primary svg path { fill: currentColor; stroke: none; }
 .brand { display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
 .brand-mark {
   display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 11px;
-  color: var(--accent); background: rgba(34, 197, 94, 0.1); box-shadow: var(--glow);
+  color: var(--accent); background: var(--accent-soft); box-shadow: var(--glow);
 }
 .brand-mark svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .bar h1 { font-size: 1.05rem; letter-spacing: 0.01em; white-space: nowrap; }
@@ -63,17 +43,17 @@ button.primary svg path { fill: currentColor; stroke: none; }
 .btn-group button + button { border-left: 1px solid var(--border); }
 button.icon { display: grid; place-items: center; width: 36px; height: 34px; padding: 0; }
 .fs-btn svg { width: 17px; height: 17px; }
-.submit:not(:disabled) { color: var(--accent); border-color: rgba(34, 197, 94, 0.45); }
+.submit:not(:disabled) { color: var(--accent); border-color: var(--accent-soft); }
 .menu { position: relative; }
 .menu summary {
   list-style: none; display: inline-flex; align-items: center; gap: 0.4rem; height: 34px; padding: 0 0.7rem; cursor: pointer;
   font-family: var(--mono); font-size: 0.78rem; border: 1px solid var(--border); border-radius: 9px; background: rgba(255, 255, 255, 0.035);
 }
 .menu summary::-webkit-details-marker { display: none; }
-.menu[open] summary, .menu summary:hover { border-color: rgba(34, 197, 94, 0.6); }
+.menu[open] summary, .menu summary:hover { border-color: var(--accent-soft); }
 .menu-list {
   position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 220px; display: grid; padding: 0.35rem;
-  border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(10, 15, 22, 0.97);
+  border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.14); background: var(--surface);
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6); backdrop-filter: blur(14px);
 }
 .menu-list button { text-align: left; border: 0; background: none; padding: 0.55rem 0.7rem; border-radius: 8px; font-family: var(--sans); font-size: 0.82rem; }
@@ -81,7 +61,7 @@ button.icon { display: grid; place-items: center; width: 36px; height: 34px; pad
 
 /* --- stage overlays: glass cards --- */
 .layout { grid-template-columns: minmax(0, 1fr) 372px; }
-.stage { background: radial-gradient(80% 70% at 50% 40%, #0d1620, var(--bg)); }
+.stage { background: radial-gradient(80% 70% at 50% 40%, var(--surface-3), var(--bg)); }
 .target-card, .hud, .ep-badge, .identity, .player, .clip-panel, .loop-bar, .view-tools button, .chip, .toast {
   background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   border-color: rgba(255, 255, 255, 0.1);
@@ -90,20 +70,20 @@ button.icon { display: grid; place-items: center; width: 36px; height: 34px; pad
 .target-card h2 { display: flex; align-items: center; gap: 0.4rem; font-size: 0.64rem; letter-spacing: 0.14em; }
 .target-card h2::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
 .meter { height: 5px; background: rgba(255, 255, 255, 0.06); }
-.meter i { background: linear-gradient(90deg, #16a34a, #22c55e, #86efac); box-shadow: 0 0 10px rgba(34, 197, 94, 0.6); }
+.meter i { background: var(--action); box-shadow: 0 0 10px var(--accent-soft); }
 .ep-badge { top: 12px; right: 12px; }
 .view-tools { top: 50px; right: 12px; }
 .view-tools button { width: 38px; height: 38px; border-radius: 11px; }
-.view-tools button.on { box-shadow: var(--glow); background: rgba(34, 197, 94, 0.12); }
+.view-tools button.on { box-shadow: var(--glow); background: var(--accent-soft); }
 .side-stack { top: 50px; right: 60px; }
 .hud { border-radius: 10px; }
 .chip { padding: 0.3rem 0.7rem; font-size: 0.7rem; }
-.chip:hover { border-color: rgba(34, 197, 94, 0.6); }
+.chip:hover { border-color: var(--accent-soft); }
 .player { border-radius: 12px; }
-.toast { border-radius: 10px; border-color: rgba(34, 197, 94, 0.6); }
+.toast { border-radius: 10px; border-color: var(--accent-soft); }
 
 /* --- side panel --- */
-.controls { padding: 0; gap: 0; align-content: stretch; grid-template-rows: auto 1fr; background: linear-gradient(180deg, #0a1017, #070b11); }
+.controls { padding: 0; gap: 0; align-content: stretch; grid-template-rows: auto 1fr; background: var(--surface-2); }
 .tabs { position: sticky; top: 0; z-index: 3; gap: 0; padding: 0 0.5rem; border-bottom: 1px solid var(--border); background: rgba(10, 16, 23, 0.96); backdrop-filter: blur(10px); }
 .tab-btn { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 0.8rem 0.3rem 0.7rem; color: var(--muted); font-family: var(--sans); font-weight: 600; font-size: 0.8rem; }
 .tab-btn:hover:not(:disabled) { background: none; color: var(--text); }

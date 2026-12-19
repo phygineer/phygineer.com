@@ -1,0 +1,1062 @@
+/*
+ * OS MCP tool table, access-level checks, confirmation rules, and activity log
+ * for Phygineer Web OS.
+ * Pure module: no DOM, no IndexedDB, and no Node-only APIs at import time, so
+ * both node:test, src/os-mcp.js, and browser code can import it directly.
+ */
+import { widgetTypes } from './widget-model.js';
+import { isValidSlug } from './keys.js';
+
+export const ACCESS_LEVEL_ORDER = Object.freeze(['view', 'use_apps', 'full']);
+export const ACCESS_LEVEL_RANK = Object.freeze({
+  view: 0,
+  use_apps: 1,
+  full: 2,
+});
+
+export const TOOL_GROUPS = Object.freeze([
+  'desktop',
+  'widgets',
+  'dock',
+  'windows',
+  'store',
+  'apps',
+  'files',
+  'settings',
+  'backup',
+]);
+
+export const CONFIRMATION_KEYS = Object.freeze({
+  permanentDeletes: 'confirmPermanentDeletes',
+  overwritingImports: 'confirmOverwritingImports',
+  dataLeaving: 'confirmDataLeaving',
+  unsubscribe: 'confirmUnsubscribe',
+});
+
+const CONFIRMATION_DEFAULTS = Object.freeze({
+  confirmPermanentDeletes: true,
+  confirmOverwritingImports: true,
+  confirmDataLeaving: true,
+  confirmUnsubscribe: true,
+});
+
+const APP_TOOL_PREFIX = 'apps.';
+const APP_TOOL_SEGMENT_RE = /^[a-z][a-z0-9_]{0,63}$/;
+const IMAGE_DATA_URL_RE = /^data:image\/[a-z0-9.+-]+;base64,/i;
+
+const SNAP_ZONES = Object.freeze([
+  'left',
+  'right',
+  'top-left',
+  'top-right',
+  'bottom-left',
+  'bottom-right',
+  'maximize',
+  'none',
+]);
+
+function defineTool({
+  name,
+  group,
+  title,
+  description,
+  inputSchema = { type: 'object', properties: {} },
+  minAccess,
+  confirmation = null,
+  readOnly = minAccess === 'view',
+}) {
+  if (!TOOL_GROUPS.includes(group)) {
+    throw new TypeError(`Unknown tool group: ${String(group)}`);
+  }
+  if (!Object.hasOwn(ACCESS_LEVEL_RANK, minAccess)) {
+    throw new TypeError(`Unknown access level: ${String(minAccess)}`);
+  }
+  if (confirmation !== null && !Object.hasOwn(CONFIRMATION_DEFAULTS, confirmation)) {
+    throw new TypeError(`Unknown confirmation key: ${String(confirmation)}`);
+  }
+  return Object.freeze({
+    name,
+    group,
+    title,
+    description,
+    inputSchema,
+    minAccess,
+    confirmation,
+    readOnly: Boolean(readOnly),
+  });
+}
+
+const coordinate = { type: 'number' };
+const position = { x: coordinate, y: coordinate };
+const dimensions = { width: coordinate, height: coordinate };
+const widgetId = { id: { type: 'string' } };
+const widgetOptions = {
+  city: { type: 'string' }, title: { type: 'string' }, text: { type: 'string', description: 'Note body' },
+  slug: { type: 'string', description: 'Built-in app slug' },
+  url: { type: 'string', description: 'Embeddable HTTPS page, requires user approval' },
+  crop: { type: 'object', properties: { ...position, ...dimensions }, required: ['x','y','width','height'],
+    description: 'Pixel rectangle on a 1280 by 4800 page' },
+  interactive: { type: 'boolean' }, locked: { type: 'boolean' }, radius: coordinate,
+  refresh: { type: 'number', description: 'Seconds, 0 for manual or at least 60' },
+};
+function widgetTool(action, description, properties = widgetId, required = ['id']) {
+  return defineTool({
+    group: 'widgets', name: 'widgets.' + action, title: description, description,
+    minAccess: action === 'list' ? 'view' : 'full',
+    inputSchema: { type: 'object', properties, required, additionalProperties: false },
+  });
+}
+
+export const OS_TOOLS = Object.freeze([
+  widgetTool('list', 'List widget layouts without note text or URLs', {}, []),
+  widgetTool('create', 'Add a widget to the desktop', {
+    type: { type: 'string', enum: widgetTypes }, ...position, ...dimensions, ...widgetOptions,
+  }, ['type']),
+  widgetTool('move', 'Move a widget', { ...widgetId, ...position }, ['id','x','y']),
+  widgetTool('resize', 'Resize a widget', { ...widgetId, ...dimensions }, ['id','width','height']),
+  widgetTool('configure', 'Change widget settings', { ...widgetId, ...widgetOptions }),
+  widgetTool('refresh', 'Reload a widget'),
+  widgetTool('remove', 'Remove a widget'),
+  defineTool({
+    name: 'settings.set_appearance', group: 'settings', minAccess: 'full',
+    title: 'Personalize desktop', description: 'Change appearance options returned by settings.get.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: {
+      accent: { type: 'string', description: 'Hex #rrggbb, or empty for automatic' },
+      font: { type: 'string', enum: ['System','Inter','Geist','Serif','Mono'] },
+      size: { type: 'number', enum: [14,16,18,20] }, corners: { type: 'number', enum: [0,8,14,22] },
+      maximizeApps: { type: 'boolean' },
+      opacity: { type: 'number', enum: [80,90,96,100] }, shadow: { type: 'boolean' },
+      dock: { type: 'string', enum: ['top','bottom','left','right'] },
+      dockSize: { type: 'number', enum: [80,90,100,110] }, magnify: { type: 'boolean' },
+      hideDock: { type: 'boolean' }, iconSize: { type: 'number', enum: [36,44,52,60] },
+      spacing: { type: 'number', enum: [4,14,20,32] }, labels: { type: 'boolean' },
+      motion: { type: 'string', enum: ['system','fast','slow','off'] },
+    } },
+  }),
+  /* -------------------------------- desktop ------------------------------- */
+  defineTool({
+    name: 'desktop.get',
+    group: 'desktop',
+    title: 'Get desktop layout',
+    description: 'Return desktop icon positions and folders.',
+    minAccess: 'view',
+  }),
+  defineTool({
+    name: 'desktop.move_icon',
+    group: 'desktop',
+    title: 'Move desktop icon',
+    description: 'Move a desktop icon or folder to a new (x, y) coordinate.',
+    minAccess: 'full',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'App slug or folder id on the desktop.' },
+        x: { type: 'number', description: 'Horizontal position in pixels.' },
+        y: { type: 'number', description: 'Vertical position in pixels.' },
+      },
+      required: ['id', 'x', 'y'],
+    },
+  }),
+  defineTool({
+    name: 'desktop.create_folder',
+    group: 'desktop',
+    title: 'Create folder',
+    description: 'Create a folder containing two or more subscribed apps.',
+    minAccess: 'full',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Display name for the folder.' },
+        apps: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'App slugs to place in the folder.',
+        },
+      },
+      required: ['name'],
+    },
+  }),
+  defineTool({
+    name: 'desktop.rename_folder',
+    group: 'desktop',
+    title: 'Rename folder',
+    description: 'Rename an existing desktop folder.',
+    minAccess: 'full',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Folder id.' },
+        name: { type: 'string', description: 'New folder name.' },
+      },
+      required: ['id', 'name'],
+    },
+  }),
+  defineTool({
+    name: 'desktop.add_to_folder',
+    group: 'desktop',
+    title: 'Add app to folder',
+    description: 'Add a subscribed app to an existing folder.',
+    minAccess: 'full',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        folder_id: { type: 'string', description: 'Target folder id.' },
+        slug: { type: 'string', description: 'Subscribed app slug.' },
+      },
+      required: ['folder_id', 'slug'],
+    },
+  }),
+  defineTool({
+    name: 'desktop.remove_from_folder',
+    group: 'desktop',
+    title: 'Remove app from folder',
+    description: 'Remove an app from a folder back onto the desktop.',
+    minAccess: 'full',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        folder_id: { type: 'string', description: 'Folder id.' },
+        slug: { type: 'string', description: 'App slug to remove.' },
+      },
+      required: ['folder_id', 'slug'],
+    },
+  }),
+  defineTool({
+    name: 'desktop.split_folder',
+    group: 'desktop',
+    title: 'Split folder',
+    description: 'Dissolve a folder and return all of its apps to the desktop.',
+    minAccess: 'full',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Folder id to split.' },
+      },
+      required: ['id'],
+    },
+  }),
+
+  /* --------------------------------- dock --------------------------------- */
+  defineTool({
+    name: 'dock.list',
+    group: 'dock',
+    title: 'List dock items',
+    description: 'List pinned and running apps shown in the dock.',
+    minAccess: 'view',
+  }),
+  defineTool({
+    name: 'dock.pin',
+    group: 'dock',
+    title: 'Pin app to dock',
+    description: 'Pin a subscribed app to the dock.',
+    minAccess: 'full',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string', description: 'Subscribed app slug.' },
+      },
+      required: ['slug'],
+    },
+  }),
+  defineTool({
+    name: 'dock.unpin',
+    group: 'dock',
+    title: 'Unpin app from dock',
+    description: 'Unpin an app from the dock.',
+    minAccess: 'full',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string', description: 'App slug to unpin.' },
+      },
+      required: ['slug'],
+    },
+  }),
+  defineTool({
+    name: 'dock.reorder',
+    group: 'dock',
+    title: 'Reorder dock',
+    description: 'Move a pinned app to a new position in the dock.',
+    minAccess: 'full',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string', description: 'Pinned app slug.' },
+        index: { type: 'integer', minimum: 0, description: 'Zero-based target position.' },
+      },
+      required: ['slug', 'index'],
+    },
+  }),
+
+  /* -------------------------------- windows ------------------------------- */
+  defineTool({
+    name: 'windows.list',
+    group: 'windows',
+    title: 'List open windows',
+    description: 'List open windows with their focus, minimized, and snap state.',
+    minAccess: 'view',
+  }),
+  defineTool({
+    name: 'windows.open',
+    group: 'windows',
+    title: 'Open window',
+    description: 'Open an app window by slug, or a built-in window ("store", "files", "settings").',
+    minAccess: 'use_apps',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string', description: 'App slug, or "store", "files", or "settings".' },
+      },
+      required: ['slug'],
+    },
+  }),
+  defineTool({
+    name: 'windows.focus',
+    group: 'windows',
+    title: 'Focus window',
+    description: 'Focus and restore an open window.',
+    minAccess: 'use_apps',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Window id or app slug.' },
+      },
+      required: ['id'],
+    },
+  }),
+  defineTool({
+    name: 'windows.minimize',
+    group: 'windows',
+    title: 'Minimize window',
+    description: 'Minimize an open window to the dock.',
+    minAccess: 'use_apps',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Window id or app slug.' },
+      },
+      required: ['id'],
+    },
+  }),
+  defineTool({
+    name: 'windows.maximize',
+    group: 'windows',
+    title: 'Maximize window',
+    description: 'Maximize an open window to fill the work area.',
+    minAccess: 'use_apps',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Window id or app slug.' },
+      },
+      required: ['id'],
+    },
+  }),
+  defineTool({
+    name: 'windows.snap',
+    group: 'windows',
+    title: 'Snap window',
+    description: 'Snap an open window to a screen zone, or pass "none" to unsnap.',
+    minAccess: 'use_apps',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Window id or app slug.' },
+        zone: { type: 'string', enum: [...SNAP_ZONES], description: 'Target snap zone.' },
+      },
+      required: ['id', 'zone'],
+    },
+  }),
+  defineTool({
+    name: 'windows.close',
+    group: 'windows',
+    title: 'Close window',
+    description: 'Close an open window.',
+    minAccess: 'use_apps',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Window id or app slug.' },
+      },
+      required: ['id'],
+    },
+  }),
+
+  /* --------------------------------- store -------------------------------- */
+  defineTool({
+    name: 'store.list_categories',
+    group: 'store',
+    title: 'List store categories',
+    description: 'List categories available in the Phygineer Store.',
+    minAccess: 'view',
+  }),
+  defineTool({
+    name: 'store.search',
+    group: 'store',
+    title: 'Search store',
+    description: 'Browse or search apps in the Store by category and/or text query.',
+    minAccess: 'view',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        category: { type: 'string', description: 'Optional category slug (or "all").' },
+        query: { type: 'string', description: 'Optional search text.' },
+      },
+    },
+  }),
+  defineTool({
+    name: 'store.subscribe',
+    group: 'store',
+    title: 'Subscribe to app',
+    description: 'Add an app from the Store to this desktop.',
+    minAccess: 'full',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string', description: 'App slug to subscribe to.' },
+      },
+      required: ['slug'],
+    },
+  }),
+  defineTool({
+    name: 'store.unsubscribe',
+    group: 'store',
+    title: 'Unsubscribe from app',
+    description: 'Unsubscribe from an app and remove its saved data. Requires confirmation by default.',
+    minAccess: 'full',
+    confirmation: CONFIRMATION_KEYS.unsubscribe,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string', description: 'App slug to unsubscribe from.' },
+      },
+      required: ['slug'],
+    },
+  }),
+
+  /* --------------------------------- apps --------------------------------- */
+  defineTool({
+    name: 'apps.list',
+    group: 'apps',
+    title: 'List apps',
+    description: 'List catalog apps with subscribed, open, and MCP tool availability.',
+    minAccess: 'view',
+  }),
+  defineTool({
+    name: 'apps.get',
+    group: 'apps',
+    title: 'Get app details',
+    description: 'Return details for a single app by slug.',
+    minAccess: 'view',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string', description: 'App slug.' },
+      },
+      required: ['slug'],
+    },
+  }),
+  defineTool({
+    name: 'apps.open',
+    group: 'apps',
+    title: 'Open app',
+    description: 'Open an app in a window. While open, any MCP tools it defines appear as apps.<slug>.<tool>.',
+    minAccess: 'use_apps',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string', description: 'App slug to open.' },
+      },
+      required: ['slug'],
+    },
+  }),
+
+  /* --------------------------------- files -------------------------------- */
+  defineTool({
+    name: 'files.list',
+    group: 'files',
+    title: 'List files',
+    description: 'List files and folders inside a directory path.',
+    minAccess: 'view',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Directory path (defaults to "/").' },
+      },
+    },
+  }),
+  defineTool({
+    name: 'files.search',
+    group: 'files',
+    title: 'Search files',
+    description: 'Search files and folders by name or path.',
+    minAccess: 'view',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Search text.' },
+        dir: { type: 'string', description: 'Optional directory to search under (defaults to "/").' },
+      },
+      required: ['query'],
+    },
+  }),
+  defineTool({
+    name: 'files.read',
+    group: 'files',
+    title: 'Read file',
+    description: 'Read a file from the Web OS file system.',
+    minAccess: 'view',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'File path to read.' },
+      },
+      required: ['path'],
+    },
+  }),
+  defineTool({
+    name: 'files.write',
+    group: 'files',
+    title: 'Write file',
+    description: 'Create or overwrite a file in the Web OS file system.',
+    minAccess: 'full',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Target file path.' },
+        content: { type: 'string', description: 'File content.' },
+        mime: { type: 'string', description: 'Optional MIME type.' },
+        encoding: { type: 'string', enum: ['utf8', 'base64'], description: 'Optional encoding.' },
+      },
+      required: ['path', 'content'],
+    },
+  }),
+  defineTool({
+    name: 'files.mkdir',
+    group: 'files',
+    title: 'Create folder in Files',
+    description: 'Create a directory in the Web OS file system.',
+    minAccess: 'full',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Directory path to create.' },
+      },
+      required: ['path'],
+    },
+  }),
+  defineTool({
+    name: 'files.move',
+    group: 'files',
+    title: 'Move or rename file',
+    description: 'Move or rename a file or folder in the Web OS file system.',
+    minAccess: 'full',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        from: { type: 'string', description: 'Current path.' },
+        to: { type: 'string', description: 'Destination path.' },
+        overwrite: { type: 'boolean', description: 'Overwrite destination if it exists.' },
+      },
+      required: ['from', 'to'],
+    },
+  }),
+  defineTool({
+    name: 'files.trash',
+    group: 'files',
+    title: 'Move to Trash',
+    description: 'Move a file or folder to Trash (recoverable).',
+    minAccess: 'full',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Path to move to Trash.' },
+      },
+      required: ['path'],
+    },
+  }),
+  defineTool({
+    name: 'files.list_trash',
+    group: 'files',
+    title: 'List Trash',
+    description: 'List items currently in Trash.',
+    minAccess: 'view',
+  }),
+  defineTool({
+    name: 'files.restore',
+    group: 'files',
+    title: 'Restore from Trash',
+    description: 'Restore a trashed item back to its original location.',
+    minAccess: 'full',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Trash item id from files.list_trash.' },
+      },
+      required: ['id'],
+    },
+  }),
+  defineTool({
+    name: 'files.empty_trash',
+    group: 'files',
+    title: 'Empty Trash',
+    description: 'Permanently delete every item in Trash. Requires confirmation by default.',
+    minAccess: 'full',
+    confirmation: CONFIRMATION_KEYS.permanentDeletes,
+  }),
+
+  /* ------------------------------- settings ------------------------------- */
+  defineTool({
+    name: 'settings.get',
+    group: 'settings',
+    title: 'Get settings',
+    description: 'Read theme and confirmation prompt settings.',
+    minAccess: 'view',
+  }),
+  defineTool({
+    name: 'settings.set_theme',
+    group: 'settings',
+    title: 'Set theme',
+    description: 'Change the Web OS appearance theme.',
+    minAccess: 'full',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        theme: { type: 'string', enum: ['system', 'light', 'dark'], description: 'Theme mode.' },
+      },
+      required: ['theme'],
+    },
+  }),
+
+  /* -------------------------------- backup -------------------------------- */
+  defineTool({
+    name: 'backup.info',
+    group: 'backup',
+    title: 'Get backup status',
+    description: 'Return the last backup timestamp and target.',
+    minAccess: 'view',
+  }),
+  defineTool({
+    name: 'backup.export',
+    group: 'backup',
+    title: 'Export backup',
+    description: 'Export desktop data as JSON to return to the agent. Data leaves the device; requires confirmation by default.',
+    minAccess: 'full',
+    confirmation: CONFIRMATION_KEYS.dataLeaving,
+  }),
+  defineTool({
+    name: 'backup.import',
+    group: 'backup',
+    title: 'Import backup',
+    description: 'Restore a desktop backup JSON object, overwriting existing data. Requires confirmation by default.',
+    minAccess: 'full',
+    confirmation: CONFIRMATION_KEYS.overwritingImports,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        backup: { type: 'object', description: 'Parsed phygineer-backup@1 object.' },
+      },
+      required: ['backup'],
+    },
+  }),
+]);
+
+const OS_TOOL_MAP = new Map(OS_TOOLS.map((tool) => [tool.name, tool]));
+
+/* -------------------------------------------------------------------------- */
+/*                               Access checks                                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Return true if grantedLevel meets or exceeds requiredLevel.
+ */
+export function hasAccessLevel(grantedLevel, requiredLevel) {
+  if (!Object.hasOwn(ACCESS_LEVEL_RANK, grantedLevel)) return false;
+  if (!Object.hasOwn(ACCESS_LEVEL_RANK, requiredLevel)) return false;
+  return ACCESS_LEVEL_RANK[grantedLevel] >= ACCESS_LEVEL_RANK[requiredLevel];
+}
+
+export function getToolByName(name) {
+  if (typeof name !== 'string') return null;
+  return OS_TOOL_MAP.get(name) || null;
+}
+
+export function listStaticTools() {
+  return [...OS_TOOLS];
+}
+
+export function getToolsByGroup(group) {
+  return OS_TOOLS.filter((tool) => tool.group === group);
+}
+
+/* -------------------------------------------------------------------------- */
+/*                            Dynamic app MCP tools                           */
+/* -------------------------------------------------------------------------- */
+
+export function buildAppToolName(slug, toolName) {
+  return `${APP_TOOL_PREFIX}${slug}.${toolName}`;
+}
+
+/**
+ * Parse a dynamic app tool name of the form `apps.<slug>.<tool>`.
+ * Returns { slug, tool } or null.
+ */
+export function parseAppToolName(name) {
+  if (typeof name !== 'string' || !name.startsWith(APP_TOOL_PREFIX)) return null;
+  const rest = name.slice(APP_TOOL_PREFIX.length);
+  const dot = rest.indexOf('.');
+  if (dot <= 0) return null;
+  const slug = rest.slice(0, dot);
+  const tool = rest.slice(dot + 1);
+  if (!isValidSlug(slug) || !APP_TOOL_SEGMENT_RE.test(tool)) return null;
+  return { slug, tool };
+}
+
+/**
+ * Build dynamic tool definitions for all currently open apps with enabled MCP manifests.
+ * Each entry of openApps is `{ slug, title?, manifest }`.
+ */
+export function buildAppToolDefinitions(openApps = []) {
+  if (!Array.isArray(openApps) || openApps.length === 0) return [];
+  const out = [];
+  const seen = new Set();
+
+  for (const entry of openApps) {
+    if (!entry || !isValidSlug(entry.slug) || !entry.manifest?.enabled) continue;
+    const slug = entry.slug;
+    const appTitle = typeof entry.title === 'string' && entry.title.trim() ? entry.title.trim() : slug;
+    const tools = Array.isArray(entry.manifest.tools) ? entry.manifest.tools : [];
+
+    for (const tool of tools) {
+      if (!tool || !APP_TOOL_SEGMENT_RE.test(String(tool.name))) continue;
+      const fullName = buildAppToolName(slug, tool.name);
+      if (seen.has(fullName) || OS_TOOL_MAP.has(fullName)) continue;
+      seen.add(fullName);
+
+      out.push(
+        Object.freeze({
+          name: fullName,
+          group: 'apps',
+          title: tool.title ? `${appTitle}: ${tool.title}` : `${appTitle}: ${tool.name}`,
+          description: `[${appTitle}] ${tool.description || ''}`.trim(),
+          inputSchema: tool.inputSchema || { type: 'object', properties: {} },
+          minAccess: 'use_apps',
+          confirmation: null,
+          readOnly: tool.readOnly === true,
+          appSlug: slug,
+          appTool: tool.name,
+          method: tool.method || tool.name,
+          args: Array.isArray(tool.args) ? tool.args : [],
+        }),
+      );
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Return the tools visible/usable for an MCP session with the given access level
+ * and list of currently open app manifests.
+ */
+export function listToolsForSession({ accessLevel, openApps = [] } = {}) {
+  if (!Object.hasOwn(ACCESS_LEVEL_RANK, accessLevel)) return [];
+  const dynamicTools = buildAppToolDefinitions(openApps);
+  return [...OS_TOOLS, ...dynamicTools].filter((tool) =>
+    hasAccessLevel(accessLevel, tool.minAccess),
+  );
+}
+
+/**
+ * Check whether a session with `accessLevel` may call `toolName` given `openApps`.
+ * Returns `{ ok: true, tool }` or `{ ok: false, code, error }`.
+ */
+export function authorizeToolCall({ toolName, accessLevel, openApps = [] } = {}) {
+  if (!Object.hasOwn(ACCESS_LEVEL_RANK, accessLevel)) {
+    return {
+      ok: false,
+      code: 'unpaired',
+      error: 'Invalid or missing access level.',
+    };
+  }
+
+  const staticTool = getToolByName(toolName);
+  if (staticTool) {
+    if (!hasAccessLevel(accessLevel, staticTool.minAccess)) {
+      return {
+        ok: false,
+        code: 'insufficient_access',
+        error: `Tool "${staticTool.name}" requires "${staticTool.minAccess}" access (this agent has "${accessLevel}").`,
+      };
+    }
+    return { ok: true, tool: staticTool };
+  }
+
+  const parsedApp = parseAppToolName(toolName);
+  if (parsedApp) {
+    const dynamicTools = buildAppToolDefinitions(openApps);
+    const appTool = dynamicTools.find((t) => t.name === toolName);
+    if (!appTool) {
+      return {
+        ok: false,
+        code: 'app_not_open',
+        error: `App tool "${toolName}" is unavailable because "${parsedApp.slug}" is not open or does not expose that tool.`,
+      };
+    }
+    if (!hasAccessLevel(accessLevel, appTool.minAccess)) {
+      return {
+        ok: false,
+        code: 'insufficient_access',
+        error: `Tool "${appTool.name}" requires "${appTool.minAccess}" access (this agent has "${accessLevel}").`,
+      };
+    }
+    return { ok: true, tool: appTool };
+  }
+
+  return {
+    ok: false,
+    code: 'unknown_tool',
+    error: `Unknown tool "${String(toolName ?? '')}".`,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/*                               Confirmations                                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Return true if executing `tool` requires user confirmation under `settings`.
+ * Missing or non-boolean settings default to true (ask before acting).
+ */
+export function needsConfirmation(tool, settings = null) {
+  if (!tool || !tool.confirmation) return false;
+  const key = tool.confirmation;
+  if (!Object.hasOwn(CONFIRMATION_DEFAULTS, key)) return true;
+  if (settings && typeof settings[key] === 'boolean') {
+    return settings[key];
+  }
+  return CONFIRMATION_DEFAULTS[key];
+}
+
+/**
+ * Build a confirmation prompt descriptor for an agent-initiated sensitive action.
+ */
+export function buildConfirmationPrompt(tool, input = {}, { agentName = 'An agent' } = {}) {
+  const actor = typeof agentName === 'string' && agentName.trim() ? agentName.trim() : 'An agent';
+  const args = input && typeof input === 'object' ? input : {};
+  switch (tool?.confirmation) {
+    case CONFIRMATION_KEYS.permanentDeletes:
+      return {
+        key: tool.confirmation,
+        title: 'Allow agent to permanently delete?',
+        message: `${actor} wants to empty Trash and permanently delete all trashed items. This cannot be undone.`,
+        confirmLabel: 'Empty Trash',
+        danger: true,
+      };
+    case CONFIRMATION_KEYS.overwritingImports:
+      return {
+        key: tool.confirmation,
+        title: 'Allow agent to overwrite desktop?',
+        message: `${actor} wants to import a backup and replace your current desktop, settings, app data, and files.`,
+        confirmLabel: 'Overwrite & import',
+        danger: true,
+      };
+    case CONFIRMATION_KEYS.dataLeaving:
+      return {
+        key: tool.confirmation,
+        title: 'Allow agent to export your data?',
+        message: `${actor} wants to export your desktop backup (state, settings, app saves, and files) so it leaves this device.`,
+        confirmLabel: 'Allow export',
+        danger: false,
+      };
+    case CONFIRMATION_KEYS.unsubscribe: {
+      const slug = typeof args.slug === 'string' && args.slug.trim() ? args.slug.trim() : 'this app';
+      return {
+        key: tool.confirmation,
+        title: 'Allow agent to unsubscribe?',
+        message: `${actor} wants to unsubscribe from "${slug}" and delete its saved data.`,
+        confirmLabel: 'Unsubscribe & delete',
+        danger: true,
+      };
+    }
+    default:
+      return {
+        key: tool?.confirmation || null,
+        title: 'Allow agent action?',
+        message: `${actor} wants to run ${tool?.name || 'an action'}.`,
+        confirmLabel: 'Allow',
+        danger: false,
+      };
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/*                          Prompt-injection boundary                         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Sandboxed app iframes and files can never invoke OS or agent tools.
+ * Kept explicit as a guard and testable contract.
+ */
+export function isAppMessageAllowedToCallOsTool() {
+  return false;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                         Activity log and summaries                         */
+/* -------------------------------------------------------------------------- */
+
+function truncateText(text, maxLen) {
+  if (text.length <= maxLen) return text;
+  return `${text.slice(0, Math.max(0, maxLen - 1))}…`;
+}
+
+function sanitizeForSummary(value, depth = 0) {
+  if (value === null || value === undefined) return value;
+  if (typeof value === 'string') {
+    if (IMAGE_DATA_URL_RE.test(value)) return '[image]';
+    if (value.length > 80) return `${value.slice(0, 77)}…`;
+    return value;
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') return value;
+  if (depth >= 2) return Array.isArray(value) ? `[${value.length} items]` : '{…}';
+  if (Array.isArray(value)) {
+    const sample = value.slice(0, 5).map((item) => sanitizeForSummary(item, depth + 1));
+    return value.length > 5 ? [...sample, `+${value.length - 5} more`] : sample;
+  }
+  if (typeof value === 'object') {
+    const keys = Object.keys(value);
+    const out = {};
+    for (const key of keys.slice(0, 6)) {
+      if (key === 'backup' && value[key] && typeof value[key] === 'object') {
+        out.backup = '[backup payload]';
+      } else {
+        out[key] = sanitizeForSummary(value[key], depth + 1);
+      }
+    }
+    if (keys.length > 6) out['…'] = `+${keys.length - 6} keys`;
+    return out;
+  }
+  return String(value);
+}
+
+/**
+ * Produce a short human-readable summary of tool arguments for the activity log.
+ */
+export function summarizeArgs(input, maxLen = 140) {
+  if (input === undefined || input === null) return '—';
+  if (typeof input === 'object' && !Array.isArray(input) && Object.keys(input).length === 0) {
+    return '—';
+  }
+  try {
+    return truncateText(JSON.stringify(sanitizeForSummary(input)), maxLen);
+  } catch {
+    return '[unserializable arguments]';
+  }
+}
+
+/**
+ * Produce a short human-readable summary of a tool call's result or error.
+ */
+export function summarizeResult(result, error = null, maxLen = 160) {
+  if (error !== null && error !== undefined && error !== '') {
+    return truncateText(`Error: ${String(error)}`, maxLen);
+  }
+  if (result === undefined || result === null) return 'OK';
+  if (typeof result === 'string') {
+    if (IMAGE_DATA_URL_RE.test(result)) return '[image]';
+    return truncateText(result || 'OK', maxLen);
+  }
+  try {
+    return truncateText(JSON.stringify(sanitizeForSummary(result)), maxLen);
+  } catch {
+    return 'OK';
+  }
+}
+
+/**
+ * Create a bounded in-memory activity log of agent tool calls.
+ * Newest entries appear first in list().
+ */
+export function createActivityLog({ maxEntries = 200, now = () => Date.now() } = {}) {
+  const limit = Number.isInteger(maxEntries) && maxEntries > 0 ? maxEntries : 200;
+  const entries = [];
+  const listeners = new Set();
+  let seq = 0;
+
+  function list() {
+    return entries.map((entry) => ({ ...entry }));
+  }
+
+  function notify() {
+    const snapshot = list();
+    for (const fn of [...listeners]) {
+      try {
+        fn(snapshot);
+      } catch {
+        /* Isolate listener errors. */
+      }
+    }
+  }
+
+  function add(raw = {}) {
+    const timestamp = Number.isFinite(raw.time) ? raw.time : now();
+    const status =
+      raw.status === 'error' || raw.status === 'cancelled' || raw.status === 'ok'
+        ? raw.status
+        : raw.error
+          ? 'error'
+          : 'ok';
+    const entry = {
+      id: `act-${++seq}`,
+      time: timestamp,
+      isoTime: new Date(timestamp).toISOString(),
+      tool: typeof raw.tool === 'string' && raw.tool.trim() ? raw.tool.trim() : 'unknown',
+      argsSummary:
+        typeof raw.argsSummary === 'string' ? raw.argsSummary : summarizeArgs(raw.args ?? raw.input),
+      resultSummary:
+        typeof raw.resultSummary === 'string'
+          ? raw.resultSummary
+          : summarizeResult(raw.result, raw.error),
+      status,
+      durationMs: Number.isFinite(raw.durationMs) ? Math.max(0, Math.round(raw.durationMs)) : null,
+      agentName: typeof raw.agentName === 'string' && raw.agentName.trim() ? raw.agentName.trim() : null,
+      sessionId: typeof raw.sessionId === 'string' ? raw.sessionId : null,
+      appSlug: typeof raw.appSlug === 'string' ? raw.appSlug : null,
+    };
+    entries.unshift(entry);
+    if (entries.length > limit) {
+      entries.length = limit;
+    }
+    notify();
+    return { ...entry };
+  }
+
+  function clear() {
+    if (entries.length === 0) return 0;
+    const count = entries.length;
+    entries.length = 0;
+    notify();
+    return count;
+  }
+
+  function subscribe(listener) {
+    if (typeof listener !== 'function') {
+      throw new TypeError('subscribe() expects a listener function');
+    }
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }
+
+  return {
+    add,
+    list,
+    clear,
+    subscribe,
+    get size() {
+      return entries.length;
+    },
+  };
+}

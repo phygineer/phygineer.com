@@ -7,6 +7,10 @@
 export const APP_KEY_RE = /^[\w.:-]{1,80}$/;
 export const APP_VALUE_MAX = 512 * 1024;
 
+// Files in the Web OS file system get a larger per-file limit (16 MB).
+export const FILE_SIZE_MAX = 16 * 1024 * 1024;
+export const FS_PREFIX = 'fs:';
+
 // Lowercase letters, digits, and hyphens; 1 to 80 characters.
 export const SLUG_RE = /^[a-z0-9-]{1,80}$/;
 

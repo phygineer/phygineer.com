@@ -5,6 +5,7 @@
  * Pure helpers do not touch DOM or IndexedDB at import time.
  */
 import { getIconSvg } from './catalog.js';
+import { FILES_WINDOW_ID } from './files.js';
 import { STORE_WINDOW_ID } from './store.js';
 
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -147,7 +148,15 @@ export function getDockItems(state, catalogApps = [], openWindows = []) {
   }
 
   for (const win of Array.isArray(openWindows) ? openWindows : []) {
-    if (!win || !win.id || win.id === STORE_WINDOW_ID || seen.has(win.id)) continue;
+    if (
+      !win ||
+      !win.id ||
+      win.id === STORE_WINDOW_ID ||
+      win.id === FILES_WINDOW_ID ||
+      seen.has(win.id)
+    ) {
+      continue;
+    }
     const app = appsBySlug.get(win.id);
     if (!app) continue;
     seen.add(win.id);
@@ -193,6 +202,7 @@ export function createDock({
   wm = null,
   openApp = null,
   onToggleApps = null,
+  onToggleFiles = null,
   onToggleStore = null,
 } = {}) {
   const dockEl = el || document.querySelector('.os-dock');
@@ -202,6 +212,7 @@ export function createDock({
 
   const apps = catalog?.apps ?? [];
   const appsBtn = dockEl.querySelector('[data-dock-action="apps"]');
+  const filesBtn = dockEl.querySelector('[data-dock-action="files"]');
   const storeBtn = dockEl.querySelector('[data-dock-action="store"]');
 
   const pinnedHost = document.createElement('div');
@@ -213,9 +224,10 @@ export function createDock({
   dividerBefore.className = 'dock-divider';
   dividerBefore.setAttribute('aria-hidden', 'true');
 
-  if (storeBtn) {
-    dockEl.insertBefore(dividerBefore, storeBtn);
-    dockEl.insertBefore(pinnedHost, storeBtn);
+  const insertAnchor = filesBtn || storeBtn;
+  if (insertAnchor) {
+    dockEl.insertBefore(dividerBefore, insertAnchor);
+    dockEl.insertBefore(pinnedHost, insertAnchor);
   } else {
     dockEl.append(dividerBefore, pinnedHost);
   }
@@ -457,6 +469,12 @@ export function createDock({
       pinnedHost.append(btn);
     }
 
+    if (filesBtn) {
+      const filesWin = openWindows.find((win) => win.id === FILES_WINDOW_ID);
+      filesBtn.classList.toggle('is-running', Boolean(filesWin));
+      filesBtn.classList.toggle('is-focused', Boolean(filesWin?.focused));
+    }
+
     if (storeBtn) {
       const storeWin = openWindows.find((win) => win.id === STORE_WINDOW_ID);
       storeBtn.classList.toggle('is-running', Boolean(storeWin));
@@ -467,6 +485,11 @@ export function createDock({
   const onAppsClick = () => {
     closeMenu();
     if (typeof onToggleApps === 'function') onToggleApps();
+  };
+
+  const onFilesClick = () => {
+    closeMenu();
+    if (typeof onToggleFiles === 'function') onToggleFiles();
   };
 
   const onStoreClick = () => {
@@ -488,6 +511,7 @@ export function createDock({
   };
 
   appsBtn?.addEventListener('click', onAppsClick);
+  filesBtn?.addEventListener('click', onFilesClick);
   storeBtn?.addEventListener('click', onStoreClick);
   document.addEventListener('pointerdown', onDocPointerDown);
   document.addEventListener('keydown', onDocKeyDown);
@@ -507,12 +531,14 @@ export function createDock({
       }
     },
     getTargetElement(id) {
+      if (id === FILES_WINDOW_ID) return filesBtn || dockEl;
       if (id === STORE_WINDOW_ID) return storeBtn || dockEl;
       return itemElements.get(id) || appsBtn || dockEl;
     },
     destroy() {
       closeMenu();
       appsBtn?.removeEventListener('click', onAppsClick);
+      filesBtn?.removeEventListener('click', onFilesClick);
       storeBtn?.removeEventListener('click', onStoreClick);
       document.removeEventListener('pointerdown', onDocPointerDown);
       document.removeEventListener('keydown', onDocKeyDown);

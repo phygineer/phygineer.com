@@ -4,13 +4,23 @@
  * this module without a DOM or IndexedDB.
  */
 import { APP_VALUE_MAX, isValidAppKey, isValidSlug } from './keys.js';
+import { createAppFileGrants, createFs, resolveAppAccess } from './fs.js';
 
 // Never include allow-same-origin: apps run in an opaque origin.
 export const APP_SANDBOX =
   'allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads';
 export const APP_ALLOW = 'fullscreen; accelerometer; gyroscope';
 
-const HANDLED_MESSAGES = new Set(['hello', 'store-get', 'store-set', 'fullscreen']);
+const HANDLED_MESSAGES = new Set([
+  'hello',
+  'store-get',
+  'store-set',
+  'fullscreen',
+  'fs.read',
+  'fs.write',
+  'fs.list',
+  'fs.delete',
+]);
 
 export function buildAppUrl(slug) {
   if (!isValidSlug(slug)) {
@@ -38,12 +48,27 @@ function postToFrame(target, message) {
 export function createAppMessageHandler({
   slug,
   store = null,
+  fs = null,
+  fileGrants = null,
   getFrameWindow,
   isMaximized = () => false,
   setMaximized = () => {},
   isPaused = () => false,
   onHello = null,
 } = {}) {
+  const activeFs = fs || (store && typeof store.keys === 'function' ? createFs(store) : null);
+
+  function replyFsError(frameWindow, id, code, message) {
+    if (getFrameWindow() === frameWindow) {
+      postToFrame(frameWindow, {
+        phy: 'fs.result',
+        id,
+        ok: false,
+        error: { code, message },
+      });
+    }
+  }
+
   return async function handleAppMessage(event) {
     const frameWindow = typeof getFrameWindow === 'function' ? getFrameWindow() : null;
     if (!frameWindow || !event || event.source !== frameWindow) return false;
@@ -106,6 +131,58 @@ export function createAppMessageHandler({
       return true;
     }
 
+    if (type === 'fs.read' || type === 'fs.write' || type === 'fs.list' || type === 'fs.delete') {
+      if (!activeFs) {
+        replyFsError(frameWindow, data.id, 'ENOTSUP', 'File system is unavailable');
+        return true;
+      }
+      if (!isValidSlug(slug)) {
+        replyFsError(frameWindow, data.id, 'EACCES', 'Invalid app slug');
+        return true;
+      }
+
+      try {
+        let result;
+        if (type === 'fs.read') {
+          const access = resolveAppAccess(slug, data.path, fileGrants, { operation: 'read' });
+          result = await activeFs.readFile(access.path);
+        } else if (type === 'fs.write') {
+          const access = resolveAppAccess(slug, data.path, fileGrants, { operation: 'write' });
+          const options = { createParents: true };
+          if (typeof data.mime === 'string') options.mime = data.mime;
+          if (typeof data.encoding === 'string') options.encoding = data.encoding;
+          if (typeof data.overwrite === 'boolean') options.overwrite = data.overwrite;
+          result = await activeFs.writeFile(access.path, data.content, options);
+        } else if (type === 'fs.list') {
+          const access = resolveAppAccess(slug, data.path, fileGrants, { operation: 'list' });
+          try {
+            result = await activeFs.list(access.path);
+          } catch (err) {
+            if (err?.code === 'ENOENT' && access.path === access.root) {
+              result = [];
+            } else {
+              throw err;
+            }
+          }
+        } else {
+          const access = resolveAppAccess(slug, data.path, fileGrants, { operation: 'delete' });
+          result = await activeFs.remove(access.path);
+        }
+
+        if (getFrameWindow() === frameWindow) {
+          postToFrame(frameWindow, { phy: 'fs.result', id: data.id, ok: true, data: result });
+        }
+      } catch (err) {
+        replyFsError(
+          frameWindow,
+          data.id,
+          err?.code || 'EIO',
+          err?.message || 'File system error',
+        );
+      }
+      return true;
+    }
+
     return false;
   };
 }
@@ -133,6 +210,7 @@ export function openAppWindow({
   wm,
   app,
   store = null,
+  fs = null,
   windowTarget = globalThis.window,
   width,
   height,
@@ -158,6 +236,9 @@ export function openAppWindow({
 
   const title = app.title || slug;
   const frame = createAppFrameElement({ slug, title });
+  const fileGrants = createAppFileGrants();
+  const pendingOpenFiles = [];
+  let kitReady = false;
 
   let handle = null;
   let inFullscreenMsg = false;
@@ -166,9 +247,20 @@ export function openAppWindow({
   const isMaximized = () => Boolean(handle && handle.getSnap() === 'maximize');
   const isPaused = () => Boolean(handle && handle.element?.dataset?.paused === 'true');
 
+  function sendOpenFile(fileRecord) {
+    const target = getFrameWindow();
+    if (kitReady && target) {
+      postToFrame(target, { phy: 'file-open', file: fileRecord });
+    } else {
+      pendingOpenFiles.push(fileRecord);
+    }
+  }
+
   const messageHandler = createAppMessageHandler({
     slug,
     store,
+    fs,
+    fileGrants,
     getFrameWindow,
     isMaximized,
     isPaused,
@@ -183,7 +275,14 @@ export function openAppWindow({
       }
     },
     onHello() {
+      kitReady = true;
       frame.dataset.phyKit = 'true';
+      const target = getFrameWindow();
+      if (target) {
+        while (pendingOpenFiles.length > 0) {
+          postToFrame(target, { phy: 'file-open', file: pendingOpenFiles.shift() });
+        }
+      }
     },
   });
 
@@ -216,12 +315,21 @@ export function openAppWindow({
     },
     onClose(winHandle) {
       handle = null;
+      fileGrants.clear();
+      pendingOpenFiles.length = 0;
       if (windowTarget && typeof windowTarget.removeEventListener === 'function') {
         windowTarget.removeEventListener('message', onMessage);
       }
       if (typeof onClose === 'function') onClose(winHandle);
     },
   });
+
+  handle.grantFile = (filePath, perms) => fileGrants.grant(filePath, perms);
+  handle.openFile = (fileRecord, { writable = false } = {}) => {
+    if (!fileRecord || typeof fileRecord.path !== 'string') return;
+    fileGrants.grant(fileRecord.path, { read: true, write: Boolean(writable) });
+    sendOpenFile(fileRecord);
+  };
 
   return handle;
 }

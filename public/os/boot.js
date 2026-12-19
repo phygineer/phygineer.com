@@ -4,6 +4,8 @@ import { fetchCatalog } from './catalog.js';
 import { createState, initState } from './state.js';
 import { createWindowManager } from './wm.js';
 import { openAppWindow } from './app-frame.js';
+import { createFs } from './fs.js';
+import { FILES_WINDOW_ID, openFilesWindow } from './files.js';
 import { STORE_WINDOW_ID, openStoreWindow, subscribeApp } from './store.js';
 import { createDesktop } from './desktop.js';
 import { createDock } from './dock.js';
@@ -60,6 +62,7 @@ async function boot() {
   }
 
   const catalog = (await catalogPromise) ?? { categories: [], apps: [] };
+  const fs = store ? createFs(store) : null;
   const catalogBySlug = new Map(catalog.apps.map((app) => [app.slug, app]));
   const catalogSlugs = new Set(catalogBySlug.keys());
   const desktopRoot = document.getElementById('desktop');
@@ -177,6 +180,7 @@ async function boot() {
       wm,
       app,
       store,
+      fs,
       onFocus: () => {
         historyMode = booted && !handlingPopstate ? 'push' : 'replace';
       },
@@ -189,6 +193,43 @@ async function boot() {
           dismissKeepBanner();
         }
       },
+    });
+  };
+
+  const openFileInApp = (appSlug, fileRecord, { writable = false } = {}) => {
+    const win = openApp(appSlug);
+    if (win && typeof win.openFile === 'function') {
+      win.openFile(fileRecord, { writable });
+    }
+    return win;
+  };
+
+  const toggleFiles = () => {
+    drawer?.close();
+    const existing = wm.getWindow(FILES_WINDOW_ID);
+    if (existing) {
+      if (existing.isMinimized()) {
+        historyMode = booted && !handlingPopstate ? 'push' : 'replace';
+        existing.restore();
+      } else if (wm.getFocusedId() === FILES_WINDOW_ID) {
+        historyMode = 'replace';
+        existing.minimize();
+      } else {
+        historyMode = booted && !handlingPopstate ? 'push' : 'replace';
+        existing.focus();
+      }
+      return existing;
+    }
+    if (!fs) {
+      setNote('File system is unavailable in this browser.');
+      return null;
+    }
+    historyMode = booted && !handlingPopstate ? 'push' : 'replace';
+    return openFilesWindow({
+      wm,
+      fs,
+      catalog,
+      openFileInApp,
     });
   };
 
@@ -247,6 +288,7 @@ async function boot() {
     wm,
     openApp,
     onToggleApps: () => drawer.toggle(),
+    onToggleFiles: toggleFiles,
     onToggleStore: toggleStore,
   });
 
@@ -315,12 +357,15 @@ async function boot() {
     catalog,
     wm,
     store,
+    fs,
     desktop,
     dock,
     drawer,
     visitSubs,
     intro,
     openApp,
+    openFileInApp,
+    toggleFiles,
     toggleStore,
     replayIntro,
     dismissKeepBanner,

@@ -11,6 +11,9 @@
  *   storage of their own, so inside the experiment page the page keeps small values for them.
  * - window.Phy.onPause(fn) / onResume(fn) / isPaused(): optional hooks called when the Web OS
  *   pauses or resumes an unfocused window. Apps that ignore them keep running.
+ * - window.Phy.fs: read(path), write(path, content, opts), list(path), delete(path).
+ *   Inside the Web OS each app sees only its own folder unless the user opens a file into it.
+ * - window.Phy.onOpenFile(fn): optional hook called when the user opens a file from Files into the app.
  */
 (function () {
   const embedded = window.parent !== window;
@@ -171,6 +174,76 @@
     },
   };
 
+  /* File system ------------------------------------------------------------------------- */
+  const pendingFs = new Map();
+  let fsSeq = 0;
+  const openFileListeners = new Set();
+
+  window.addEventListener('message', (event) => {
+    if (event.source !== window.parent || !event.data || typeof event.data !== 'object') return;
+    if (event.data.phy === 'fs.result') {
+      const pending = pendingFs.get(event.data.id);
+      if (!pending) return;
+      pendingFs.delete(event.data.id);
+      clearTimeout(pending.timer);
+      if (event.data.ok) {
+        pending.resolve(event.data.data);
+      } else {
+        const errInfo = event.data.error || {};
+        const err = new Error(errInfo.message || 'File system error');
+        if (errInfo.code) err.code = errInfo.code;
+        pending.reject(err);
+      }
+      return;
+    }
+    if (event.data.phy === 'file-open' && event.data.file) {
+      for (const fn of openFileListeners) {
+        try {
+          fn(event.data.file);
+        } catch {
+          /* A listener error should not break other hooks or the app itself. */
+        }
+      }
+    }
+  });
+
+  function sendFsRequest(type, payload) {
+    if (!embedded) {
+      return Promise.reject(new Error('File system is only available inside Phygineer Web OS'));
+    }
+    return new Promise((resolve, reject) => {
+      const id = ++fsSeq;
+      const timer = setTimeout(() => {
+        if (pendingFs.delete(id)) {
+          reject(new Error('File system request timed out'));
+        }
+      }, 5000);
+      pendingFs.set(id, { resolve, reject, timer });
+      window.parent.postMessage({ ...payload, phy: type, id }, '*');
+    });
+  }
+
+  const fs = {
+    read(path) {
+      return sendFsRequest('fs.read', { path });
+    },
+    write(path, content, options = {}) {
+      const payload = { path, content };
+      if (options && typeof options === 'object') {
+        if (typeof options.mime === 'string') payload.mime = options.mime;
+        if (typeof options.encoding === 'string') payload.encoding = options.encoding;
+        if (typeof options.overwrite === 'boolean') payload.overwrite = options.overwrite;
+      }
+      return sendFsRequest('fs.write', payload);
+    },
+    list(path = '') {
+      return sendFsRequest('fs.list', { path });
+    },
+    delete(path) {
+      return sendFsRequest('fs.delete', { path });
+    },
+  };
+
   /* Pause / resume ---------------------------------------------------------------------- */
   let paused = false;
   const pauseListeners = new Set();
@@ -228,5 +301,11 @@
       return () => resumeListeners.delete(fn);
     },
     store,
+    fs,
+    onOpenFile: (fn) => {
+      if (typeof fn !== 'function') return () => {};
+      openFileListeners.add(fn);
+      return () => openFileListeners.delete(fn);
+    },
   };
 })();

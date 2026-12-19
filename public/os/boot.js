@@ -8,6 +8,7 @@ import { STORE_WINDOW_ID, openStoreWindow, subscribeApp } from './store.js';
 import { createDesktop } from './desktop.js';
 import { createDock } from './dock.js';
 import { createDrawer } from './drawer.js';
+import { maybePlayIntro, replayIntro as playIntroReplay } from './intro.js';
 import {
   buildDocumentTitle,
   computeHistoryUpdate,
@@ -276,6 +277,22 @@ async function boot() {
 
   window.addEventListener('popstate', onPopState);
 
+  const openStoreFromIntro = () => {
+    const existing = wm.getWindow(STORE_WINDOW_ID);
+    if (existing && !existing.isMinimized()) {
+      existing.focus();
+      return existing;
+    }
+    return toggleStore();
+  };
+
+  const replayIntro = () =>
+    playIntroReplay({
+      store,
+      apps: catalog.apps,
+      onOpenStore: openStoreFromIntro,
+    });
+
   if (initialRoute.name === 'app') {
     const handle = initialRoute.valid ? openApp(initialRoute.slug, { fromRoute: true }) : null;
     if (handle) {
@@ -286,6 +303,13 @@ async function boot() {
   }
 
   booted = true;
+  const intro = await maybePlayIntro({
+    store,
+    apps: catalog.apps,
+    routeName: initialRoute.name,
+    onOpenStore: openStoreFromIntro,
+  });
+
   return {
     state,
     catalog,
@@ -295,8 +319,10 @@ async function boot() {
     dock,
     drawer,
     visitSubs,
+    intro,
     openApp,
     toggleStore,
+    replayIntro,
     dismissKeepBanner,
   };
 }

@@ -9,6 +9,8 @@
  * - window.Phy.fitSquare(el, box): keep el the largest square that fits in box.
  * - window.Phy.store: get(key) → Promise<string|null>, set(key, value). Sandboxed sims have no
  *   storage of their own, so inside the experiment page the page keeps small values for them.
+ * - window.Phy.onPause(fn) / onResume(fn) / isPaused(): optional hooks called when the Web OS
+ *   pauses or resumes an unfocused window. Apps that ignore them keep running.
  */
 (function () {
   const embedded = window.parent !== window;
@@ -169,6 +171,32 @@
     },
   };
 
+  /* Pause / resume ---------------------------------------------------------------------- */
+  let paused = false;
+  const pauseListeners = new Set();
+  const resumeListeners = new Set();
+
+  function setPaused(next) {
+    const flag = Boolean(next);
+    if (flag === paused) return;
+    paused = flag;
+    document.documentElement.toggleAttribute('data-phy-paused', paused);
+    const list = paused ? pauseListeners : resumeListeners;
+    for (const fn of list) {
+      try {
+        fn();
+      } catch {
+        /* A listener error should not break other hooks or the app itself. */
+      }
+    }
+  }
+
+  window.addEventListener('message', (event) => {
+    if (event.source !== window.parent || !event.data || typeof event.data !== 'object') return;
+    if (event.data.phy === 'pause') setPaused(true);
+    else if (event.data.phy === 'resume') setPaused(false);
+  });
+
   function init() {
     document.body.classList.add('phy');
     initRanges(document);
@@ -188,6 +216,17 @@
     isFullscreen: () => fullscreen,
     onFullscreen: (fn) => listeners.add(fn),
     toggleFullscreen,
+    isPaused: () => paused,
+    onPause: (fn) => {
+      if (typeof fn !== 'function') return () => {};
+      pauseListeners.add(fn);
+      return () => pauseListeners.delete(fn);
+    },
+    onResume: (fn) => {
+      if (typeof fn !== 'function') return () => {};
+      resumeListeners.add(fn);
+      return () => resumeListeners.delete(fn);
+    },
     store,
   };
 })();

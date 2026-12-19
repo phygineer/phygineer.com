@@ -2,6 +2,7 @@ import { openStorage, requestPersistence } from './storage.js';
 import { migrateLegacy } from './migrate.js';
 import { fetchCatalog } from './catalog.js';
 import { createState, initState } from './state.js';
+import { createWindowManager } from './wm.js';
 
 document.documentElement.dataset.ready = 'true';
 
@@ -40,6 +41,12 @@ async function boot() {
 
   const catalog = await catalogPromise;
 
+  const wm = createWindowManager({
+    root: document.getElementById('desktop'),
+    state,
+    dockEl: document.querySelector('.os-dock'),
+  });
+
   if (note && requestedSlug && catalog) {
     const found = catalog.apps.some((app) => app.slug === requestedSlug);
     if (!found) {
@@ -47,7 +54,7 @@ async function boot() {
     }
   }
 
-  return { state, catalog };
+  return { state, catalog, wm };
 }
 
 boot();

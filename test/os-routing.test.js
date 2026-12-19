@@ -17,9 +17,11 @@ import {
   HOME_PATH,
   buildAppPath,
   buildDocumentTitle,
+  buildStoreCategoryPath,
   computeHistoryUpdate,
   createVisitSubscriptions,
   parseRoute,
+  parseStoreCategory,
   resolveWindowRoute,
 } from '../public/os/router.js';
 import { STORE_WINDOW_ID } from '../public/os/store.js';
@@ -133,6 +135,20 @@ test('router: buildAppPath and buildDocumentTitle', () => {
   assert.equal(buildDocumentTitle({ title: '  Wave\n  Optics ' }), `Wave Optics — ${DEFAULT_TITLE}`);
   assert.equal(buildDocumentTitle(''), DEFAULT_TITLE);
   assert.equal(buildDocumentTitle(null), DEFAULT_TITLE);
+});
+
+test('router: parseStoreCategory and buildStoreCategoryPath', () => {
+  assert.equal(parseStoreCategory('?store=physics'), 'physics');
+  assert.equal(parseStoreCategory('/?store=applied-math#top'), 'applied-math');
+  assert.equal(parseStoreCategory('store=chemistry&ref=old'), 'chemistry');
+  assert.equal(parseStoreCategory('?other=1'), null);
+  assert.equal(parseStoreCategory('?store='), null);
+  assert.equal(parseStoreCategory('?store=Bad%20Slug'), null);
+  assert.equal(parseStoreCategory(''), null);
+  assert.equal(parseStoreCategory(null), null);
+
+  assert.equal(buildStoreCategoryPath('physics'), '/?store=physics');
+  assert.throws(() => buildStoreCategoryPath('Bad Slug!'), TypeError);
 });
 
 test('router: resolveWindowRoute maps focused app windows to /apps/<slug> and system windows to /', () => {

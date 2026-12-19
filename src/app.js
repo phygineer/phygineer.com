@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { createBuiltinSims } from './builtin-sims.js';
 import { createCatalogRepository, loadCatalog } from './catalog.js';
-import { createSessionHub, createSessionMcpRouter, isSessionPath } from './session-mcp.js';
 import { createOsMcpHub, createOsMcpRouter, isOsMcpBridgePath } from './os-mcp.js';
 import { createApiRouter } from './routes/api.js';
 
@@ -83,7 +82,6 @@ export function injectShellMeta(
 export function createApp({
   builtinSims = createBuiltinSims(),
   repo = createCatalogRepository(loadCatalog({ builtinSims })),
-  sessionHub = createSessionHub(),
   osMcpHub = createOsMcpHub(),
   osMcpToolProvider = null,
 } = {}) {
@@ -91,10 +89,10 @@ export function createApp({
 
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
-  // Session pages and OS desktops post tool results back, and those can carry rendered images.
-  const sessionJson = express.json({ limit: '24mb' });
+  // OS desktops post tool results back, and those can carry rendered images.
+  const bridgeJson = express.json({ limit: '24mb' });
   app.use((req, res, next) =>
-    isSessionPath(req.path) || isOsMcpBridgePath(req.path) ? sessionJson(req, res, next) : next(),
+    isOsMcpBridgePath(req.path) ? bridgeJson(req, res, next) : next(),
   );
   app.use(express.json());
   app.use((req, res, next) => {
@@ -141,19 +139,9 @@ export function createApp({
   // Phygineer Web OS MCP endpoint at /mcp (and bridge/pairing routes).
   app.use(createOsMcpRouter({ hub: osMcpHub, toolProvider: osMcpToolProvider, builtinSims }));
 
-  // Live MCP sessions of experiments: /experiments/<slug>/s/<guid>, and the helper at /mcp/sessions.
-  app.use(createSessionMcpRouter({ repo, builtinSims, hub: sessionHub, publicDir }));
-
-  app.get('/about', (_req, res) => {
-    res.sendFile(path.join(publicDir, 'about.html'));
-  });
-
-  app.get('/support', (_req, res) => {
-    res.sendFile(path.join(publicDir, 'support.html'));
-  });
-
-  app.get('/categories/:slug', (_req, res) => {
-    res.sendFile(path.join(publicDir, 'category.html'));
+  // Legacy category links open the Web OS shell with the Store filtered to that category.
+  app.get('/categories/:slug', (req, res) => {
+    res.redirect(301, `/?store=${encodeURIComponent(req.params.slug)}`);
   });
 
   // Built-in simulations, served sandboxed. Hidden experiments (or hidden categories) are not served.
@@ -182,8 +170,9 @@ export function createApp({
     }
   });
 
-  app.get('/experiments/:slug', (_req, res) => {
-    res.sendFile(path.join(publicDir, 'experiment.html'));
+  // Legacy experiment page links redirect to the Web OS app route (never /sim/* beneath it).
+  app.get('/experiments/:slug', (req, res) => {
+    res.redirect(301, `/apps/${encodeURIComponent(req.params.slug)}`);
   });
 
   app.use((_req, res) => {

@@ -62,6 +62,7 @@ test('intro: shouldPlayIntro respects seen, force, and routeName', () => {
   assert.equal(shouldPlayIntro({ seen: false, routeName: 'home' }), true);
   assert.equal(shouldPlayIntro({ seen: true, routeName: 'home' }), false);
   assert.equal(shouldPlayIntro({ seen: false, routeName: 'app' }), false);
+  assert.equal(shouldPlayIntro({ seen: false, routeName: 'store' }), false);
   assert.equal(shouldPlayIntro({ seen: true, force: true, routeName: 'home' }), true);
   assert.equal(shouldPlayIntro({ seen: true, force: true, routeName: 'app' }), true);
 });

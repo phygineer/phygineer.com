@@ -664,13 +664,8 @@ describe('/mcp live tool groups, access levels, and tools/list_changed', () => {
     assert.ok(emptyTrash);
     assert.equal(emptyTrash.annotations?.destructiveHint, true);
 
-    // /mcp/sessions stays alive.
-    const sessionsClient = new Client({ name: 'sessions-check', version: '1.0.0' });
-    await sessionsClient.connect(new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp/sessions`)));
-    clients.push(sessionsClient);
-    const sessionTools = (await sessionsClient.listTools()).tools.map((t) => t.name);
-    assert.ok(sessionTools.includes('list_experiments'));
-    assert.ok(sessionTools.includes('create_session'));
+    // /mcp/sessions is retired at the Web OS cut-over.
+    assert.equal((await fetch(`${baseUrl}/mcp/sessions`, { method: 'POST' })).status, 404);
 
     await new Promise((r) => setTimeout(r, 80));
     assert.ok(

@@ -127,24 +127,45 @@ describe('app routes and /rest', () => {
     }
   });
 
-  it('still serves legacy category, experiment, about and support pages with client modules', async () => {
-    for (const route of ['/categories/physics', '/experiments/pendulum', '/about', '/support']) {
-      assert.equal((await fetch(`${baseUrl}${route}`)).status, 200, route);
+  it('redirects legacy /experiments/:slug and /categories/:slug routes and retires old pages and assets', async () => {
+    const expRedirect = await fetch(`${baseUrl}/experiments/pendulum`, { redirect: 'manual' });
+    assert.equal(expRedirect.status, 301);
+    assert.equal(expRedirect.headers.get('location'), '/apps/pendulum');
+
+    const unknownExpRedirect = await fetch(`${baseUrl}/experiments/unknown-app`, { redirect: 'manual' });
+    assert.equal(unknownExpRedirect.status, 301);
+    assert.equal(unknownExpRedirect.headers.get('location'), '/apps/unknown-app');
+
+    const catRedirect = await fetch(`${baseUrl}/categories/physics`, { redirect: 'manual' });
+    assert.equal(catRedirect.status, 301);
+    assert.equal(catRedirect.headers.get('location'), '/?store=physics');
+
+    for (const route of [
+      '/about',
+      '/support',
+      '/mcp/sessions',
+      '/experiments/pendulum/s/0f8fad5b-d9cb-469f-a165-70867728950e',
+    ]) {
+      assert.equal((await fetch(`${baseUrl}${route}`)).status, 404, route);
     }
 
-    const aboutHtml = await (await fetch(`${baseUrl}/about`)).text();
-    assert.match(aboutHtml, /id="stage-canvas"/);
-    assert.match(aboutHtml, /open source research lab/i);
-    assert.match(aboutHtml, /github\.com\/phygineer\/phygineer\.com/);
+    for (const asset of [
+      '/home.js',
+      '/category.js',
+      '/experiment.js',
+      '/about.js',
+      '/support.js',
+      '/ui.js',
+      '/stage.js',
+      '/oscillator.js',
+      '/agent-console.js',
+      '/session-bridge.js',
+      '/styles.css',
+    ]) {
+      assert.equal((await fetch(`${baseUrl}${asset}`)).status, 404, asset);
+    }
 
-    const supportHtml = await (await fetch(`${baseUrl}/support`)).text();
-    assert.match(supportHtml, /support@phygineer\.com/);
-
-    const expHtml = await (await fetch(`${baseUrl}/experiments/pendulum`)).text();
-    assert.match(expHtml, /class="lab-fullscreen"/);
-    assert.match(expHtml, /id="fullscreen-btn"/);
-
-    for (const asset of ['/home.js', '/category.js', '/experiment.js', '/about.js', '/support.js', '/ui.js', '/stage.js']) {
+    for (const asset of ['/icons.js', '/kit/phy.js', '/kit/phy.css', '/kit/studio.css']) {
       assert.equal((await fetch(`${baseUrl}${asset}`)).status, 200, asset);
     }
   });

@@ -1,17 +1,18 @@
-# Phygineer
+# Phygineer Web OS
 
-**Interactive, first-principles experiments in physics, chemistry, biology and mathematics.**
+**Interactive, first-principles experiments in physics, chemistry, biology and mathematics — running in a minimalist browser OS.**
 
 [phygineer.com](https://phygineer.com) is a solo research lab: each experiment is a small,
-self-contained simulation you can perturb, pause and inspect in the browser. This repository
-is the whole site: a small Node.js/Express server that serves a catalog kept as JSON files in
-the repo, built-in simulations in sandboxed iframes, and live MCP sessions that turn an
-experiment page into its own MCP server.
+self-contained simulation you can perturb, pause and inspect as an app inside Phygineer Web OS.
+This repository is the whole site: a small Node.js/Express server that serves the Web OS shell,
+a catalog kept as JSON files in the repo, built-in simulations in sandboxed iframes, and a paired
+MCP endpoint at `/mcp` that lets AI agents control an open desktop.
 
-There is no database, no admin console and no upload: every experiment ships in git, so what
+There is no database, no admin console and no server-side user storage: all user state, app saves,
+settings and files live in IndexedDB in the user's browser. Every experiment ships in git, so what
 the site serves is exactly what is in the repository.
 
-- **Stack:** Node.js 24+ (26 LTS recommended), Express 5, vanilla JS front end with no build step
+- **Stack:** Node.js 24+ (26 LTS recommended), Express 5, plain ES modules in the browser with no build step
 - **License:** [MIT](LICENSE) · **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) · **Security:** [SECURITY.md](SECURITY.md)
 
 ## Local Development
@@ -21,8 +22,40 @@ npm install
 npm run dev
 ```
 
-The site runs at http://localhost:3000. Run tests with `npm test`; check the catalog alone with
+The Web OS runs at http://localhost:3000. Run tests with `npm test`; check the catalog alone with
 `npm run build`.
+
+## Architecture & Routes
+
+The shell lives under `public/os/` (`index.html`, `boot.js`, `theme.css`, `shell.css`, plus pure
+state/geometry/fs/routing/tool modules). Pure logic is kept separate from thin DOM modules so
+`node --test` can test it directly without a browser.
+
+- `GET /` — serves the Phygineer Web OS shell (desktop, dock, app drawer, Store, Files, Settings, and phone layout)
+- `GET /apps/:slug` — serves the shell with per-app `<title>` and `<meta name="description">`, opening that app directly
+- `GET /?store=:slug` — opens the shell with the Store filtered to that category
+- `GET /experiments/:slug` — redirects (`301`) to `/apps/:slug` (legacy links)
+- `GET /categories/:slug` — redirects (`301`) to `/?store=:slug` (legacy links)
+- `GET /experiments/:slug/sim/` and `GET /experiments/:slug/sim/*` — serves built-in simulations sandboxed
+- `GET /rest/*` — read-only JSON catalog API (`/health` redirects to `/rest/health`)
+- `POST /mcp` — Streamable HTTP MCP endpoint for paired desktops (with SSE bridge at `/mcp/bridge`)
+
+### Desktop, storage & PWA
+
+- **Sandboxed apps:** Every experiment window renders an iframe with
+  `sandbox="allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads"`
+  and never `allow-same-origin`.
+- **Browser storage:** One IndexedDB database (`phygineer`) stores `kv` (`kv:<slug>:<key>`), `files`,
+  `settings`, and `desktop`. Legacy `phy-sim:<slug>:*` entries from `localStorage` are copied once
+  into `kv` on first run; old keys are left in place during the transition window so per-browser
+  migration completes safely.
+- **Files, backup & Settings:** The first-party Files app supports folders, search, trash/restore,
+  and drag-and-drop. Settings manages theme (light/dark blue, following `prefers-color-scheme`),
+  storage persistence, full export/import backups (plus Chrome directory backup via File System Access
+  API), intro replay, agent pairing, and safety confirmation toggles.
+- **Phone layout & PWA:** Narrow viewports switch to a phone home grid, full-screen app view, and
+  recent-apps switcher sharing the same state. `public/os/manifest.webmanifest` and `public/os/sw.js`
+  enable standalone install and offline caching for the shell and opened apps (network-first for `/rest`).
 
 ## Content
 
@@ -73,7 +106,7 @@ Each experiment is a folder named after its slug, holding the page and its catal
 }
 ```
 
-- `mcp.json` (optional) makes the page a live MCP session; see below.
+- `mcp.json` (optional) exposes app-specific tools when the app's window is open; see below.
 
 `category` must be a slug in `content/categories.json`, and `slug` (if given) must match the folder.
 `status` is `active`, `draft` or `archived`; `difficulty` is `foundational`, `intermediate` or
@@ -83,30 +116,28 @@ The catalog is read once at startup. A folder with `index.html` but no valid `ex
 an unknown category, fails `npm test` and `npm run build`, so a broken file stops a deploy rather
 than the live site.
 
-Pages are served from `/experiments/<slug>/sim/…` and shown in an iframe with
-`sandbox="allow-scripts …"` and no `allow-same-origin`: they can load their own files and CDN
-scripts, but cannot use cookies, `localStorage` or the site's API. `experiment.json` and `mcp.json`
-are not served.
+Pages are served from `/experiments/<slug>/sim/…` with a `sandbox` CSP header and no
+`allow-same-origin`: they can load their own files and CDN scripts, but cannot use cookies,
+`localStorage` or the site's API directly. `experiment.json` and `mcp.json` are not served.
 
 ### The lab kit
 
-Simulations can share the site's look with two files served at fixed paths (absolute URLs work
-from the sandboxed iframe):
+Simulations can share the site's look and talk to the Web OS shell via `/kit/`:
 
-- `/kit/phy.js`: range-slider fill, tabs, and `[data-phy-fullscreen]` buttons (add `data-phy-icon`
-  for the expand/shrink icon). Inside the experiment page a full-screen button asks the page for its
-  focus mode (`postMessage({ phy: 'fullscreen', on })`), which hides the site chrome and uses the
-  browser's full screen where it can; the page answers with `{ phy: 'fullscreen-state', on }`.
+- `/kit/phy.js`: range-slider fill, tabs, `[data-phy-fullscreen]` buttons (which maximize the
+  window), optional `onPause`/`onResume` hooks for unfocused windows, `store-get`/`store-set`
+  messages backed by the app's isolated IndexedDB namespace, and `fs.read`/`fs.write`/`fs.list`/
+  `fs.delete` messages scoped to the app's own folder (unless a file is opened into it from Files).
 - `/kit/phy.css`: the dark lab kit (`.phy-bar`, `.phy-layout`, `.phy-panel`, `.phy-btn`, `.phy-tabs`,
-  `.phy-stats`, `.phy-log`, …), used by Snakes & Ladders. `/kit/studio.css` is the shared layer of the
-  3D agent simulators (Humanoid, Face Designer).
+  `.phy-stats`, `.phy-log`, …). `/kit/studio.css` is the shared layer of the 3D agent simulators
+  (Humanoid, Face Designer).
 
-Every experiment page also has its own **Full screen** button, so simulations without the kit get the
-same focus mode.
+All `postMessage` replies in `public/os/app-frame.js` verify `event.source` against the expected
+window's iframe and reply with `'*'` because the sandboxed frame origin is opaque.
 
-## API
+## REST API
 
-Read-only JSON under `/rest` (the prefix the front end uses):
+Read-only JSON under `/rest`:
 
 - `GET /rest/health`: status, catalog counts, Node version and uptime (`/health` redirects here)
 - `GET /rest/categories?q=` and `GET /rest/categories/:slug`
@@ -116,49 +147,28 @@ Read-only JSON under `/rest` (the prefix the front end uses):
 
 Hidden categories and experiments are never returned.
 
-## Live MCP sessions (an experiment page as its own MCP server)
+## Agent Control over MCP (`/mcp`)
 
-A built-in simulation can turn its page into an MCP server for one anonymous session:
+Phygineer Web OS exposes a single Streamable HTTP MCP endpoint at `/mcp`:
 
-```
-https://phygineer.com/experiments/<slug>/s/<guid>
-```
+1. Each open desktop keeps an SSE bridge open at `/mcp/bridge` using a random desktop id stored in
+   IndexedDB. Tool calls are pushed down the stream, executed in the browser, and POSTed back.
+2. An unpaired MCP client can only call `pair`, which returns a short code and asks the user to
+   enter it in **Settings → Agents** (or the pairing dialog).
+3. The user chooses an access level (`view`, `use_apps`, or `full`) and approves. Revoking drops
+   the binding immediately and cancels calls in flight.
+4. OS tool groups (`desktop`, `dock`, `windows`, `store`, `apps`, `files`, `settings`, `backup`)
+   are enforced by access level and confirmation toggles (permanent deletes, overwriting imports,
+   data leaving the device, unsubscribing apps — all on by default).
+5. While an MCP-enabled app window is open, its `mcp.json` tools appear dynamically as
+   `apps.<slug>.<tool>` and run via the existing `sim_call`/`sim_result` `postMessage` protocol.
+   Nothing inside a sandboxed app or file can invoke OS tools.
 
-is the page in a browser and, for an MCP client, a Streamable HTTP MCP endpoint (no authentication).
-On an MCP-enabled experiment the page docks an **Agent console** beside the simulation (a bottom sheet on
-phones). Its **Connect an AI** button makes a random v4 GUID, moves the address bar to the session URL and
-shows it with a copy button; opening a session URL connects straight away. The console shows the session's
-status dot (grey off, amber connecting, green live, pulsing while a tool runs), call counts and timing, and
-a live log of every tool call: the tool, the model's input, the duration, and the result, with returned
-images as thumbnails and errors in red. Its Tools tab lists what the model can call. The log lives only in
-that browser tab.
-
-How it works: the page keeps a server-sent events stream open at `…/s/<guid>/bridge`. Each MCP tool call is
-pushed down that stream, run by the page against the simulation in its iframe with the existing
-`postMessage` protocol (`{sim_call, method, args}` → `{sim_result, result | error}`), and posted back to
-`…/bridge`. Image data URLs in a result (a bare `png()` result, or a field such as `observation.image`)
-reach the model as MCP image content.
-
-- **Nothing is stored.** The server holds, in memory only, which GUID has an open page and the calls
-  waiting for it. No database rows or files. A GUID nobody has open is offline: its tools are still
-  listed, and calls explain how to open the page. Closing the tab or **End session** ends it.
-- **Anonymous.** The GUID is the only key: anyone with the link can drive that page while it is open.
-  Session pages send `Referrer-Policy: no-referrer`, `Cache-Control: no-store` and `X-Robots-Tag: noindex`.
-  A page reopened in another tab takes the session over, and the old tab is told.
-- **Phones.** iOS freezes a background tab and drops its connection as soon as you switch apps. Each page
-  load sends a tab id with its stream: when the same tab reconnects, calls that were waiting are sent to it
-  again (a call that already ran is answered from the page's kept result, never run twice), and when its
-  stream closes the session is held for 45 s, queueing new calls, in case it comes back. The page reopens
-  its stream as soon as it is back in front.
-- **Limits** per session: 4 calls at once, 120 a minute, 60 s per call; results up to 24 MB.
-- **One process.** The session map lives in the Node process, so run a single instance (as on Hostinger)
-  or route each GUID to the same one. Hosting access logs record session URLs; mask
-  `/experiments/*/s/*` there if you want no trace at all.
+Everything is held in memory for a single Node process: no user data or pairing state is stored on
+disk. The legacy `/mcp/sessions` endpoint and `/experiments/:slug/s/:guid` session URLs were
+retired at the Web OS cut-over.
 
 ### Enabling an experiment: `builtin-sims/<slug>/mcp.json`
-
-`GET /rest/experiments/:slug` reports `mcp_enabled`. The manifest declares the tools and how each
-maps to a method the simulation answers over `postMessage`:
 
 ```json
 {
@@ -174,16 +184,9 @@ maps to a method the simulation answers over `postMessage`:
 }
 ```
 
-`args` lists the method's positional arguments: an input property name, or `"$"` for the whole input object.
-`inputSchema` is JSON Schema (default: no input). `session_status` is added to every session. The
-simulation must answer `{sim_call}` messages from its parent frame (see `builtin-sims/face-designer`);
-an unknown method must still reply with an error, which the page uses to tell when the simulation is ready.
-
-### Session helper MCP: `/mcp/sessions`
-
-One fixed URL to add once (Streamable HTTP, no authentication), with `list_experiments`,
-`create_session(experiment)` (returns a new session URL; it comes alive when someone opens it) and
-`session_status(session)`.
+`args` lists the method's positional arguments: an input property name, or `"$"` for the whole input
+object. `inputSchema` is JSON Schema (default: no input). The simulation must answer `{sim_call}`
+messages from its parent frame (see `builtin-sims/face-designer`).
 
 ## Hostinger Node.js Deployment
 

@@ -66,6 +66,36 @@ export function buildAppPath(slug) {
 }
 
 /**
+ * Extract a valid ?store=<category-slug> query parameter from a search string
+ * (e.g. "?store=physics") or a URL path+query string (e.g. "/?store=physics").
+ * Returns the slug when present and valid, otherwise null.
+ */
+export function parseStoreCategory(input) {
+  if (typeof input !== 'string' || !input) return null;
+  const qIndex = input.indexOf('?');
+  const rawQuery = qIndex === -1 ? (input.includes('=') ? input : '') : input.slice(qIndex + 1);
+  const hashIndex = rawQuery.indexOf('#');
+  const query = hashIndex === -1 ? rawQuery : rawQuery.slice(0, hashIndex);
+  if (!query) return null;
+
+  const params = new URLSearchParams(query);
+  const raw = params.get('store');
+  if (!raw) return null;
+  const slug = raw.trim();
+  return isValidSlug(slug) ? slug : null;
+}
+
+/**
+ * Build the shell path that opens the Store on a specific category.
+ */
+export function buildStoreCategoryPath(categorySlug) {
+  if (!isValidSlug(categorySlug)) {
+    throw new TypeError(`Invalid category slug: ${String(categorySlug)}`);
+  }
+  return `${HOME_PATH}?store=${encodeURIComponent(categorySlug)}`;
+}
+
+/**
  * Build document.title for the active app (or the default shell title).
  */
 export function buildDocumentTitle(appOrTitle) {

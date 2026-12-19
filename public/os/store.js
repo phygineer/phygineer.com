@@ -894,6 +894,7 @@ export function openStoreWindow({
   const existing = typeof wm.getWindow === 'function' ? wm.getWindow(STORE_WINDOW_ID) : null;
   if (existing) {
     existing.focus();
+    if (initialCategory) existing.setCategory?.(initialCategory);
     return existing;
   }
 
@@ -913,7 +914,7 @@ export function openStoreWindow({
       }),
   });
 
-  return wm.open({
+  const handle = wm.open({
     id: STORE_WINDOW_ID,
     slug: STORE_WINDOW_ID,
     title: 'Store',
@@ -922,9 +923,13 @@ export function openStoreWindow({
     width: 880,
     height: 600,
     showShare: false,
-    onClose(handle) {
+    onClose(closedHandle) {
       view.destroy();
-      if (typeof onClose === 'function') onClose(handle);
+      if (typeof onClose === 'function') onClose(closedHandle);
     },
   });
+  if (handle) {
+    handle.setCategory = (category) => view.setCategory(category);
+  }
+  return handle;
 }

@@ -54,6 +54,7 @@ import {
   computeHistoryUpdate,
   createVisitSubscriptions,
   parseRoute,
+  parseStoreCategory,
   resolveWindowRoute,
 } from './router.js';
 
@@ -61,6 +62,7 @@ document.documentElement.dataset.layout = resolveLayoutMode(window.innerWidth);
 document.documentElement.dataset.ready = 'true';
 
 const initialRoute = parseRoute(window.location.pathname);
+const initialStoreCategory = parseStoreCategory(window.location.search);
 let note = null;
 
 function setNote(text) {
@@ -383,19 +385,21 @@ async function boot() {
     });
   };
 
-  const toggleStore = () => {
+  const toggleStore = (category = null) => {
     drawer?.close();
     const existing = wm.getWindow(STORE_WINDOW_ID);
     if (existing) {
       if (existing.isMinimized()) {
         historyMode = booted && !handlingPopstate ? 'push' : 'replace';
         existing.restore();
-      } else if (wm.getFocusedId() === STORE_WINDOW_ID) {
+        if (category) existing.setCategory?.(category);
+      } else if (wm.getFocusedId() === STORE_WINDOW_ID && !category) {
         historyMode = 'replace';
         existing.minimize();
       } else {
         historyMode = booted && !handlingPopstate ? 'push' : 'replace';
         existing.focus();
+        if (category) existing.setCategory?.(category);
       }
       return existing;
     }
@@ -406,6 +410,7 @@ async function boot() {
       state,
       store,
       openApp,
+      initialCategory: category || 'all',
       onUnsubscribe: (slug) => {
         const win = wm.getWindow(slug);
         if (win) win.close();
@@ -475,7 +480,7 @@ async function boot() {
     openApp,
     onToggleApps: () => drawer.toggle(),
     onToggleFiles: toggleFiles,
-    onToggleStore: toggleStore,
+    onToggleStore: () => toggleStore(),
     onToggleSettings: () => toggleSettings(),
   });
 
@@ -485,7 +490,7 @@ async function boot() {
     catalog,
     wm,
     openApp,
-    onToggleStore: toggleStore,
+    onToggleStore: () => toggleStore(),
     onToggleFiles: toggleFiles,
     onToggleSettings: () => toggleSettings(),
   });
@@ -533,6 +538,7 @@ async function boot() {
       onOpenStore: openStoreFromIntro,
     });
 
+  let openedStoreFromRoute = false;
   if (initialRoute.name === 'app') {
     const handle = initialRoute.valid ? openApp(initialRoute.slug, { fromRoute: true }) : null;
     if (handle) {
@@ -540,6 +546,13 @@ async function boot() {
     } else if (catalog.apps.length > 0 || !initialRoute.valid) {
       setNote(`App not found: ${initialRoute.slug}`);
     }
+  } else if (initialRoute.name === 'home' && initialStoreCategory) {
+    const matchedCategory = catalog.categories.some((c) => c.slug === initialStoreCategory)
+      ? initialStoreCategory
+      : 'all';
+    toggleStore(matchedCategory);
+    openedStoreFromRoute = true;
+    window.history.replaceState({ store: matchedCategory }, '', '/');
   }
 
   const resolveWindowId = (id) => {
@@ -777,7 +790,7 @@ async function boot() {
   const intro = await maybePlayIntro({
     store,
     apps: catalog.apps,
-    routeName: initialRoute.name,
+    routeName: openedStoreFromRoute ? 'store' : initialRoute.name,
     onOpenStore: openStoreFromIntro,
   });
 

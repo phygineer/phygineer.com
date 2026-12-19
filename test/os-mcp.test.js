@@ -340,13 +340,9 @@ describe('/mcp endpoint, bridge, pairing, revocation, and isolation', () => {
     assert.equal(unknown.status, 404);
   });
 
-  it('keeps /mcp/sessions working alongside /mcp', async () => {
-    const client = new Client({ name: 'sessions-check', version: '1.0.0' });
-    await client.connect(new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp/sessions`)));
-    clients.push(client);
-    const { tools } = await client.listTools();
-    assert.ok(tools.some((t) => t.name === 'list_experiments'));
-    assert.ok(tools.some((t) => t.name === 'create_session'));
+  it('retires /mcp/sessions at the cut-over', async () => {
+    const res = await fetch(`${baseUrl}/mcp/sessions`, { method: 'POST' });
+    assert.equal(res.status, 404);
   });
 
   it('refuses unpaired tool calls and does not leak the code in pair_request', async () => {

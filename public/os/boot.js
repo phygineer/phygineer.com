@@ -1,3 +1,6 @@
+import { openStorage, requestPersistence } from './storage.js';
+import { migrateLegacy } from './migrate.js';
+
 document.documentElement.dataset.ready = 'true';
 
 const match = window.location.pathname.match(/^\/apps\/([^/]+)\/?$/);
@@ -15,3 +18,16 @@ if (match) {
   note.textContent = `Opening ${slug}… (coming soon)`;
   document.body.append(note);
 }
+
+async function initStorage() {
+  try {
+    const store = await openStorage();
+    const persistence = requestPersistence();
+    await migrateLegacy({ localStorageLike: window.localStorage, store });
+    await persistence;
+  } catch {
+    /* Storage failures must never stop the shell from showing. */
+  }
+}
+
+initStorage();

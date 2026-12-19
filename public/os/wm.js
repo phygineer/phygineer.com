@@ -800,7 +800,12 @@ export function createWindowManager({
     closeBtn.setAttribute('aria-label', `Close ${title}`);
     closeBtn.append(createControlIcon('close'));
 
-    controls.append(shareBtn, minBtn, maxBtn, closeBtn);
+    const showShare = spec.showShare !== false;
+    if (showShare) {
+      controls.append(shareBtn, minBtn, maxBtn, closeBtn);
+    } else {
+      controls.append(minBtn, maxBtn, closeBtn);
+    }
     titlebar.append(iconEl, titleEl, agentSlot, controls);
 
     const contentWrap = document.createElement('div');

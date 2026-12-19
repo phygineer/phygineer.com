@@ -4,6 +4,10 @@ import { fetchCatalog } from './catalog.js';
 import { createState, initState } from './state.js';
 import { createWindowManager } from './wm.js';
 import { openAppWindow } from './app-frame.js';
+import { STORE_WINDOW_ID, openStoreWindow } from './store.js';
+import { createDesktop } from './desktop.js';
+import { createDock } from './dock.js';
+import { createDrawer } from './drawer.js';
 
 document.documentElement.dataset.ready = 'true';
 
@@ -41,21 +45,79 @@ async function boot() {
     /* Storage failures must never stop the shell from showing. */
   }
 
-  const catalog = await catalogPromise;
+  const catalog = (await catalogPromise) ?? { categories: [], apps: [] };
+  const desktopRoot = document.getElementById('desktop');
+  const dockEl = document.querySelector('.os-dock');
+
+  let dock = null;
+  let drawer = null;
 
   const wm = createWindowManager({
-    root: document.getElementById('desktop'),
+    root: desktopRoot,
     state,
-    dockEl: document.querySelector('.os-dock'),
+    dockEl,
+    getDockTarget: (id) => dock?.getTargetElement(id) ?? null,
+    onChange: () => dock?.render(),
   });
 
   const openApp = (slug) => {
-    const app = catalog?.apps.find((item) => item.slug === slug);
+    const app = catalog.apps.find((item) => item.slug === slug);
     if (!app) return null;
+    drawer?.close();
     return openAppWindow({ wm, app, store });
   };
 
-  if (requestedSlug && catalog) {
+  const toggleStore = () => {
+    drawer?.close();
+    const existing = wm.getWindow(STORE_WINDOW_ID);
+    if (existing) {
+      if (existing.isMinimized()) existing.restore();
+      else if (wm.getFocusedId() === STORE_WINDOW_ID) existing.minimize();
+      else existing.focus();
+      return existing;
+    }
+    return openStoreWindow({
+      wm,
+      catalog,
+      state,
+      store,
+      openApp,
+      onUnsubscribe: (slug) => {
+        const win = wm.getWindow(slug);
+        if (win) win.close();
+      },
+    });
+  };
+
+  drawer = createDrawer({
+    root: desktopRoot,
+    state,
+    catalog,
+    openApp,
+    onOpenStore: toggleStore,
+    onOpenChange: (open) => dock?.setAppsExpanded(open),
+    getWorkArea: () => wm.getWorkArea(),
+  });
+
+  const desktop = createDesktop({
+    root: desktopRoot,
+    state,
+    catalog,
+    openApp,
+    getWorkArea: () => wm.getWorkArea(),
+  });
+
+  dock = createDock({
+    el: dockEl,
+    state,
+    catalog,
+    wm,
+    openApp,
+    onToggleApps: () => drawer.toggle(),
+    onToggleStore: toggleStore,
+  });
+
+  if (requestedSlug && catalog.apps.length > 0) {
     const handle = openApp(requestedSlug);
     if (handle) {
       note?.remove();
@@ -65,7 +127,7 @@ async function boot() {
     }
   }
 
-  return { state, catalog, wm, store, openApp };
+  return { state, catalog, wm, store, desktop, dock, drawer, openApp, toggleStore };
 }
 
 boot();

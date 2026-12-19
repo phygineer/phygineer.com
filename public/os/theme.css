@@ -72,9 +72,14 @@
 
   /* Layers */
   --z-desktop: 0;
+  --z-desktop-icons: 1;
   --z-windows: 10;
+  --z-folder-popover: 40;
   --z-snap-preview: 85;
+  --z-drawer: 90;
   --z-dock: 100;
+  --z-menu: 140;
+  --z-modal: 150;
   --z-note: 200;
 }
 

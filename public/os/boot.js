@@ -6,6 +6,7 @@ import { createWindowManager } from './wm.js';
 import { openAppWindow } from './app-frame.js';
 import { createFs } from './fs.js';
 import { FILES_WINDOW_ID, openFilesWindow } from './files.js';
+import { SETTINGS_WINDOW_ID, applyThemeToDocument, openSettingsWindow } from './settings.js';
 import { STORE_WINDOW_ID, openStoreWindow, subscribeApp } from './store.js';
 import { createDesktop } from './desktop.js';
 import { createDock } from './dock.js';
@@ -49,17 +50,20 @@ if (initialRoute.name === 'app') {
 async function boot() {
   let store = null;
   let state = createState();
+  let persistencePromise = null;
   const catalogPromise = fetchCatalog().catch(() => null);
 
   try {
     store = await openStorage();
-    const persistence = requestPersistence();
+    persistencePromise = requestPersistence();
     await migrateLegacy({ localStorageLike: window.localStorage, store });
     state = await initState(store);
-    await persistence;
+    await persistencePromise;
   } catch {
     /* Storage failures must never stop the shell from showing. */
   }
+
+  applyThemeToDocument(state.get().settings.theme);
 
   const catalog = (await catalogPromise) ?? { categories: [], apps: [] };
   const fs = store ? createFs(store) : null;
@@ -159,6 +163,9 @@ async function boot() {
   });
 
   state.subscribe((event) => {
+    if (event.changed?.settings) {
+      applyThemeToDocument(event.state.settings.theme);
+    }
     const pruned = visitSubs.syncWithSubscribed(event.state.subscribed);
     if (keepBannerSlug && pruned.includes(keepBannerSlug)) {
       dismissKeepBanner();
@@ -229,6 +236,7 @@ async function boot() {
       wm,
       fs,
       catalog,
+      state,
       openFileInApp,
     });
   };
@@ -263,6 +271,40 @@ async function boot() {
     });
   };
 
+  const toggleSettings = (initialSection = null) => {
+    drawer?.close();
+    const existing = wm.getWindow(SETTINGS_WINDOW_ID);
+    if (existing) {
+      if (existing.isMinimized()) {
+        historyMode = booted && !handlingPopstate ? 'push' : 'replace';
+        existing.restore();
+        if (initialSection) existing.selectSection?.(initialSection);
+      } else if (wm.getFocusedId() === SETTINGS_WINDOW_ID && !initialSection) {
+        historyMode = 'replace';
+        existing.minimize();
+      } else {
+        historyMode = booted && !handlingPopstate ? 'push' : 'replace';
+        existing.focus();
+        if (initialSection) existing.selectSection?.(initialSection);
+      }
+      return existing;
+    }
+    historyMode = booted && !handlingPopstate ? 'push' : 'replace';
+    return openSettingsWindow({
+      wm,
+      state,
+      store,
+      replayIntro,
+      initialSection: initialSection || 'general',
+      persistencePromise,
+      onAfterImport: () => {
+        applyThemeToDocument(state.get().settings.theme);
+        const filesWin = wm.getWindow(FILES_WINDOW_ID);
+        filesWin?.refresh?.();
+      },
+    });
+  };
+
   drawer = createDrawer({
     root: desktopRoot,
     state,
@@ -290,6 +332,7 @@ async function boot() {
     onToggleApps: () => drawer.toggle(),
     onToggleFiles: toggleFiles,
     onToggleStore: toggleStore,
+    onToggleSettings: () => toggleSettings(),
   });
 
   const onPopState = () => {
@@ -367,6 +410,7 @@ async function boot() {
     openFileInApp,
     toggleFiles,
     toggleStore,
+    toggleSettings,
     replayIntro,
     dismissKeepBanner,
   };

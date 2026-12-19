@@ -6,6 +6,7 @@
  */
 import { getIconSvg } from './catalog.js';
 import { FILES_WINDOW_ID } from './files.js';
+import { SETTINGS_WINDOW_ID } from './settings.js';
 import { STORE_WINDOW_ID } from './store.js';
 
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -153,6 +154,7 @@ export function getDockItems(state, catalogApps = [], openWindows = []) {
       !win.id ||
       win.id === STORE_WINDOW_ID ||
       win.id === FILES_WINDOW_ID ||
+      win.id === SETTINGS_WINDOW_ID ||
       seen.has(win.id)
     ) {
       continue;
@@ -204,6 +206,7 @@ export function createDock({
   onToggleApps = null,
   onToggleFiles = null,
   onToggleStore = null,
+  onToggleSettings = null,
 } = {}) {
   const dockEl = el || document.querySelector('.os-dock');
   if (!dockEl) {
@@ -214,6 +217,7 @@ export function createDock({
   const appsBtn = dockEl.querySelector('[data-dock-action="apps"]');
   const filesBtn = dockEl.querySelector('[data-dock-action="files"]');
   const storeBtn = dockEl.querySelector('[data-dock-action="store"]');
+  const settingsBtn = dockEl.querySelector('[data-dock-action="settings"]');
 
   const pinnedHost = document.createElement('div');
   pinnedHost.className = 'dock-apps';
@@ -480,6 +484,12 @@ export function createDock({
       storeBtn.classList.toggle('is-running', Boolean(storeWin));
       storeBtn.classList.toggle('is-focused', Boolean(storeWin?.focused));
     }
+
+    if (settingsBtn) {
+      const settingsWin = openWindows.find((win) => win.id === SETTINGS_WINDOW_ID);
+      settingsBtn.classList.toggle('is-running', Boolean(settingsWin));
+      settingsBtn.classList.toggle('is-focused', Boolean(settingsWin?.focused));
+    }
   }
 
   const onAppsClick = () => {
@@ -495,6 +505,11 @@ export function createDock({
   const onStoreClick = () => {
     closeMenu();
     if (typeof onToggleStore === 'function') onToggleStore();
+  };
+
+  const onSettingsClick = () => {
+    closeMenu();
+    if (typeof onToggleSettings === 'function') onToggleSettings();
   };
 
   const onDocPointerDown = (event) => {
@@ -513,6 +528,7 @@ export function createDock({
   appsBtn?.addEventListener('click', onAppsClick);
   filesBtn?.addEventListener('click', onFilesClick);
   storeBtn?.addEventListener('click', onStoreClick);
+  settingsBtn?.addEventListener('click', onSettingsClick);
   document.addEventListener('pointerdown', onDocPointerDown);
   document.addEventListener('keydown', onDocKeyDown);
 
@@ -533,6 +549,7 @@ export function createDock({
     getTargetElement(id) {
       if (id === FILES_WINDOW_ID) return filesBtn || dockEl;
       if (id === STORE_WINDOW_ID) return storeBtn || dockEl;
+      if (id === SETTINGS_WINDOW_ID) return settingsBtn || dockEl;
       return itemElements.get(id) || appsBtn || dockEl;
     },
     destroy() {
@@ -540,6 +557,7 @@ export function createDock({
       appsBtn?.removeEventListener('click', onAppsClick);
       filesBtn?.removeEventListener('click', onFilesClick);
       storeBtn?.removeEventListener('click', onStoreClick);
+      settingsBtn?.removeEventListener('click', onSettingsClick);
       document.removeEventListener('pointerdown', onDocPointerDown);
       document.removeEventListener('keydown', onDocKeyDown);
       if (typeof unsubscribeState === 'function') unsubscribeState();

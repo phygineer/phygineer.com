@@ -463,6 +463,7 @@ function formatDate(timestamp) {
 export function createFilesView({
   fs,
   catalog = null,
+  state = null,
   openFileInApp = null,
   initialPath = '/',
 } = {}) {
@@ -1213,13 +1214,17 @@ export function createFilesView({
   emptyTrashBtn.addEventListener('click', async () => {
     const trashItems = await fs.listTrash();
     if (trashItems.length === 0) return;
-    const confirmed = await showConfirmDialog({
-      title: 'Empty Trash?',
-      message: `This permanently deletes ${trashItems.length} ${trashItems.length === 1 ? 'item' : 'items'}. This cannot be undone.`,
-      confirmLabel: 'Empty Trash',
-      danger: true,
-    });
-    if (!confirmed) return;
+    const settings = state && typeof state.get === 'function' ? state.get().settings : null;
+    const needsConfirm = settings?.confirmPermanentDeletes !== false;
+    if (needsConfirm) {
+      const confirmed = await showConfirmDialog({
+        title: 'Empty Trash?',
+        message: `This permanently deletes ${trashItems.length} ${trashItems.length === 1 ? 'item' : 'items'}. This cannot be undone.`,
+        confirmLabel: 'Empty Trash',
+        danger: true,
+      });
+      if (!confirmed) return;
+    }
     try {
       const result = await fs.emptyTrash();
       setStatus(`Permanently deleted ${result.deleted} ${result.deleted === 1 ? 'item' : 'items'}`);
@@ -1284,6 +1289,7 @@ export function openFilesWindow({
   wm,
   fs,
   catalog = null,
+  state = null,
   openFileInApp = null,
   initialPath = '/',
   onClose = null,
@@ -1301,6 +1307,7 @@ export function openFilesWindow({
   const view = createFilesView({
     fs,
     catalog,
+    state,
     openFileInApp,
     initialPath,
   });

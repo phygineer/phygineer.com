@@ -3,6 +3,9 @@ import { access, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { loadFrameSource } from '../public/os/app-frame.js';
+import { createCatalogFetch, offlineReady, packageUrl } from '../public/os/cache.js';
+import { fetchCatalog } from '../public/os/catalog.js';
 import { createApp } from '../src/app.js';
 import {
   getInstallProtectionStatus,
@@ -19,6 +22,7 @@ import {
   classifyRequest,
   cleanupOldCaches,
   getStaleCacheNames,
+  installDesktop,
   isCacheableResponse,
   isSimAssetUrl,
   navigateShell,
@@ -48,8 +52,12 @@ function createFakeCacheStorage() {
           map.set(url, { ok: true, status: 200, type: 'basic', url, body: `precached:${url}` });
         }
       },
+      async keys() {
+        return [...map.keys()].map(key => new URL(key, ORIGIN)).map(url => ({ url: url.href }));
+      },
       async match(request) {
-        return map.get(keyFor(request)) ?? undefined;
+        const entry = map.get(keyFor(request));
+        return entry instanceof Response ? entry.clone() : entry;
       },
       async put(request, response) {
         map.set(keyFor(request), response);
@@ -245,6 +253,43 @@ describe('service worker pure logic and caching', () => {
     assert.equal(caches.buckets.has(`${CACHE_PREFIX}shell-old`), false);
   });
 
+  it('preserves network responses when cache storage is unavailable or full', async () => {
+    const fail = async () => { throw new Error('Storage unavailable'); };
+    for (const caches of [
+      { open: fail },
+      { open: async () => ({ match: async () => undefined, put: fail }) },
+    ]) {
+      const fetch = async () => new Response('online');
+      for (const strategy of [networkFirst, navigateShell, staleWhileRevalidate]) {
+        const response = await strategy('/', { caches, fetch, cacheName: SHELL_CACHE });
+        assert.equal(await response.text(), 'online');
+      }
+      const response = await createCatalogFetch(caches, fetch)('/rest/categories');
+      assert.equal(await response.text(), 'online');
+    }
+  });
+
+  it('seeds every catalog page before a worker controls the first visit', async () => {
+    const caches = createFakeCacheStorage();
+    const fetchImpl = createCatalogFetch(caches, async (url) => {
+      if (url === '/rest/categories') return Response.json([{ slug: 'physics' }]);
+      const page = new URL(url, ORIGIN).searchParams.get('page');
+      return Response.json({
+        items: [{ slug: 'app-' + page, category: 'physics' }],
+        pagination: { totalPages: 2 },
+      });
+    });
+    const online = await fetchCatalog({ fetchImpl });
+    assert.equal(online.apps.length, 2);
+    const offline = await fetchCatalog({
+      fetchImpl: (url) => networkFirst(url, {
+        caches, cacheName: API_CACHE,
+        fetch: async () => { throw new Error('Offline'); },
+      }),
+    });
+    assert.deepEqual(offline, online);
+  });
+
   it('uses network-first for /rest and falls back to cache when offline', async () => {
     const caches = createFakeCacheStorage();
     const req = { url: `${ORIGIN}/rest/categories`, method: 'GET', mode: 'cors' };
@@ -358,6 +403,52 @@ describe('service worker pure logic and caching', () => {
 });
 
 describe('PWA server headers', () => {
+  it('opens the entire catalog from an installed desktop after server shutdown', async () => {
+    const app = createApp();
+    let server;
+    await new Promise(resolve => { server = app.listen(0, '127.0.0.1', resolve); });
+    const origin = 'http://127.0.0.1:' + server.address().port;
+    const caches = createFakeCacheStorage();
+    try {
+      await installDesktop({ caches, fetch: url => fetch(origin + url) });
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+    }
+    assert.equal(await offlineReady(caches), true);
+    let calls = 0;
+    const offline = { caches, origin, fetch: async () => {
+      calls++;
+      return new Response('Bad gateway', { status: 502 });
+    } };
+    const shell = await resolveFetchResponse({ url: '/apps/face-designer', mode: 'navigate' }, offline);
+    assert.equal(shell.body, 'precached:' + SHELL_FALLBACK_KEY);
+    const { apps } = await fetchCatalog({ fetchImpl: url => resolveFetchResponse(url, offline) });
+    assert.equal(apps.length, 21);
+    assert.equal(calls, 0);
+    for (const { slug } of apps) {
+      const frame = {};
+      await loadFrameSource(frame, slug, 'online-only', caches);
+      assert.ok(frame.srcdoc, slug);
+      assert.ok(frame.srcdoc.includes('data-app="' + slug + '"'), slug);
+      assert.match(frame.srcdoc, /href="data:text\/css;base64,/);
+      const styles = [...frame.srcdoc.matchAll(/href="data:text\/css;base64,([^"]+)"/g)]
+        .map(match => Buffer.from(match[1], 'base64').toString());
+      assert.ok(styles.some(css => css.includes('--os-action') && css.includes('data:font/woff2')), slug);
+      assert.doesNotMatch(frame.srcdoc, /<(?:link|script)\b[^>]*?(?:src|href)=["'](?!data:)/i, slug);
+    }
+    await (await caches.open(APPS_CACHE)).delete(packageUrl('face-designer'));
+    assert.equal(await offlineReady(caches), false);
+  });
+
+  it('does not report a partial installation as ready', async () => {
+    const caches = createFakeCacheStorage();
+    await assert.rejects(installDesktop({ caches, fetch: async url => {
+      if (url.startsWith('/offline/')) return new Response('', { status: 503 });
+      return Response.json({ items: [{ slug: 'sample' }] });
+    } }), /Failed to download/);
+    assert.equal(await offlineReady(caches), false);
+  });
+
   it('serves /os/sw.js with Service-Worker-Allowed: / and manifest with proper content type', async () => {
     const app = createApp();
     let server;

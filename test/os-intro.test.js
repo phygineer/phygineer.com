@@ -203,7 +203,7 @@ test('intro: whiteboard sketch paths are valid, unique, grouped, and cloned', ()
   assert.notEqual(getIntroSketchPaths()[0].id, 'mutated');
 });
 
-test('intro: getIntroCopy covers every stage and invites the user to the Store', () => {
+test('intro: getIntroCopy covers every stage and explains the personal offline desktop', () => {
   for (const stage of INTRO_STAGES) {
     const copy = getIntroCopy(stage);
     assert.ok(copy.heading.length > 0, stage);
@@ -211,8 +211,9 @@ test('intro: getIntroCopy covers every stage and invites the user to the Store',
     assert.ok(copy.status.length > 0, stage);
   }
   const invite = getIntroCopy('invite');
-  assert.match(invite.subtitle, /Store/i);
-  assert.match(invite.status, /Store/i);
+  assert.match(invite.heading, /personal OS.*browser/i);
+  assert.match(invite.subtitle, /offline/i);
+  assert.match(invite.status, /desktop/i);
 });
 
 test('intro: prefersReducedMotion reads matchMedia safely', () => {
@@ -241,7 +242,8 @@ test('intro: source uses safe DOM APIs (no innerHTML) and honours prefers-reduce
   assert.doesNotMatch(introSrc, /\.innerHTML\s*=/);
   assert.match(introSrc, /role.*dialog/);
   assert.match(introSrc, /Skip intro/);
-  assert.match(introSrc, /Open Store/);
+  assert.doesNotMatch(introSrc, /Open Store|Explore desktop/);
+  assert.match(introSrc, /Go to desktop/);
   assert.match(shellCss, /\.os-intro-overlay/);
   assert.match(shellCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.os-intro-overlay/);
 });

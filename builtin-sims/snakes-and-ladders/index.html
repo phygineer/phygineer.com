@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-app="snakes-and-ladders" data-group="games">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
@@ -140,7 +140,7 @@
         font-weight: 550;
       }
       .seg button[aria-pressed="true"] {
-        background: rgba(34, 197, 94, 0.16);
+        background: var(--accent-soft);
         color: var(--accent);
       }
 
@@ -204,7 +204,7 @@
         background: #8b949e;
         transition: transform 0.15s ease, background 0.15s ease;
       }
-      .switchrow input:checked + .knob { background: rgba(34, 197, 94, 0.5); }
+      .switchrow input:checked + .knob { background: var(--action); }
       .switchrow input:checked + .knob::after { transform: translateX(16px); background: #e6edf3; }
       .switchrow input:focus-visible + .knob { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -341,7 +341,7 @@
       .ranks li .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; }
       .ranks li .who { flex: 1; }
       .ranks li .sq { color: var(--muted); font-variant-numeric: tabular-nums; }
-      .ranks li.winner { border-color: rgba(34, 197, 94, 0.5); }
+      .ranks li.winner { border-color: var(--action); }
       .result-actions { display: grid; gap: 8px; }
 
       /* Board artwork */
@@ -363,7 +363,7 @@
       }
 
       /* ---- Lab kit layout ------------------------------------------------ */
-      .topbar { min-height: 60px; border-bottom: 1px solid var(--border); background: rgba(11, 16, 23, 0.85); backdrop-filter: blur(12px); }
+      .topbar { min-height: 60px; border-bottom: 1px solid var(--border); background: var(--surface); backdrop-filter: blur(12px); }
       .topbar .title { text-align: left; font-size: 0.98rem; }
       .topbar .players-bar { flex: 1; min-width: 0; }
       #screen-setup { width: 100%; max-width: 560px; margin: 0 auto; left: 0; right: 0; padding-top: 1rem; }
@@ -384,7 +384,7 @@
         gap: 12px;
         padding: 12px;
         border-top: 1px solid var(--border);
-        background: rgba(11, 16, 23, 0.92);
+        background: var(--surface);
       }
       .play-row { min-height: 0; }
       .history { display: none; }
@@ -414,7 +414,9 @@
         .dicebtn { width: 100%; height: 72px; order: -1; }
       }
     </style>
-  </head>
+  <link rel="stylesheet" href="/kit/app.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
   <body>
     <div id="app">
       <header class="topbar">

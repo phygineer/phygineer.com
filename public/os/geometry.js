@@ -107,6 +107,14 @@ export function clampRect(rect, bounds, options = {}) {
   return { x, y, width, height };
 }
 
+export function centeredRect(bounds, options = {}) {
+  const area = normalizeBounds(bounds);
+  const rect = clampRect(options, area, options);
+  rect.x = area.x + Math.round((area.width - rect.width) / 2);
+  rect.y = area.y + Math.round((area.height - rect.height) / 2);
+  return rect;
+}
+
 /**
  * Compute the cascaded rectangle for a new window at the given index.
  * Wraps cleanly inside the work area when the stack reaches an edge.
@@ -417,6 +425,17 @@ export function normalizeWindowPlacement(saved, bounds, options = {}) {
     restoreRect: null,
     minimized: Boolean(saved.minimized),
   };
+}
+
+// Compute both the initial placement and the floating rectangle before the
+// first paint, so maximizing doesn't require a second animation.
+export function launchPlacement(saved, area, { width, height, startMaximized } = {}) {
+  const placement = normalizeWindowPlacement(saved, area) ?? {
+    rect: centeredRect(area, { width, height }), snap: null, restoreRect: null,
+  };
+  if (startMaximized) return applySnap(placement, 'maximize', area);
+  if (startMaximized === false && placement.snap === 'maximize') return unsnap(placement, area);
+  return placement;
 }
 
 /**

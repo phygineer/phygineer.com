@@ -15,7 +15,7 @@ test('every built-in icon is a well-formed, decorative 48x48 SVG in the theme co
   for (const name of ICON_NAMES) {
     assert.match(name, /^[a-z][a-z0-9-]*$/, `icon name "${name}" should be lowercase`);
     const svg = ICON_SVGS[name];
-    assert.match(svg, /^<svg viewBox="0 0 48 48" fill="none" aria-hidden="true">/, name);
+    assert.match(svg, /^<svg viewBox="0 0 48 48" fill="none" aria-hidden="true" xmlns="http:\/\/www.w3.org\/2000\/svg">/, name);
     assert.match(svg, /<\/svg>$/, name);
     assert.equal((svg.match(/<svg/g) ?? []).length, 1, `${name} has one <svg>`);
     assert.equal((svg.match(/<g[ >]/g) ?? []).length, (svg.match(/<\/g>/g) ?? []).length, `${name} groups are balanced`);

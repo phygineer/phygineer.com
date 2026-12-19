@@ -644,6 +644,15 @@ export function createFilesView({
       img.alt = record.name;
       img.src = buildDataUrl(record);
       body.append(img);
+    } else if (record.mime === 'video/mp4' || record.mime === 'video/webm') {
+      const video = document.createElement('video');
+      video.className = 'os-files-preview-img';
+      video.controls = true;
+      video.playsInline = true;
+      video.preload = 'metadata';
+      video.setAttribute('aria-label', record.name);
+      video.src = buildDataUrl(record);
+      body.append(video);
     } else if (isText) {
       editor = document.createElement('textarea');
       editor.className = 'os-files-preview-editor';

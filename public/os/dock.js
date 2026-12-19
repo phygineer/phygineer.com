@@ -332,36 +332,26 @@ export function createDock({
 
     btn.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return;
-      const startX = event.clientX;
+      const vertical = getComputedStyle(dockEl).flexDirection === 'column';
+      const axis = vertical ? 'clientY' : 'clientX';
+      const start = event[axis];
+      const centers = pinnedItems.map(p => {
+        const box = itemElements.get(p.slug).getBoundingClientRect();
+        return vertical ? box.top + box.height / 2 : box.left + box.width / 2;
+      });
       let dragging = false;
       let dropIndex = pinnedItems.findIndex((p) => p.slug === item.slug);
 
       btn.setPointerCapture(event.pointerId);
 
       const onMove = (moveEvent) => {
-        const dx = moveEvent.clientX - startX;
-        if (!dragging && Math.abs(dx) < REORDER_THRESHOLD) return;
+        const delta = Math.round(moveEvent[axis] - start);
+        if (!dragging && Math.abs(delta) < REORDER_THRESHOLD) return;
         dragging = true;
         btn.classList.add('is-reordering');
-        btn.style.transform = `translate3d(${Math.round(dx)}px, 0, 0) scale(1.04)`;
-
-        // Determine nearest pinned slot by horizontal midpoint.
-        let nextIndex = dropIndex;
-        for (let i = 0; i < pinnedItems.length; i++) {
-          const targetEl = itemElements.get(pinnedItems[i].slug);
-          if (!targetEl) continue;
-          const rect = targetEl.getBoundingClientRect();
-          const mid = rect.left + rect.width / 2;
-          if (moveEvent.clientX >= rect.left && moveEvent.clientX <= rect.right) {
-            nextIndex = i;
-            break;
-          }
-          if (i === 0 && moveEvent.clientX < mid) nextIndex = 0;
-          if (i === pinnedItems.length - 1 && moveEvent.clientX > mid) {
-            nextIndex = pinnedItems.length - 1;
-          }
-        }
-        dropIndex = nextIndex;
+        btn.style.transform = vertical ? `translateY(${delta}px) scale(1.04)` : `translateX(${delta}px) scale(1.04)`;
+        const distance = i => Math.abs(centers[i] - moveEvent[axis]);
+        dropIndex = centers.reduce((best, _, index) => distance(index) < distance(best) ? index : best, 0);
       };
 
       const finish = () => {

@@ -126,9 +126,10 @@ class FakeWindowTarget {
 }
 
 describe('OS tool table and access levels', () => {
-  it('defines tools in all eight groups with valid schemas and access levels', () => {
+  it('defines tools in all groups with valid schemas and access levels', () => {
     assert.deepEqual(TOOL_GROUPS, [
       'desktop',
+      'widgets',
       'dock',
       'windows',
       'store',

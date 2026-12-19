@@ -1,9 +1,8 @@
 # Phygineer Web OS
 
-**Interactive, first-principles experiments in physics, chemistry, biology and mathematics — running in a minimalist browser OS.**
+A personal browser desktop with offline tools, games and MCP-enabled simulators.
 
-[phygineer.com](https://phygineer.com) is a solo research lab: each experiment is a small,
-self-contained simulation you can perturb, pause and inspect as an app inside Phygineer Web OS.
+[Phygineer Web OS](https://phygineer.com) ships with 13 tools, four games and four simulators.
 This repository is the whole site: a small Node.js/Express server that serves the Web OS shell,
 a catalog kept as JSON files in the repo, built-in simulations in sandboxed iframes, and a paired
 MCP endpoint at `/mcp` that lets AI agents control an open desktop.
@@ -50,12 +49,53 @@ state/geometry/fs/routing/tool modules). Pure logic is kept separate from thin D
   into `kv` on first run; old keys are left in place during the transition window so per-browser
   migration completes safely.
 - **Files, backup & Settings:** The first-party Files app supports folders, search, trash/restore,
-  and drag-and-drop. Settings manages theme (light/dark blue, following `prefers-color-scheme`),
+  and drag-and-drop. Settings manages light, charcoal and system themes, built-in and
+  uploaded wallpapers (JPEG, PNG or WebP up to 20 MB, stored locally and included in backups),
   storage persistence, full export/import backups (plus Chrome directory backup via File System Access
   API), intro replay, agent pairing, and safety confirmation toggles.
 - **Phone layout & PWA:** Narrow viewports switch to a phone home grid, full-screen app view, and
   recent-apps switcher sharing the same state. `public/os/manifest.webmanifest` and `public/os/sw.js`
-  enable standalone install and offline caching for the shell and opened apps (network-first for `/rest`).
+  support standalone installation. On the first secure visit, keep the page open until Settings →
+  Storage says **Ready offline**. The service worker saves the shell, catalog and every built-in app,
+  including local scripts, lessons and data. Reloading the same origin works during an outage while
+  browser storage is retained. Clearing site data removes the offline copy and local saves. Export
+  a backup before clearing it. MCP pairing and external services require a connection.
+
+When shipping shell, catalog or app changes, bump `CACHE_VERSION` in `public/os/cache.js` so the
+service worker installs a fresh snapshot. Check new runtime dependencies in `src/offline.js` because
+sandboxed frames cannot rely on the parent service worker to load their subresources.
+
+### Personalization and widgets
+
+Apps open maximized within the desktop work area by default. Restore returns to the last
+floating position, or a centered window on first launch. **Settings → Personalization** controls
+this behavior, theme and accent colors, fonts, text and icon sizes, window styling, motion,
+wallpaper and dock placement. Theme JSON includes the appearance settings and mode. A full backup
+also includes the wallpaper, widgets, and notes. Inter and Geist are bundled for offline use
+with their licenses in `public/os/fonts/`.
+
+Choose **Widgets** in the dock or right-click empty desktop space. On phones, switch between
+**Widgets** and **Apps** in the home header. Drag a title to move a card, drag its bottom-right
+corner to resize it, or use its **•••** menu. **Manage widgets** can reach obscured cards.
+The clock, calendar, calculator, storage estimate, notes and built-in app widgets work locally.
+Weather asks before sending a city to [Open-Meteo](https://open-meteo.com/) and refreshes every
+15 minutes while open. It does not request your device location.
+
+For **Web clipping**, enter a public HTTPS URL, choose **Load preview**, scroll the preview,
+and drag a rectangle. On touchscreens use **Pan** to scroll and **Select region** to draw.
+Choose **Full page** to clear the crop. The sandbox permits scripts but does not grant same-origin
+access. Interaction is off by default. A clip uses fixed pixel coordinates on a 1280 × 4800
+viewport, so page redesigns can shift the content. Sites that block embedding cannot be clipped.
+Remote content requires connectivity. Reloading in another browser session asks before loading
+a saved website again. Agent-created external widgets require explicit approval.
+
+### Exporting a Humanoid Simulator video
+
+In the simulator, choose **More → Record video**, perform your moves, then stop recording.
+For both manual and MCP recordings, choose **Export video** in the clip panel or More menu.
+Web OS Files saves the MP4 or WebM under `/apps/humanoid-simulator/` in this browser.
+Open it in Files to watch or download a copy. The file limit is 16 MiB. If export fails,
+the simulator offers a separate download to the computer.
 
 ## Content
 
@@ -66,11 +106,11 @@ state/geometry/fs/routing/tool modules). Pure logic is kept separate from thin D
   "format": "phygineer-categories@1",
   "categories": [
     {
-      "slug": "physics",
-      "name": "Physics",
-      "title": "Mechanics, Waves & Fields",
-      "description": "Classical mechanics, oscillations, optics, and dynamical simulations.",
-      "icon": "atom",
+      "slug": "games",
+      "name": "Games",
+      "title": "Games",
+      "description": null,
+      "icon": "gamepad",
       "accent": "#22c55e",
       "sort_order": 1,
       "enabled": true
@@ -92,15 +132,15 @@ Each experiment is a folder named after its slug, holding the page and its catal
 ```json
 {
   "format": "phygineer-experiment@1",
-  "slug": "lotka-volterra-dynamics",
-  "name": "BIO-01",
-  "title": "Predator–Prey Population Cycles",
-  "category": "biology",
+  "slug": "ludo",
+  "name": "GAM-09",
+  "title": "Ludo",
+  "category": "games",
   "summary": "…",
-  "icon": "leaf",
+  "icon": "gamepad",
   "status": "active",
   "difficulty": "foundational",
-  "equation": "dx/dt = αx − βxy",
+  "equation": null,
   "sort_order": 1,
   "enabled": true
 }
@@ -122,7 +162,11 @@ Pages are served from `/experiments/<slug>/sim/…` with a `sandbox` CSP header 
 
 ### The lab kit
 
-Simulations can share the site's look and talk to the Web OS shell via `/kit/`:
+Every Store app sets `data-app` to its slug and `data-group` to its category on the root HTML element.
+Load `/kit/app.css` after app styles and defer `/kit/appearance.js` for live Web OS font and accent changes.
+Tools load `/kit/tools.css` before their own styles. Image and PDF tools also use `/kit/files.css`.
+The offline packager embeds these resources and their fonts. Keep scene and board styling local.
+Additional shared components include the following files.
 
 - `/kit/phy.js`: range-slider fill, tabs, `[data-phy-fullscreen]` buttons (which maximize the
   window), optional `onPause`/`onResume` hooks for unfocused windows, `store-get`/`store-set`
@@ -157,7 +201,7 @@ Phygineer Web OS exposes a single Streamable HTTP MCP endpoint at `/mcp`:
    enter it in **Settings → Agents** (or the pairing dialog).
 3. The user chooses an access level (`view`, `use_apps`, or `full`) and approves. Revoking drops
    the binding immediately and cancels calls in flight.
-4. OS tool groups (`desktop`, `dock`, `windows`, `store`, `apps`, `files`, `settings`, `backup`)
+4. OS tool groups (`desktop`, `widgets`, `dock`, `windows`, `store`, `apps`, `files`, `settings`, `backup`)
    are enforced by access level and confirmation toggles (permanent deletes, overwriting imports,
    data leaving the device, unsubscribing apps — all on by default).
 5. While an MCP-enabled app window is open, its `mcp.json` tools appear dynamically as

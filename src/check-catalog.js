@@ -4,11 +4,11 @@
  *
  *   npm run build
  */
-import { loadCatalog } from './catalog.js';
+import { createCatalogRepository, loadCatalog } from './catalog.js';
 
 try {
-  const { categories, experiments } = loadCatalog();
-  console.log(`Catalog OK: ${categories.length} categories, ${experiments.length} experiments`);
+  const { categories, experiments } = createCatalogRepository(loadCatalog()).stats();
+  console.log(`Catalog OK: ${categories} categories, ${experiments} experiments`);
 } catch (err) {
   console.error(err.message);
   process.exit(1);

@@ -7,6 +7,10 @@ import {
 } from './agent.js';
 import { openStorage, requestPersistence } from './storage.js';
 import { migrateLegacy } from './migrate.js';
+import { applyAppearance, appearanceOptions } from './personalization.js';
+import { createWidgets } from './widgets.js';
+import { createWallpaperController } from './wallpaper.js';
+import { createCatalogFetch, offlineReady } from './cache.js';
 import { fetchCatalog } from './catalog.js';
 import { createState, initState } from './state.js';
 import { createWindowManager } from './wm.js';
@@ -112,20 +116,37 @@ function createPwaController() {
     notify();
   });
 
-  if (
-    'serviceWorker' in navigator &&
-    (window.location.protocol === 'https:' ||
-      window.location.hostname === 'localhost' ||
-      window.location.hostname === '127.0.0.1')
-  ) {
-    navigator.serviceWorker
-      .register('/os/sw.js', { scope: '/', type: 'module' })
-      .catch(() => {
-        /* Service worker registration is progressive enhancement. */
-      });
+  let offlineStatus = 'Offline setup needs a supported browser and a secure connection.';
+  if (navigator.serviceWorker && window.isSecureContext) {
+    offlineStatus = 'Saving your desktop and apps for offline use…';
+    async function checkOffline() {
+      try {
+        if (navigator.serviceWorker.controller && await offlineReady(window.caches)) {
+          offlineStatus = 'Ready offline. Your desktop and all built-in apps are saved in this browser.';
+        } else {
+          offlineStatus = 'Offline setup incomplete. Reconnect and reload to try again.';
+        }
+      } catch {
+        offlineStatus = 'Offline storage unavailable. Check your browser’s site permissions.';
+      }
+      notify();
+    }
+    navigator.serviceWorker.addEventListener('controllerchange', checkOffline);
+    navigator.serviceWorker.register('/os/sw.js', { scope: '/', type: 'module' })
+      .then(registration => {
+        const worker = registration.installing || registration.waiting;
+        if (!worker) return checkOffline();
+        const checkState = () => {
+          if (worker.state === 'activated' || worker.state === 'redundant') void checkOffline();
+        };
+        worker.addEventListener('statechange', checkState);
+        checkState();
+      })
+      .catch(checkOffline);
   }
 
   return {
+    offlineStatus: () => offlineStatus,
     isStandalone: () => isStandaloneMode(),
     canInstall: () => Boolean(deferredPrompt),
     async promptInstall() {
@@ -141,16 +162,6 @@ function createPwaController() {
         return null;
       }
     },
-    cacheApp(slug) {
-      try {
-        navigator.serviceWorker?.controller?.postMessage({
-          type: 'CACHE_APP_URLS',
-          urls: [`/experiments/${encodeURIComponent(slug)}/sim/index.html`],
-        });
-      } catch {
-        /* ignore */
-      }
-    },
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -163,7 +174,10 @@ async function boot() {
   let store = null;
   let state = createState();
   let persistencePromise = null;
-  const catalogPromise = fetchCatalog().catch(() => null);
+  const fetchImpl = navigator.serviceWorker && !navigator.serviceWorker.controller
+    ? createCatalogFetch(globalThis.caches)
+    : globalThis.fetch;
+  const catalogPromise = fetchCatalog({ fetchImpl }).catch(() => null);
 
   try {
     store = await openStorage();
@@ -176,6 +190,9 @@ async function boot() {
   }
 
   applyThemeToDocument(state.get().settings.theme);
+  applyAppearance(state.get().settings.appearance);
+  const applyWallpaper = createWallpaperController(store);
+  void applyWallpaper(state.get().settings.wallpaper);
 
   const catalog = (await catalogPromise) ?? { categories: [], apps: [] };
   const fs = store ? createFs(store) : null;
@@ -308,6 +325,14 @@ async function boot() {
   state.subscribe((event) => {
     if (event.changed?.settings) {
       applyThemeToDocument(event.state.settings.theme);
+      applyAppearance(event.state.settings.appearance);
+      if (JSON.stringify(event.state.settings.appearance) !== JSON.stringify(event.prevState.settings.appearance)) {
+        wm.syncLayout();
+      }
+      if (event.state.settings.wallpaper !== event.prevState.settings.wallpaper ||
+          event.state.settings.wallpaperUpdatedAt !== event.prevState.settings.wallpaperUpdatedAt) {
+        void applyWallpaper(event.state.settings.wallpaper);
+      }
     }
     const pruned = visitSubs.syncWithSubscribed(event.state.subscribed);
     if (keepBannerSlug && pruned.includes(keepBannerSlug)) {
@@ -320,7 +345,6 @@ async function boot() {
     if (!app) return null;
     drawer?.close();
     clearNote();
-    pwa.cacheApp(app.slug);
 
     if (fromRoute && visitSubs.add(app.slug, state.get().subscribed)) {
       showKeepBanner(app);
@@ -329,6 +353,8 @@ async function boot() {
     historyMode = booted && !handlingPopstate ? 'push' : 'replace';
     return openAppWindow({
       wm,
+      startMaximized: state.get().settings.appearance?.maximizeApps !== false,
+      onFilesChanged: () => wm.getWindow(FILES_WINDOW_ID)?.refresh?.(),
       app,
       store,
       fs,
@@ -448,6 +474,7 @@ async function boot() {
       persistencePromise,
       onAfterImport: () => {
         applyThemeToDocument(state.get().settings.theme);
+        void applyWallpaper(state.get().settings.wallpaper);
         const filesWin = wm.getWindow(FILES_WINDOW_ID);
         filesWin?.refresh?.();
       },
@@ -495,6 +522,11 @@ async function boot() {
     onToggleSettings: () => toggleSettings(),
   });
 
+  const widgetHandlers = createWidgets({
+    root: desktopRoot, state, catalog, store, wm, openApp,
+    personalize: () => toggleSettings('personalization'),
+  });
+
   const onPopState = () => {
     const route = parseRoute(window.location.pathname);
     handlingPopstate = true;
@@ -522,20 +554,11 @@ async function boot() {
 
   window.addEventListener('popstate', onPopState);
 
-  const openStoreFromIntro = () => {
-    const existing = wm.getWindow(STORE_WINDOW_ID);
-    if (existing && !existing.isMinimized()) {
-      existing.focus();
-      return existing;
-    }
-    return toggleStore();
-  };
-
   const replayIntro = () =>
     playIntroReplay({
       store,
       apps: catalog.apps,
-      onOpenStore: openStoreFromIntro,
+      pwa,
     });
 
   let openedStoreFromRoute = false;
@@ -592,6 +615,7 @@ async function boot() {
       return win.callSim(method, args);
     },
     handlers: {
+      ...widgetHandlers,
       'desktop.get': () => {
         const s = state.get();
         return { icons: s.icons, folders: s.folders, subscribed: s.subscribed };
@@ -754,8 +778,14 @@ async function boot() {
         const s = state.get().settings;
         return {
           theme: s.theme,
+          appearance: appearanceOptions(s.appearance),
           confirmations: getConfirmationSettings(s),
         };
+      },
+      'settings.set_appearance': async patch => {
+        const appearance = appearanceOptions({ ...state.get().settings.appearance, ...patch });
+        await state.update({ settings: { appearance } });
+        return appearance;
       },
       'settings.set_theme': async ({ theme }) => {
         const next = await state.update((draft) => {
@@ -773,6 +803,7 @@ async function boot() {
           confirmed: true,
         });
         applyThemeToDocument(state.get().settings.theme);
+        void applyWallpaper(state.get().settings.wallpaper);
         const filesWin = wm.getWindow(FILES_WINDOW_ID);
         filesWin?.refresh?.();
         return result;
@@ -791,7 +822,7 @@ async function boot() {
     store,
     apps: catalog.apps,
     routeName: openedStoreFromRoute ? 'store' : initialRoute.name,
-    onOpenStore: openStoreFromIntro,
+    pwa,
   });
 
   return {

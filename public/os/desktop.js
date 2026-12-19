@@ -5,7 +5,7 @@
  * one icon on another creates a folder, dropping on a folder adds/merges, and
  * folders open in place.
  */
-import { getIconSvg } from './catalog.js';
+import { getIconSvg, iconLabel } from './catalog.js';
 
 export const DESKTOP_PADDING = 24;
 export const DESKTOP_ICON_WIDTH = 92;
@@ -86,15 +86,16 @@ export function findNextIconPosition(occupiedPositions = [], workArea = null) {
   const areaW = Number.isFinite(workArea?.width) ? workArea.width : 1280;
   const areaH = Number.isFinite(workArea?.height) ? workArea.height : 720;
 
-  const stepX = DESKTOP_ICON_WIDTH + DESKTOP_GRID_GAP;
-  const stepY = DESKTOP_ICON_HEIGHT + DESKTOP_GRID_GAP;
-  const cols = Math.max(1, Math.floor((areaW - DESKTOP_PADDING * 2 + DESKTOP_GRID_GAP) / stepX));
-  const rows = Math.max(1, Math.floor((areaH - DESKTOP_PADDING * 2 + DESKTOP_GRID_GAP) / stepY));
+  const gap = workArea?.iconGap ?? DESKTOP_GRID_GAP;
+  const stepX = DESKTOP_ICON_WIDTH + gap;
+  const stepY = DESKTOP_ICON_HEIGHT + gap;
+  const cols = Math.max(1, Math.floor((areaW - DESKTOP_PADDING * 2 + gap) / stepX));
+  const rows = Math.max(1, Math.floor((areaH - DESKTOP_PADDING * 2 + gap) / stepY));
 
   for (let col = 0; col < cols; col++) {
     for (let row = 0; row < rows; row++) {
       const candidate = { x: originX + col * stepX, y: originY + row * stepY };
-      if (!occupiedPositions.some((pos) => overlaps(candidate, pos))) {
+      if (!occupiedPositions.some((pos) => overlaps(candidate, pos, Math.min(6, gap)))) {
         return clampIconPosition(candidate, workArea);
       }
     }
@@ -649,7 +650,7 @@ export function createDesktop({
       launchBtn.append(createIconNode(app.icon, 'os-folder-app-icon'));
       const label = document.createElement('span');
       label.className = 'os-folder-app-label';
-      label.textContent = app.title;
+      label.textContent = iconLabel(app);
       launchBtn.append(label);
       launchBtn.addEventListener('click', () => {
         closeFolder();
@@ -767,7 +768,7 @@ export function createDesktop({
   }
 
   function render() {
-    const area = workArea();
+    const area = { ...workArea(), iconGap: state?.get?.().settings?.appearance?.spacing };
     currentEntries = getDesktopEntries(state?.get?.() ?? {}, apps, area);
 
     layer.replaceChildren();
@@ -814,7 +815,8 @@ export function createDesktop({
 
         const label = document.createElement('span');
         label.className = 'os-desktop-label';
-        label.textContent = entry.app.title;
+        label.textContent = iconLabel(entry.app);
+        btn.title = entry.app.title;
 
         btn.append(tile, label);
         btn.addEventListener('click', () => {

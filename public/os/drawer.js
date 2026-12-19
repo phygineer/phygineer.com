@@ -4,7 +4,7 @@
  * titles, summaries, and categories, plus folders users create and manage.
  * Pure sorting/search helpers do not touch DOM or IndexedDB at import time.
  */
-import { getIconSvg } from './catalog.js';
+import { getIconSvg, iconLabel } from './catalog.js';
 import {
   addAppToFolder,
   createUserFolder,
@@ -51,7 +51,7 @@ export function searchApps(apps, query = '') {
 
   return safeApps.filter((app) => {
     if (!app) return false;
-    const haystack = [app.title, app.summary, app.category, app.categoryName]
+    const haystack = [app.title, iconLabel(app), app.summary, app.category, app.categoryName]
       .filter((part) => typeof part === 'string')
       .join(' ')
       .toLowerCase();
@@ -422,7 +422,7 @@ export function createDrawer({
             openChipBtn.className = 'os-drawer-chip-open';
             openChipBtn.append(createIconNode(app.icon, 'os-drawer-chip-icon'));
             const lbl = document.createElement('span');
-            lbl.textContent = app.title;
+            lbl.textContent = iconLabel(app);
             openChipBtn.append(lbl);
             openChipBtn.addEventListener('click', () => openAndCloseDrawer(app.slug));
 
@@ -511,7 +511,7 @@ export function createDrawer({
 
       const label = document.createElement('span');
       label.className = 'os-drawer-app-label';
-      label.textContent = app.title;
+      label.textContent = iconLabel(app);
 
       const cat = document.createElement('span');
       cat.className = 'os-drawer-app-cat';

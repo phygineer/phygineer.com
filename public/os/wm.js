@@ -7,12 +7,11 @@
 import { getIconSvg } from './catalog.js';
 import {
   applySnap,
-  cascadeRect,
+  launchPlacement,
   clampRect,
   createWorkArea,
   getSnapRect,
   getSnapZone,
-  normalizeWindowPlacement,
   resizeRect,
   serializeWindowPlacement,
   unsnap,
@@ -190,7 +189,6 @@ export function createWindowManager({
 
   const windows = new Map();
   let zOrder = [];
-  let cascadeIndex = 0;
   let focusedId = null;
   let destroyed = false;
 
@@ -223,15 +221,17 @@ export function createWindowManager({
 
   function getWorkArea() {
     const viewport = { width: window.innerWidth, height: window.innerHeight };
-    let bottom = 0;
+    const insets = {};
     const dock = dockEl || document.querySelector('.os-dock');
     if (dock && typeof dock.getBoundingClientRect === 'function') {
       const box = dock.getBoundingClientRect();
-      if (box.height > 0 && box.top > 0 && box.top < viewport.height) {
-        bottom = Math.max(0, Math.round(viewport.height - box.top + 8));
+      if (box.height > 0 && box.width > 0) {
+        const side = document.documentElement.dataset.dock || 'bottom';
+        const hidden = document.documentElement.dataset.hideDock === 'true' && window.matchMedia('(hover: hover)').matches;
+        insets[side] = hidden ? 8 : (['left', 'right'].includes(side) ? box.width : box.height) + 28;
       }
     }
-    return createWorkArea(viewport, { bottom });
+    return createWorkArea(viewport, insets);
   }
 
   function getDockAnchor(id) {
@@ -792,13 +792,7 @@ export function createWindowManager({
     const workArea = getWorkArea();
 
     const saved = state?.get?.()?.windows?.[id];
-    const restored = normalizeWindowPlacement(saved, workArea);
-    const initialRect = restored
-      ? restored.rect
-      : cascadeRect(cascadeIndex++, workArea, {
-          width: spec.width,
-          height: spec.height,
-        });
+    const restored = launchPlacement(saved, workArea, spec);
 
     const el = document.createElement('section');
     el.className = 'os-window';
@@ -892,7 +886,7 @@ export function createWindowManager({
       maxBtn,
       frame: spec.frame || null,
       getFrameWindow: spec.getFrameWindow || null,
-      rect: initialRect,
+      rect: restored.rect,
       snap: restored?.snap || null,
       restoreRect: restored?.restoreRect || null,
       minimized: false,

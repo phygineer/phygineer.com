@@ -1,7 +1,7 @@
 {
   "name": "phygineer-com",
   "version": "1.0.0",
-  "description": "Interactive first-principles experiments in physics, chemistry, biology and mathematics",
+  "description": "Your personal browser desktop with offline tools, games and simulators",
   "license": "MIT",
   "repository": "github:phygineer/phygineer.com",
   "type": "module",

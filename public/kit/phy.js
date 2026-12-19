@@ -270,12 +270,102 @@
     else if (event.data.phy === 'resume') setPaused(false);
   });
 
+  // The simulator owns the recording blob. Its opaque URL can only be read
+  // inside this frame, so pass bytes to the OS through the normal file bridge.
+  function initVideoExport() {
+    const link = document.querySelector('#clip-download[download]');
+    const note = document.getElementById('clip-note');
+    const record = document.getElementById('tool-record');
+    const menu = document.querySelector('.menu-list #export');
+    const panel = link?.closest('#clip-panel');
+    const details = menu?.closest('details');
+    if (!panel || !note || !record || !details) return;
+
+    const save = document.createElement('button');
+    save.type = 'button';
+    save.className = link.className;
+    save.id = 'clip-export';
+    link.before(save);
+    // Keep the original link as the recorder's source of URL and filename.
+    link.style.display = 'none';
+    const action = document.createElement('button');
+    action.type = 'button';
+    action.setAttribute('role', 'menuitem');
+    action.id = 'export-video';
+    menu.before(action);
+    note.setAttribute('role', 'status');
+
+    let saving = false;
+    let lastUrl = '';
+    let savedPath = '';
+    function sync() {
+      const ready = !link.hidden && !panel.hidden && link.protocol === 'blob:';
+      const recording = record.getAttribute('aria-pressed') === 'true';
+      if (ready && lastUrl !== link.href) {
+        lastUrl = link.href;
+        link.style.display = 'none';
+        savedPath = '';
+        note.textContent = 'Export this recording to your app folder in Web OS Files.';
+      }
+      save.hidden = !ready;
+      save.disabled = action.disabled = saving || (ready && Boolean(savedPath));
+      save.textContent = saving ? 'Saving…' : savedPath ? 'Saved to Files' : 'Export video';
+      action.textContent = ready ? save.textContent : recording ? 'Stop recording' : 'Record video';
+    }
+
+    async function exportClip() {
+      if (saving || save.hidden || savedPath) return;
+      const url = link.href;
+      const name = link.download;
+      saving = true;
+      sync();
+      try {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error('Recording unavailable.');
+        const blob = await response.blob();
+        if (!blob.size) throw new Error('The clip is empty.');
+        const mime = blob.type.split(';')[0];
+        const file = await fs.write(name, await blob.arrayBuffer(), { mime, overwrite: false });
+        if (url === link.href) {
+          savedPath = file.path;
+          note.textContent = 'Saved in Files: ' + savedPath;
+        }
+      } catch (error) {
+        if (url === link.href) {
+          note.textContent = error.code === 'EFBIG'
+            ? 'This clip exceeds the 16 MB Files limit. Record a shorter clip or download it to your computer.'
+            : 'Could not export video: ' + error.message;
+          // Offer an explicit fallback without starting a browser download.
+          link.textContent = 'Download to computer';
+          link.style.display = '';
+        }
+      } finally {
+        saving = false;
+        sync();
+      }
+    }
+    save.addEventListener('click', exportClip);
+    action.addEventListener('click', () => {
+      details.open = false;
+      if (save.hidden) record.click();
+      else void exportClip();
+    });
+    const observer = new MutationObserver(sync);
+    for (const element of [link, record, panel]) {
+      observer.observe(element, { attributeFilter: ['hidden', 'href', 'aria-pressed'] });
+    }
+    sync();
+  }
+
   function init() {
     document.body.classList.add('phy');
     initRanges(document);
     initTabs(document);
     paintFullscreenIcons(false);
-    if (embedded) window.parent.postMessage({ phy: 'hello' }, '*');
+    if (embedded) {
+      initVideoExport();
+      window.parent.postMessage({ phy: 'hello' }, '*');
+    }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

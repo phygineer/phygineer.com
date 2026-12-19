@@ -18,32 +18,32 @@ export const INTRO_STAGE_TIMINGS = Object.freeze({
 
 export const DEFAULT_INTRO_WIDGETS = Object.freeze([
   Object.freeze({
-    slug: 'physics-preview',
-    title: 'Wave Optics',
-    category: 'physics',
-    categoryName: 'Physics',
-    icon: 'wave',
+    slug: 'humanoid-simulator',
+    title: 'Humanoid Simulator',
+    category: 'simulators',
+    categoryName: 'Simulators',
+    icon: 'cpu',
   }),
   Object.freeze({
-    slug: 'chemistry-preview',
-    title: 'Reaction Kinetics',
-    category: 'chemistry',
-    categoryName: 'Chemistry',
-    icon: 'flask',
+    slug: 'ludo',
+    title: 'Ludo',
+    category: 'games',
+    categoryName: 'Games',
+    icon: 'gamepad',
   }),
   Object.freeze({
-    slug: 'math-preview',
-    title: 'Fourier Harmonics',
-    category: 'mathematics',
-    categoryName: 'Mathematics',
-    icon: 'sigma',
+    slug: 'face-designer',
+    title: 'Face Designer 3D',
+    category: 'simulators',
+    categoryName: 'Simulators',
+    icon: 'sparkles',
   }),
   Object.freeze({
-    slug: 'biology-preview',
-    title: 'Neural Dynamics',
-    category: 'biology',
-    categoryName: 'Biology',
-    icon: 'brain',
+    slug: 'jigsaw-studio',
+    title: 'Jigsaw Studio',
+    category: 'games',
+    categoryName: 'Games',
+    icon: 'gamepad',
   }),
 ]);
 
@@ -401,21 +401,21 @@ export function getIntroCopy(stage) {
     case 'sketch':
       return {
         heading: 'Welcome to Phygineer',
-        subtitle: 'Ideas sketched from first principles.',
+        subtitle: 'Your personal OS lives in this browser.',
         status: 'Drawing the Phygineer whiteboard.',
       };
     case 'widgets':
       return {
         heading: 'Welcome to Phygineer',
-        subtitle: 'Interactive experiments, ready as modular apps.',
+        subtitle: 'Your files, app progress and settings stay on this device.',
         status: 'Interactive app widgets are appearing.',
       };
     case 'invite':
     default:
       return {
-        heading: 'Your desktop starts empty',
-        subtitle: 'Open the Store to add only the experiments you want to explore.',
-        status: 'Ready to open the Store or explore your desktop.',
+        heading: 'Your personal OS, in your browser',
+        subtitle: 'Your files and settings stay on this device. Once setup finishes, your desktop and all built-in apps work offline, even if Phygineer is down.',
+        status: 'Your desktop is ready to open.',
       };
   }
 }
@@ -499,7 +499,7 @@ export function createIntroOverlay({
   apps = [],
   reducedMotion = prefersReducedMotion(),
   onFinish = null,
-  onOpenStore = null,
+  pwa = null,
   doc = document,
   win = window,
   host = doc.body,
@@ -568,7 +568,7 @@ export function createIntroOverlay({
 
   const widgetsGrid = doc.createElement('ul');
   widgetsGrid.className = 'os-intro-widgets';
-  widgetsGrid.setAttribute('aria-label', 'Example apps in the Store');
+  widgetsGrid.setAttribute('aria-label', 'Built-in apps');
 
   widgets.forEach((widget, index) => {
     const card = doc.createElement('li');
@@ -605,17 +605,17 @@ export function createIntroOverlay({
   const actions = doc.createElement('div');
   actions.className = 'os-intro-actions';
 
-  const openStoreBtn = doc.createElement('button');
-  openStoreBtn.type = 'button';
-  openStoreBtn.className = 'os-btn os-btn-primary os-intro-cta';
-  openStoreBtn.textContent = 'Open Store';
-
-  const exploreBtn = doc.createElement('button');
-  exploreBtn.type = 'button';
-  exploreBtn.className = 'os-btn os-btn-secondary';
-  exploreBtn.textContent = 'Explore desktop';
-
-  actions.append(openStoreBtn, exploreBtn);
+  const offline = doc.createElement('p');
+  offline.className = 'os-intro-subtitle';
+  offline.setAttribute('role', 'status');
+  const updateStatus = () => { offline.textContent = pwa?.offlineStatus?.() || ''; };
+  const unsubscribe = pwa?.subscribe?.(updateStatus);
+  updateStatus();
+  const desktopBtn = doc.createElement('button');
+  desktopBtn.type = 'button';
+  desktopBtn.className = 'os-btn os-btn-primary os-intro-cta';
+  desktopBtn.textContent = 'Go to desktop';
+  actions.append(offline, desktopBtn);
   footer.append(actions);
 
   const liveStatus = doc.createElement('div');
@@ -662,36 +662,33 @@ export function createIntroOverlay({
 
   function cleanupAndRemove({ restoreFocus = true } = {}) {
     doc.removeEventListener('keydown', onKeyDown, true);
+    unsubscribe?.();
     overlay.remove();
     if (restoreFocus && previouslyFocused && typeof previouslyFocused.focus === 'function') {
       previouslyFocused.focus();
     } else if (restoreFocus) {
-      doc.querySelector('.dock-item[data-dock-action="store"]')?.focus?.();
+      doc.querySelector('.dock-item[data-dock-action="apps"]')?.focus?.();
     }
   }
 
-  function finish({ skipped = false, openedStore = false } = {}) {
+  function finish({ skipped = false } = {}) {
     if (closed) return;
     closed = true;
     clearTimers();
 
     if (typeof onFinish === 'function') {
-      onFinish({ skipped, openedStore });
-    }
-
-    if (openedStore && typeof onOpenStore === 'function') {
-      onOpenStore();
+      onFinish({ skipped });
     }
 
     if (reducedMotion) {
-      cleanupAndRemove({ restoreFocus: !openedStore });
+      cleanupAndRemove({ restoreFocus: true });
       return;
     }
 
     overlay.classList.add('is-closing');
     overlay.classList.remove('is-open');
     win.setTimeout(() => {
-      cleanupAndRemove({ restoreFocus: !openedStore });
+      cleanupAndRemove({ restoreFocus: true });
     }, EXIT_ANIM_MS);
   }
 
@@ -699,7 +696,7 @@ export function createIntroOverlay({
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      finish({ skipped: stage !== 'invite', openedStore: false });
+      finish({ skipped: stage !== 'invite' });
       return;
     }
 
@@ -719,16 +716,10 @@ export function createIntroOverlay({
   }
 
   skipBtn.addEventListener('click', () => {
-    finish({ skipped: true, openedStore: false });
+    finish({ skipped: true });
   });
 
-  exploreBtn.addEventListener('click', () => {
-    finish({ skipped: false, openedStore: false });
-  });
-
-  openStoreBtn.addEventListener('click', () => {
-    finish({ skipped: false, openedStore: true });
-  });
+  desktopBtn.addEventListener('click', () => finish());
 
   host.append(overlay);
   doc.addEventListener('keydown', onKeyDown, true);
@@ -737,7 +728,7 @@ export function createIntroOverlay({
 
   if (reducedMotion) {
     overlay.classList.add('is-open', 'is-drawing', 'show-widgets', 'show-invite');
-    openStoreBtn.focus();
+    desktopBtn.focus();
   } else {
     // Trigger CSS transitions after first frame so initial stroke-dashoffset/opacity paint first.
     win.requestAnimationFrame(() => {
@@ -756,7 +747,7 @@ export function createIntroOverlay({
       win.setTimeout(() => {
         if (!closed) {
           syncStageUi('invite');
-          openStoreBtn.focus();
+          desktopBtn.focus();
         }
       }, timeline.stageStarts.invite),
     );
@@ -765,8 +756,8 @@ export function createIntroOverlay({
   return {
     element: overlay,
     getStage: () => stage,
-    skip: () => finish({ skipped: true, openedStore: false }),
-    close: () => finish({ skipped: stage !== 'invite', openedStore: false }),
+    skip: () => finish({ skipped: true }),
+    close: () => finish({ skipped: stage !== 'invite' }),
   };
 }
 
@@ -781,7 +772,7 @@ export async function maybePlayIntro({
   apps = [],
   routeName = 'home',
   force = false,
-  onOpenStore = null,
+  pwa = null,
   doc = document,
   win = window,
   host = doc.body,
@@ -801,13 +792,13 @@ export async function maybePlayIntro({
   const handle = createIntroOverlay({
     apps,
     reducedMotion: prefersReducedMotion(win),
-    onOpenStore,
+    pwa,
     doc,
     win,
     host,
-    onFinish: ({ skipped, openedStore }) => {
+    onFinish: ({ skipped }) => {
       if (activeIntro === handle) activeIntro = null;
-      void markIntroSeen(store, { skipped, openedStore });
+      void markIntroSeen(store, { skipped });
     },
   });
 

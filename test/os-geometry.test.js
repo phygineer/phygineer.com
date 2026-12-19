@@ -10,6 +10,7 @@ import {
   SNAP_ZONES,
   applySnap,
   cascadeRect,
+  centeredRect,
   clampRect,
   createWorkArea,
   getSnapRect,
@@ -108,6 +109,13 @@ test('clampRect enforces min size, bounds, and small-viewport fitting', () => {
     width: DEFAULT_WINDOW_WIDTH,
     height: DEFAULT_WINDOW_HEIGHT,
   });
+});
+
+test('new windows center in the usable area after size constraints', () => {
+  const bounds = { x: 10, y: 20, width: 1200, height: 800 };
+  assert.deepEqual(centeredRect(bounds), { x: 230, y: 160, width: 760, height: 520 });
+  assert.deepEqual(centeredRect(bounds, { width: 1500, height: 400 }),
+    { x: 10, y: 220, width: 1200, height: 400 });
 });
 
 test('cascadeRect steps predictably, wraps cleanly, and stays within bounds', () => {

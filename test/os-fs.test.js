@@ -497,3 +497,30 @@ test('files helpers and dock system-window exclusion', () => {
   );
   assert.deepEqual(dockItems.map((i) => i.slug), ['orbit-golf']);
 });
+
+test('clip exports persist in the simulator folder and never overwrite another recording', async () => {
+  const { fs, store } = makeFs();
+  const frame = createFakeWindow();
+  let changes = 0;
+  const handle = createAppMessageHandler({
+    slug: 'humanoid-simulator',
+    getFrameWindow: () => frame,
+    fs,
+    onFilesChanged: () => { changes++; },
+  });
+  const bytes = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112, 255]);
+  for (const ext of ['mp4', 'webm']) {
+    const path = 'dance.' + ext;
+    const mime = 'video/' + ext;
+    const data = { phy: 'fs.write', id: 1, path, content: bytes.buffer, mime, overwrite: false };
+    await handle({ source: frame, data });
+    const saved = frame.messages.at(-1).data.data;
+    assert.equal(saved.path, '/apps/humanoid-simulator/' + path);
+    assert.equal(saved.size, bytes.byteLength);
+    await handle({ source: frame, data: { ...data, id: 2, content: new ArrayBuffer(0) } });
+    assert.equal(frame.messages.at(-1).data.error.code, 'EEXIST');
+    const file = await createFs(store).readFile(saved.path);
+    assert.equal(buildDataUrl(file), 'data:' + mime + ';base64,' + bytesToBase64(bytes));
+  }
+  assert.equal(changes, 2);
+});

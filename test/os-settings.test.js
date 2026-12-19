@@ -23,6 +23,7 @@ import {
 import { DESKTOP, FILES, KV, SETTINGS, appKvKey } from '../public/os/keys.js';
 import { createMemoryBackend, createStore } from '../public/os/storage.js';
 import { DESKTOP_STATE_KEY, USER_SETTINGS_KEY, createState, initState } from '../public/os/state.js';
+import { createWallpaperController, prepareWallpaper, resolveWallpaper, WALLPAPER_KEY } from '../public/os/wallpaper.js';
 import { createFs } from '../public/os/fs.js';
 import { shouldConfirmUnsubscribe } from '../public/os/store.js';
 import { getDockItems } from '../public/os/dock.js';
@@ -168,7 +169,7 @@ test('settings: theme validation, applyThemeToDocument, storage status, and dock
   };
   applyThemeToDocument('dark', doc);
   assert.equal(doc.documentElement.dataset.theme, 'dark');
-  assert.equal(meta.value, '#081733');
+  assert.equal(meta.value, '#19191b');
 
   applyThemeToDocument('light', doc);
   assert.equal(doc.documentElement.dataset.theme, 'light');
@@ -467,4 +468,41 @@ test('backup: folder backup picks folder, persists handle, writes file, and hand
   const missing = await backupToFolder({ store });
   assert.equal(missing.ok, false);
   assert.equal(missing.reason, 'no-folder');
+});
+
+test('wallpaper selection defaults safely for old or unknown settings', () => {
+  assert.equal(resolveWallpaper(undefined), 'grove');
+  assert.equal(resolveWallpaper('unknown'), 'grove');
+  assert.equal(resolveWallpaper('aurora'), 'aurora');
+  assert.equal(resolveWallpaper('grid'), 'grid');
+});
+
+test('uploaded wallpapers survive backup and reject external CSS from imports', async () => {
+  const src = createStore(createMemoryBackend());
+  const dst = createStore(createMemoryBackend());
+  const data = 'data:image/jpeg;base64,/9j/2Q==';
+  await src.set(SETTINGS, WALLPAPER_KEY, data);
+  await src.set(SETTINGS, USER_SETTINGS_KEY, { wallpaper: 'custom' });
+  await importBackup(dst, await exportBackup(src), { confirmed: true });
+  const styles = new Map();
+  const root = { dataset: {}, style: {
+    setProperty: (key, value) => styles.set(key, value),
+    removeProperty: (key) => styles.delete(key),
+  } };
+  const apply = createWallpaperController(dst, root);
+  await apply((await initState(dst)).get().settings.wallpaper);
+  assert.equal(root.dataset.wallpaper, 'custom');
+  assert.equal(styles.get('--custom-wallpaper'), 'url("' + data + '")');
+  await Promise.all([apply('custom'), apply('silk')]);
+  assert.equal(root.dataset.wallpaper, 'silk');
+  assert.equal(styles.size, 0);
+  await dst.set(SETTINGS, WALLPAPER_KEY, 'https://example.com/image.jpg');
+  await apply('custom');
+  assert.equal(root.dataset.wallpaper, 'grove');
+  assert.equal(styles.size, 0);
+});
+
+test('wallpaper uploads reject oversized and unsupported files before decoding', async () => {
+  await assert.rejects(prepareWallpaper({ type: 'image/svg+xml' }), /JPEG/);
+  await assert.rejects(prepareWallpaper({ type: 'image/png', size: 21 * 1024 * 1024 }), /20 MB/);
 });

@@ -5,12 +5,16 @@
  * when running inside a service worker context.
  */
 
-export const CACHE_PREFIX = 'phygineer-webos-';
-export const CACHE_VERSION = 'v1';
+import { fetchCatalog } from './catalog.js';
+import {
+  OFFLINE_INDEX, packageUrl,
+  API_CACHE, APPS_CACHE, CACHE_PREFIX, SHELL_CACHE,
+  fetchAndCache, isCacheableResponse, openCache,
+} from './cache.js';
 
-export const SHELL_CACHE = `${CACHE_PREFIX}shell-${CACHE_VERSION}`;
-export const APPS_CACHE = `${CACHE_PREFIX}apps-${CACHE_VERSION}`;
-export const API_CACHE = `${CACHE_PREFIX}api-${CACHE_VERSION}`;
+export {
+  API_CACHE, APPS_CACHE, CACHE_PREFIX, CACHE_VERSION, SHELL_CACHE, isCacheableResponse,
+} from './cache.js';
 
 export const CURRENT_CACHES = Object.freeze([SHELL_CACHE, APPS_CACHE, API_CACHE]);
 export const SHELL_FALLBACK_KEY = '/os/index.html';
@@ -19,9 +23,22 @@ export const SHELL_ASSETS = Object.freeze([
   '/',
   '/os/index.html',
   '/os/theme.css',
+  '/os/grove.png',
+  '/os/terracotta.png',
+  '/os/silk.png',
+  '/os/wallpaper.js',
   '/os/shell.css',
+  '/os/personalization.css',
+  '/os/personalization.js',
+  '/os/widget-model.js',
+  '/os/widget-editor.js',
+  '/os/widgets.js',
+  '/os/weather.js',
+  '/os/fonts/inter.woff2',
+  '/os/fonts/geist.woff2',
   '/os/manifest.webmanifest',
   '/os/boot.js',
+  '/os/cache.js',
   '/os/state.js',
   '/os/storage.js',
   '/os/keys.js',
@@ -47,6 +64,10 @@ export const SHELL_ASSETS = Object.freeze([
   '/kit/phy.js',
   '/kit/phy.css',
   '/kit/studio.css',
+  '/kit/app.css',
+  '/kit/tools.css',
+  '/kit/files.css',
+  '/kit/appearance.js',
   '/favicon.ico',
   '/favicon.svg',
   '/apple-touch-icon.png',
@@ -90,15 +111,6 @@ export function getStaleCacheNames(
     }
   }
   return stale;
-}
-
-/**
- * Check whether a fetch Response is safe and valid to store in Cache Storage.
- */
-export function isCacheableResponse(response) {
-  if (!response || !response.ok) return false;
-  const type = response.type;
-  return !type || type === 'basic' || type === 'cors' || type === 'default';
 }
 
 /**
@@ -226,6 +238,35 @@ export async function precacheShell({
   return cacheName;
 }
 
+// Installation only succeeds once the entire release can run without a server.
+// Keep the previous worker active if a download fails or storage fills up.
+export async function installDesktop({ caches, fetch }) {
+  await precacheShell({ caches });
+  const api = await caches.open(API_CACHE);
+  const apps = await caches.open(APPS_CACHE);
+  const catalog = await fetchCatalog({
+    async fetchImpl(url) {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Catalog download failed');
+      await api.put(url, response.clone());
+      return response;
+    },
+  });
+  const slugs = catalog.apps.map(app => app.slug);
+  if (!slugs.length) throw new Error('Missing offline catalog');
+  for (let i = 0; i < slugs.length; i += 5) {
+    await Promise.all(slugs.slice(i, i + 5).map(async slug => {
+      const url = packageUrl(slug);
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Failed to download ' + slug);
+      const bundle = await response.clone().json();
+      if (bundle.slug !== slug || !bundle.html) throw new Error('Invalid package for ' + slug);
+      await apps.put(url, response);
+    }));
+  }
+  await apps.put(OFFLINE_INDEX, Response.json(slugs));
+}
+
 /**
  * Delete stale Phygineer caches from earlier versions.
  */
@@ -247,15 +288,11 @@ export async function networkFirst(
   request,
   { caches: cacheStorage, fetch: fetchImpl, cacheName },
 ) {
-  const cache = await cacheStorage.open(cacheName);
+  const cache = await openCache(cacheStorage, cacheName);
   try {
-    const response = await fetchImpl(request);
-    if (isCacheableResponse(response)) {
-      await cache.put(request, response.clone());
-    }
-    return response;
+    return await fetchAndCache(request, fetchImpl, cache);
   } catch (err) {
-    const cached = await cache.match(request);
+    const cached = await cache?.match(request);
     if (cached) return cached;
     if (err && !fetchImpl) throw err;
     return makeOfflineResponse('Offline and not yet cached.');
@@ -269,19 +306,15 @@ export async function navigateShell(
   request,
   { caches: cacheStorage, fetch: fetchImpl, cacheName = SHELL_CACHE, fallbackKey = SHELL_FALLBACK_KEY },
 ) {
-  const cache = await cacheStorage.open(cacheName);
+  const cache = await openCache(cacheStorage, cacheName);
   try {
-    const response = await fetchImpl(request);
-    if (isCacheableResponse(response)) {
-      await cache.put(request, response.clone());
-    }
-    return response;
+    return await fetchAndCache(request, fetchImpl, cache);
   } catch {
-    const exact = await cache.match(request);
+    const exact = await cache?.match(request);
     if (exact) return exact;
-    const shell = await cache.match(fallbackKey);
+    const shell = await cache?.match(fallbackKey);
     if (shell) return shell;
-    const root = await cache.match('/');
+    const root = await cache?.match('/');
     if (root) return root;
     return makeOfflineResponse('Phygineer is offline and the shell has not been cached yet.');
   }
@@ -295,18 +328,10 @@ export async function staleWhileRevalidate(
   request,
   { caches: cacheStorage, fetch: fetchImpl, cacheName, onBackground },
 ) {
-  const cache = await cacheStorage.open(cacheName);
-  const cached = await cache.match(request);
+  const cache = await openCache(cacheStorage, cacheName);
+  const cached = await cache?.match(request);
 
-  const networkPromise = Promise.resolve()
-    .then(() => fetchImpl(request))
-    .then(async (response) => {
-      if (isCacheableResponse(response)) {
-        await cache.put(request, response.clone());
-      }
-      return response;
-    })
-    .catch(() => null);
+  const networkPromise = fetchAndCache(request, fetchImpl, cache).catch(() => null);
 
   if (cached) {
     if (typeof onBackground === 'function') {
@@ -332,6 +357,19 @@ export function resolveFetchResponse(
   const method = typeof request === 'string' ? 'GET' : request.method || 'GET';
   const mode = typeof request === 'string' ? 'cors' : request.mode || 'cors';
   const plan = classifyRequest(url, { method, mode, origin });
+
+  // An installed desktop must also start on a hanging connection, a gateway
+  // error or a captive portal. Use the installed snapshot for its core files.
+  if (plan.strategy === 'navigate-shell' ||
+      (plan.cacheName === SHELL_CACHE && plan.strategy === 'stale-while-revalidate') ||
+      (plan.cacheName === API_CACHE && /^\/rest\/(categories|experiments)$/.test(new URL(url, origin).pathname))) {
+    return (async () => {
+      const cache = await openCache(cacheStorage, plan.cacheName);
+      const cached = await cache?.match(plan.fallbackKey || request);
+      if (cached) return cached;
+      return fetchAndCache(request, fetchImpl, cache).catch(() => makeOfflineResponse());
+    })();
+  }
 
   switch (plan.strategy) {
     case 'network-first':
@@ -371,7 +409,7 @@ const isServiceWorkerScope =
 if (isServiceWorkerScope) {
   self.addEventListener('install', (event) => {
     event.waitUntil(
-      precacheShell({ caches: self.caches }).then(() => self.skipWaiting()),
+      installDesktop({ caches: self.caches, fetch: url => self.fetch(url, { cache: 'no-store' }) }).then(() => self.skipWaiting()),
     );
   });
 
@@ -393,29 +431,4 @@ if (isServiceWorkerScope) {
     }
   });
 
-  self.addEventListener('message', (event) => {
-    const data = event.data;
-    if (!data || typeof data !== 'object') return;
-    if (data.type === 'SKIP_WAITING') {
-      self.skipWaiting();
-    } else if (data.type === 'CACHE_APP_URLS' && Array.isArray(data.urls)) {
-      const origin = self.location.origin;
-      const safeUrls = data.urls.filter(
-        (u) => typeof u === 'string' && isSimAssetUrl(u, origin),
-      );
-      if (safeUrls.length === 0) return;
-      event.waitUntil(
-        self.caches.open(APPS_CACHE).then((cache) =>
-          Promise.all(
-            safeUrls.map((url) =>
-              self
-                .fetch(url)
-                .then((res) => (isCacheableResponse(res) ? cache.put(url, res) : null))
-                .catch(() => null),
-            ),
-          ),
-        ),
-      );
-    }
-  });
 }

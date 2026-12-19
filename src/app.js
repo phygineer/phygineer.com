@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import { packageApp } from './offline.js';
 import { createBuiltinSims } from './builtin-sims.js';
 import { createCatalogRepository, loadCatalog } from './catalog.js';
 import { createOsMcpHub, createOsMcpRouter, isOsMcpBridgePath } from './os-mcp.js';
@@ -33,7 +34,7 @@ function handleError(err, _req, res, _next) {
 
 export const DEFAULT_SHELL_TITLE = 'Phygineer';
 export const DEFAULT_SHELL_DESCRIPTION =
-  'Interactive first-principles experiments in physics, chemistry, biology and mathematics.';
+  'Your personal browser desktop with offline tools, games and simulators.';
 
 export function escapeHtml(value) {
   return String(value ?? '')
@@ -96,6 +97,10 @@ export function createApp({
   );
   app.use(express.json());
   app.use((req, res, next) => {
+    // Opaque app frames load these public assets with CORS for fonts and integrity checks.
+    if (req.path === '/kit/appearance.js' || req.path.startsWith('/os/fonts/')) {
+      res.set('Access-Control-Allow-Origin', '*');
+    }
     if (req.path === '/os/sw.js') {
       res.set('Service-Worker-Allowed', '/');
       res.set('Cache-Control', 'no-cache');
@@ -128,6 +133,13 @@ export function createApp({
     } catch (err) {
       return next(err);
     }
+  });
+
+  app.get('/offline/:slug', async (req, res) => {
+    const exp = await repo.getExperiment(req.params.slug);
+    if (!exp || !builtinSims.has(exp.slug)) return res.sendStatus(404);
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.json({ slug: exp.slug, html: await packageApp(exp.slug, builtinSims, publicDir) });
   });
 
   app.get('/health', (_req, res) => {

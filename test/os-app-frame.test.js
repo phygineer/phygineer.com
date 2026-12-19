@@ -433,6 +433,7 @@ test('app-frame: openAppWindow wires wm, syncs maximize, avoids duplicates, and 
       },
       open(spec) {
         openCalls += 1;
+        assert.equal(spec.startMaximized, true);
         // Listener must already be registered before wm.open appends the iframe.
         assert.equal(windowTarget.listenerCount('message'), 1);
         let snap = null;
@@ -498,7 +499,7 @@ test('app-frame: openAppWindow wires wm, syncs maximize, avoids duplicates, and 
   }
 });
 
-test('app-frame: all 57 catalog apps resolve and serve sandboxed HTML at /experiments/<slug>/sim/index.html', async () => {
+test('app-frame: all published catalog apps resolve and serve sandboxed HTML at /experiments/<slug>/sim/index.html', async () => {
   const builtinSims = createBuiltinSims();
   const catalog = loadCatalog({ builtinSims });
   const repo = createCatalogRepository(catalog);
@@ -508,8 +509,12 @@ test('app-frame: all 57 catalog apps resolve and serve sandboxed HTML at /experi
   const { port } = server.address();
 
   try {
-    const enabled = catalog.experiments.filter((exp) => exp.enabled !== false);
-    assert.equal(enabled.length, 57);
+    const { items: enabled } = await repo.listExperiments({ limit: 50 });
+    const slugs = category => enabled.filter(app => app.category_slug === category).map(app => app.slug).sort();
+    assert.deepEqual(slugs('games'), ['cup-and-ball-shuffle', 'jigsaw-studio', 'ludo', 'snakes-and-ladders']);
+    assert.deepEqual(slugs('simulators'), ['chroma-construct', 'detective-simulator', 'face-designer', 'humanoid-simulator']);
+    assert.equal(slugs('tools').length, 13);
+    assert.equal(enabled.length, 21);
 
     const results = await Promise.all(
       enabled.map(async (exp) => {

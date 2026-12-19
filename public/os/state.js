@@ -4,6 +4,7 @@
  * (desktop and settings stores) and emits a change event to subscribers.
  * Pure module: no DOM or IndexedDB access at import time, safe to import in Node tests.
  */
+import { normalizeWidgets } from './widget-model.js';
 import { DESKTOP, SETTINGS } from './keys.js';
 
 export const DESKTOP_STATE_KEY = 'desktop:state';
@@ -124,7 +125,9 @@ export function createDefaultState() {
  */
 export function normalizeState(raw) {
   const src = isPlainObject(raw) ? raw : {};
+  const widgets = normalizeWidgets(src.widgets);
   return {
+    ...(widgets.length ? { widgets } : {}),
     subscribed: uniqueStringList(src.subscribed),
     pinned: uniqueStringList(src.pinned),
     icons: normalizeIcons(src.icons),
@@ -146,6 +149,7 @@ export function serializeState(state) {
       icons: normalized.icons,
       folders: normalized.folders,
       windows: normalized.windows,
+      ...(normalized.widgets ? { widgets: normalized.widgets } : {}),
     },
     settings: normalized.settings,
   };

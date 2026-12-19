@@ -3,6 +3,8 @@
  * Pure message logic lives in createAppMessageHandler() so node:test can import
  * this module without a DOM or IndexedDB.
  */
+import { sendAppAppearance } from './personalization.js';
+import { APPS_CACHE, openCache, packageUrl } from './cache.js';
 import { APP_VALUE_MAX, isValidAppKey, isValidSlug } from './keys.js';
 import { createAppFileGrants, createFs, resolveAppAccess } from './fs.js';
 
@@ -179,6 +181,7 @@ export function createAppMessageHandler({
   setMaximized = () => {},
   isPaused = () => false,
   onHello = null,
+  onFilesChanged = null,
 } = {}) {
   const activeFs = fs || (store && typeof store.keys === 'function' ? createFs(store) : null);
 
@@ -296,6 +299,7 @@ export function createAppMessageHandler({
         if (getFrameWindow() === frameWindow) {
           postToFrame(frameWindow, { phy: 'fs.result', id: data.id, ok: true, data: result });
         }
+        if (type === 'fs.write' || type === 'fs.delete') onFilesChanged?.();
       } catch (err) {
         replyFsError(
           frameWindow,
@@ -311,6 +315,21 @@ export function createAppMessageHandler({
   };
 }
 
+export async function loadFrameSource(frame, slug, src, storage) {
+  try {
+    const cache = await openCache(storage, APPS_CACHE);
+    const response = await cache?.match(packageUrl(slug));
+    const bundle = await response?.json();
+    if (bundle?.slug === slug && typeof bundle.html === 'string' && bundle.html) {
+      frame.srcdoc = bundle.html;
+      return;
+    }
+  } catch {
+    // The original simulation route remains usable during installation.
+  }
+  frame.src = src;
+}
+
 /**
  * Create the sandboxed iframe element for an app.
  */
@@ -319,10 +338,17 @@ export function createAppFrameElement({ slug, title, doc = globalThis.document }
   const frame = doc.createElement('iframe');
   frame.className = 'os-app-frame';
   frame.title = `${String(title || slug)} app`;
-  frame.src = src;
   frame.setAttribute('sandbox', APP_SANDBOX);
   frame.allow = APP_ALLOW;
   frame.allowFullscreen = true;
+  frame.addEventListener?.('load', () => sendAppAppearance(frame, doc.documentElement));
+  if (globalThis.caches) {
+    // Set the sandbox before loading either source. An opaque iframe cannot
+    // fetch the parent's cache itself, so hand it the self-contained document.
+    void loadFrameSource(frame, slug, src, globalThis.caches);
+  } else {
+    frame.src = src;
+  }
   return frame;
 }
 
@@ -336,6 +362,7 @@ export function openAppWindow({
   store = null,
   fs = null,
   windowTarget = globalThis.window,
+  startMaximized = true,
   width,
   height,
   onClose,
@@ -343,6 +370,7 @@ export function openAppWindow({
   onMinimize,
   onMaximize,
   onShare,
+  onFilesChanged,
 } = {}) {
   if (!wm || typeof wm.open !== 'function') {
     throw new TypeError('openAppWindow() requires a window manager');
@@ -385,6 +413,7 @@ export function openAppWindow({
     store,
     fs,
     fileGrants,
+    onFilesChanged,
     getFrameWindow,
     isMaximized,
     isPaused,
@@ -437,6 +466,7 @@ export function openAppWindow({
     title,
     icon: app.icon,
     content: frame,
+    startMaximized,
     frame,
     getFrameWindow: () => frame.contentWindow,
     width,

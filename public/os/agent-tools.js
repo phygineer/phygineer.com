@@ -4,6 +4,7 @@
  * Pure module: no DOM, no IndexedDB, and no Node-only APIs at import time, so
  * both node:test, src/os-mcp.js, and browser code can import it directly.
  */
+import { widgetTypes } from './widget-model.js';
 import { isValidSlug } from './keys.js';
 
 export const ACCESS_LEVEL_ORDER = Object.freeze(['view', 'use_apps', 'full']);
@@ -15,6 +16,7 @@ export const ACCESS_LEVEL_RANK = Object.freeze({
 
 export const TOOL_GROUPS = Object.freeze([
   'desktop',
+  'widgets',
   'dock',
   'windows',
   'store',
@@ -84,11 +86,53 @@ function defineTool({
   });
 }
 
-/**
- * Complete static OS tool table organized by the eight Web OS groups:
- * desktop, dock, windows, store, apps, files, settings, backup.
- */
+const coordinate = { type: 'number' };
+const position = { x: coordinate, y: coordinate };
+const dimensions = { width: coordinate, height: coordinate };
+const widgetId = { id: { type: 'string' } };
+const widgetOptions = {
+  city: { type: 'string' }, title: { type: 'string' }, text: { type: 'string', description: 'Note body' },
+  slug: { type: 'string', description: 'Built-in app slug' },
+  url: { type: 'string', description: 'Embeddable HTTPS page, requires user approval' },
+  crop: { type: 'object', properties: { ...position, ...dimensions }, required: ['x','y','width','height'],
+    description: 'Pixel rectangle on a 1280 by 4800 page' },
+  interactive: { type: 'boolean' }, locked: { type: 'boolean' }, radius: coordinate,
+  refresh: { type: 'number', description: 'Seconds, 0 for manual or at least 60' },
+};
+function widgetTool(action, description, properties = widgetId, required = ['id']) {
+  return defineTool({
+    group: 'widgets', name: 'widgets.' + action, title: description, description,
+    minAccess: action === 'list' ? 'view' : 'full',
+    inputSchema: { type: 'object', properties, required, additionalProperties: false },
+  });
+}
+
 export const OS_TOOLS = Object.freeze([
+  widgetTool('list', 'List widget layouts without note text or URLs', {}, []),
+  widgetTool('create', 'Add a widget to the desktop', {
+    type: { type: 'string', enum: widgetTypes }, ...position, ...dimensions, ...widgetOptions,
+  }, ['type']),
+  widgetTool('move', 'Move a widget', { ...widgetId, ...position }, ['id','x','y']),
+  widgetTool('resize', 'Resize a widget', { ...widgetId, ...dimensions }, ['id','width','height']),
+  widgetTool('configure', 'Change widget settings', { ...widgetId, ...widgetOptions }),
+  widgetTool('refresh', 'Reload a widget'),
+  widgetTool('remove', 'Remove a widget'),
+  defineTool({
+    name: 'settings.set_appearance', group: 'settings', minAccess: 'full',
+    title: 'Personalize desktop', description: 'Change appearance options returned by settings.get.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: {
+      accent: { type: 'string', description: 'Hex #rrggbb, or empty for automatic' },
+      font: { type: 'string', enum: ['System','Inter','Geist','Serif','Mono'] },
+      size: { type: 'number', enum: [14,16,18,20] }, corners: { type: 'number', enum: [0,8,14,22] },
+      maximizeApps: { type: 'boolean' },
+      opacity: { type: 'number', enum: [80,90,96,100] }, shadow: { type: 'boolean' },
+      dock: { type: 'string', enum: ['top','bottom','left','right'] },
+      dockSize: { type: 'number', enum: [80,90,100,110] }, magnify: { type: 'boolean' },
+      hideDock: { type: 'boolean' }, iconSize: { type: 'number', enum: [36,44,52,60] },
+      spacing: { type: 'number', enum: [4,14,20,32] }, labels: { type: 'boolean' },
+      motion: { type: 'string', enum: ['system','fast','slow','off'] },
+    } },
+  }),
   /* -------------------------------- desktop ------------------------------- */
   defineTool({
     name: 'desktop.get',

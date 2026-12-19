@@ -4,6 +4,33 @@
  */
 import { ICON_SVGS } from '../icons.js';
 
+// Compact icon captions. Keep full titles for search, windows and accessibility.
+const ICON_LABELS = new Map([
+  ['date-time-toolkit', 'Date & Time'],
+  ['text-string-toolkit', 'Text Tools'],
+  ['data-format-toolkit', 'Data Tools'],
+  ['encode-decode-hash', 'Codec'],
+  ['cron-schedule-toolkit', 'Cron'],
+  ['network-ip-url-toolkit', 'Network'],
+  ['color-contrast-css-toolkit', 'Colors'],
+  ['image-toolkit', 'Images'],
+  ['pdf-toolkit', 'PDF Tools'],
+  ['qr-barcode-studio', 'QR & Codes'],
+  ['unit-finance-calculator', 'Calculator'],
+  ['markdown-notes-pad', 'Notes'],
+  ['generator-toolkit', 'Generator'],
+  ['face-designer', 'Face Studio'],
+  ['humanoid-simulator', 'Humanoid'],
+  ['detective-simulator', 'Detective'],
+  ['chroma-construct', 'Chroma'],
+  ['jigsaw-studio', 'Jigsaw'],
+  ['cup-and-ball-shuffle', 'Cups & Ball'],
+]);
+
+export function iconLabel(app) {
+  return ICON_LABELS.get(app.slug) ?? app.title;
+}
+
 export const CATEGORIES_URL = '/rest/categories';
 export const EXPERIMENTS_URL = '/rest/experiments';
 export const EXPERIMENTS_PAGE_LIMIT = 50;

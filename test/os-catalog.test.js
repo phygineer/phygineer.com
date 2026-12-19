@@ -11,6 +11,7 @@ import {
   DEFAULT_CATEGORY_ICON,
   EXPERIMENTS_PAGE_LIMIT,
   buildCatalog,
+  iconLabel,
   fetchCatalog,
   getIconSvg,
   mapApps,
@@ -449,4 +450,11 @@ test('state: concurrent updates persist in order and recover after a failed save
     folders: {},
     windows: {},
   });
+});
+
+test('compact icon labels preserve full titles and fall back for new apps', () => {
+  const tool = { slug: 'network-ip-url-toolkit', title: 'Network, IP & URL Toolkit' };
+  assert.equal(iconLabel(tool), 'Network');
+  assert.equal(tool.title, 'Network, IP & URL Toolkit');
+  assert.equal(iconLabel({ slug: 'new-app', title: 'New App' }), 'New App');
 });

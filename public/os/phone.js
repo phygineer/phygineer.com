@@ -9,7 +9,7 @@
  *
  * Pure helpers do not touch DOM or IndexedDB at import time so node:test can import them.
  */
-import { getIconSvg } from './catalog.js';
+import { getIconSvg, iconLabel } from './catalog.js';
 import {
   addAppToFolder,
   createUserFolder,
@@ -1126,7 +1126,7 @@ export function createPhoneShell({
 
         const lbl = document.createElement('span');
         lbl.className = 'os-phone-tile-label';
-        lbl.textContent = app.title;
+        lbl.textContent = iconLabel(app);
         btn.append(lbl);
 
         btn.addEventListener('click', () => launchApp(app.slug));
@@ -1247,7 +1247,7 @@ export function createPhoneShell({
 
         const label = document.createElement('span');
         label.className = 'os-phone-tile-label';
-        label.textContent = app.title;
+        label.textContent = iconLabel(app);
         btn.append(label);
 
         btn.addEventListener('click', () => launchApp(app.slug));

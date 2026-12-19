@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { readFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -306,11 +307,31 @@ describe('app routes and /rest', () => {
 describe('catalog files', () => {
   it('loads the catalog that ships in the repo', () => {
     const { categories, experiments } = loadCatalog();
-    assert.ok(categories.length > 0);
+    assert.deepEqual(categories.map(c => c.slug).sort(), ['games', 'simulators', 'tools']);
+    assert.ok(experiments.every(exp => exp.enabled));
+    assert.equal(experiments.length, 21);
     const slugs = new Set(categories.map((c) => c.slug));
     for (const exp of experiments) assert.ok(slugs.has(exp.category), `${exp.slug} has a known category`);
     for (const slug of createBuiltinSims().list()) {
       assert.ok(experiments.some((e) => e.slug === slug), `builtin-sims/${slug} is in the catalog`);
+    }
+  });
+
+  it('loads shared styles and authorizes the exact appearance script in restricted apps', async () => {
+    const bytes = await readFile(new URL('../public/kit/appearance.js', import.meta.url));
+    const integrity = 'sha256-' + createHash('sha256').update(bytes).digest('base64');
+    for (const { slug, category } of loadCatalog().experiments) {
+      const html = await readFile(new URL(`../builtin-sims/${slug}/index.html`, import.meta.url), 'utf8');
+      const head = html.split('</head>')[0];
+      assert.ok(head.includes('href="/kit/app.css"'), slug);
+      assert.ok(head.includes('src="/kit/appearance.js"'), slug);
+      if (category === 'tools') assert.ok(head.includes('href="/kit/tools.css"'), slug);
+      if (head.includes('Content-Security-Policy')) {
+        assert.ok(head.includes(`integrity="${integrity}"`), slug);
+        assert.ok(head.includes(`'${integrity}'`), slug);
+        assert.match(head, /style-src [^;]*data:/);
+        assert.match(head, /font-src [^;]*data:/);
+      }
     }
   });
 

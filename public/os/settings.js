@@ -27,6 +27,12 @@ import { THEME_MODES } from './state.js';
 import { requestPersistence } from './storage.js';
 import { showConfirmDialog } from './store.js';
 
+import { createAppearanceControls } from './personalization.js';
+import { SETTINGS } from './keys.js';
+import {
+  DEFAULT_WALLPAPER, WALLPAPERS, WALLPAPER_KEY, prepareWallpaper, resolveWallpaper,
+} from './wallpaper.js';
+
 export const SETTINGS_WINDOW_ID = 'os-settings';
 
 export const CONFIRMATION_TOGGLES = Object.freeze([
@@ -67,11 +73,12 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const THEME_OPTIONS = Object.freeze([
   Object.freeze({ value: 'system', label: 'System', description: 'Match your device appearance' }),
   Object.freeze({ value: 'light', label: 'Light', description: 'Blue and white' }),
-  Object.freeze({ value: 'dark', label: 'Dark', description: 'Dark blue' }),
+  Object.freeze({ value: 'dark', label: 'Dark', description: 'Charcoal and amber' }),
 ]);
 
 const SETTINGS_SECTIONS = Object.freeze([
   Object.freeze({ id: 'general', label: 'General', icon: 'sliders' }),
+  Object.freeze({ id: 'personalization', label: 'Personalization', icon: 'palette' }),
   Object.freeze({ id: 'storage', label: 'Storage', icon: 'database' }),
   Object.freeze({ id: 'backup', label: 'Backup', icon: 'archive' }),
   Object.freeze({ id: 'agents', label: 'Agents', icon: 'shield' }),
@@ -252,7 +259,7 @@ export function applyThemeToDocument(theme, doc = typeof document !== 'undefined
         isDark = false;
       }
     }
-    meta.setAttribute('content', isDark ? '#081733' : '#3b82f6');
+    meta.setAttribute('content', isDark ? '#19191b' : '#3b82f6');
   }
 }
 
@@ -285,6 +292,13 @@ function svgCircle(svg, cx, cy, r) {
 
 function createSectionIcon(kind) {
   switch (kind) {
+    case 'palette':
+      return makeSvgIcon(svg => {
+        svgPath(svg, 'M12 22a10 10 0 1 1 10-10c0 5-7 1-8 5-1 2 3 5-2 5Z');
+        svgCircle(svg, 7, 11, 1);
+        svgCircle(svg, 11, 7, 1);
+        svgCircle(svg, 16, 9, 1);
+      });
     case 'sliders':
       return makeSvgIcon((svg) => {
         svgPath(svg, 'M4 7h10M18 7h2M4 17h4M12 17h8');
@@ -464,6 +478,79 @@ export function createSettingsView({
   }
   themeCard.append(themeGroup);
 
+  const wallpaperCard = makeCard('Wallpaper', 'Choose a background or upload a JPEG, PNG or WebP up to 20 MB. Your image is saved locally and included in backups.');
+  const wallpaperGroup = document.createElement('div');
+  wallpaperGroup.className = 'os-theme-options';
+  const wallpaperButtons = new Map();
+  for (const [value, label] of WALLPAPERS) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'os-theme-option';
+    const preview = document.createElement('span');
+    preview.className = 'os-wallpaper-preview';
+    preview.dataset.wallpaper = value;
+    button.append(preview, label);
+    button.addEventListener('click', async () => {
+      await state.update({ settings: { wallpaper: value } });
+      setStatus(`Wallpaper set to ${label}.`);
+    });
+    wallpaperGroup.append(button);
+    wallpaperButtons.set(value, button);
+  }
+  const actions = document.createElement('div');
+  actions.className = 'os-wallpaper-actions';
+  const imageInput = document.createElement('input');
+  imageInput.type = 'file';
+  imageInput.accept = 'image/jpeg,image/png,image/webp';
+  imageInput.hidden = true;
+  const upload = document.createElement('button');
+  upload.type = 'button';
+  upload.className = 'os-btn os-btn-secondary';
+  upload.disabled = !store;
+  upload.addEventListener('click', () => imageInput.click());
+  const reuse = document.createElement('button');
+  reuse.type = 'button';
+  reuse.className = 'os-btn os-btn-secondary';
+  reuse.textContent = 'Use uploaded image';
+  reuse.addEventListener('click', () => state.update({ settings: { wallpaper: 'custom' } }));
+  const reset = document.createElement('button');
+  reset.type = 'button';
+  reset.className = 'os-btn os-btn-ghost';
+  reset.textContent = 'Restore default';
+  async function saveWallpaper(file) {
+    upload.disabled = reuse.disabled = reset.disabled = true;
+    for (const button of wallpaperButtons.values()) button.disabled = true;
+    try {
+      if (file) {
+        const data = await prepareWallpaper(file);
+        await store.set(SETTINGS, WALLPAPER_KEY, data);
+        await state.update({ settings: { wallpaper: 'custom', wallpaperUpdatedAt: Date.now() } });
+        setStatus('Your image is now the wallpaper.');
+      } else {
+        await state.update((draft) => {
+          draft.settings.wallpaper = DEFAULT_WALLPAPER;
+          delete draft.settings.wallpaperUpdatedAt;
+        });
+        await store?.delete(SETTINGS, WALLPAPER_KEY);
+        setStatus('Default wallpaper restored and uploaded image removed.');
+      }
+    } catch (error) {
+      setStatus(error.message || 'Could not save the wallpaper.', { isError: true });
+    } finally {
+      upload.disabled = !store;
+      reuse.disabled = reset.disabled = false;
+      for (const button of wallpaperButtons.values()) button.disabled = false;
+    }
+  }
+  imageInput.addEventListener('change', () => {
+    const file = imageInput.files?.[0];
+    imageInput.value = '';
+    if (file) void saveWallpaper(file);
+  });
+  reset.addEventListener('click', () => void saveWallpaper(null));
+  actions.append(imageInput, upload, reuse, reset);
+  wallpaperCard.append(wallpaperGroup, actions);
+
   const introCard = makeCard(
     'Welcome intro',
     'Replay the first-run whiteboard introduction whenever you like.',
@@ -480,7 +567,22 @@ export function createSettingsView({
   });
   introCard.append(replayBtn);
 
-  generalPanel.append(generalTitle, themeCard, introCard);
+  const personal = generalPanel.cloneNode();
+  personal.id = 'os-settings-panel-personalization';
+  personal.setAttribute('aria-labelledby', 'os-settings-tab-personalization');
+  const heading = generalTitle.cloneNode();
+  heading.textContent = 'Personalization';
+  const controls = makeCard('Style and layout', 'Changes appear immediately. Export a theme to reuse these settings on another device.');
+  const syncAppearance = createAppearanceControls(state, controls, setStatus);
+  personal.append(heading, themeCard, controls, wallpaperCard);
+  panels.set('personalization', personal);
+  const shortcut = makeCard('Personalization', 'Change theme, wallpaper, fonts and dock layout.');
+  const customize = document.createElement('button');
+  customize.className = 'os-btn os-btn-secondary';
+  customize.textContent = 'Personalize desktop';
+  customize.onclick = () => selectSection('personalization');
+  shortcut.append(customize);
+  generalPanel.append(generalTitle, shortcut, introCard);
   panels.set('general', generalPanel);
 
   /* ------------------------------ Storage ------------------------------ */
@@ -509,7 +611,10 @@ export function createSettingsView({
   persistDetail.className = 'os-settings-card-desc';
 
   persistRow.append(persistBadge);
-  persistCard.append(persistRow, persistDetail);
+  const offlineDetail = document.createElement('p');
+  offlineDetail.className = 'os-settings-card-desc';
+  offlineDetail.setAttribute('role', 'status');
+  persistCard.append(persistRow, persistDetail, offlineDetail);
 
   const usageCard = makeCard('Space used', null);
   const usageLabel = document.createElement('div');
@@ -1198,6 +1303,7 @@ export function createSettingsView({
     persistBadge.textContent = info.title;
     persistBadge.dataset.tone = info.tone;
     persistDetail.textContent = info.detail;
+    offlineDetail.textContent = pwa?.offlineStatus?.() || '';
 
     const standalone =
       typeof pwa?.isStandalone === 'function' ? pwa.isStandalone() : isStandaloneMode();
@@ -1250,11 +1356,21 @@ export function createSettingsView({
 
   function render() {
     const settings = state.get().settings || {};
+    syncAppearance(settings);
     const activeTheme = THEME_SET.has(settings.theme) ? settings.theme : 'system';
     for (const [value, btn] of themeButtons) {
       const checked = value === activeTheme;
       btn.setAttribute('aria-checked', String(checked));
       btn.classList.toggle('is-active', checked);
+    }
+
+    const wallpaper = resolveWallpaper(settings.wallpaper);
+    reuse.hidden = !settings.wallpaperUpdatedAt || wallpaper === 'custom';
+    upload.textContent = settings.wallpaperUpdatedAt ? 'Replace image' : 'Upload image';
+    reset.textContent = settings.wallpaperUpdatedAt ? 'Reset and remove image' : 'Restore default';
+    for (const [value, button] of wallpaperButtons) {
+      button.setAttribute('aria-pressed', String(value === wallpaper));
+      button.classList.toggle('is-active', value === wallpaper);
     }
 
     const confirmations = getConfirmationSettings(settings);

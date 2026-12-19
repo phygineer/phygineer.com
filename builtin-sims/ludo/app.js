@@ -8,7 +8,7 @@ const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const HEX = { red: '#ff4d5e', green: '#22d47b', yellow: '#ffc83d', blue: '#3b8bff' };
 const DARK = { red: '#8f1626', green: '#0b6b3a', yellow: '#9a6a00', blue: '#123f96' };
 const SPEEDS = { slow: 1.5, normal: 1, fast: 0.4 };
-const SPEED_LABEL = { slow: '🐢 Calm', normal: '⏩ Normal', fast: '⚡ Fast' };
+const SPEED_LABEL = { slow: 'Speed · Calm', normal: 'Speed · Normal', fast: 'Speed · Fast' };
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const rnd = (n) => Math.floor(Math.random() * n);
 const ordinal = (n) => `${n}${['st', 'nd', 'rd'][n - 1] || 'th'}`;
@@ -83,8 +83,8 @@ function drawBoard(svg) {
     el('stop', { offset: 1, 'stop-color': DARK[c] }, tg);
   }
   const bg = el('linearGradient', { id: `${svg.id}-bg`, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
-  el('stop', { offset: 0, 'stop-color': '#1b2231' }, bg);
-  el('stop', { offset: 1, 'stop-color': '#0d121b' }, bg);
+  el('stop', { offset: 0, 'stop-color': '#49443d' }, bg);
+  el('stop', { offset: 1, 'stop-color': '#26241f' }, bg);
   const sh = el('filter', { id: `${svg.id}-sh`, x: '-50%', y: '-50%', width: '200%', height: '200%' }, defs);
   el('feDropShadow', { dx: 0, dy: 0.08, stdDeviation: 0.06, 'flood-color': '#000', 'flood-opacity': 0.6 }, sh);
 
@@ -98,7 +98,7 @@ function drawBoard(svg) {
     const g = el('g', { class: 'yard', 'data-color': c }, base);
     el('rect', { x: c0 + 0.12, y: r0 + 0.12, width: 5.76, height: 5.76, rx: 0.7, fill: `url(#${svg.id}-yard-${c})` }, g);
     const glow = el('rect', { x: c0 + 0.12, y: r0 + 0.12, width: 5.76, height: 5.76, rx: 0.7, fill: 'none', stroke: '#fff', 'stroke-width': 0.12, opacity: 0 }, g);
-    el('rect', { x: c0 + 1, y: r0 + 1, width: 4, height: 4, rx: 0.55, fill: '#0b0f17', 'fill-opacity': 0.82 }, g);
+    el('rect', { x: c0 + 1, y: r0 + 1, width: 4, height: 4, rx: 0.55, fill: '#26241f', 'fill-opacity': 0.82 }, g);
     for (const [r, cc] of Rules.YARD_SLOTS[c]) {
       el('circle', { cx: cc + 0.5, cy: r + 0.5, r: 0.5, fill: HEX[c], 'fill-opacity': 0.12, stroke: HEX[c], 'stroke-opacity': 0.55, 'stroke-width': 0.05 }, g);
     }
@@ -130,8 +130,8 @@ function drawBoard(svg) {
   // centre: four triangles meeting in the middle
   const m = 7.5;
   const tris = { green: `6,6 9,6 ${m},${m}`, yellow: `9,6 9,9 ${m},${m}`, blue: `9,9 6,9 ${m},${m}`, red: `6,9 6,6 ${m},${m}` };
-  for (const c of Rules.COLORS) el('polygon', { points: tris[c], fill: HEX[c], stroke: '#0d121b', 'stroke-width': 0.06 }, base);
-  el('circle', { cx: m, cy: m, r: 0.42, fill: '#0d121b' }, base);
+  for (const c of Rules.COLORS) el('polygon', { points: tris[c], fill: HEX[c], stroke: '#26241f', 'stroke-width': 0.06 }, base);
+  el('circle', { cx: m, cy: m, r: 0.42, fill: '#26241f' }, base);
   el('path', { d: star(m, m, 0.3, 0.13), fill: '#ffd65c' }, base);
 
   const trail = el('g', {}, svg);
@@ -195,7 +195,6 @@ function renderPlayers() {
     .map((p) => {
       const t = S.state.tokens[p.color];
       const home = t.filter((x) => x === Rules.FINISH).length;
-      const out = t.filter((x) => x >= 0 && x < Rules.FINISH).length;
       const pct = Math.round((100 * Rules.progress(S.state, p.color)) / (4 * (Rules.FINISH + 1)));
       const place = S.state.finishOrder.indexOf(p.color);
       const on = !S.ended && S.state.turn === p.color;
@@ -203,7 +202,7 @@ function renderPlayers() {
         <span class="pawn">${p.computer ? '🤖' : ''}</span>
         <b>${cap(p.color)}</b>
         <span class="home">${[0, 1, 2, 3].map((i) => `<i class="${i < home ? 'in' : ''}"></i>`).join('')}</span>
-        <small>${p.computer ? 'Computer' : 'You'} · ${place >= 0 ? `${ordinal(place + 1)} place` : `${out} out · ${pct}%`}</small>
+        <small>${p.computer ? 'Computer' : 'Human'} <span class="stats">${place >= 0 ? `${ordinal(place + 1)} place` : `${home}/4 home`}</span></small>
         <span class="bar-p"><span style="width:${pct}%"></span></span>
       </div>`;
     })
@@ -625,18 +624,26 @@ function showScreen(name) {
   $('#screen-setup').classList.toggle('active', name === 'setup');
   $('#screen-game').classList.toggle('active', name === 'game');
 }
+function syncSelection(group) {
+  for (const button of group.querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.classList.contains('on')));
+  }
+}
 function renderSeats() {
   const seats = Rules.SEATS[SETUP.count];
-  $('#seats').innerHTML = Rules.COLORS.map((c) => `<div class="seat${seats.includes(c) ? '' : ' off'}" style="--c:${HEX[c]}" data-color="${c}">
+  $('#seats').innerHTML = seats.map((c) => `<div class="seat" style="--c:${HEX[c]}" data-color="${c}">
       <span class="pawn"></span><b>${cap(c)}</b>
       <div class="seg" role="group" aria-label="${cap(c)} player"><button type="button" data-type="human" class="${SETUP.type[c] === 'human' ? 'on' : ''}">Human</button><button type="button" data-type="computer" class="${SETUP.type[c] === 'computer' ? 'on' : ''}">Computer</button></div>
     </div>`).join('');
+  syncSelection($('#seats'));
 }
 function seg(container, attr, onPick) {
+  syncSelection(container);
   container.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     for (const x of container.querySelectorAll('button')) x.classList.toggle('on', x === b);
+    syncSelection(container);
     onPick(b.dataset[attr]);
   });
 }
@@ -652,13 +659,16 @@ $('#seats').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-type]');
   if (!b) return;
   SETUP.type[b.closest('.seat').dataset.color] = b.dataset.type;
-  renderSeats();
+  const group = b.closest('.seg');
+  for (const button of group.querySelectorAll('button')) button.classList.toggle('on', button === b);
+  syncSelection(group);
 });
 $('#speed-btn').addEventListener('click', () => {
   const keys = Object.keys(SPEEDS);
   SETUP.speed = keys[(keys.indexOf(SETUP.speed) + 1) % keys.length];
   $('#speed-btn').textContent = SPEED_LABEL[SETUP.speed];
   for (const b of document.querySelectorAll('#seg-speed button')) b.classList.toggle('on', b.dataset.speed === SETUP.speed);
+  syncSelection($('#seg-speed'));
 });
 
 function hero() {
@@ -682,7 +692,10 @@ $('#btn-again').addEventListener('click', () => S && startGame(S.players));
 for (const id of ['#btn-sound-setup', '#btn-sound-game']) {
   $(id).addEventListener('click', () => {
     soundOn = !soundOn;
-    for (const x of ['#btn-sound-setup', '#btn-sound-game']) $(x).textContent = soundOn ? '🔊' : '🔇';
+    for (const x of ['#btn-sound-setup', '#btn-sound-game']) {
+      $(x).textContent = soundOn ? '🔊' : '🔇';
+      $(x).setAttribute('aria-pressed', String(soundOn));
+    }
   });
 }
 function roll() {
@@ -694,7 +707,7 @@ function roll() {
 $('#btn-dice').addEventListener('click', roll);
 $('#die-box').addEventListener('click', roll);
 document.addEventListener('keydown', (e) => {
-  if (!S || e.target.closest('input, select')) return;
+  if (!S || e.target.closest('input, select, button')) return;
   if ((e.code === 'Space' || e.key === 'Enter') && S.waitRoll) {
     e.preventDefault();
     roll();

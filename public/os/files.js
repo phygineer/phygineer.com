@@ -106,6 +106,18 @@ export function detectAppOwnerSlug(filePath) {
   }
 }
 
+/** Built-in app that usually opens a file of this type, for "Open with…". */
+export function suggestAppForFile(record) {
+  const name = String(record?.name || record?.path || '').toLowerCase();
+  const mime = String(record?.mime || '').toLowerCase();
+  if (mime === 'application/pdf' || name.endsWith('.pdf')) return 'pdf-studio';
+  if (mime.startsWith('image/') || /\.(jpe?g|png|webp|gif|avif|bmp|heic)$/.test(name)) return 'image-studio';
+  if (mime.startsWith('audio/') || /\.(mp3|m4a|aac|wav|flac|ogg|opus)$/.test(name)) return 'audio-studio';
+  if (mime.startsWith('video/') || /\.(mp4|mov|m4v|webm|mkv)$/.test(name)) return 'video-studio';
+  if (mime === 'text/markdown' || /\.(md|markdown|txt)$/.test(name)) return 'notes';
+  return null;
+}
+
 /* -------------------------------------------------------------------------- */
 /*                                 Icon helper                                */
 /* -------------------------------------------------------------------------- */
@@ -698,7 +710,7 @@ export function createFilesView({
         const chosen = await showAppPickerDialog({
           file: record,
           apps: catalog.apps,
-          suggestedSlug: detectAppOwnerSlug(record.path),
+          suggestedSlug: detectAppOwnerSlug(record.path) || suggestAppForFile(record),
         });
         if (!chosen) return;
         try {

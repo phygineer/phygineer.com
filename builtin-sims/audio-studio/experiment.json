@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "audio-studio",
+  "name": "TOO-05",
+  "title": "Audio Studio",
+  "category": "tools",
+  "summary": "Trim, cut, fade, level and record audio on a clear waveform, take the sound out of videos, and save as MP3, M4A, Opus, FLAC or WAV. Runs on your device; nothing is uploaded.",
+  "icon": "music",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 5,
+  "enabled": true
+}

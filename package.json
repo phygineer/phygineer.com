@@ -10,7 +10,8 @@
     "start": "node server.js",
     "build": "node src/check-catalog.js",
     "dev": "node --watch --env-file-if-exists=.env server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "vendor": "node scripts/vendor.mjs"
   },
   "engines": {
     "node": ">=24"
@@ -19,5 +20,21 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "express": "^5.1.0",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@mediabunny/mp3-encoder": "^1.66.8",
+    "codemirror": "^6.0.2",
+    "dompurify": "^3.5.1",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
+    "jsbarcode": "^3.12.3",
+    "marked": "^18.4.2",
+    "mediabunny": "^1.66.8",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
+    "qrcode-generator": "^2.0.4",
+    "wavesurfer.js": "^8.1.2",
+    "zxing-wasm": "^3.1.9"
   }
 }

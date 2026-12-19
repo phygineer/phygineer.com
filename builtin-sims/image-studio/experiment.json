@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "image-studio",
+  "name": "TOO-02",
+  "title": "Image Studio",
+  "category": "tools",
+  "summary": "Crop, rotate, flip, adjust colours, resize and convert photos to JPEG, PNG, WebP or AVIF, one at a time or as a batch, and see the new file size before you save. Location and camera details are removed. Nothing is uploaded.",
+  "icon": "photo",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 2,
+  "enabled": true
+}

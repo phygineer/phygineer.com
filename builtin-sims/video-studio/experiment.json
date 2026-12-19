@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "video-studio",
+  "name": "TOO-06",
+  "title": "Video Studio",
+  "category": "tools",
+  "summary": "Trim videos, make them smaller, convert to MP4 or WebM, rotate, change resolution or frame rate, remove the sound or save it as MP3. Uses your device's video hardware; nothing is uploaded.",
+  "icon": "film",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 6,
+  "enabled": true
+}

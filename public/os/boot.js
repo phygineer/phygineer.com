@@ -759,6 +759,13 @@ async function boot() {
         query,
         entries: await requireFs().search(query, { dir }),
       }),
+      'files.open_in_app': async ({ path, slug }) => {
+        const record = await requireFs().stat(path);
+        if (record.type === 'folder') throw new Error(`"${path}" is a folder.`);
+        const win = openFileInApp(slug, record);
+        if (!win) throw new Error(`Unknown app "${slug}".`);
+        return { opened: record.path, app: slug };
+      },
       'files.read': async ({ path }) => requireFs().readFile(path),
       'files.write': async ({ path, content, mime, encoding }) =>
         requireFs().writeFile(path, content, {

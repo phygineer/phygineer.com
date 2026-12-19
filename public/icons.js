@@ -404,6 +404,34 @@ export const ICON_SVGS = {
     <circle cx="14.5" cy="34" r="4.5" fill="currentColor" class="ico-pulse"/>
     <circle cx="33.5" cy="30" r="4.5" fill="currentColor" fill-opacity="0.6" stroke="currentColor" stroke-width="1.6"/>
   </svg>`,
+  document: `<svg viewBox="0 0 48 48" fill="none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <path d="M12 6h17l9 9v27H12V6Z" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M29 6v9h9" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M18 23h14M18 29h14M18 35h9" stroke="currentColor" stroke-opacity="0.6" stroke-width="1.6" stroke-linecap="round" class="ico-pulse"/>
+  </svg>`,
+  photo: `<svg viewBox="0 0 48 48" fill="none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <rect x="6" y="9" width="36" height="30" rx="4" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.7"/>
+    <path d="m6 33 10-10 8 8 5-5 13 12" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+    <circle cx="32" cy="18" r="3.5" fill="currentColor" class="ico-pulse"/>
+  </svg>`,
+  qr: `<svg viewBox="0 0 48 48" fill="none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <rect x="7" y="7" width="13" height="13" rx="2" stroke="currentColor" stroke-width="1.7"/>
+    <rect x="28" y="7" width="13" height="13" rx="2" stroke="currentColor" stroke-width="1.7"/>
+    <rect x="7" y="28" width="13" height="13" rx="2" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M11.5 11.5h4v4h-4zM32.5 11.5h4v4h-4zM11.5 32.5h4v4h-4z" fill="currentColor"/>
+    <path d="M28 28h5v5h-5zM36 36h5v5h-5zM36 28h5v4h-5zM28 37h4v4h-4z" fill="currentColor" fill-opacity="0.65" class="ico-pulse"/>
+  </svg>`,
+  note: `<svg viewBox="0 0 48 48" fill="none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <path d="M9 8h22l8 8v24H9V8Z" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M15 18h12M15 24h16M15 30h8" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="m27 37 13-13 4 4-13 13h-4v-4Z" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" class="ico-float-a"/>
+  </svg>`,
+  film: `<svg viewBox="0 0 48 48" fill="none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <rect x="5" y="11" width="38" height="26" rx="4" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M5 17h38M5 31h38" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4"/>
+    <path d="M11 11v6M18 11v6M25 11v6M32 11v6M39 11v6M11 31v6M18 31v6M25 31v6M32 31v6M39 31v6" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4"/>
+    <path d="m21 20 7 4-7 4v-8Z" fill="currentColor" class="ico-pulse"/>
+  </svg>`,
 };
 
 export const ICON_NAMES = Object.keys(ICON_SVGS);

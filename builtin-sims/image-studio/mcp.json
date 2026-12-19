@@ -1,0 +1,258 @@
+{
+  "format": "phygineer-session-mcp@1",
+  "enabled": true,
+  "instructions": "Image Studio edits photos in the person's browser without changing the original. To work on a file from Files, call files.open_in_app with slug \"image-studio\". Edits (transform, crop, adjust, resize) stack and can be checked with preview. save writes the result into Files under /apps/image-studio and returns the path; all: true applies the current image's edits to every open image.",
+  "tools": [
+    {
+      "name": "describe",
+      "title": "Describe",
+      "description": "Open images, their sizes and current edits.",
+      "method": "describe",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "readOnly": true
+    },
+    {
+      "name": "open",
+      "title": "Open an image",
+      "description": "Open an image file.",
+      "method": "open",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "File path. For files outside this app's folder call files.open_in_app first."
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "select",
+      "title": "Switch image",
+      "description": "Make the Nth open image the current one.",
+      "method": "select",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "index"
+        ]
+      }
+    },
+    {
+      "name": "transform",
+      "title": "Rotate or flip",
+      "description": "Rotate by a multiple of 90 degrees and/or flip.",
+      "method": "transform",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "rotate": {
+            "type": "integer",
+            "enum": [
+              -270,
+              -180,
+              -90,
+              0,
+              90,
+              180,
+              270
+            ]
+          },
+          "flip_horizontal": {
+            "type": "boolean"
+          },
+          "flip_vertical": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "crop",
+      "title": "Crop",
+      "description": "Crop to a rectangle in pixels of the rotated image, or centre-crop to an aspect like \"16:9\".",
+      "method": "crop",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "width": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          },
+          "aspect": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "adjust",
+      "title": "Adjust colours",
+      "description": "Brightness, contrast, saturation and warmth from -100 to 100; blur 0–20; black and white or sepia.",
+      "method": "adjust",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "brightness": {
+            "type": "number"
+          },
+          "contrast": {
+            "type": "number"
+          },
+          "saturation": {
+            "type": "number"
+          },
+          "warmth": {
+            "type": "number"
+          },
+          "blur": {
+            "type": "number"
+          },
+          "black_and_white": {
+            "type": "boolean"
+          },
+          "sepia": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "resize",
+      "title": "Resize",
+      "description": "Resize by percent, to a longest side, or to a width and/or height in pixels.",
+      "method": "resize",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "percent": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 800
+          },
+          "max_side": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "reset",
+      "title": "Undo all edits",
+      "description": "Remove every edit from the current image.",
+      "method": "reset",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "preview",
+      "title": "Look at the result",
+      "description": "A PNG picture of the current image with all edits.",
+      "method": "preview",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 2000
+          }
+        }
+      },
+      "readOnly": true
+    },
+    {
+      "name": "save",
+      "title": "Save",
+      "description": "Save the edited image (or every open image) into Files.",
+      "method": "save",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "jpeg",
+              "png",
+              "webp",
+              "avif"
+            ]
+          },
+          "quality": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 100
+          },
+          "name": {
+            "type": "string",
+            "description": "Output file name without extension."
+          },
+          "all": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  ]
+}

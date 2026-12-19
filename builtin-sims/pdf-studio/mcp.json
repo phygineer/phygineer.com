@@ -1,0 +1,330 @@
+{
+  "format": "phygineer-session-mcp@1",
+  "enabled": true,
+  "instructions": "PDF Studio edits PDFs in the person's browser. To work on a file from Files, call files.open_in_app with slug \"pdf-studio\" (or the open tool with a path in this app's folder). describe lists the pages in their current order; page numbers in every tool refer to that order. render_page shows a page so you can check it; extract_text reads its words. save, split and export_images write results into Files under /apps/pdf-studio and return their paths.",
+  "tools": [
+    {
+      "name": "describe",
+      "title": "Describe the document",
+      "description": "Open files and every page in its current order with size and rotation.",
+      "method": "describe",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "readOnly": true
+    },
+    {
+      "name": "open",
+      "title": "Open a file",
+      "description": "Add a PDF or image to the document (several files are merged in order).",
+      "method": "open",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "File path. For files outside this app's folder call files.open_in_app first."
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "clear",
+      "title": "Close everything",
+      "description": "Close all files and start empty.",
+      "method": "clear",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "reorder",
+      "title": "Reorder pages",
+      "description": "Set the page order. Pages can be repeated or left out, so this also picks and duplicates pages.",
+      "method": "reorder",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "description": "Page numbers in the current order, e.g. [1,3] or \"2-5, 8\". Omit for all pages.",
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "order"
+        ]
+      }
+    },
+    {
+      "name": "rotate",
+      "title": "Rotate pages",
+      "description": "Rotate pages clockwise by a multiple of 90 degrees (negative turns left).",
+      "method": "rotate",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pages": {
+            "description": "Page numbers in the current order, e.g. [1,3] or \"2-5, 8\". Omit for all pages.",
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "degrees": {
+            "type": "integer",
+            "enum": [
+              -270,
+              -180,
+              -90,
+              90,
+              180,
+              270
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "delete",
+      "title": "Delete pages",
+      "description": "Delete pages from the document.",
+      "method": "delete",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pages": {
+            "description": "Page numbers in the current order, e.g. [1,3] or \"2-5, 8\". Omit for all pages.",
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "pages"
+        ]
+      }
+    },
+    {
+      "name": "extract_text",
+      "title": "Read text",
+      "description": "The text of pages (scanned pages have no text).",
+      "method": "extract_text",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pages": {
+            "description": "Page numbers in the current order, e.g. [1,3] or \"2-5, 8\". Omit for all pages.",
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "max_chars": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 200000
+          }
+        }
+      },
+      "readOnly": true
+    },
+    {
+      "name": "render_page",
+      "title": "Look at a page",
+      "description": "A PNG picture of one page.",
+      "method": "render_page",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 200,
+            "maximum": 2000
+          }
+        }
+      },
+      "readOnly": true
+    },
+    {
+      "name": "save",
+      "title": "Save as PDF",
+      "description": "Save the document (or some pages) as a PDF in Files.",
+      "method": "save",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Output file name without extension."
+          },
+          "pages": {
+            "description": "Page numbers in the current order, e.g. [1,3] or \"2-5, 8\". Omit for all pages.",
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "split",
+      "title": "Split into files",
+      "description": "Split the document into several PDFs: each page, every N pages, or by ranges like \"1-3, 4-8\".",
+      "method": "split",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "each",
+              "every",
+              "ranges"
+            ]
+          },
+          "every": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "ranges": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "Output file name without extension."
+          }
+        }
+      }
+    },
+    {
+      "name": "export_images",
+      "title": "Pages to images",
+      "description": "Save pages as PNG, JPEG or WebP images.",
+      "method": "export_images",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pages": {
+            "description": "Page numbers in the current order, e.g. [1,3] or \"2-5, 8\". Omit for all pages.",
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "png",
+              "jpeg",
+              "webp"
+            ]
+          },
+          "dpi": {
+            "type": "integer",
+            "minimum": 36,
+            "maximum": 600
+          },
+          "name": {
+            "type": "string",
+            "description": "Output file name without extension."
+          }
+        }
+      }
+    }
+  ]
+}

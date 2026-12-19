@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "pdf-studio",
+  "name": "TOO-01",
+  "title": "PDF Studio",
+  "category": "tools",
+  "summary": "Open, merge and reorder PDFs with real page previews. Drag pages around, rotate, delete, split into files, turn pages into images or photos into a PDF. Runs on your device; nothing is uploaded.",
+  "icon": "document",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 1,
+  "enabled": true
+}

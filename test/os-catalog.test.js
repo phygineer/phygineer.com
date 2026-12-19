@@ -453,8 +453,8 @@ test('state: concurrent updates persist in order and recover after a failed save
 });
 
 test('compact icon labels preserve full titles and fall back for new apps', () => {
-  const tool = { slug: 'network-ip-url-toolkit', title: 'Network, IP & URL Toolkit' };
-  assert.equal(iconLabel(tool), 'Network');
-  assert.equal(tool.title, 'Network, IP & URL Toolkit');
+  const tool = { slug: 'pdf-studio', title: 'PDF Studio' };
+  assert.equal(iconLabel(tool), 'PDF');
+  assert.equal(tool.title, 'PDF Studio');
   assert.equal(iconLabel({ slug: 'new-app', title: 'New App' }), 'New App');
 });

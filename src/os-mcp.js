@@ -10,6 +10,7 @@ import {
 import { SessionError, toToolContent } from './session-mcp.js';
 import { authorizeToolCall, listToolsForSession } from '../public/os/agent-tools.js';
 import { isValidSlug } from '../public/os/keys.js';
+import { isGrantId } from './os-oauth.js';
 
 /**
  * Phygineer Web OS MCP endpoint (/mcp).
@@ -18,7 +19,11 @@ import { isValidSlug } from '../public/os/keys.js';
  * open at /mcp/bridge?desktop=<uuid>&tab=<id>; tool calls are pushed down that stream, run by the
  * desktop, and results are POSTed back to /mcp/bridge.
  *
- * Pairing binds one MCP session to one desktop:
+ * Agents normally sign in with OAuth (see src/os-oauth.js): /mcp needs a bearer token, and the
+ * session is bound to the desktop and grant the token names. The grant lasts until the user
+ * removes it on the desktop, across reconnects and server restarts.
+ *
+ * Agents that can't sign in use /mcp/code, where pairing binds one MCP session to one desktop:
  *   1. An unpaired MCP connection can only call `pair`, which returns a short code and asks the
  *      user to enter it in Phygineer Web OS.
  *   2. The user enters the code in Settings → Agents (or the pairing dialog), chooses an access
@@ -33,8 +38,10 @@ const ACCESS_LEVEL_SET = new Set(ACCESS_LEVELS);
 
 const DESKTOP_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TAB_RE = /^[A-Za-z0-9-]{8,64}$/;
-const OS_MCP_PATH = /^\/mcp(?:\/(?:bridge(?:\/windows)?|pair\/approve|pair\/revoke))?\/?$/;
-const OS_MCP_BRIDGE_PATH = /^\/mcp\/bridge(?:\/windows|\/resume)?\/?$/;
+const OS_MCP_PATH =
+  /^\/mcp(?:\/(?:code|bridge(?:\/windows|\/resume|\/grants)?|pair\/approve|pair\/revoke|oauth\/(?:request|approve|deny)))?\/?$/;
+const OS_MCP_BRIDGE_PATH = /^\/mcp\/bridge(?:\/windows|\/resume|\/grants)?\/?$/;
+const MAX_GRANTS = 64;
 
 // Unambiguous uppercase alphanumeric alphabet (no 0/O/1/I).
 export const PAIR_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -92,7 +99,21 @@ function publicAgent(binding) {
     agent_name: binding.agentName,
     access_level: binding.accessLevel,
     paired_at: new Date(binding.pairedAt).toISOString(),
+    ...(binding.grantId ? { grant_id: binding.grantId } : {}),
   };
+}
+
+/** Grants a desktop announces: [{ grant_id, agent_name, access_level }]. */
+function sanitizeGrants(raw) {
+  const out = new Map();
+  if (!Array.isArray(raw)) return out;
+  for (const item of raw) {
+    if (out.size >= MAX_GRANTS) break;
+    if (!item || typeof item !== 'object' || !isGrantId(item.grant_id)) continue;
+    if (!isValidAccessLevel(item.access_level)) continue;
+    out.set(item.grant_id, { agentName: sanitizeAgentName(item.agent_name), accessLevel: item.access_level });
+  }
+  return out;
 }
 
 function sanitizeOpenApps(raw) {
@@ -192,14 +213,36 @@ export function createOsMcpHub({
     if (!conn.res.writableEnded) conn.res.end();
   }
 
+  /**
+   * A grant-bound (OAuth) session's binding as it stands now: its access level is whatever the
+   * desktop last announced for the grant, and it is live only while the desktop announces it.
+   */
+  function effective(binding) {
+    if (!binding?.grantId) return binding;
+    const grant = desktops.get(binding.desktopId)?.grants.get(binding.grantId);
+    return grant
+      ? { ...binding, accessLevel: grant.accessLevel, agentName: grant.agentName, granted: true }
+      : { ...binding, granted: false };
+  }
+
   function listAgents(desktopId) {
     const out = [];
     for (const binding of bindings.values()) {
-      if (binding.desktopId === desktopId) {
-        out.push(publicAgent(binding));
-      }
+      if (binding.desktopId !== desktopId) continue;
+      const live = effective(binding);
+      if (live.grantId && !live.granted) continue;
+      out.push(publicAgent(live));
     }
     return out;
+  }
+
+  // Code-paired sessions only: they last as long as the desktop's connection, while
+  // grant-bound sessions outlive it (the desktop re-announces its grants on reconnect).
+  function hasCodeBindings(desktopId) {
+    for (const binding of bindings.values()) {
+      if (binding.desktopId === desktopId && !binding.grantId) return true;
+    }
+    return false;
   }
 
   function pruneExpiredCodes() {
@@ -245,7 +288,7 @@ export function createOsMcpHub({
 
   function dropBindingsForDesktop(desktopId, reason) {
     for (const [sessionId, binding] of bindings) {
-      if (binding.desktopId !== desktopId) continue;
+      if (binding.desktopId !== desktopId || binding.grantId) continue;
       bindings.delete(sessionId);
       const hooks = sessionHooks.get(sessionId);
       hooks?.onRevoked?.(reason);
@@ -354,7 +397,7 @@ export function createOsMcpHub({
     // connection's secret token (claim); otherwise the pairings are dropped.
     const previousToken = desktop?.token ?? null;
     const previousApps = desktop?.openApps ?? [];
-    const hadBindings = listAgents(desktopId).length > 0;
+    const hadBindings = hasCodeBindings(desktopId);
     if (hadBindings) openApps = null;
     const sameTab = Boolean(desktop && tab && desktop.tab === tab);
     const hadOpenApps = Boolean(desktop && desktop.openApps?.length > 0);
@@ -374,6 +417,7 @@ export function createOsMcpHub({
         claimed: true,
         previousToken: null,
         claimTimer: null,
+        grants: new Map(),
         pending: new Map(),
         recent: [],
         pairAttempts: [],
@@ -407,6 +451,8 @@ export function createOsMcpHub({
     };
     conn.keepAlive.unref?.();
     desktop.conn = conn;
+    // Every connection announces its grants afresh (POST /mcp/bridge/grants) after hello.
+    desktop.grants = new Map();
     desktop.token = randomBytes(24).toString('base64url');
     desktop.connectedAt = now();
     clearTimeout(desktop.claimTimer);
@@ -628,7 +674,7 @@ export function createOsMcpHub({
 
     const targets = [];
     for (const binding of bindings.values()) {
-      if (binding.desktopId !== desktopId) continue;
+      if (binding.desktopId !== desktopId || binding.grantId) continue;
       if (sessionId && binding.sessionId !== sessionId) continue;
       targets.push(binding);
     }
@@ -657,7 +703,7 @@ export function createOsMcpHub({
    * Dispatch a tool call from a paired MCP session ONLY to its own paired desktop.
    */
   function call(sessionId, method, args, meta = {}) {
-    const binding = bindings.get(sessionId);
+    const binding = effective(bindings.get(sessionId));
     if (!binding) {
       return Promise.reject(
         new SessionError('unpaired', 'This agent is not paired with a desktop. Call pair first.'),
@@ -670,6 +716,16 @@ export function createOsMcpHub({
     if (!desktop.claimed) {
       return Promise.reject(
         new SessionError('offline', 'The paired desktop is reconnecting; call the tool again shortly.'),
+      );
+    }
+    if (binding.grantId && !binding.granted) {
+      return Promise.reject(
+        new SessionError(
+          desktop.conn ? 'revoked' : 'offline',
+          desktop.conn
+            ? 'This desktop has not confirmed access for this agent: it was removed in Settings → Agents, or the desktop is still starting. Try again shortly, or reconnect the agent.'
+            : 'The paired desktop is not open.',
+        ),
       );
     }
 
@@ -734,12 +790,55 @@ export function createOsMcpHub({
   }
 
   function getBinding(sessionId) {
-    const binding = bindings.get(sessionId);
+    const binding = effective(bindings.get(sessionId));
     return binding ? { ...binding } : null;
   }
 
+  /** Bind an MCP session that presented a valid access token to the token's desktop and grant. */
+  function bindGrant(sessionId, { desktopId, grantId, agentName, accessLevel } = {}) {
+    if (!isDesktopId(desktopId) || !isGrantId(grantId) || !isValidAccessLevel(accessLevel)) {
+      throw new TypeError('bindGrant() needs a desktop id, a grant id and an access level');
+    }
+    bindings.set(sessionId, {
+      sessionId,
+      desktopId: desktopId.toLowerCase(),
+      grantId,
+      agentName: sanitizeAgentName(agentName),
+      accessLevel,
+      pairedAt: now(),
+    });
+    const live = effective(bindings.get(sessionId));
+    const desktop = desktops.get(live.desktopId);
+    if (live.granted && desktop?.claimed) write(desktop.conn, 'paired', publicAgent(live));
+  }
+
+  /**
+   * The desktop announces which agents it trusts. Sessions whose grant disappears lose access at
+   * once (calls in flight fail); sessions whose access level changed get a new tool list.
+   */
+  function setGrants(desktopId, token, rawGrants) {
+    const desktop = verifyDesktop(desktopId, token);
+    if (!desktop) {
+      return { ok: false, status: 403, error: 'forbidden', message: 'Not the desktop that holds this connection.' };
+    }
+    const previous = desktop.grants;
+    const next = sanitizeGrants(rawGrants);
+    desktop.grants = next;
+    const reason = 'Agent access was removed on the desktop.';
+    for (const binding of bindings.values()) {
+      if (binding.desktopId !== desktopId || !binding.grantId) continue;
+      const before = previous.get(binding.grantId);
+      const after = next.get(binding.grantId);
+      if (!after) rejectPendingForSession(desktop, binding.sessionId, new SessionError('revoked', reason));
+      if (before?.accessLevel !== after?.accessLevel) {
+        sessionHooks.get(binding.sessionId)?.onRevoked?.(after ? 'Access level changed.' : reason);
+      }
+    }
+    return { ok: true, status: 200, grants: next.size, pairedAgents: listAgents(desktopId) };
+  }
+
   function statusForSession(sessionId) {
-    const binding = bindings.get(sessionId);
+    const binding = effective(bindings.get(sessionId));
     if (!binding) return { paired: false };
     const desktop = desktops.get(binding.desktopId);
     let callsRunning = 0;
@@ -750,6 +849,7 @@ export function createOsMcpHub({
     }
     return {
       paired: true,
+      ...(binding.grantId ? { durable: true, confirmed_by_desktop: Boolean(binding.granted) } : {}),
       access_level: binding.accessLevel,
       paired_at: new Date(binding.pairedAt).toISOString(),
       desktop_online: Boolean(desktop?.conn && desktop.claimed),
@@ -807,6 +907,8 @@ export function createOsMcpHub({
     call,
     settle,
     getBinding,
+    bindGrant,
+    setGrants,
     listAgents,
     statusForSession,
     closeAll,
@@ -861,6 +963,7 @@ export function createOsMcpRouter({
   hub = createOsMcpHub(),
   toolProvider = null,
   builtinSims = null,
+  oauth = null,
 } = {}) {
   const router = express.Router();
   const mcpSessions = new Map();
@@ -937,8 +1040,9 @@ export function createOsMcpRouter({
       {
         capabilities: { tools: { listChanged: true } },
         instructions:
-          'This MCP server controls an open Phygineer Web OS desktop. ' +
-          'Before calling desktop tools, call `pair` to get a short code and ask the user to enter it in Phygineer Web OS ' +
+          'This MCP server controls the user’s Phygineer Web OS desktop, which runs in their browser and must be open to answer. ' +
+          'If you signed in, you are already paired; call `status` to check. ' +
+          'Otherwise call `pair` to get a short code and ask the user to enter it in Phygineer Web OS ' +
           '(Settings → Agents or the pairing dialog) and choose an access level.',
       },
     );
@@ -1027,135 +1131,127 @@ export function createOsMcpRouter({
     }
   }
 
-  // Streamable HTTP endpoint: POST /mcp
-  router.post('/mcp', async (req, res) => {
-    const headerSessionId = req.headers['mcp-session-id'];
-    const existingId = typeof headerSessionId === 'string' && headerSessionId ? headerSessionId : null;
+  const rpcError = (res, status, code, message, id = null) =>
+    res.status(status).json({ jsonrpc: '2.0', error: { code, message }, id });
 
-    try {
-      if (existingId) {
-        const entry = mcpSessions.get(existingId);
-        if (!entry) {
-          return res.status(404).json({
-            jsonrpc: '2.0',
-            error: { code: -32001, message: 'Session not found' },
-            id: req.body?.id ?? null,
-          });
+  /**
+   * Mount the Streamable HTTP endpoint at `path`. With `oauth`, every request must carry a valid
+   * bearer token, and the session is bound to the token's desktop and grant when it starts.
+   * Without it (/mcp/code), a session starts unpaired and can only call `pair`.
+   */
+  function mountMcp(path, { auth = null } = {}) {
+    const kind = auth ? 'oauth' : 'code';
+    const guards = auth ? [auth] : [];
+
+    // A session may only be continued the way it was started, and with the same grant.
+    function sessionFor(req, res) {
+      const headerSessionId = req.headers['mcp-session-id'];
+      const sessionId = typeof headerSessionId === 'string' && headerSessionId ? headerSessionId : null;
+      if (!sessionId) return { sessionId: null, entry: null };
+      const entry = mcpSessions.get(sessionId);
+      const sameGrant = kind !== 'oauth' || entry?.grantId === req.auth?.extra?.grantId;
+      if (!entry || entry.kind !== kind || !sameGrant) {
+        rpcError(res, 404, -32001, 'Session not found', req.body?.id ?? null);
+        return null;
+      }
+      return { sessionId, entry };
+    }
+
+    router.post(path, ...guards, async (req, res) => {
+      try {
+        const found = sessionFor(req, res);
+        if (!found) return undefined;
+        if (found.entry) {
+          await found.entry.transport.handleRequest(req, res, req.body);
+          return undefined;
         }
-        await entry.transport.handleRequest(req, res, req.body);
+
+        if (!isInitializeRequest(req.body)) {
+          return rpcError(res, 400, -32000, 'Bad Request: No valid session ID provided', req.body?.id ?? null);
+        }
+
+        const grant = auth ? req.auth?.extra : null;
+        let sessionId = null;
+        const server = createSessionServer(() => sessionId);
+        const transport = new StreamableHTTPServerTransport({
+          sessionIdGenerator: () => randomUUID(),
+          enableJsonResponse: true,
+          onsessioninitialized: (sid) => {
+            sessionId = sid;
+            mcpSessions.set(sid, { transport, server, sessionId: sid, kind, grantId: grant?.grantId ?? null });
+            hub.registerSession(sid, {
+              onPaired: () => notifyToolsChanged(server),
+              onRevoked: () => notifyToolsChanged(server),
+            });
+            if (grant) hub.bindGrant(sid, grant);
+          },
+          onsessionclosed: (sid) => {
+            mcpSessions.delete(sid);
+            hub.unregisterSession(sid, 'Agent session closed.');
+          },
+        });
+
+        transport.onclose = () => {
+          if (sessionId && mcpSessions.has(sessionId)) {
+            mcpSessions.delete(sessionId);
+            hub.unregisterSession(sessionId, 'Agent disconnected.');
+          }
+        };
+
+        await server.connect(transport);
+        await transport.handleRequest(req, res, req.body);
+        return undefined;
+      } catch (err) {
+        console.error('OS MCP request failed', err);
+        if (!res.headersSent) return rpcError(res, 500, -32603, 'Internal error');
         return undefined;
       }
+    });
 
-      if (!isInitializeRequest(req.body)) {
-        return res.status(400).json({
-          jsonrpc: '2.0',
-          error: { code: -32000, message: 'Bad Request: No valid session ID provided' },
-          id: req.body?.id ?? null,
-        });
-      }
-
-      let sessionId = null;
-      const server = createSessionServer(() => sessionId);
-      const transport = new StreamableHTTPServerTransport({
-        sessionIdGenerator: () => randomUUID(),
-        enableJsonResponse: true,
-        onsessioninitialized: (sid) => {
-          sessionId = sid;
-          mcpSessions.set(sid, { transport, server, sessionId: sid });
-          hub.registerSession(sid, {
-            onPaired: () => notifyToolsChanged(server),
-            onRevoked: () => notifyToolsChanged(server),
-          });
-        },
-        onsessionclosed: (sid) => {
-          mcpSessions.delete(sid);
-          hub.unregisterSession(sid, 'Agent session closed.');
-        },
-      });
-
-      transport.onclose = () => {
-        if (sessionId && mcpSessions.has(sessionId)) {
-          mcpSessions.delete(sessionId);
-          hub.unregisterSession(sessionId, 'Agent disconnected.');
+    // GET opens the server-notification stream; DELETE closes the session.
+    for (const method of ['get', 'delete']) {
+      router[method](path, ...guards, async (req, res) => {
+        if (typeof req.headers['mcp-session-id'] !== 'string' || !req.headers['mcp-session-id']) {
+          return rpcError(res, 400, -32000, 'Bad Request: Missing mcp-session-id header');
         }
-      };
+        const found = sessionFor(req, res);
+        if (!found) return undefined;
+        try {
+          await found.entry.transport.handleRequest(req, res);
+          return undefined;
+        } catch (err) {
+          console.error(`OS MCP ${method.toUpperCase()} failed`, err);
+          if (!res.headersSent) return res.status(500).json({ error: 'Internal error' });
+          return undefined;
+        }
+      });
+    }
+  }
 
-      await server.connect(transport);
-      await transport.handleRequest(req, res, req.body);
-      return undefined;
-    } catch (err) {
-      console.error('OS MCP request failed', err);
-      if (!res.headersSent) {
-        return res.status(500).json({
-          jsonrpc: '2.0',
-          error: { code: -32603, message: 'Internal error' },
-          id: null,
-        });
-      }
-      return undefined;
-    }
-  });
+  if (oauth) {
+    router.use(oauth.router({ isDesktopId }));
+    mountMcp('/mcp', { auth: oauth.bearer });
+  } else {
+    mountMcp('/mcp');
+  }
+  // Pairing with a short code, for MCP clients that can't sign in with OAuth.
+  mountMcp('/mcp/code');
 
-  // Streamable HTTP SSE stream for server notifications: GET /mcp
-  router.get('/mcp', async (req, res) => {
-    const headerSessionId = req.headers['mcp-session-id'];
-    const sessionId = typeof headerSessionId === 'string' && headerSessionId ? headerSessionId : null;
-    if (!sessionId) {
-      return res.status(400).json({
-        jsonrpc: '2.0',
-        error: { code: -32000, message: 'Bad Request: Missing mcp-session-id header' },
-        id: null,
-      });
+  // The desktop announces the agents it trusts (grants kept in its IndexedDB).
+  router.post('/mcp/bridge/grants', (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const rawDesktop = String(body.desktop ?? '');
+    if (!isDesktopId(rawDesktop)) {
+      return res.status(400).json({ error: 'Invalid desktop id' });
     }
-    const entry = mcpSessions.get(sessionId);
-    if (!entry) {
-      return res.status(404).json({
-        jsonrpc: '2.0',
-        error: { code: -32001, message: 'Session not found' },
-        id: null,
-      });
+    if (!Array.isArray(body.grants)) {
+      return res.status(400).json({ error: 'grants must be an array' });
     }
-    try {
-      await entry.transport.handleRequest(req, res);
-      return undefined;
-    } catch (err) {
-      console.error('OS MCP GET failed', err);
-      if (!res.headersSent) {
-        return res.status(500).json({ error: 'Internal error' });
-      }
-      return undefined;
+    const result = hub.setGrants(rawDesktop.toLowerCase(), body.token, body.grants);
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.message, code: result.error });
     }
-  });
-
-  // Close a Streamable HTTP session: DELETE /mcp
-  router.delete('/mcp', async (req, res) => {
-    const headerSessionId = req.headers['mcp-session-id'];
-    const sessionId = typeof headerSessionId === 'string' && headerSessionId ? headerSessionId : null;
-    if (!sessionId) {
-      return res.status(400).json({
-        jsonrpc: '2.0',
-        error: { code: -32000, message: 'Bad Request: Missing mcp-session-id header' },
-        id: null,
-      });
-    }
-    const entry = mcpSessions.get(sessionId);
-    if (!entry) {
-      return res.status(404).json({
-        jsonrpc: '2.0',
-        error: { code: -32001, message: 'Session not found' },
-        id: null,
-      });
-    }
-    try {
-      await entry.transport.handleRequest(req, res);
-      return undefined;
-    } catch (err) {
-      console.error('OS MCP DELETE failed', err);
-      if (!res.headersSent) {
-        return res.status(500).json({ error: 'Internal error' });
-      }
-      return undefined;
-    }
+    return res.status(200).json({ ok: true, grants: result.grants, paired_agents: result.pairedAgents });
   });
 
   // Desktop bridge SSE stream: GET /mcp/bridge?desktop=<uuid>&tab=<id>&open_apps=<slugs>

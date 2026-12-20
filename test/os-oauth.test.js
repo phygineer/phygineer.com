@@ -1,0 +1,394 @@
+import assert from 'node:assert/strict';
+import { createHash, randomBytes } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, afterEach, before, describe, it } from 'node:test';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { createApp } from '../src/app.js';
+import { createOsMcpHub } from '../src/os-mcp.js';
+import { createSealer, isGrantId, resolveOAuthSecret } from '../src/os-oauth.js';
+
+const DESKTOP_A = '11111111-1111-4111-8111-111111111111';
+const DESKTOP_B = '22222222-2222-4222-8222-222222222222';
+const SECRET = 'test-secret-0123456789-abcdefghij';
+const REDIRECT = 'http://localhost:7777/callback';
+
+const newGrantId = () => randomBytes(16).toString('base64url');
+
+function sseReader(response) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  return async function next() {
+    for (;;) {
+      const end = buffer.indexOf('\n\n');
+      if (end >= 0) {
+        const block = buffer.slice(0, end);
+        buffer = buffer.slice(end + 2);
+        const event = /^event: (.*)$/m.exec(block)?.[1];
+        const data = /^data: (.*)$/m.exec(block)?.[1];
+        if (event) return { event, data: JSON.parse(data) };
+        continue;
+      }
+      const { value, done } = await reader.read();
+      if (done) return null;
+      buffer += decoder.decode(value, { stream: true });
+    }
+  };
+}
+
+describe('sealed OAuth records', () => {
+  it('round-trips, keeps types apart, and refuses tampered, expired or foreign records', () => {
+    let clock = 1_000_000;
+    const sealer = createSealer(SECRET, { now: () => clock });
+    const sealed = sealer.seal('at', { g: 'x' }, 60);
+    assert.equal(sealer.open('at', sealed).g, 'x');
+    assert.equal(sealer.open('rt', sealed), null, 'an access token is not a refresh token');
+
+    const raw = Buffer.from(sealed, 'base64url');
+    raw[raw.length - 1] ^= 1;
+    assert.equal(sealer.open('at', raw.toString('base64url')), null, 'tampered');
+    assert.equal(createSealer('another-secret-0123456789').open('at', sealed), null, 'other secret');
+    assert.equal(sealer.open('at', 'not-a-token'), null);
+
+    clock += 61_000;
+    assert.equal(sealer.open('at', sealed), null, 'expired');
+    assert.throws(() => createSealer('short'));
+  });
+
+  it('accepts only well-formed grant ids', () => {
+    assert.equal(isGrantId(newGrantId()), true);
+    assert.equal(isGrantId('short'), false);
+    assert.equal(isGrantId('has spaces and is long enough!!'), false);
+  });
+});
+
+describe('resolveOAuthSecret', () => {
+  const dirs = [];
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+  const quiet = { warn() {} };
+
+  it('prefers OAUTH_SECRET, otherwise creates a secret file once and reuses it', () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'phy-oauth-'));
+    dirs.push(dir);
+    const file = path.join(dir, 'nested', 'oauth-secret');
+
+    assert.deepEqual(resolveOAuthSecret({ env: { OAUTH_SECRET: SECRET }, file, log: quiet }), {
+      secret: SECRET,
+      source: 'env',
+    });
+
+    const first = resolveOAuthSecret({ env: { OAUTH_SECRET: 'too-short' }, file, log: quiet });
+    assert.equal(first.source, 'file');
+    assert.equal(readFileSync(file, 'utf8').trim(), first.secret);
+    assert.equal(resolveOAuthSecret({ env: {}, file, log: quiet }).secret, first.secret);
+  });
+});
+
+describe('/mcp with OAuth sign-in and desktop-held grants', () => {
+  const servers = [];
+  const streams = [];
+  const clients = [];
+  let hub;
+  let baseUrl;
+
+  async function startServer(secret = SECRET) {
+    hub = createOsMcpHub({ callTimeoutMs: 2_000, graceMs: 100 });
+    const app = createApp({
+      osMcpHub: hub,
+      oauthSecret: secret,
+      publicUrl: 'http://localhost',
+      oauthOptions: { rateLimit: false },
+    });
+    const server = await new Promise((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    servers.push({ server, hub });
+    baseUrl = `http://127.0.0.1:${server.address().port}`;
+  }
+
+  async function stopServers() {
+    for (const c of clients.splice(0)) await c.close().catch(() => {});
+    for (const s of streams.splice(0)) s.abort();
+    for (const { server, hub: h } of servers.splice(0)) {
+      h.closeAll();
+      server.closeAllConnections?.();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  }
+
+  before(() => startServer());
+  after(() => stopServers());
+
+  const postJson = (pathname, body) =>
+    fetch(`${baseUrl}${pathname}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+  const postForm = (pathname, body) =>
+    fetch(`${baseUrl}${pathname}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(body).toString(),
+    });
+
+  async function register() {
+    const res = await postJson('/register', { client_name: 'Test Agent', redirect_uris: [REDIRECT] });
+    assert.equal(res.status, 201);
+    const client = await res.json();
+    assert.equal(client.token_endpoint_auth_method, 'none');
+    assert.equal(client.client_secret, undefined);
+    return client;
+  }
+
+  /** Run the whole sign-in the way an MCP client and the Web OS would, and return tokens. */
+  async function signIn({ desktopId = DESKTOP_A, grantId = newGrantId(), accessLevel = 'view' } = {}) {
+    const client = await register();
+    const verifier = randomBytes(32).toString('base64url');
+    const challenge = createHash('sha256').update(verifier).digest('base64url');
+    const authorize = new URL(`${baseUrl}/authorize`);
+    for (const [k, v] of Object.entries({
+      response_type: 'code',
+      client_id: client.client_id,
+      redirect_uri: REDIRECT,
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+      state: 'st-1',
+    })) {
+      authorize.searchParams.set(k, v);
+    }
+    const consent = await fetch(authorize, { redirect: 'manual' });
+    assert.equal(consent.status, 302);
+    const location = new URL(consent.headers.get('location'), baseUrl);
+    assert.equal(location.pathname, '/');
+    const request = location.searchParams.get('connect');
+
+    const info = await (await fetch(`${baseUrl}/mcp/oauth/request?request=${encodeURIComponent(request)}`)).json();
+    assert.equal(info.agent_name, 'Test Agent');
+    assert.equal(info.redirect_host, 'localhost:7777');
+
+    const approved = await postJson('/mcp/oauth/approve', {
+      request,
+      desktop: desktopId,
+      grant_id: grantId,
+      access_level: accessLevel,
+    });
+    assert.equal(approved.status, 200);
+    const back = new URL((await approved.json()).redirect);
+    assert.equal(back.origin + back.pathname, REDIRECT);
+    assert.equal(back.searchParams.get('state'), 'st-1');
+    const code = back.searchParams.get('code');
+
+    const tokenRes = await postForm('/token', {
+      grant_type: 'authorization_code',
+      client_id: client.client_id,
+      code,
+      code_verifier: verifier,
+      redirect_uri: REDIRECT,
+    });
+    assert.equal(tokenRes.status, 200);
+    const tokens = await tokenRes.json();
+    return { client, tokens, grantId, code, verifier };
+  }
+
+  async function connect(accessToken) {
+    const client = new Client({ name: 'oauth-test', version: '1.0.0' });
+    const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
+      requestInit: { headers: { Authorization: `Bearer ${accessToken}` } },
+    });
+    await client.connect(transport);
+    clients.push(client);
+    return client;
+  }
+
+  async function openDesktop(desktopId, tab = 'tab-oauth-test-01') {
+    const controller = new AbortController();
+    streams.push(controller);
+    const res = await fetch(`${baseUrl}/mcp/bridge?desktop=${desktopId}&tab=${tab}`, { signal: controller.signal });
+    const next = sseReader(res);
+    const hello = await next();
+    assert.equal(hello.event, 'hello');
+    const token = hello.data.token;
+    return {
+      next,
+      token,
+      announce: (grants) => postJson('/mcp/bridge/grants', { desktop: desktopId, token, grants }),
+      reply: (id, result) => postJson('/mcp/bridge', { desktop: desktopId, token, id, result }),
+      close: () => controller.abort(),
+    };
+  }
+
+  const grantEntry = (grantId, accessLevel = 'view') => ({
+    grant_id: grantId,
+    agent_name: 'Test Agent',
+    access_level: accessLevel,
+  });
+
+  it('publishes discovery metadata and asks for a token on /mcp', async () => {
+    const prm = await (await fetch(`${baseUrl}/.well-known/oauth-protected-resource/mcp`)).json();
+    assert.equal(prm.resource, 'http://localhost/mcp');
+    const as = await (await fetch(`${baseUrl}/.well-known/oauth-authorization-server`)).json();
+    assert.deepEqual(as.code_challenge_methods_supported, ['S256']);
+    assert.ok(as.registration_endpoint.endsWith('/register'));
+
+    const res = await postJson('/mcp', { jsonrpc: '2.0', id: 1, method: 'initialize' });
+    assert.equal(res.status, 401);
+    assert.match(res.headers.get('www-authenticate'), /resource_metadata=/);
+
+    const bad = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer forged' },
+      body: '{}',
+    });
+    assert.equal(bad.status, 401);
+  });
+
+  it('checks PKCE and accepts each authorization code only once', async () => {
+    const { client, code, verifier } = await signIn();
+    const reuse = await postForm('/token', {
+      grant_type: 'authorization_code',
+      client_id: client.client_id,
+      code,
+      code_verifier: verifier,
+    });
+    assert.equal(reuse.status, 400);
+
+    const other = await signIn();
+    // A fresh code with the wrong verifier fails.
+    const { code: code2 } = other;
+    const wrong = await postForm('/token', {
+      grant_type: 'authorization_code',
+      client_id: other.client.client_id,
+      code: code2,
+      code_verifier: 'x'.repeat(43),
+    });
+    assert.equal(wrong.status, 400);
+  });
+
+  it('refuses consent requests that were tampered with or expired, and lets the user decline', async () => {
+    const bad = await postJson('/mcp/oauth/approve', {
+      request: 'tampered',
+      desktop: DESKTOP_A,
+      grant_id: newGrantId(),
+      access_level: 'view',
+    });
+    assert.equal(bad.status, 410);
+    assert.equal((await postJson('/mcp/oauth/deny', { request: 'tampered' })).status, 410);
+  });
+
+  it('routes calls only once the desktop announces the grant, and stops them when it is removed', async () => {
+    const { tokens, grantId } = await signIn({ accessLevel: 'view' });
+    const agent = await connect(tokens.access_token);
+
+    const before = await agent.callTool({ name: 'desktop.get', arguments: {} });
+    assert.equal(before.isError, true, 'no desktop open yet');
+
+    const desktop = await openDesktop(DESKTOP_A);
+    const unconfirmed = await agent.callTool({ name: 'desktop.get', arguments: {} });
+    assert.equal(unconfirmed.isError, true, 'desktop open but grant not announced');
+    assert.match(unconfirmed.content[0].text, /not confirmed/);
+
+    assert.equal((await desktop.announce([grantEntry(grantId)])).status, 200);
+    const pending = agent.callTool({ name: 'desktop.get', arguments: {} });
+    const call = await desktop.next();
+    assert.equal(call.event, 'call');
+    assert.equal(call.data.access_level, 'view');
+    await desktop.reply(call.data.id, { wallpaper: 'silk' });
+    const done = await pending;
+    assert.equal(done.isError, undefined);
+    assert.match(done.content[0].text, /silk/);
+
+    // Removing the grant fails the call in flight and every later call.
+    const inFlight = agent.callTool({ name: 'desktop.get', arguments: {} });
+    assert.equal((await desktop.next()).event, 'call');
+    await desktop.announce([]);
+    const stopped = await inFlight;
+    assert.equal(stopped.isError, true);
+    assert.match(stopped.content[0].text, /removed/);
+    assert.equal((await agent.callTool({ name: 'desktop.get', arguments: {} })).isError, true);
+    desktop.close();
+  });
+
+  it('follows the access level the desktop announces', async () => {
+    const { tokens, grantId } = await signIn({ accessLevel: 'full' });
+    const agent = await connect(tokens.access_token);
+    const fullTools = (await agent.listTools()).tools.map((t) => t.name);
+    assert.ok(fullTools.includes('windows.open'));
+
+    const desktop = await openDesktop(DESKTOP_A, 'tab-oauth-test-02');
+    await desktop.announce([grantEntry(grantId, 'view')]);
+    const viewTools = (await agent.listTools()).tools.map((t) => t.name);
+    assert.equal(viewTools.includes('windows.open'), false);
+    assert.ok(viewTools.includes('desktop.get'));
+    desktop.close();
+  });
+
+  it("never sends one desktop's agent to another desktop", async () => {
+    const { tokens, grantId } = await signIn({ desktopId: DESKTOP_A });
+    const agent = await connect(tokens.access_token);
+    const desktopB = await openDesktop(DESKTOP_B, 'tab-oauth-test-03');
+    // Even announcing the same grant id from desktop B reaches nothing: the token names desktop A.
+    await desktopB.announce([grantEntry(grantId)]);
+    const res = await agent.callTool({ name: 'desktop.get', arguments: {} });
+    assert.equal(res.isError, true);
+    desktopB.close();
+  });
+
+  it('keeps tokens valid across a server restart with the same secret, and refreshes them', async () => {
+    const { client, tokens, grantId } = await signIn();
+    await stopServers();
+    await startServer(SECRET);
+
+    const agent = await connect(tokens.access_token);
+    const desktop = await openDesktop(DESKTOP_A, 'tab-oauth-test-04');
+    await desktop.announce([grantEntry(grantId)]);
+    const pending = agent.callTool({ name: 'desktop.get', arguments: {} });
+    const call = await desktop.next();
+    await desktop.reply(call.data.id, { ok: true });
+    assert.equal((await pending).isError, undefined);
+
+    const refreshed = await postForm('/token', {
+      grant_type: 'refresh_token',
+      client_id: client.client_id,
+      refresh_token: tokens.refresh_token,
+    });
+    assert.equal(refreshed.status, 200);
+    assert.ok((await refreshed.json()).access_token);
+    desktop.close();
+
+    // A different secret makes every old token useless.
+    await stopServers();
+    await startServer('a-completely-different-secret-xyz');
+    const res = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokens.access_token}` },
+      body: '{}',
+    });
+    assert.equal(res.status, 401);
+  });
+});
+
+describe('backups and agent grants', () => {
+  it('never exports trusted agents and keeps them through an import', async () => {
+    const { createMemoryBackend, createStore } = await import('../public/os/storage.js');
+    const { exportBackup, importBackup } = await import('../public/os/backup.js');
+    const { saveGrants, loadGrants } = await import('../public/os/agent.js');
+    const store = createStore(createMemoryBackend());
+    const grant = { grant_id: newGrantId(), agent_name: 'Claude', access_level: 'full', granted_at: null };
+    await saveGrants(store, [grant]);
+    await store.set('desktop', 'desktop:state', { icons: [] });
+
+    const backup = await exportBackup(store);
+    assert.equal(JSON.stringify(backup).includes(grant.grant_id), false);
+    assert.ok(backup.stores.desktop['desktop:state']);
+
+    await importBackup(store, backup, { confirmed: true });
+    assert.deepEqual(await loadGrants(store), [grant]);
+  });
+});

@@ -560,7 +560,7 @@ describe('/mcp live tool groups, access levels, and tools/list_changed', () => {
 
   async function pairClient(desktop, accessLevel, name) {
     const client = new Client({ name, version: '1.0.0' });
-    const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`));
+    const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp/code`));
     await client.connect(transport);
     clients.push(client);
 

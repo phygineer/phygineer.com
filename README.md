@@ -44,7 +44,9 @@ state/geometry/fs/routing/tool modules). Pure logic is kept separate from thin D
 - `GET /categories/:slug` — redirects (`301`) to `/?store=:slug` (legacy links)
 - `GET /experiments/:slug/sim/` and `GET /experiments/:slug/sim/*` — serves built-in simulations sandboxed
 - `GET /rest/*` — read-only JSON catalog API (`/health` redirects to `/rest/health`)
-- `POST /mcp` — Streamable HTTP MCP endpoint for paired desktops (with SSE bridge at `/mcp/bridge`)
+- `POST /mcp` — Streamable HTTP MCP endpoint; agents sign in with OAuth (with SSE bridge at `/mcp/bridge`)
+- `POST /mcp/code` — the same endpoint for agents that can't sign in; they pair with a short code
+- `/.well-known/oauth-*`, `/register`, `/authorize`, `/token` — OAuth 2.1 sign-in for agents (PKCE, no client secrets)
 
 ### Desktop, storage & PWA
 
@@ -206,14 +208,21 @@ Hidden categories and experiments are never returned.
 
 ## Agent Control over MCP (`/mcp`)
 
-Phygineer Web OS exposes a single Streamable HTTP MCP endpoint at `/mcp`:
+Phygineer Web OS exposes a Streamable HTTP MCP endpoint at `/mcp`. Add `https://phygineer.com/mcp`
+as a connector in your agent (Claude, Claude Code, Cursor, …) and sign in:
 
 1. Each open desktop keeps an SSE bridge open at `/mcp/bridge` using a random desktop id stored in
    IndexedDB. Tool calls are pushed down the stream, executed in the browser, and POSTed back.
-2. An unpaired MCP client can only call `pair`, which returns a short code and asks the user to
-   enter it in **Settings → Agents** (or the pairing dialog).
-3. The user chooses an access level (`view`, `use_apps`, or `full`) and approves. Revoking drops
-   the binding immediately and cancels calls in flight.
+2. **Signing in (durable).** The agent's sign-in opens the Web OS in your browser, which asks you to
+   connect it and pick an access level (`view`, `use_apps`, or `full`). The approval creates a
+   random grant that this browser's desktop keeps in IndexedDB (never in backups) and announces
+   when it connects. The agent's token works only while the desktop it names announces that grant,
+   so the connection survives reconnects and server restarts, and **Remove** in **Settings → Agents**
+   cuts the agent off at once. Tokens, codes and client ids are sealed with AES-256-GCM under
+   `OAUTH_SECRET` (see `src/os-oauth.js`); the server stores nothing.
+3. **Pairing with a code.** Agents that can't sign in use `/mcp/code`: an unpaired session can only
+   call `pair`, which returns a short code to enter in **Settings → Agents** (or the pairing dialog).
+   That pairing lasts as long as the agent's session.
 4. OS tool groups (`desktop`, `widgets`, `dock`, `windows`, `store`, `apps`, `files`, `settings`, `backup`)
    are enforced by access level and confirmation toggles (permanent deletes, overwriting imports,
    data leaving the device, unsubscribing apps — all on by default).
@@ -221,8 +230,8 @@ Phygineer Web OS exposes a single Streamable HTTP MCP endpoint at `/mcp`:
    `apps.<slug>.<tool>` and run via the existing `sim_call`/`sim_result` `postMessage` protocol.
    Nothing inside a sandboxed app or file can invoke OS tools.
 
-Everything is held in memory for a single Node process: no user data or pairing state is stored on
-disk. The legacy `/mcp/sessions` endpoint and `/experiments/:slug/s/:guid` session URLs were
+Desktop connections and calls in flight are held in memory for a single Node process; no user data
+or pairing state is stored on the server. The legacy `/mcp/sessions` endpoint and `/experiments/:slug/s/:guid` session URLs were
 retired at the Web OS cut-over.
 
 ### Enabling an experiment: `builtin-sims/<slug>/mcp.json`
@@ -253,4 +262,10 @@ messages from its parent frame (see `builtin-sims/face-designer`).
 - **Port:** Listens on `process.env.PORT` (defaults to `3000` locally), bound to `0.0.0.0` (override with `HOST`). A named pipe or socket path in `PORT` is used as-is.
 - **Static files:** Served from `public/`
 - **Environment variables:** none are required.
+  - `OAUTH_SECRET` (recommended): a random string of at least 16 characters that seals agent sign-ins.
+    Generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
+    Without it the server creates one in `~/.phygineer/oauth-secret` on first start. Changing it
+    signs every agent out.
+  - `PUBLIC_URL`: the site's public address, used in OAuth metadata (default `https://phygineer.com`;
+    set it when you host your own copy, or to `http://localhost:3000` for local development).
 - **Publishing a change:** commit it and push to `main`; the next deploy serves it.

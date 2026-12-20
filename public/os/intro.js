@@ -232,7 +232,7 @@ const SKETCH_PATHS = Object.freeze([
 export function shouldPlayIntro({ seen = false, force = false, routeName = 'home' } = {}) {
   if (force) return true;
   if (seen) return false;
-  if (routeName === 'app' || routeName === 'store') return false;
+  if (routeName === 'app' || routeName === 'store' || routeName === 'connect') return false;
   return true;
 }
 

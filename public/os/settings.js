@@ -882,7 +882,7 @@ export function createSettingsView({
 
   const pairingCard = makeCard(
     'Agent pairing',
-    'Connect an MCP agent to control windows and apps. Enter the pairing code shown by your agent and pick an access level.',
+    'Add phygineer.com/mcp as a connector in your agent and sign in: it stays connected until you remove it here. Agents that can’t sign in use phygineer.com/mcp/code and give you a pairing code to enter below.',
   );
 
   let renderAgentsState = () => {};
@@ -1039,16 +1039,54 @@ export function createSettingsView({
       desktopIdLabel.textContent = `Desktop ID: ${shortDesktopId(info.desktopId)}`;
       approveBtn.disabled = !info.connected;
 
-      const paired = Array.isArray(info.pairedAgents) ? info.pairedAgents : [];
-      revokeAllBtn.hidden = paired.length < 2;
+      const allPaired = Array.isArray(info.pairedAgents) ? info.pairedAgents : [];
+      const trusted = Array.isArray(info.trustedAgents) ? info.trustedAgents : [];
+      // Signed-in agents are listed once, as trusted agents; the rest were paired with a code.
+      const paired = allPaired.filter((a) => !a.grant_id);
+      const connectedGrants = new Set(allPaired.filter((a) => a.grant_id).map((a) => a.grant_id));
+      revokeAllBtn.hidden = paired.length + trusted.length < 2;
       agentList.replaceChildren();
 
-      if (paired.length === 0) {
+      if (paired.length === 0 && trusted.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'os-settings-placeholder';
         empty.textContent = 'No agents paired with this desktop.';
         agentList.append(empty);
         return;
+      }
+
+      for (const item of trusted) {
+        const row = document.createElement('div');
+        row.className = 'os-agent-row';
+        const meta = document.createElement('div');
+        meta.className = 'os-agent-row-meta';
+        const name = document.createElement('span');
+        name.className = 'os-agent-row-name';
+        name.textContent = item.agent_name || 'MCP agent';
+        const detail = document.createElement('span');
+        detail.className = 'os-agent-row-detail';
+        const since = item.granted_at ? ` · Trusted since ${formatTimestamp(item.granted_at)}` : ' · Trusted';
+        const now = connectedGrants.has(item.grant_id) ? ' · Connected' : '';
+        detail.textContent = `${getAccessLevelLabel(item.access_level)}${since}${now}`;
+        meta.append(name, detail);
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'os-btn os-btn-sm os-btn-danger';
+        removeBtn.textContent = 'Remove';
+        removeBtn.setAttribute('aria-label', `Remove ${item.agent_name || 'agent'}`);
+        removeBtn.addEventListener('click', async () => {
+          removeBtn.disabled = true;
+          try {
+            const res = await agent.removeGrant(item.grant_id);
+            if (res?.ok) setStatus(`Removed ${item.agent_name || 'agent'}. It has no access any more.`);
+            else setStatus(res?.error || 'Could not remove agent.', { isError: true });
+          } finally {
+            removeBtn.disabled = false;
+          }
+        });
+        row.append(meta, removeBtn);
+        agentList.append(row);
       }
 
       for (const item of paired) {

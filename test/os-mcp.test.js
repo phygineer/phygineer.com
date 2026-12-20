@@ -19,6 +19,10 @@ import {
   DEFAULT_ACCESS_LEVEL,
   DESKTOP_ID_KEY,
   createAgentBridge,
+  createGrantId,
+  loadGrants,
+  parseConnectRequest,
+  saveGrants,
   formatPairingCode,
   getAccessLevelLabel,
   getOrCreateDesktopId,
@@ -160,6 +164,7 @@ describe('browser agent bridge controller', () => {
     const store = createStore(createMemoryBackend());
     const created = [];
     const posted = [];
+    const announced = [];
     const pairPrompts = [];
 
     const bridge = createAgentBridge({
@@ -171,6 +176,10 @@ describe('browser agent bridge controller', () => {
       },
       fetchImpl: async (url, init) => {
         const body = JSON.parse(init.body);
+        if (url === '/mcp/bridge/grants') {
+          announced.push(body);
+          return { ok: true, status: 200, json: async () => ({ ok: true, grants: 0, paired_agents: [] }) };
+        }
         posted.push({ url, body });
         if (url === '/mcp/pair/approve') {
           return {
@@ -234,6 +243,8 @@ describe('browser agent bridge controller', () => {
     const revoked = await bridge.revokeAgent('sess-1');
     assert.equal(revoked.ok, true);
     assert.equal(bridge.getState().pairedAgents.length, 0);
+
+    assert.deepEqual(announced, [{ desktop: DESKTOP_A, token: 'tok-123', grants: [] }]);
 
     created[0].emit('replaced', { reason: 'Opened elsewhere.' });
     assert.equal(bridge.getState().replaced, true);
@@ -318,7 +329,7 @@ describe('/mcp endpoint, bridge, pairing, revocation, and isolation', () => {
 
   async function connectAgent() {
     const client = new Client({ name: 'test-agent', version: '1.0.0' });
-    const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`));
+    const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp/code`));
     await client.connect(transport);
     clients.push(client);
     return { client, transport };
@@ -331,11 +342,58 @@ describe('/mcp endpoint, bridge, pairing, revocation, and isolation', () => {
       body: JSON.stringify(body),
     });
 
-  it('rejects /mcp requests with missing or unknown session ids', async () => {
-    const missing = await postJson('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' });
+
+  it('announces trusted agents from IndexedDB and stops trusting them on remove or disconnect', async () => {
+    const store = createStore(createMemoryBackend());
+    const grantA = { grant_id: 'a'.repeat(22), agent_name: 'Claude', access_level: 'full', granted_at: '2026-12-20T00:00:00.000Z' };
+    const grantB = { grant_id: 'b'.repeat(22), agent_name: 'Other', access_level: 'view', granted_at: null };
+    await saveGrants(store, [grantA, grantB, { grant_id: 'bad id', access_level: 'full' }]);
+    assert.deepEqual(await loadGrants(store), [grantA, grantB]);
+
+    const announced = [];
+    let es;
+    const bridge = createAgentBridge({
+      store,
+      EventSourceImpl: function MockEs(url) {
+        es = new FakeEventSource(url);
+        return es;
+      },
+      fetchImpl: async (url, init) => {
+        const body = JSON.parse(init.body);
+        if (url === '/mcp/bridge/grants') announced.push(body.grants.map((g) => g.grant_id));
+        return { ok: true, status: 200, json: async () => ({ ok: true, revoked: 0, paired_agents: [] }) };
+      },
+      randomUuidFn: () => DESKTOP_A,
+    });
+    await bridge.start();
+    es.emit('hello', { token: 'tok-1', desktop_id: DESKTOP_A, paired_agents: [] });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(announced.at(-1), [grantA.grant_id, grantB.grant_id]);
+    assert.equal(bridge.getState().trustedAgents.length, 2);
+
+    assert.equal((await bridge.removeGrant(grantA.grant_id)).ok, true);
+    assert.deepEqual(announced.at(-1), [grantB.grant_id]);
+    assert.deepEqual((await loadGrants(store)).map((g) => g.grant_id), [grantB.grant_id]);
+
+    assert.equal((await bridge.revokeAll()).ok, true);
+    assert.deepEqual(announced.at(-1), []);
+    assert.deepEqual(await loadGrants(store), []);
+    bridge.stop();
+  });
+
+  it('reads only well-formed connect requests and makes unguessable grant ids', () => {
+    assert.equal(parseConnectRequest('?connect=' + 'x'.repeat(30)), 'x'.repeat(30));
+    assert.equal(parseConnectRequest('?connect=short'), null);
+    assert.equal(parseConnectRequest('?store=physics'), null);
+    const ids = new Set(Array.from({ length: 50 }, () => createGrantId()));
+    assert.equal(ids.size, 50);
+    for (const id of ids) assert.match(id, /^[A-Za-z0-9_-]{22}$/);
+  });
+  it('rejects /mcp/code requests with missing or unknown session ids', async () => {
+    const missing = await postJson('/mcp/code', { jsonrpc: '2.0', id: 1, method: 'tools/list' });
     assert.equal(missing.status, 400);
 
-    const unknown = await fetch(`${baseUrl}/mcp`, {
+    const unknown = await fetch(`${baseUrl}/mcp/code`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'mcp-session-id': 'does-not-exist' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),

@@ -460,7 +460,9 @@ export const OS_TOOLS = Object.freeze([
     name: 'apps.open',
     group: 'apps',
     title: 'Open app',
-    description: 'Open an app in a window. While open, any MCP tools it defines appear as apps.<slug>.<tool>.',
+    description:
+      'Open an app in a window. While it is open, list its MCP tools with apps.tools and run them with apps.call ' +
+      '(they may also appear directly as apps.<slug>.<tool>).',
     minAccess: 'use_apps',
     inputSchema: {
       type: 'object',

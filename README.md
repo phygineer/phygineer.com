@@ -228,6 +228,9 @@ as a connector in your agent (Claude, Claude Code, Cursor, …) and sign in:
    data leaving the device, unsubscribing apps — all on by default).
 5. While an MCP-enabled app window is open, its `mcp.json` tools appear dynamically as
    `apps.<slug>.<tool>` and run via the existing `sim_call`/`sim_result` `postMessage` protocol.
+   Many MCP clients read the tool list only once per conversation, so two tools are always listed
+   (with `use_apps` or `full`): `apps.tools` lists the tools of open apps and `apps.call` runs one.
+   An agent can open an app and use it without reconnecting.
    Nothing inside a sandboxed app or file can invoke OS tools.
 
 Desktop connections and calls in flight are held in memory for a single Node process; no user data

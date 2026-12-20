@@ -340,6 +340,50 @@ describe('/mcp with OAuth sign-in and desktop-held grants', () => {
     desktopB.close();
   });
 
+  it('reaches an app opened after connecting through apps.tools and apps.call, with no reconnect', async () => {
+    const { tokens, grantId } = await signIn({ accessLevel: 'use_apps' });
+    const agent = await connect(tokens.access_token);
+    const desktop = await openDesktop(DESKTOP_A, 'tab-oauth-test-05');
+    await desktop.announce([grantEntry(grantId, 'use_apps')]);
+
+    // The tool list as a client that never re-lists would keep it, read once at connect time.
+    const firstList = (await agent.listTools()).tools.map((t) => t.name);
+    assert.ok(firstList.includes('apps.tools') && firstList.includes('apps.call'));
+    assert.equal(firstList.some((n) => n.startsWith('apps.face-designer.')), false);
+
+    const none = await agent.callTool({ name: 'apps.tools', arguments: {} });
+    assert.match(none.content[0].text, /No open app has tools/);
+
+    await postJson('/mcp/bridge/windows', { desktop: DESKTOP_A, token: desktop.token, open_apps: ['face-designer'] });
+    const listed = JSON.parse((await agent.callTool({ name: 'apps.tools', arguments: { slug: 'face-designer' } })).content[0].text);
+    assert.ok(listed.tools.some((t) => t.tool === 'describe' && t.app === 'face-designer'));
+
+    const guessed = await agent.callTool({ name: 'apps.call', arguments: { slug: 'face-designer', tool: 'set_parameters' } });
+    assert.equal(guessed.isError, true);
+    assert.match(guessed.content[0].text, /Its tools: .*describe/);
+
+    const pending = agent.callTool({
+      name: 'apps.call',
+      arguments: { slug: 'face-designer', tool: 'reset', arguments: { task: 'free', seed: 3 } },
+    });
+    const call = await desktop.next();
+    assert.equal(call.event, 'call');
+    assert.equal(call.data.tool, 'apps.face-designer.reset');
+    assert.equal(call.data.app_slug, 'face-designer');
+    assert.deepEqual(call.data.args, [3, 'free']);
+    await desktop.reply(call.data.id, { ok: true });
+    assert.equal((await pending).isError, undefined);
+    desktop.close();
+  });
+
+  it('keeps app tools away from view-only agents', async () => {
+    const { tokens } = await signIn({ accessLevel: 'view' });
+    const agent = await connect(tokens.access_token);
+    const names = (await agent.listTools()).tools.map((t) => t.name);
+    assert.equal(names.includes('apps.call'), false);
+    assert.equal((await agent.callTool({ name: 'apps.call', arguments: { slug: 'face-designer', tool: 'describe' } })).isError, true);
+  });
+
   it('keeps tokens valid across a server restart with the same secret, and refreshes them', async () => {
     const { client, tokens, grantId } = await signIn();
     await stopServers();

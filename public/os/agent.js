@@ -16,6 +16,12 @@ import {
 } from './agent-tools.js';
 
 export const DESKTOP_ID_KEY = 'desktop:id';
+// Agents this desktop trusts across visits (OAuth sign-in). Only grant ids live here: an agent's
+// token is useless unless this desktop announces its grant, so removing one revokes it.
+export const AGENT_GRANTS_KEY = 'desktop:agent-grants';
+const GRANTS_CHANNEL = 'phy-agent-grants';
+const GRANT_ID_RE = /^[A-Za-z0-9_-]{22,64}$/;
+const MAX_GRANTS = 64;
 
 export const ACCESS_LEVELS = Object.freeze([
   Object.freeze({
@@ -108,6 +114,60 @@ export function createDesktopId(randomUuidFn = null) {
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/** A random 128-bit grant id, base64url. */
+export function createGrantId() {
+  const bytes = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(bytes);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** Keep only well-formed grants: { grant_id, agent_name, access_level, granted_at }. */
+export function sanitizeGrantList(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const g of raw) {
+    if (!g || typeof g !== 'object' || !GRANT_ID_RE.test(g.grant_id ?? '') || seen.has(g.grant_id)) continue;
+    if (!isValidAccessLevel(g.access_level)) continue;
+    seen.add(g.grant_id);
+    out.push({
+      grant_id: g.grant_id,
+      agent_name: typeof g.agent_name === 'string' && g.agent_name.trim() ? g.agent_name.trim().slice(0, 80) : 'MCP agent',
+      access_level: g.access_level,
+      granted_at: typeof g.granted_at === 'string' ? g.granted_at : null,
+    });
+    if (out.length >= MAX_GRANTS) break;
+  }
+  return out;
+}
+
+export async function loadGrants(store) {
+  if (!store || typeof store.get !== 'function') return [];
+  try {
+    return sanitizeGrantList(await store.get(DESKTOP, AGENT_GRANTS_KEY));
+  } catch {
+    return [];
+  }
+}
+
+export async function saveGrants(store, grants) {
+  if (!store || typeof store.set !== 'function') throw new Error('Storage is unavailable.');
+  await store.set(DESKTOP, AGENT_GRANTS_KEY, sanitizeGrantList(grants));
+}
+
+/** Tell other tabs of this desktop that the trusted agents changed. */
+function broadcastGrantsChanged() {
+  try {
+    const channel = new BroadcastChannel(GRANTS_CHANNEL);
+    channel.postMessage({ type: 'grants-changed' });
+    channel.close();
+  } catch {
+    /* No BroadcastChannel: the open desktop picks the change up on its next connect. */
+  }
 }
 
 function createTabId() {
@@ -213,6 +273,7 @@ export function createAgentBridge({
     connected: false,
     replaced: false,
     pairedAgents: [],
+    trustedAgents: [],
     pendingRequest: null,
     activeWindows: {},
     error: null,
@@ -240,6 +301,7 @@ export function createAgentBridge({
       connected: state.connected,
       replaced: state.replaced,
       pairedAgents: state.pairedAgents.map((a) => ({ ...a })),
+      trustedAgents: state.trustedAgents.map((a) => ({ ...a })),
       pendingRequest: state.pendingRequest ? { ...state.pendingRequest } : null,
       activeWindows: { ...state.activeWindows },
       error: state.error,
@@ -439,6 +501,57 @@ export function createAgentBridge({
     await postJson('/mcp/bridge', body);
   }
 
+  /** Send this desktop's trusted agents to the server; it routes their calls only after this. */
+  async function announceGrants() {
+    state.trustedAgents = await loadGrants(store);
+    if (!desktopId || !token || !state.connected) {
+      emit();
+      return false;
+    }
+    const res = await postJson('/mcp/bridge/grants', {
+      desktop: desktopId,
+      token,
+      grants: state.trustedAgents.map(({ grant_id, agent_name, access_level }) => ({
+        grant_id,
+        agent_name,
+        access_level,
+      })),
+    });
+    if (res.ok && Array.isArray(res.data?.paired_agents)) {
+      state.pairedAgents = res.data.paired_agents;
+    }
+    emit();
+    return res.ok;
+  }
+
+  /** Stop trusting one agent (or all, with no id): it loses access at once. */
+  async function removeGrant(grantId = null) {
+    const current = await loadGrants(store);
+    const next = grantId ? current.filter((g) => g.grant_id !== grantId) : [];
+    try {
+      await saveGrants(store, next);
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Could not update trusted agents.' };
+    }
+    broadcastGrantsChanged();
+    await announceGrants();
+    return { ok: true, removed: current.length - next.length };
+  }
+
+  let grantsChannel = null;
+  function listenForGrantChanges() {
+    if (grantsChannel || typeof BroadcastChannel !== 'function') return;
+    try {
+      grantsChannel = new BroadcastChannel(GRANTS_CHANNEL);
+      grantsChannel.unref?.(); // Node only: don't keep tests alive.
+      grantsChannel.onmessage = (event) => {
+        if (event.data?.type === 'grants-changed' && !stopped) void announceGrants();
+      };
+    } catch {
+      grantsChannel = null;
+    }
+  }
+
   function closeSource() {
     if (source) {
       try {
@@ -457,6 +570,8 @@ export function createAgentBridge({
 
     desktopId = await getOrCreateDesktopId(store, { randomUuidFn });
     state.desktopId = desktopId;
+    state.trustedAgents = await loadGrants(store);
+    listenForGrantChanges();
     state.replaced = false;
     state.error = null;
 
@@ -498,7 +613,7 @@ export function createAgentBridge({
       if (openApps.length > 0) {
         void pushOpenApps(true);
       }
-      emit();
+      await announceGrants();
     });
 
     es.addEventListener('pair_request', (event) => {
@@ -588,6 +703,12 @@ export function createAgentBridge({
   function stop() {
     stopped = true;
     closeSource();
+    try {
+      grantsChannel?.close();
+    } catch {
+      /* Ignore. */
+    }
+    grantsChannel = null;
     token = null;
     state.connected = false;
     clearAllWindowActivity();
@@ -651,8 +772,11 @@ export function createAgentBridge({
     return { ok: true, revoked: res.data?.revoked ?? 0 };
   }
 
-  function revokeAll() {
-    return revokeAgent(null);
+  /** The safety button: drop code-paired agents and stop trusting every signed-in agent. */
+  async function revokeAll() {
+    const [codeResult, grantResult] = await Promise.all([revokeAgent(null), removeGrant(null)]);
+    if (!grantResult.ok) return grantResult;
+    return codeResult.ok ? codeResult : { ok: true, revoked: grantResult.removed };
   }
 
   function dismissPairRequest() {
@@ -667,6 +791,8 @@ export function createAgentBridge({
     approvePairing,
     revokeAgent,
     revokeAll,
+    removeGrant,
+    announceGrants,
     syncOpenApps,
     dismissPairRequest,
     getState: snapshot,
@@ -902,6 +1028,239 @@ export function showPairingDialog({
 
   codeInput.focus();
   return handle;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                    Sign-in consent (OAuth ?connect=...)                     */
+/* -------------------------------------------------------------------------- */
+
+/** Read the sealed consent request from a URL search string, or null. */
+export function parseConnectRequest(search) {
+  try {
+    const value = new URLSearchParams(search).get('connect');
+    return value && /^[A-Za-z0-9_-]{20,8192}$/.test(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Show the "Connect an agent" dialog. Resolves with { accessLevel } on approve, { declined: true }
+ * on decline, or null when closed without a choice.
+ */
+export function showConnectDialog({ agentName = 'An agent', redirectHost = '', linkToCopy = '' } = {}) {
+  if (typeof document === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const prevFocus = document.activeElement;
+    const headingId = `os-connect-title-${Math.random().toString(36).slice(2, 8)}`;
+
+    const backdrop = document.createElement('div');
+    backdrop.className = 'os-modal-backdrop';
+    backdrop.setAttribute('role', 'presentation');
+
+    const dialog = document.createElement('div');
+    dialog.className = 'os-modal os-pair-modal';
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-labelledby', headingId);
+
+    const heading = document.createElement('h2');
+    heading.id = headingId;
+    heading.className = 'os-modal-title';
+    heading.textContent = `Connect ${agentName}?`;
+
+    const desc = document.createElement('p');
+    desc.className = 'os-modal-desc';
+    desc.textContent =
+      `${agentName} wants to use the Phygineer desktop in this browser. It stays connected until you remove it ` +
+      'in Settings → Agents. What it reads passes through phygineer.com and goes to the agent’s provider.' +
+      (redirectHost ? ` After you choose, you go back to ${redirectHost}.` : '');
+
+    const form = document.createElement('form');
+    form.className = 'os-pair-form';
+    form.noValidate = true;
+
+    const levelGroup = document.createElement('fieldset');
+    levelGroup.className = 'os-pair-levels';
+    const legend = document.createElement('legend');
+    legend.className = 'os-pair-label';
+    legend.textContent = 'Access level';
+    levelGroup.append(legend);
+    let selectedLevel = DEFAULT_ACCESS_LEVEL;
+    const radioName = `os-connect-level-${Math.random().toString(36).slice(2, 8)}`;
+    for (const level of ACCESS_LEVELS) {
+      const option = document.createElement('label');
+      option.className = 'os-pair-level-option';
+      const radio = document.createElement('input');
+      radio.type = 'radio';
+      radio.name = radioName;
+      radio.value = level.id;
+      radio.checked = level.id === DEFAULT_ACCESS_LEVEL;
+      radio.addEventListener('change', () => {
+        if (radio.checked) selectedLevel = level.id;
+      });
+      const textWrap = document.createElement('span');
+      textWrap.className = 'os-pair-level-text';
+      const title = document.createElement('span');
+      title.className = 'os-pair-level-title';
+      title.textContent = level.label;
+      const hint = document.createElement('span');
+      hint.className = 'os-pair-level-desc';
+      hint.textContent = level.description;
+      textWrap.append(title, hint);
+      option.append(radio, textWrap);
+      levelGroup.append(option);
+    }
+
+    const elsewhere = document.createElement('p');
+    elsewhere.className = 'os-pair-level-desc';
+    elsewhere.textContent = 'Is your Phygineer desktop in another browser? Copy this link and open it there instead. ';
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'os-btn os-btn-sm os-btn-ghost';
+    copyBtn.textContent = 'Copy link';
+    copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(linkToCopy);
+        copyBtn.textContent = 'Copied';
+      } catch {
+        copyBtn.textContent = 'Copy failed';
+      }
+    });
+    if (linkToCopy) elsewhere.append(copyBtn);
+
+    const errorEl = document.createElement('p');
+    errorEl.className = 'os-pair-error';
+    errorEl.setAttribute('role', 'alert');
+    errorEl.hidden = true;
+
+    const actions = document.createElement('div');
+    actions.className = 'os-modal-actions';
+    const declineBtn = document.createElement('button');
+    declineBtn.type = 'button';
+    declineBtn.className = 'os-btn os-btn-ghost';
+    declineBtn.textContent = 'Decline';
+    const approveBtn = document.createElement('button');
+    approveBtn.type = 'submit';
+    approveBtn.className = 'os-btn os-btn-primary';
+    approveBtn.textContent = 'Connect';
+    actions.append(declineBtn, approveBtn);
+
+    form.append(levelGroup, elsewhere, errorEl, actions);
+    dialog.append(heading, desc, form);
+    backdrop.append(dialog);
+    document.body.append(backdrop);
+
+    let closed = false;
+    const finish = (value) => {
+      if (closed) return;
+      closed = true;
+      window.removeEventListener('keydown', onKeyDown, true);
+      backdrop.remove();
+      try {
+        prevFocus?.focus?.();
+      } catch {
+        /* Element may be gone. */
+      }
+      resolve(value);
+    };
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        finish(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    declineBtn.addEventListener('click', () => finish({ declined: true }));
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      finish({ accessLevel: selectedLevel });
+    });
+    approveBtn.focus();
+  });
+}
+
+/**
+ * Handle an agent's sign-in: ask the user, save the grant in this browser's desktop, then send
+ * the browser back to the agent. Returns false when the user stays on the desktop (closed the
+ * dialog, or something failed), so the caller can start the desktop normally.
+ */
+export async function runConnectFlow({
+  store,
+  request,
+  fetchImpl = (...args) => fetch(...args),
+  navigate = (url) => window.location.assign(url),
+  notify = () => {},
+} = {}) {
+  const postJson = async (url, body) => {
+    const res = await fetchImpl(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    return { ok: res.ok, data: await res.json().catch(() => ({})) };
+  };
+
+  let info;
+  try {
+    const res = await fetchImpl(`/mcp/oauth/request?request=${encodeURIComponent(request)}`);
+    info = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      notify(info.error || 'This connection request expired. Connect the agent again.');
+      return false;
+    }
+  } catch {
+    notify('Could not reach phygineer.com to connect the agent.');
+    return false;
+  }
+
+  const choice = await showConnectDialog({
+    agentName: info.agent_name || 'An agent',
+    redirectHost: info.redirect_host,
+    linkToCopy: typeof window !== 'undefined' ? window.location.href : '',
+  });
+  if (!choice) return false;
+
+  if (choice.declined) {
+    const res = await postJson('/mcp/oauth/deny', { request }).catch(() => ({ ok: false, data: {} }));
+    if (res.ok && res.data.redirect) {
+      navigate(res.data.redirect);
+      return true;
+    }
+    notify(res.data.error || 'Could not send your answer to the agent.');
+    return false;
+  }
+
+  const desktopId = await getOrCreateDesktopId(store);
+  const grant = {
+    grant_id: createGrantId(),
+    agent_name: info.agent_name || 'MCP agent',
+    access_level: choice.accessLevel,
+    granted_at: new Date().toISOString(),
+  };
+  const before = await loadGrants(store);
+  try {
+    // Save first: the server's answer is only useful once this desktop trusts the grant.
+    await saveGrants(store, [...before, grant]);
+  } catch {
+    notify('Could not save the agent on this desktop, so it was not connected.');
+    return false;
+  }
+  const res = await postJson('/mcp/oauth/approve', {
+    request,
+    desktop: desktopId,
+    grant_id: grant.grant_id,
+    access_level: grant.access_level,
+  }).catch(() => ({ ok: false, data: {} }));
+  if (!res.ok || !res.data.redirect) {
+    await saveGrants(store, before).catch(() => {});
+    notify(res.data.error || 'Could not connect the agent.');
+    return false;
+  }
+  broadcastGrantsChanged();
+  navigate(res.data.redirect);
+  return true;
 }
 
 /* -------------------------------------------------------------------------- */

@@ -240,5 +240,5 @@ src/
 - Wordmark and boot screen.
 - Store entries that link to outside sites: open in a window when the site allows framing, otherwise in a
   new tab.
-- Durable agent pairing, and optional sync.
+- ~~Durable agent pairing~~ (done: OAuth sign-in with desktop-held grants, `src/os-oauth.js`), and optional sync.
 - More apps that read and write the shared file system.

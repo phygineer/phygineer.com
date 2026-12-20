@@ -36,8 +36,14 @@ function cloneJsonSafe(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+// Agent grants act as credentials for this browser's desktop, so they never leave it.
+const AGENT_GRANTS_KEY = 'desktop:agent-grants';
+
 function isLocalOnlyKey(storeName, key) {
-  return storeName === SETTINGS && key === BACKUP_DIR_HANDLE_KEY;
+  return (
+    (storeName === SETTINGS && key === BACKUP_DIR_HANDLE_KEY) ||
+    (storeName === DESKTOP && key === AGENT_GRANTS_KEY)
+  );
 }
 
 /**

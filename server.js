@@ -1,5 +1,6 @@
 import { createApp } from './src/app.js';
 import { loadLocalEnv } from './src/env.js';
+import { resolveOAuthSecret } from './src/os-oauth.js';
 
 loadLocalEnv();
 
@@ -20,7 +21,9 @@ function resolveListenTarget(env = process.env) {
 }
 
 const target = resolveListenTarget();
-const app = createApp();
+const { secret: oauthSecret, source: oauthSecretSource } = resolveOAuthSecret();
+console.log(`Agent sign-in secret: ${oauthSecretSource === 'env' ? 'OAUTH_SECRET' : oauthSecretSource === 'file' ? '~/.phygineer/oauth-secret' : 'temporary (this run only)'}`);
+const app = createApp({ oauthSecret });
 
 const server = target.path
   ? app.listen(target.path)

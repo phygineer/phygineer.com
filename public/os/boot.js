@@ -2,6 +2,8 @@ import {
   createAgentBridge,
   createAgentCallRunner,
   createAgentIndicator,
+  parseConnectRequest,
+  runConnectFlow,
   setWindowAgentBadge,
   showPairingDialog,
 } from './agent.js';
@@ -220,7 +222,20 @@ async function boot() {
       }
     },
   });
-  void agent.start();
+  // An agent signing in lands here with ?connect=<request>. Ask the user, then send the browser
+  // back to the agent; this tab never starts a bridge of its own, so an open desktop tab keeps it.
+  const connectRequest = parseConnectRequest(window.location.search);
+  if (connectRequest) {
+    void runConnectFlow({ store, request: connectRequest, notify: setNote }).then((leaving) => {
+      if (leaving) return;
+      const url = new URL(window.location.href);
+      url.searchParams.delete('connect');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      void agent.start();
+    });
+  } else {
+    void agent.start();
+  }
   const catalogBySlug = new Map(catalog.apps.map((app) => [app.slug, app]));
   const catalogSlugs = new Set(catalogBySlug.keys());
   const desktopRoot = document.getElementById('desktop');
@@ -828,7 +843,7 @@ async function boot() {
   const intro = await maybePlayIntro({
     store,
     apps: catalog.apps,
-    routeName: openedStoreFromRoute ? 'store' : initialRoute.name,
+    routeName: connectRequest ? 'connect' : openedStoreFromRoute ? 'store' : initialRoute.name,
     pwa,
   });
 

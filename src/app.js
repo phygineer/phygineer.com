@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -7,7 +7,8 @@ import express from 'express';
 import { packageApp } from './offline.js';
 import { createBuiltinSims } from './builtin-sims.js';
 import { createCatalogRepository, loadCatalog } from './catalog.js';
-import { createOsMcpHub, createOsMcpRouter, isOsMcpBridgePath } from './os-mcp.js';
+import { createOsMcpHub, createOsMcpRouter, isOsMcpBridgePath, isValidAccessLevel } from './os-mcp.js';
+import { createOsOAuth } from './os-oauth.js';
 import { createApiRouter } from './routes/api.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -125,6 +126,11 @@ export function createApp({
   osMcpHub = createOsMcpHub(),
   osMcpToolProvider = null,
   releaseId = computeReleaseId(),
+  // server.js passes the real secret (see resolveOAuthSecret); a random one means tokens
+  // last only as long as this process.
+  oauthSecret = randomBytes(32).toString('base64url'),
+  publicUrl = process.env.PUBLIC_URL || 'https://phygineer.com',
+  oauthOptions = {},
 } = {}) {
   const app = express();
   const cacheModule = stampCacheModule(
@@ -199,7 +205,8 @@ export function createApp({
   app.use('/rest', createApiRouter(repo, { builtinSims }));
 
   // Phygineer Web OS MCP endpoint at /mcp (and bridge/pairing routes).
-  app.use(createOsMcpRouter({ hub: osMcpHub, toolProvider: osMcpToolProvider, builtinSims }));
+  const oauth = createOsOAuth({ secret: oauthSecret, publicUrl, isValidAccessLevel, ...oauthOptions });
+  app.use(createOsMcpRouter({ hub: osMcpHub, toolProvider: osMcpToolProvider, builtinSims, oauth }));
 
   // The old public pages are gone; send their links to the desktop.
   for (const legacy of ['/about', '/support', '/index.html', '/about.html', '/support.html']) {

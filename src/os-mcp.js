@@ -168,6 +168,8 @@ const fail = (message) => ({ ...text(message), isError: true });
  */
 export function createOsMcpHub({
   callTimeoutMs = 60_000,
+  // Calls that ask the user first (unsubscribe, permanent delete, ...) wait for a person.
+  confirmTimeoutMs = 5 * 60_000,
   maxPending = 4,
   callsPerMinute = 120,
   keepAliveMs = 25_000,
@@ -750,19 +752,25 @@ export function createOsMcpHub({
     desktop.lastCallAt = current;
 
     const id = `os${++seq}`;
+    const asksUser = Boolean(meta.confirmation);
+    const timeoutMs = asksUser ? Math.max(callTimeoutMs, confirmTimeoutMs) : callTimeoutMs;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         desktop.pending.delete(id);
+        // Close any dialog still waiting for this call, so a retry never stacks a second one.
+        write(desktop.conn, 'cancel', { id });
         const away = desktop.conn
           ? ''
           : ' The desktop is in the background or offline; it must be open to answer.';
         reject(
           new SessionError(
             'timeout',
-            `The desktop did not answer within ${Math.round(callTimeoutMs / 1000)} s.${away}`,
+            asksUser
+              ? `The user did not answer the confirmation on the desktop within ${Math.round(timeoutMs / 60_000)} min, so nothing was changed. Ask the user before trying again.${away}`
+              : `The desktop did not answer within ${Math.round(timeoutMs / 1000)} s.${away}`,
           ),
         );
-      }, callTimeoutMs);
+      }, timeoutMs);
       const waiting = {
         resolve,
         reject,

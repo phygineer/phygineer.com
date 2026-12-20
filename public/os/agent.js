@@ -258,6 +258,7 @@ export function createAgentBridge({
   const listeners = new Set();
   const log = activityLog || createActivityLog();
   const activeCounts = new Map(); // window slug -> active call count
+  const callAborts = new Map(); // call id -> AbortController (the server gave up waiting)
 
   let desktopId = null;
   let token = null;
@@ -470,8 +471,10 @@ export function createAgentBridge({
       status = 'error';
       resultSummary = summarizeResult(null, message);
     } else {
+      const abort = typeof AbortController === 'function' ? new AbortController() : null;
+      if (abort) callAborts.set(String(payload.id), abort);
       try {
-        const result = await onToolCall(payload, { agentName });
+        const result = await onToolCall(payload, { agentName, signal: abort?.signal ?? null });
         body = { desktop: desktopId, token, id: payload.id, result: result ?? null };
         resultSummary = summarizeResult(result, null);
       } catch (err) {
@@ -479,6 +482,8 @@ export function createAgentBridge({
         body = { desktop: desktopId, token, id: payload.id, error: message };
         status = err?.code === 'USER_CANCELLED' ? 'cancelled' : 'error';
         resultSummary = summarizeResult(null, message);
+      } finally {
+        callAborts.delete(String(payload.id));
       }
     }
 
@@ -667,6 +672,11 @@ export function createAgentBridge({
       closeSource();
       clearAllWindowActivity();
       emit();
+    });
+
+    es.addEventListener('cancel', (event) => {
+      const data = parseSseJson(event.data);
+      if (data?.id != null) callAborts.get(String(data.id))?.abort();
     });
 
     es.addEventListener('call', (event) => {
@@ -1285,7 +1295,44 @@ export function createAgentCallRunner({
   confirmFn = null,
   handlers = {},
   callAppTool = null,
+  // (toolName, input) => true when the action would change nothing, so asking is pointless.
+  skipConfirmation = null,
 } = {}) {
+  // An agent that retries while a dialog is open joins that dialog instead of opening another.
+  const openPrompts = new Map();
+
+  async function confirmOnce(key, prompt, signal) {
+    let entry = openPrompts.get(key);
+    if (!entry) {
+      const controller = typeof AbortController === 'function' ? new AbortController() : null;
+      entry = { controller, waiters: 0, promise: null };
+      entry.promise = Promise.resolve(confirmFn({ ...prompt, signal: controller?.signal ?? null })).finally(() => {
+        if (openPrompts.get(key) === entry) openPrompts.delete(key);
+      });
+      openPrompts.set(key, entry);
+    }
+    entry.waiters += 1;
+    let onAbort = null;
+    const aborted = new Promise((resolve) => {
+      if (!signal) return;
+      onAbort = () => resolve('aborted');
+      if (signal.aborted) onAbort();
+      else signal.addEventListener('abort', onAbort, { once: true });
+    });
+    try {
+      const outcome = await Promise.race([entry.promise, aborted]);
+      if (outcome === 'aborted') {
+        // Close the dialog only when no other call is still waiting on it.
+        if (entry.waiters === 1) entry.controller?.abort();
+        return false;
+      }
+      return outcome === true;
+    } finally {
+      entry.waiters -= 1;
+      if (onAbort) signal.removeEventListener('abort', onAbort);
+    }
+  }
+
   return async function runAgentCall(payload, meta = {}) {
     if (!payload || typeof payload !== 'object') {
       throw new Error('Malformed agent tool call.');
@@ -1305,12 +1352,15 @@ export function createAgentCallRunner({
       }
 
       const settings = typeof getSettings === 'function' ? getSettings() : {};
-      if (needsConfirmation(staticTool, settings)) {
+      const pointless =
+        typeof skipConfirmation === 'function' && skipConfirmation(staticTool.name, input) === true;
+      if (!pointless && needsConfirmation(staticTool, settings)) {
         if (typeof confirmFn !== 'function') {
           throw cancelledError('Confirmation required to run this action.');
         }
         const prompt = buildConfirmationPrompt(staticTool, input, { agentName });
-        const approved = await confirmFn(prompt);
+        const key = `${staticTool.name}\u0000${JSON.stringify(input)}`;
+        const approved = await confirmOnce(key, prompt, meta.signal || null);
         if (!approved) {
           throw cancelledError(`User declined "${staticTool.title || staticTool.name}".`);
         }

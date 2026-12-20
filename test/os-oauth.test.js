@@ -376,6 +376,25 @@ describe('/mcp with OAuth sign-in and desktop-held grants', () => {
     desktop.close();
   });
 
+  it('waits longer for calls that ask the user, then closes the dialog and says so', async () => {
+    const { tokens, grantId } = await signIn({ accessLevel: 'full' });
+    const agent = await connect(tokens.access_token);
+    const desktop = await openDesktop(DESKTOP_A, 'tab-oauth-test-06');
+    await desktop.announce([grantEntry(grantId, 'full')]);
+
+    // callTimeoutMs is 2 s in this suite; a confirmation call must outlive it.
+    const started = Date.now();
+    const pending = agent.callTool({ name: 'store.unsubscribe', arguments: { slug: 'pdf-studio' } });
+    const call = await desktop.next();
+    assert.equal(call.data.confirmation, 'confirmUnsubscribe');
+    await new Promise((r) => setTimeout(r, 2_500));
+    await desktop.reply(call.data.id, { unsubscribed: true });
+    const done = await pending;
+    assert.equal(done.isError, undefined);
+    assert.ok(Date.now() - started > 2_000);
+    desktop.close();
+  });
+
   it('keeps app tools away from view-only agents', async () => {
     const { tokens } = await signIn({ accessLevel: 'view' });
     const agent = await connect(tokens.access_token);
@@ -434,5 +453,27 @@ describe('backups and agent grants', () => {
 
     await importBackup(store, backup, { confirmed: true });
     assert.deepEqual(await loadGrants(store), [grant]);
+  });
+});
+
+describe('confirmation timeouts in the hub', () => {
+  it('tells the desktop to close the dialog and tells the agent nothing changed', async () => {
+    const hub = createOsMcpHub({ callTimeoutMs: 20, confirmTimeoutMs: 40 });
+    const writes = [];
+    const res = { writableEnded: false, write: (chunk) => writes.push(chunk), end() {} };
+    const handle = hub.attach(DESKTOP_A, res, { tab: 'tab-hub-timeout-1' });
+    const grantId = newGrantId();
+    hub.setGrants(DESKTOP_A, handle.token, [{ grant_id: grantId, agent_name: 'A', access_level: 'full' }]);
+    hub.bindGrant('sess-1', { desktopId: DESKTOP_A, grantId, agentName: 'A', accessLevel: 'full' });
+
+    const started = Date.now();
+    await assert.rejects(
+      hub.call('sess-1', 'store.unsubscribe', [{ slug: 'pdf-studio' }], { confirmation: 'confirmUnsubscribe' }),
+      /did not answer the confirmation.*nothing was changed/,
+    );
+    assert.ok(Date.now() - started >= 35, 'used the longer confirmation timeout');
+    const callId = /event: call\ndata: (.*)/.exec(writes.join(''))[1];
+    assert.match(writes.join(''), new RegExp(`event: cancel\\ndata: \\{"id":"${JSON.parse(callId).id}"\\}`));
+    hub.closeAll();
   });
 });

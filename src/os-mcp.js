@@ -8,7 +8,12 @@ import {
   isInitializeRequest,
 } from '@modelcontextprotocol/sdk/types.js';
 import { SessionError, toToolContent } from './session-mcp.js';
-import { authorizeToolCall, listToolsForSession } from '../public/os/agent-tools.js';
+import {
+  authorizeToolCall,
+  buildAppToolDefinitions,
+  hasAccessLevel,
+  listToolsForSession,
+} from '../public/os/agent-tools.js';
 import { isValidSlug } from '../public/os/keys.js';
 import { isGrantId } from './os-oauth.js';
 
@@ -951,6 +956,39 @@ const STATUS_TOOL = {
   annotations: { readOnlyHint: true, openWorldHint: false },
 };
 
+// Always-listed doors to the tools of open apps. Many MCP clients read the tool list once per
+// conversation and ignore tools/list_changed, so apps.<slug>.<tool> tools that appear when a
+// window opens never reach the model; these two work in every client.
+const APP_TOOLS_TOOL = {
+  name: 'apps.tools',
+  title: 'List open apps’ tools',
+  description:
+    'List the tools of apps whose windows are open (all of them, or one app by slug), with descriptions and input ' +
+    'schemas. Call it after apps.open, then run a tool with apps.call. Read an app’s tool list before calling: never guess tool names.',
+  inputSchema: {
+    type: 'object',
+    properties: { slug: { type: 'string', description: 'Only this app (for example face-designer).' } },
+  },
+  annotations: { readOnlyHint: true, openWorldHint: false },
+};
+
+const APP_CALL_TOOL = {
+  name: 'apps.call',
+  title: 'Call an open app’s tool',
+  description:
+    'Run one tool of an app whose window is open, as listed by apps.tools. Same as calling apps.<slug>.<tool> directly.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      slug: { type: 'string', description: 'App slug, for example face-designer.' },
+      tool: { type: 'string', description: 'Tool name from apps.tools, for example describe.' },
+      arguments: { type: 'object', description: 'The tool’s arguments, matching its input schema.' },
+    },
+    required: ['slug', 'tool'],
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+};
+
 /**
  * Mount the /mcp Streamable HTTP endpoint, the /mcp/bridge SSE/POST bridge,
  * /mcp/bridge/windows open-app updates, and /mcp/pair/{approve,revoke}.
@@ -1005,6 +1043,7 @@ export function createOsMcpRouter({
     }
 
     const openApps = resolveOpenApps(binding.desktopId);
+    const appDoors = hasAccessLevel(binding.accessLevel, 'use_apps') ? [APP_TOOLS_TOOL, APP_CALL_TOOL] : [];
     const allowed = listToolsForSession({ accessLevel: binding.accessLevel, openApps }).map((t) => ({
       name: t.name,
       ...(t.title ? { title: t.title } : {}),
@@ -1020,7 +1059,18 @@ export function createOsMcpRouter({
       appSlug: t.appSlug || null,
       confirmation: t.confirmation || null,
     }));
-    return [STATUS_TOOL, ...allowed];
+    return [STATUS_TOOL, ...appDoors, ...allowed];
+  }
+
+  function describeOpenAppTools(desktopId, slug) {
+    const open = resolveOpenApps(desktopId).filter((app) => !slug || app.slug === slug);
+    return buildAppToolDefinitions(open).map((t) => ({
+      app: t.appSlug,
+      tool: t.appTool,
+      description: t.description,
+      inputSchema: t.inputSchema,
+      readOnly: t.readOnly,
+    }));
   }
 
   if (typeof hub.onWindowsChanged === 'function') {
@@ -1042,6 +1092,8 @@ export function createOsMcpRouter({
         instructions:
           'This MCP server controls the user’s Phygineer Web OS desktop, which runs in their browser and must be open to answer. ' +
           'If you signed in, you are already paired; call `status` to check. ' +
+          'To use an app, open it with apps.open, list its tools with apps.tools, and run them with apps.call ' +
+          '(they may also appear directly as apps.<slug>.<tool>). Never guess tool names. ' +
           'Otherwise call `pair` to get a short code and ask the user to enter it in Phygineer Web OS ' +
           '(Settings → Agents or the pairing dialog) and choose an access level.',
       },
@@ -1058,10 +1110,10 @@ export function createOsMcpRouter({
 
     server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
       const sessionId = getSessionId();
-      const input = params.arguments && typeof params.arguments === 'object' ? params.arguments : {};
+      const rawInput = params.arguments && typeof params.arguments === 'object' ? params.arguments : {};
 
       if (params.name === PAIR_TOOL.name) {
-        const result = hub.requestPairing(sessionId, { agentName: input.agent_name });
+        const result = hub.requestPairing(sessionId, { agentName: rawInput.agent_name });
         if (!result.ok) {
           return fail(result.message);
         }
@@ -1084,16 +1136,49 @@ export function createOsMcpRouter({
         return text(hub.statusForSession(sessionId));
       }
 
+      let toolName = params.name;
+      let input = rawInput;
+      if (typeof toolProvider !== 'function' && (toolName === APP_TOOLS_TOOL.name || toolName === APP_CALL_TOOL.name)) {
+        if (!hasAccessLevel(binding.accessLevel, 'use_apps')) {
+          return fail('This agent has view-only access; app tools need "Use apps" or "Full control".');
+        }
+        const slug = typeof rawInput.slug === 'string' ? rawInput.slug.trim().toLowerCase() : '';
+        const tools = describeOpenAppTools(binding.desktopId, slug || null);
+        if (toolName === APP_TOOLS_TOOL.name) {
+          if (tools.length === 0) {
+            return text({
+              tools: [],
+              message: slug
+                ? `No open window of "${slug}" has tools. Open it with apps.open, then call apps.tools again.`
+                : 'No open app has tools. Open one with apps.open (apps.list shows which apps have MCP tools).',
+            });
+          }
+          return text({ tools });
+        }
+        const appTool = typeof rawInput.tool === 'string' ? rawInput.tool.trim() : '';
+        if (!slug || !appTool) return fail('apps.call needs slug and tool.');
+        if (!tools.some((t) => t.tool === appTool)) {
+          const names = tools.map((t) => t.tool);
+          return fail(
+            names.length
+              ? `"${appTool}" is not a tool of ${slug}. Its tools: ${names.join(', ')}.`
+              : `${slug} is not open, or has no tools. Open it with apps.open, then call apps.tools.`,
+          );
+        }
+        toolName = `apps.${slug}.${appTool}`;
+        input = rawInput.arguments && typeof rawInput.arguments === 'object' ? rawInput.arguments : {};
+      }
+
       let tool = null;
       if (typeof toolProvider === 'function') {
         const tools = buildToolsForSession(sessionId);
-        tool = tools.find((t) => t.name === params.name);
+        tool = tools.find((t) => t.name === toolName);
         if (!tool) {
-          return fail(`Unknown tool "${params.name}".`);
+          return fail(`Unknown tool "${toolName}".`);
         }
       } else {
         const auth = authorizeToolCall({
-          toolName: params.name,
+          toolName,
           accessLevel: binding.accessLevel,
           openApps: resolveOpenApps(binding.desktopId),
         });

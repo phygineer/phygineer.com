@@ -620,8 +620,10 @@ async function boot() {
 
   runAgentCall = createAgentCallRunner({
     getSettings: () => state.get().settings,
-    confirmFn: ({ title, message, confirmLabel, danger }) =>
-      showConfirmDialog({ title, message, confirmLabel, danger }),
+    confirmFn: ({ title, message, confirmLabel, danger, signal }) =>
+      showConfirmDialog({ title, message, confirmLabel, danger, signal }),
+    skipConfirmation: (toolName, input) =>
+      toolName === 'store.unsubscribe' && !state.get().subscribed.includes(String(input?.slug ?? '')),
     callAppTool: async (slug, method, args) => {
       const win = wm.getWindow(slug);
       if (!win || typeof win.callSim !== 'function') {

@@ -302,6 +302,67 @@ describe('confirmations (on and off for every category)', () => {
   });
 });
 
+describe('confirmation dialogs while an agent waits', () => {
+  const unsubscribe = (slug, signal = null) => [
+    { id: `c-${slug}`, tool: 'store.unsubscribe', access_level: 'full', input: { slug } },
+    { agentName: 'Agent', signal },
+  ];
+
+  it('shows one dialog when the agent asks again while it is open', async () => {
+    let shown = 0;
+    let answer;
+    let runs = 0;
+    const runner = createAgentCallRunner({
+      confirmFn: () => {
+        shown += 1;
+        return new Promise((resolve) => {
+          answer = resolve;
+        });
+      },
+      handlers: { 'store.unsubscribe': async () => ({ unsubscribed: true, run: ++runs }) },
+    });
+    const first = runner(...unsubscribe('pdf-studio'));
+    const retry = runner(...unsubscribe('pdf-studio'));
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(shown, 1);
+    answer(true);
+    await Promise.all([first, retry]);
+    assert.equal(runs, 2, 'both calls go ahead once the user approves');
+  });
+
+  it('closes the dialog when the server stops waiting for that call', async () => {
+    let dialogSignal = null;
+    const runner = createAgentCallRunner({
+      confirmFn: ({ signal }) =>
+        new Promise((resolve) => {
+          dialogSignal = signal;
+          signal.addEventListener('abort', () => resolve(false));
+        }),
+      handlers: { 'store.unsubscribe': async () => ({ unsubscribed: true }) },
+    });
+    const call = new AbortController();
+    const pending = runner(...unsubscribe('pdf-studio', call.signal));
+    await new Promise((r) => setTimeout(r, 0));
+    call.abort();
+    await assert.rejects(pending, /declined/i);
+    assert.equal(dialogSignal.aborted, true);
+  });
+
+  it('does not ask when the action would change nothing', async () => {
+    let shown = 0;
+    const runner = createAgentCallRunner({
+      confirmFn: async () => {
+        shown += 1;
+        return true;
+      },
+      skipConfirmation: (tool, input) => tool === 'store.unsubscribe' && input.slug === 'not-installed',
+      handlers: { 'store.unsubscribe': async () => ({ unsubscribed: false }) },
+    });
+    assert.deepEqual(await runner(...unsubscribe('not-installed')), { unsubscribed: false });
+    assert.equal(shown, 0);
+  });
+});
+
 describe('dynamic app tools and sim_call/sim_result bridge', () => {
   it('builds and parses apps.<slug>.<tool> definitions only while windows are open', () => {
     assert.equal(buildAppToolName('chroma-construct', 'load_target'), 'apps.chroma-construct.load_target');

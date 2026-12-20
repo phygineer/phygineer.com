@@ -286,8 +286,13 @@ export function showConfirmDialog({
   cancelLabel = 'Cancel',
   danger = false,
   host = document.body,
+  signal = null,
 } = {}) {
   return new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve(false);
+      return;
+    }
     const previouslyFocused = document.activeElement;
 
     const backdrop = document.createElement('div');
@@ -336,6 +341,7 @@ export function showConfirmDialog({
     const finish = (result) => {
       if (settled) return;
       settled = true;
+      signal?.removeEventListener('abort', onAbort);
       document.removeEventListener('keydown', onKeyDown, true);
       backdrop.remove();
       if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
@@ -351,6 +357,10 @@ export function showConfirmDialog({
         finish(false);
       }
     };
+
+    // The agent's call ended (it timed out on the server): the question no longer stands.
+    const onAbort = () => finish(false);
+    signal?.addEventListener('abort', onAbort, { once: true });
 
     cancelBtn.addEventListener('click', () => finish(false));
     confirmBtn.addEventListener('click', () => finish(true));

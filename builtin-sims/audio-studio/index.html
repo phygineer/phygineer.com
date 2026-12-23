@@ -30,6 +30,8 @@
       <div class="menu"><button class="btn icon" title="More ways to save"><i data-i="down"></i></button>
         <div class="pop" hidden>
           <button id="save-sel" data-save="files" disabled><i data-i="save"></i>Save selection only</button>
+          <button id="save-project" data-save="files" title="Keeps every step and the original files, so you can change it later"><i data-i="save"></i>Save project</button>
+          <button data-save="download" data-press="save-project"><i data-i="download"></i>Download project</button>
           <button data-save="download" data-press="save"><i data-i="download"></i>Download audio</button>
         </div></div>
     </div>
@@ -175,6 +177,7 @@
 <script src="/kit/studio-library.js"></script>
 <script src="/kit/file-meta.js"></script>
 <script src="/kit/file-info.js"></script>
+<script src="/kit/project.js"></script>
 <script src="vendor/mediabunny.js"></script>
 <script src="/kit/sound.js"></script>
 <script src="/kit/speech.js"></script>

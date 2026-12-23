@@ -1,7 +1,7 @@
 {
   "format": "phygineer-session-mcp@1",
   "enabled": true,
-  "instructions": "Video Studio edits video in the person's browser: clips one after another, things on top (text, cards, captions, picture-in-picture) and sounds. Open a file with open, add more with add_media (for files outside this app's folder call files.open_in_app with slug \"video-studio\" first). Times are seconds on the timeline and positions are 0 to 1. Look at frame after changes. export writes the result into Files under /apps/video-studio; very large videos are offered as a download instead.",
+  "instructions": "Video Studio edits video in the person's browser: clips one after another, things on top (text, cards, captions, picture-in-picture) and sounds. Open a file with open, add more with add_media (for files outside this app's folder call files.open_in_app with slug \"video-studio\" first). Times are seconds on the timeline and positions are 0 to 1. Look at frame after changes. export writes the result into Files under /apps/video-studio; very large videos are offered as a download instead. save_project keeps an editable .videoproject file, which open can read again.",
   "tools": [
     {
       "name": "describe",
@@ -730,6 +730,24 @@
           },
           "remove": {
             "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "save_project",
+      "title": "Save the project",
+      "description": "Save an editable project (.videoproject) with every step and the original files into Files, so the work can be opened with open and changed later.",
+      "method": "save_project",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "File name without extension"
           }
         }
       }

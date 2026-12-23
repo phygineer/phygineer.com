@@ -102,7 +102,7 @@
     const k = Math.min(1, max / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-    const id = `a${++seq}`;
+    const id = `a${Date.now().toString(36)}${++seq}`; // Projects saved earlier keep their own ids.
     assets.set(id, c);
     return id;
   }

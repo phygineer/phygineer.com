@@ -28,6 +28,8 @@
       <button class="btn primary" id="export" data-titlebar-save data-save="files" title="Export video (Ctrl+S)"><i data-i="save"></i>Export</button>
       <div class="menu"><button class="btn icon" title="More ways to save"><i data-i="down"></i></button>
         <div class="pop" hidden>
+          <button id="save-project" data-save="files" title="Keeps every step and the original files, so you can change it later"><i data-i="save"></i>Save project</button>
+          <button data-save="download" data-press="save-project"><i data-i="download"></i>Download project</button>
           <button data-save="download" data-press="export"><i data-i="download"></i>Export and download</button>
         </div></div>
     </div>
@@ -109,6 +111,7 @@
 <script src="/kit/studio-library.js"></script>
 <script src="/kit/file-meta.js"></script>
 <script src="/kit/file-info.js"></script>
+<script src="/kit/project.js"></script>
 <script src="/kit/watermark.js"></script>
 <script src="/kit/layers.js"></script>
 <script src="/kit/sound.js"></script>

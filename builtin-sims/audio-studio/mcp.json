@@ -1,7 +1,7 @@
 {
   "format": "phygineer-session-mcp@1",
   "enabled": true,
-  "instructions": "Audio Studio mixes sound in the person's browser: tracks holding clips. Open a file with open and add more with add_sound (for files outside this app's folder call files.open_in_app with slug \"audio-studio\" first). describe gives the ids of tracks and clips. Times are seconds on the timeline. Edits never change the recordings and undo reverts them. For speech: clean with enhance, then silences with remove, then mix with loudness -16 for podcasts or -14 for YouTube. save writes the result into Files under /apps/audio-studio.",
+  "instructions": "Audio Studio mixes sound in the person's browser: tracks holding clips. Open a file with open and add more with add_sound (for files outside this app's folder call files.open_in_app with slug \"audio-studio\" first). describe gives the ids of tracks and clips. Times are seconds on the timeline. Edits never change the recordings and undo reverts them. For speech: clean with enhance, then silences with remove, then mix with loudness -16 for podcasts or -14 for YouTube. save writes the result into Files under /apps/audio-studio. save_project keeps an editable .audioproject file, which open can read again.",
   "tools": [
     {
       "name": "describe",
@@ -697,6 +697,24 @@
       "inputSchema": {
         "type": "object",
         "properties": {}
+      }
+    },
+    {
+      "name": "save_project",
+      "title": "Save the project",
+      "description": "Save an editable project (.audioproject) with every step and the original files into Files, so the work can be opened with open and changed later.",
+      "method": "save_project",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "File name without extension"
+          }
+        }
       }
     },
     {

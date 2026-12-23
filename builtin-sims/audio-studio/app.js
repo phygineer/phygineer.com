@@ -37,12 +37,12 @@
   }
 
   // ---------- Recordings ----------
-  function keepSound(name, channels, rate, root = null) {
-    const id = T.id('s'), s = { id, name, channels, rate, length: channels[0].length / rate, whole: true, levels: channels.map(Wave.buildLevels), root };
+  function keepSound(name, channels, rate, root = null, id = T.id('s')) {
+    const s = { id, name, channels, rate, length: channels[0].length / rate, whole: true, levels: channels.map(Wave.buildLevels), root };
     sounds.set(id, s);
     return s;
   }
-  async function decode(file) {
+  async function decode(file, id) {
     const bytes = await file.arrayBuffer();
     let buf;
     try { buf = await ctx.decodeAudioData(bytes); } catch {
@@ -53,10 +53,12 @@
       for await (const { buffer } of new MB.AudioBufferSink(track).buffers()) parts.push(buffer);
       if (!parts.length) throw new Error(`Could not read the sound in ${file.name}`);
       const channels = Array.from({ length: Math.min(2, parts[0].numberOfChannels) }, (_, c) => { const d = new Float32Array(parts.reduce((n, b) => n + b.length, 0)); let at = 0; for (const b of parts) { d.set(b.getChannelData(c), at); at += b.length; } return d; });
-      return keepSound(baseName(file.name), channels, parts[0].sampleRate);
+      return kept(keepSound(baseName(file.name), channels, parts[0].sampleRate, null, id), file);
     }
-    return keepSound(baseName(file.name), Array.from({ length: Math.min(2, buf.numberOfChannels) }, (_, c) => buf.getChannelData(c)), buf.sampleRate);
+    return kept(keepSound(baseName(file.name), Array.from({ length: Math.min(2, buf.numberOfChannels) }, (_, c) => buf.getChannelData(c)), buf.sampleRate, null, id), file);
   }
+  /** Projects keep the original file when it is the smaller way to keep the sound. */
+  const kept = (s, file) => { if (file.size < s.channels.length * s.channels[0].length * 2) s.file = file; return s; };
 
   // Slow work happens in a worker made from the same code, so the page stays responsive.
   let worker = null, jobs = new Map(), jobId = 0;
@@ -103,9 +105,10 @@
     select(c.id);
     return c;
   }
-  function reset() { stop(); P = T.fresh(); sel = range = null; time = 0; undos = []; redos = []; source = null; tags = {}; quiet = []; hasDoc = false; }
+  function reset() { project.closed(); stop(); P = T.fresh(); sel = range = null; time = 0; undos = []; redos = []; source = null; tags = {}; quiet = []; hasDoc = false; }
   function opened() { hasDoc = P.tracks.length > 0; }
   async function load(file) {
+    if (project.is(file)) return project.load(file);
     const s = await decode(file), t = await Studio.fileInfo.tags(file);
     reset();
     for (const id of sounds.keys()) if (id !== s.id) sounds.delete(id);
@@ -118,9 +121,44 @@
     showTab('add');
     render(true); fit();
   }
+  const project = Studio.useProject({
+    ext: 'audioproject', has: () => hasDoc, name: () => outName(),
+    async collect() {
+      const { images = [], ...words } = tags, state = JSON.parse(JSON.stringify({ P, tags: words })), used = JSON.stringify(state.P), list = [], ids = new Set();
+      for (const s of sounds.values()) if (used.includes(`"${s.id}"`)) { ids.add(s.id); if (sounds.has(s.root)) ids.add(s.root); }
+      for (const id of ids) {
+        const s = sounds.get(id), base = { id, name: s.name, root: s.root };
+        if (s.file) list.push({ ...base, name: s.file.name, title: s.name, blob: s.file }); else list.push({ ...base, rate: s.rate, ...Project.packSound(s.channels) });
+        await pause();
+      }
+      images.forEach((i) => list.push({ kind: 'cover', cover: i.kind, blob: new Blob([i.data], { type: i.mimeType }) }));
+      state.words = [...texts].filter(([id]) => ids.has(id));
+      return { state, media: list };
+    },
+    async restore({ state, media, name }) {
+      const old = [...sounds.keys()], images = [], fresh = [];
+      for (const m of media) {
+        if (m.kind === 'cover') { images.push({ data: new Uint8Array(await m.file.arrayBuffer()), mimeType: m.type, kind: m.cover }); continue; }
+        const s = m.rate ? keepSound(m.name, Project.unpackSound(await m.file.arrayBuffer(), m), m.rate, m.root, m.id) : await decode(m.file, m.id);
+        if (m.title) s.name = m.title;
+        s.root = m.root; fresh.push(m.id);
+      }
+      reset();
+      for (const id of old) if (!fresh.includes(id)) sounds.delete(id);
+      stretched.clear(); texts.clear();
+      for (const [id, words] of state.words || []) texts.set(id, words);
+      P = { ...T.fresh(), ...state.P }; tags = { ...state.tags, ...(images.length ? { images } : {}) };
+      opened(); showTags();
+      $('#name').value = name || 'audio';
+      showTab('add'); changed(true); fit();
+    },
+  });
+  $('#save-project').onclick = () => project.save();
   /** Files dropped or chosen: the first opens when nothing is open; the rest are added. */
   async function bring(files, how = 'track') {
     let last = null;
+    const saved = files.find(project.is);
+    if (saved) { if (!$('[data-titlebar]').hasAttribute('data-unsaved') || confirm('Open this project? Changes that are not saved will be lost.')) await load(saved); return null; }
     for (const f of files) {
       if (!hasDoc) { await load(f); last = P.tracks[0].clips[0]; how = how === 'track' && files.length > 1 ? 'end' : how; continue; }
       const s = await decode(f);
@@ -129,18 +167,19 @@
     fit();
     return last;
   }
-  const choose = (how, label = 'Could not add') => task(label, async () => { const files = await pick({ accept: ACCEPT, multiple: true }); if (files.length) await bring(files, how); });
+  const choose = (how, label = 'Could not add') => task(label, async () => { const files = await pick({ accept: `${ACCEPT},.${project.ext}`, multiple: true }); if (files.length) await bring(files, how); });
   $('#open').onclick = () => choose('end', 'Could not open');
   $('#add').onclick = $('#add-track').onclick = () => choose('track');
   $('#add-end').onclick = () => choose('end');
-  onDrop((files) => task('Could not add', () => bring(files)), { accept: ACCEPT, label: 'Drop audio or video files' });
+  onDrop((files) => task('Could not add', () => bring(files)), { accept: `${ACCEPT},.${project.ext}`, label: 'Drop audio or video files' });
   host.onOpen((file) => task('Could not open', () => load(file)));
   Studio.useLibrary({
-    accept: ['wav', 'mp3', 'm4a', 'aac', 'ogg', 'opus', 'flac', 'webm', 'mp4', 'mov'],
+    thumb: project.thumb,
+    accept: [project.ext, 'wav', 'mp3', 'm4a', 'aac', 'ogg', 'opus', 'flac', 'webm', 'mp4', 'mov'],
     open: (f) => load(f),
     close() { reset(); render(true); },
     onRename: (name) => { $('#name').value = name; PhyTitlebar.refresh(); },
-    insert: { label: 'Add to this audio', accepts: () => true, run: (f) => bring([f]) },
+    insert: { label: 'Add to this audio', accepts: (n) => !project.is(n), run: (f) => bring([f]) },
   });
   Studio.useFileInfo({ file: () => source, async onSaved(file) { source = file; tags = await Studio.fileInfo.tags(file); showTags(); } });
 
@@ -774,7 +813,7 @@
     return new Blob([file.target.buffer], { type: f.mime });
   }
   const safe = (s) => String(s).trim().replace(/[\\/:*?"<>|]+/g, '_').slice(0, 100), outName = () => safe($('#name').value) || 'audio';
-  $('#save').onclick = () => hasDoc && task('Could not save', async (progress) => { await Studio.output(await encode({}, progress), `${outName()}.${format.ext}`, { document: true }); });
+  $('#save').onclick = () => hasDoc && task('Could not save', async (progress) => { await Studio.output(await encode({}, progress), `${outName()}.${format.ext}`, { document: !project.open }); });
   $('#save-sel').onclick = () => range && task('Could not save', async (progress) => { await Studio.output(await encode({ from: range.a, to: range.b }, progress), `${outName()}-clip.${format.ext}`, { document: false }); });
   $('#measure').onclick = () => task('Could not measure', async (progress) => { const r = await measure({ ...P, loud: null }, {}, progress); $('#loud-hint').textContent = Number.isFinite(r.lufs) ? `Now ${r.lufs.toFixed(1)} LUFS, highest peak ${r.peak.toFixed(1)} dB.` : 'The mix is silent.'; });
   /** jobs: [{ name, opts }]. Saves each one, then says how it went. */
@@ -921,6 +960,7 @@
       for (let i = 0; i < n; i++) { let top = 0; for (const d of m.next(size)) for (const v of d) top = Math.max(top, Math.abs(v)); list.push(top ? Math.max(-120, +toDb(top).toFixed(1)) : -120); }
       return { seconds_per_point: r3(size / RATE), peak_db: list };
     },
+    save_project({ name } = {}) { return project.result(name); },
     async save({ format: id = 'mp3', bitrate = 192000, mono = false, name, start, end }) {
       await ready;
       const f = FORMATS.find((x) => x.id === id);

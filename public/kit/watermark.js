@@ -66,7 +66,7 @@
     bitmap = c;
     const url = c.toDataURL('image/png'), known = [...logos].find(([, l]) => l.url === url);
     if (known) return known[0];
-    const id = `logo${++seq}`;
+    const id = `logo${Date.now().toString(36)}${++seq}`;
     logos.set(id, { bitmap, url });
     return id;
   }

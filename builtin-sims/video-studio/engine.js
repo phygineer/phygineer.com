@@ -7,8 +7,8 @@
   const MB = Mediabunny, T = Timeline, RATE = 48000;
   const media = new Map(); // id -> { id, name, file, kind, track, audio, duration, width, height, fps, ... }
 
-  async function addMedia(file, path = null) {
-    const id = T.id('m'), base = { id, name: file.name, file, path };
+  async function addMedia(file, path = null, id = T.id('m')) {
+    const base = { id, name: file.name, file, path };
     if (/^image\//.test(file.type) || /\.(png|jpe?g|webp|gif|avif|svg|bmp)$/i.test(file.name)) {
       const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => { throw new Error(`${file.name} cannot be read as a picture`); });
       const m = { ...base, kind: 'image', bitmap, width: bitmap.width, height: bitmap.height, duration: Infinity, fps: 0 };

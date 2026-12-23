@@ -211,6 +211,9 @@ Additional shared components include the following files.
 - `/kit/phy.css`: the dark lab kit (`.phy-bar`, `.phy-layout`, `.phy-panel`, `.phy-btn`, `.phy-tabs`,
   `.phy-stats`, `.phy-log`, …). `/kit/studio.css` is the shared layer of the 3D agent simulators
   (Humanoid, Face Designer).
+- `/kit/project.js` (`Studio.useProject`): editable project files (`.videoproject`, `.audioproject`) that keep
+  the steps and the original files together, plus the `Autosave` copy. Browser storage holds files up to
+  16 MiB; larger projects are downloaded, or saved normally when a folder on disk is connected.
 - `/kit/studio-ui.css` and `/kit/studio-ui.js` (`window.Studio`): the layout and helpers shared by
   the tools: top bar, side panel, empty and drop states, buttons, toasts and progress; file pick,
   whole-window drop and download; `host` for Files (`read`, `write`, `list`, `remove`, and

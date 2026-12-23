@@ -1,7 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 
-const kit = new Set(['/kit/phy.js', '/kit/phy.css', '/kit/studio.css', '/kit/app.css', '/kit/appearance.js', '/kit/studio-ui.css', '/kit/studio-ui.js', '/kit/game-help.js', '/kit/titlebar.js', '/kit/studio-library.js', '/kit/file-meta.js', '/kit/file-info.js', '/kit/watermark.js', '/kit/layers.js', '/kit/sound.js', '/kit/speech.js', '/kit/three.js']);
+const kit = new Set(['/kit/phy.js', '/kit/phy.css', '/kit/studio.css', '/kit/app.css', '/kit/appearance.js', '/kit/studio-ui.css', '/kit/studio-ui.js', '/kit/game-help.js', '/kit/titlebar.js', '/kit/studio-library.js', '/kit/file-meta.js', '/kit/file-info.js', '/kit/project.js', '/kit/watermark.js', '/kit/layers.js', '/kit/sound.js', '/kit/speech.js', '/kit/three.js']);
 
 // Opaque sandbox frames cannot rely on the parent service worker for subresources.
 // Package local dependencies into the document without granting same-origin access.

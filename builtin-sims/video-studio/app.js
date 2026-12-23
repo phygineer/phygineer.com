@@ -99,10 +99,11 @@
     return o;
   }
 
-  function reset() { stop(); P = T.fresh(); wm = null; auto = true; sel = null; time = 0; undos = []; redos = []; opened(null); preview.close(); wmUi.sync(); }
+  function reset() { project.closed(); stop(); P = T.fresh(); wm = null; auto = true; sel = null; time = 0; undos = []; redos = []; opened(null); preview.close(); wmUi.sync(); }
   function opened(f) { file = f; hasDoc = Boolean(P.main.length || P.over.length || P.audio.length); }
   /** Start a new video from a file. */
   async function load(f, path) {
+    if (project.is(f)) return project.load(f);
     progress(true);
     try {
       const m = await E.addMedia(f, path);
@@ -117,9 +118,41 @@
       render(true); fit();
     } finally { progress(null); }
   }
+  // Everything needed to open this again: the project, and the files it uses.
+  const project = Studio.useProject({
+    ext: 'videoproject', has: () => hasDoc, name: () => outName(),
+    async collect() {
+      const state = JSON.parse(snapshot()), used = JSON.stringify(state), uses = (id) => used.includes(`"${id}"`), list = [];
+      for (const m of E.media.values()) if (uses(m.id)) list.push({ id: m.id, name: m.name, path: m.path, blob: m.file });
+      for (const [id, c] of Layers.assets) if (uses(id)) list.push({ id, kind: 'picture', blob: await new Promise((r) => c.toBlob(r, 'image/png')) });
+      for (const [id, l] of Watermark.logos) if (uses(id) && l.bitmap) list.push({ id, kind: 'logo', blob: await new Promise((r) => l.bitmap.toBlob(r, 'image/png')) });
+      const small = h('canvas', { width: 160, height: Math.max(1, Math.round((160 * P.h) / P.w)) });
+      small.getContext('2d').drawImage($('#view'), 0, 0, small.width, small.height);
+      return { state, media: list, thumb: small.toDataURL('image/jpeg', 0.7) };
+    },
+    async restore({ state, media: list, name }) {
+      const old = [...E.media.keys()], made = [];
+      for (const m of list) {
+        if (!m.kind) { made.push(await E.addMedia(m.file, m.path, m.id)); continue; }
+        const bmp = await createImageBitmap(m.file), c = h('canvas', { width: bmp.width, height: bmp.height });
+        c.getContext('2d').drawImage(bmp, 0, 0);
+        if (m.kind === 'logo') Watermark.logos.set(m.id, { bitmap: c, url: c.toDataURL('image/png') }); else Layers.assets.set(m.id, c);
+      }
+      reset();
+      for (const id of old) if (!made.some((m) => m.id === id)) { media(id)?.input?.dispose?.(); E.media.delete(id); }
+      for (const m of made) { E.thumbs(m, drawRows).catch(() => {}); E.peaks(m, drawRows).catch(() => {}); }
+      P = { ...T.fresh(), ...state.P }; wm = state.wm || null; auto = Boolean(state.auto);
+      opened(null); wmUi.sync();
+      $('#name').value = name || 'video';
+      render(true); fit(); paint();
+    },
+  });
+  $('#save-project').onclick = () => project.save();
   const chooseClips = (label = 'Could not add') => task(label, async () => {
-    const files = await pick({ accept: `${ACCEPT},${SOUND}`, multiple: true });
+    const files = await pick({ accept: `${ACCEPT},${SOUND},.${project.ext}`, multiple: true });
     if (!files.length) return;
+    const saved = files.find(project.is);
+    if (saved) return openSaved(saved);
     if (P.main.length) { await addClips(files); return; }
     const first = files.findIndex((f) => !/^audio\//.test(f.type));
     if (first < 0) { for (const f of files) await addSound(f); return; }
@@ -130,14 +163,17 @@
   });
   $('#open').onclick = () => chooseClips('Could not open');
   $('#add').onclick = $('#add-clip').onclick = () => chooseClips();
-  onDrop((files) => task('Could not add', async () => { if (!P.main.length) { await load(files[0]); if (files.length > 1) await addClips(files.slice(1), total()); fit(); } else await addClips(files); }), { accept: `${ACCEPT},${SOUND}`, label: 'Drop videos, pictures or music to add them' });
+  /** A project takes the place of what is open. */
+  const openSaved = (f) => ($('[data-titlebar]').hasAttribute('data-unsaved') && !confirm('Open this project? Changes that are not saved will be lost.') ? null : load(f));
+  onDrop((files) => task('Could not add', async () => { const saved = files.find(project.is); if (saved) return openSaved(saved); if (!P.main.length) { await load(files[0]); if (files.length > 1) await addClips(files.slice(1), total()); fit(); } else await addClips(files); }), { accept: `${ACCEPT},${SOUND},.${project.ext}`, label: 'Drop videos, pictures or music to add them' });
   host.onOpen((f, path) => task('Could not open', () => load(f, path)));
   Studio.useLibrary({
-    accept: ['mp4', 'webm', 'mov', 'm4v', 'mkv', 'png', 'jpg', 'jpeg', 'webp', 'mp3', 'm4a', 'wav', 'srt'],
+    thumb: project.thumb,
+    accept: [project.ext, 'mp4', 'webm', 'mov', 'm4v', 'mkv', 'png', 'jpg', 'jpeg', 'webp', 'mp3', 'm4a', 'wav', 'srt'],
     async open(f, path) { if (/\.srt$/i.test(f.name)) return void openCaptions(f); await load(f, path); },
     close() { reset(); render(true); },
     onRename: (name) => { $('#name').value = name; PhyTitlebar.refresh(); },
-    insert: { label: 'Add to this video', accepts: (n) => !/\.srt$/i.test(n), run: (f, path) => (P.main.length ? addClips([{ file: f, path }]) : load(f, path)) },
+    insert: { label: 'Add to this video', accepts: (n) => !/\.(srt|videoproject)$/i.test(n), run: (f, path) => (P.main.length ? addClips([{ file: f, path }]) : load(f, path)) },
   });
 
   $('#add-pip').onclick = () => task('Could not add', async () => { const [f] = await pick({ accept: ACCEPT }); if (f) await addPip(f); });
@@ -706,7 +742,7 @@
         const left = p > 0.02 ? (((performance.now() - t0) / p) * (1 - p)) / 1000 : 0;
         $('#export').textContent = `Exporting ${Math.round(p * 100)}%` + (left ? ` · ${fmtTime(left)} left` : '');
       } });
-      await Studio.output(blob, n);
+      await Studio.output(blob, n, { document: !project.open });
     } catch (err) { if (!err.canceled) { console.error(err); toast(err.message || String(err), 'error'); } } finally {
       progress(null);
       $('#export').disabled = false; $('#export').replaceChildren(icon('save'), 'Export'); $('#cancel').hidden = true;
@@ -850,6 +886,7 @@
       return describe();
     },
     async watermark(input) { const m = await Studio.markFrom(input); edit(() => { wm = m; }); wmUi.sync(); return { watermark: wm }; },
+    save_project({ name } = {}) { return project.result(name); },
     async export({ format = 'mp4', start = 0, end, height = 0, quality = 'high', fps = 0, mute = false, name }) {
       need();
       if (!FORMATS[format]) throw new Error('format must be mp4, webm, mp3 or m4a');

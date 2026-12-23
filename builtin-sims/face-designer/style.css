@@ -1,0 +1,40 @@
+.work { grid-template-columns: minmax(0, 1fr) 396px; }
+.work.has-lib { grid-template-columns: 232px minmax(0, 1fr) 396px; }
+.stage { overflow: hidden; }
+#canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; cursor: grab; touch-action: none; }
+#canvas:active { cursor: grabbing; } #canvas.over { cursor: pointer; }
+.part { position: absolute; z-index: 3; padding: 4px 10px; border-radius: 99px; background: #111c; color: #fff; font-size: 12.5px; font-weight: 600; pointer-events: none; transform: translate(-50%, -150%); }
+.cams { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: color-mix(in srgb, var(--surface) 86%, transparent); backdrop-filter: blur(10px); box-shadow: 0 6px 20px #0003; }
+.cams button { width: 34px; height: 34px; border: 0; border-radius: 9px; background: none; display: grid; place-items: center; cursor: pointer; color: var(--muted); } .cams button:hover { background: var(--surface-2); } .cams button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); }
+.card { position: absolute; left: 16px; top: 16px; max-width: 280px; display: grid; gap: 2px; padding: 10px 14px; border-radius: 12px; background: #0008; color: #fff; backdrop-filter: blur(8px); } .card span { font-size: 13px; opacity: .9; }
+
+.side { padding: 0; gap: 0; overflow: hidden; }
+#design { display: grid; grid-template-columns: 68px minmax(0, 1fr); }
+.cats { display: flex; flex-direction: column; gap: 2px; padding: 8px 6px; border-right: 1px solid var(--border); overflow: auto; scrollbar-width: none; }
+.cats button { position: relative; border: 0; background: none; border-radius: 11px; padding: 8px 2px 6px; display: grid; justify-items: center; gap: 3px; font-size: 11px; font-weight: 550; color: var(--muted); cursor: pointer; }
+.cats button svg.i { width: 22px; height: 22px; } .cats button:hover { background: var(--surface-2); } .cats button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); }
+.cats .locked { position: absolute; right: 6px; top: 5px; } .cats .locked svg.i { width: 12px; height: 12px; }
+.panel { min-height: 0; overflow: auto; padding: 0 14px 22px; scrollbar-gutter: stable; }
+.panel > header { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 4px; padding: 11px 0 9px; background: var(--surface); } .panel > header h2 { margin: 0; flex: 1; font-size: 16px; font-weight: 650; }
+.sec { margin: 6px 0 18px; display: grid; gap: 8px; } .sec h3 { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--muted); text-transform: none; letter-spacing: 0; display: flex; justify-content: space-between; } .sec h3 span { font-weight: 500; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 7px; }
+.tiles button { position: relative; aspect-ratio: 1; padding: 0; border: 1.5px solid transparent; border-radius: 13px; background: var(--surface-2); overflow: hidden; cursor: pointer; } .tiles canvas { width: 100%; height: 100%; display: block; }
+.tiles button:hover { background: var(--surface-3); } .tiles button[aria-pressed="true"] { border-color: var(--action); background: var(--accent-soft); } .tiles button:focus-visible, .swatches button:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+.tiles .x { position: absolute; right: 3px; top: 3px; width: 22px; height: 22px; border-radius: 7px; background: #0009; color: #fff; display: grid; place-items: center; opacity: 0; } .tiles button:hover .x, .tiles button:focus .x { opacity: 1; } .tiles .x svg { width: 13px; height: 13px; } .tiles small { position: absolute; inset: auto 0 0; padding: 2px 5px; font-size: 11px; background: #0008; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.swatches { display: flex; flex-wrap: wrap; gap: 7px; } .swatches button { width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 1px solid #0003; box-shadow: inset 0 0 0 1px #fff3; cursor: pointer; } .swatches button[aria-pressed="true"] { outline: 2.5px solid var(--action); outline-offset: 2px; }
+.swatches .none { background: linear-gradient(135deg, transparent 47%, var(--err) 47% 53%, transparent 53%) var(--surface-2); } .swatches .match { background: conic-gradient(#3a2a22, #e0b356, #cf5f22, #8a5be0, #3a2a22); }
+.slider { display: grid; grid-template-columns: 92px 1fr 34px; align-items: center; gap: 10px; font-size: 13px; } .slider output { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+.pad { position: relative; height: 128px; border-radius: 13px; background: radial-gradient(circle, var(--surface-3) 1px, transparent 1.5px) 0 0 / 16px 16px var(--surface-2); touch-action: none; cursor: crosshair; } .pad i { position: absolute; width: 22px; height: 22px; margin: -11px; border-radius: 50%; background: var(--action); box-shadow: 0 2px 8px #0005; pointer-events: none; }
+.say { display: flex; gap: 6px; }
+.seg.wide { display: flex; } .seg.wide button { flex: 1; }
+
+.side.agent { display: flex; overflow: auto; padding: 14px; gap: 18px; } .agent .meter { height: 8px; border-radius: 9px; background: var(--surface-3); overflow: hidden; } .agent .meter i { display: block; height: 100%; background: var(--action); }
+.agent pre, .agent .log { margin: 0; max-height: 240px; overflow: auto; padding: 10px; border-radius: 10px; background: var(--surface-2); font: 11.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; } .agent .log .bad { color: var(--err); } .agent .log b { color: var(--muted); font-weight: 600; } .agent p { margin: 0; font-size: 13.5px; }
+.agent .row { display: flex; gap: 6px; } .agent .row > .input { flex: 1; min-width: 0; }
+
+@media (max-width: 1100px) { .work.has-lib { grid-template-columns: 200px minmax(0, 1fr) 340px; } }
+@media (max-width: 760px) {
+  body { overflow: hidden; } .app { height: 100dvh; } .work, .work.has-lib { grid-template-columns: minmax(0, 1fr); grid-template-rows: 44% minmax(0, 1fr); }
+  .stage { min-height: 0; } .side { border-top: 1px solid var(--border); } #design { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .cats { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--border); padding: 5px 8px; } .cats button { flex: 1 0 58px; padding: 6px 2px 4px; } .cams { bottom: 8px; } .cams button { width: 32px; height: 32px; }
+}

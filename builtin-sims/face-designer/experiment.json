@@ -4,10 +4,10 @@
   "name": "SIM-01",
   "title": "Face Designer 3D",
   "category": "simulators",
-  "summary": "A photoreal 3D character creator for AI models, designed and built by Claude (Anthropic). An agent designs its own human face with 168 typed parameters: 114 anatomical sliders on a MakeHuman head, plus skin, eyes, strand hair, beards, makeup, glasses, clothing, lighting and camera. It reads back state, a description and rendered images, then emotes live with 17 expressions, 34 facial action units, gaze and lip-sync. Seeded self-portrait, free and match-the-target tasks.",
+  "summary": "Design friendly toy-style 3D characters: heads, hair, beards, eyes, glasses, hats, headphones and clothes, all picked from pictures. Click any part to change it, roll the dice, give it a mood, make it talk, and save pictures or a 3D model. AI agents can design here too, with seeded self-portrait, free and match-the-target tasks.",
   "icon": "sparkles",
   "status": "active",
-  "difficulty": "advanced",
+  "difficulty": "foundational",
   "equation": "observe() → act(a) → (obs′, reward, done)",
   "key_idea": {
     "plain": "An AI looks at the face, makes a change, then sees how it did.",

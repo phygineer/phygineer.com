@@ -103,4 +103,15 @@ for (const app of ['audio-studio', 'video-studio']) {
 }
 // Video Studio: QR codes for link cards.
 await bundle('video-studio', 'vendor/qr.js', `export { default as make } from 'qrcode-generator';`, 'QR');
+// Face Designer and Humanoid Simulator share one copy of three.js (MIT).
+await bundle('../public', 'kit/three.js', `
+  export * from 'three';
+  export { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+  export { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+  export { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+  export { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+  export { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+  export * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+  export { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+`, 'THREE');
 console.log('Vendored libraries into builtin-sims/*/vendor and assets.');

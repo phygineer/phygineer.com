@@ -55,3 +55,20 @@ test('the canvas has the chosen shape and holds the whole picture', () => {
   }
   assert.deepEqual(layout(null, 10, 20), { W: 10, H: 20, x: 0, y: 0, w: 10, h: 20, edge: 0, top: 0 });
 });
+
+test('a plain background is found, and the same colour inside the subject is kept', () => {
+  const w = 60, h = 60, inside = (x, y) => Math.hypot(x - 30, y - 30) < 20, hole = (x, y) => Math.hypot(x - 30, y - 30) < 5;
+  const d = flat(w, h, (x, y) => (inside(x, y) && !hole(x, y) ? [200, 40, 40] : [240 - x / 6, 240, 240]));
+  const m = globalThis.Pixels.plain(d, w, h, 30);
+  assert.equal(m[0], 0);
+  assert.equal(m[30 * w + 15], 1);
+  assert.equal(m[30 * w + 30], 1);
+});
+
+test('refining moves a sloppy mask edge onto the edge in the picture', () => {
+  const w = 80, h = 40, light = new Float32Array(w * h), rough = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) { const x = i % w; light[i] = x < 40 ? 0.1 : 0.9; rough[i] = Math.max(0, Math.min(1, (x - 32) / 16)); }
+  const m = globalThis.Pixels.refine(rough, light, w, h);
+  const row = 20 * w;
+  assert.ok(m[row + 36] < 0.3 && m[row + 43] > 0.7, `${m[row + 36]} ${m[row + 43]}`);
+});

@@ -110,6 +110,43 @@
     return true;
   }
 
+  /**
+   * A mask (0 to 1) that follows the edges of the picture it belongs to: a guided filter.
+   * light holds the brightness of each pixel, 0 to 1.
+   */
+  function refine(mask, light, w, h, r = 8, eps = 1e-3) {
+    const mean = (src) => {
+      const mid = new Float32Array(w * h), out = new Float32Array(w * h);
+      for (let y = 0; y < h; y++) { let s = 0, n = 0; for (let x = -r; x < w; x++) { if (x + r < w) { s += src[y * w + x + r]; n++; } if (x - r - 1 >= 0) { s -= src[y * w + x - r - 1]; n--; } if (x >= 0) mid[y * w + x] = s / n; } }
+      for (let x = 0; x < w; x++) { let s = 0, n = 0; for (let y = -r; y < h; y++) { if (y + r < h) { s += mid[(y + r) * w + x]; n++; } if (y - r - 1 >= 0) { s -= mid[(y - r - 1) * w + x]; n--; } if (y >= 0) out[y * w + x] = s / n; } }
+      return out;
+    };
+    const by = (a, b) => { const o = new Float32Array(a.length); for (let i = 0; i < o.length; i++) o[i] = a[i] * b[i]; return o; };
+    const mI = mean(light), mP = mean(mask), cIP = mean(by(light, mask)), cII = mean(by(light, light)), a = new Float32Array(w * h), b = new Float32Array(w * h);
+    for (let i = 0; i < a.length; i++) { a[i] = (cIP[i] - mI[i] * mP[i]) / (cII[i] - mI[i] * mI[i] + eps); b[i] = mP[i] - a[i] * mI[i]; }
+    const mA = mean(a), mB = mean(b), out = new Float32Array(w * h);
+    for (let i = 0; i < out.length; i++) { const v = mA[i] * light[i] + mB[i]; out[i] = Math.max(0, Math.min(1, (v - 0.15) / 0.7)); }
+    return out;
+  }
+  /** Finds a plain background: what can be reached from the edges without a clear change of colour. */
+  function plain(data, w, h, tolerance = 30) {
+    const mask = new Float32Array(w * h).fill(1), stack = [], edge = [[], [], []];
+    for (let x = 0; x < w; x++) stack.push(x, (h - 1) * w + x);
+    for (let y = 0; y < h; y++) stack.push(y * w, y * w + w - 1);
+    for (const i of stack) for (let c = 0; c < 3; c++) edge[c].push(data[i * 4 + c]);
+    const base = edge.map((v) => v.sort((p, q) => p - q)[v.length >> 1]), far = (i, r, g, b) => Math.hypot(data[i * 4] - r, data[i * 4 + 1] - g, data[i * 4 + 2] - b);
+    const from = stack.filter((i) => far(i, ...base) < tolerance * 2.2);
+    for (const i of from) mask[i] = 0;
+    while (from.length) {
+      const i = from.pop(), x = i % w, r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+        if (j < 0 || j >= mask.length || !mask[j] || far(j, r, g, b) > tolerance * 0.5 || far(j, ...base) > tolerance * 2.2) continue;
+        mask[j] = 0; from.push(j);
+      }
+    }
+    return mask;
+  }
+
   /** Cells for n pictures, as fractions of the whole. */
   function collage(n, style = 'grid') {
     if (style === 'row') return Array.from({ length: n }, (_, i) => ({ x: i / n, y: 0, w: 1 / n, h: 1 }));
@@ -133,5 +170,5 @@
     return { W, H, x: (W - w) / 2, y: (H - (h + top + edge)) / 2 + top, w, h, edge, top };
   }
 
-  globalThis.Pixels = { LOOKS, adjust, auto, heal, collage, layout };
+  globalThis.Pixels = { LOOKS, adjust, auto, heal, refine, plain, collage, layout };
 })();

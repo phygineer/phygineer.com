@@ -564,6 +564,55 @@
       }
     },
     {
+      "name": "background",
+      "title": "Change the background",
+      "description": "Find the person (person) or an object on a plain background (plain) and make the rest transparent, blurred, a colour or another picture. Runs on this device. Save as png to keep transparency.",
+      "method": "background",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "find": {
+            "type": "string",
+            "enum": [
+              "person",
+              "plain"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "cut",
+              "blur",
+              "color",
+              "image"
+            ]
+          },
+          "color": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Blur, 5 to 100."
+          },
+          "path": {
+            "type": "string",
+            "description": "A picture to put behind."
+          },
+          "tolerance": {
+            "type": "number",
+            "description": "For plain: how much the background colour may vary, 5 to 100."
+          },
+          "remove": {
+            "type": "boolean",
+            "description": "Bring the original background back."
+          }
+        }
+      }
+    },
+    {
       "name": "collage",
       "title": "Make a collage",
       "description": "Join the open pictures (up to 9) into a new one.",

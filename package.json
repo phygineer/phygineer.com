@@ -24,6 +24,7 @@
   "devDependencies": {
     "@codemirror/lang-markdown": "^6.5.3",
     "@mediabunny/mp3-encoder": "^1.66.8",
+    "@mediapipe/selfie_segmentation": "^0.1.1675465747",
     "codemirror": "^6.0.2",
     "dompurify": "^3.5.1",
     "esbuild": "^0.28.2",

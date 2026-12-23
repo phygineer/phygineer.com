@@ -127,18 +127,31 @@
       base = img.healed.canvas;
     }
     if (!(ops.bg && img.mask)) return base;
-    const key = JSON.stringify([ops.heal, ops.bg]) + img.maskSeq;
+    const key = JSON.stringify([ops.heal, ops.bg]) + (img.maskSeq || 0);
     if (img.cut?.key === key) return img.cut.canvas;
     const out = canvasOf(w, hgt), ctx = out.getContext('2d'), b = ops.bg;
     ctx.drawImage(base, 0, 0);
     ctx.globalCompositeOperation = 'destination-in';
-    ctx.drawImage(img.mask, 0, 0, w, hgt);
+    ctx.drawImage(marked(img.mask, b.marks), 0, 0, w, hgt);
     ctx.globalCompositeOperation = 'destination-over';
     if (b.mode === 'color') { ctx.fillStyle = b.color; ctx.fillRect(0, 0, w, hgt); }
     if (b.mode === 'image' && Layers.assets.get(b.asset)) cover(ctx, Layers.assets.get(b.asset), w, hgt);
     if (b.mode === 'blur') { ctx.filter = `blur(${((w * (b.amount ?? 40)) / 2500).toFixed(1)}px)`; ctx.drawImage(base, -w * 0.03, -hgt * 0.03, w * 1.06, hgt * 1.06); }
     img.cut = { key, canvas: out };
     return out;
+  }
+  /** The found mask with what was brushed back in or out by hand. */
+  function marked(mask, marks) {
+    if (!marks?.length) return mask;
+    const c = canvasOf(mask.width, mask.height), g = c.getContext('2d');
+    g.drawImage(mask, 0, 0);
+    for (const [x, y, r, keep] of marks) {
+      const px = x * c.width, py = y * c.height, rad = Math.max(1, r * c.width), soft = g.createRadialGradient(px, py, rad * 0.7, px, py, rad);
+      soft.addColorStop(0, '#000'); soft.addColorStop(1, '#0000');
+      g.globalCompositeOperation = keep ? 'source-over' : 'destination-out';
+      g.fillStyle = soft; g.beginPath(); g.arc(px, py, rad, 0, 7); g.fill();
+    }
+    return c;
   }
   function cover(ctx, pic, w, hgt, x = 0, y = 0, grow = 1) {
     const k = Math.max(w / pic.width, hgt / pic.height) * grow;
@@ -538,7 +551,7 @@
     tab = id;
     for (const b of $$('#tabs button')) b.setAttribute('aria-pressed', String(b.dataset.tab === id));
     for (const p of $$('#side [data-panel]')) p.hidden = p.dataset.panel !== id;
-    if (id !== 'retouch' && tool === 'heal') setTool('move');
+    if (id !== 'retouch' && ['heal', 'erase', 'restore'].includes(tool)) setTool('move');
     if (id !== 'add' && tool === 'ink') setTool('move');
     $('#side').scrollTop = 0;
     if (id === 'looks') drawLooks();
@@ -579,7 +592,7 @@
     el.view.dataset.tool = t;
     if (t !== 'move') selected = null;
     $('#draw').setAttribute('aria-pressed', String(t === 'ink'));
-    $('#heal').setAttribute('aria-pressed', String(t === 'heal'));
+    for (const id of ['heal', 'erase', 'restore']) $('#' + id).setAttribute('aria-pressed', String(t === id));
     $('#brush-dot').hidden = true;
     placeLayerBox(); syncLayers();
   }
@@ -629,35 +642,43 @@
     }
     e.preventDefault();
     live = [[x, y]];
-    const view = el.view.getContext('2d'), k = el.view.width, kh = el.view.height, wide = tool === 'heal' ? +$('#heal-size').value / 400 : +$('#ink-size').value / 1000;
-    const paint = () => { const [a, b] = [live.at(-2) || live[0], live.at(-1)]; Object.assign(view, { lineCap: 'round', lineWidth: wide * k * (tool === 'heal' ? 2 : 1), strokeStyle: tool === 'heal' ? '#ff3b3066' : $('#ink-color').value }); view.beginPath(); view.moveTo(a[0] * k, a[1] * kh); view.lineTo(b[0] * k + 0.1, b[1] * kh); view.stroke(); };
+    const view = el.view.getContext('2d'), k = el.view.width, kh = el.view.height, wide = tool !== 'ink' ? +$(tool === 'heal' ? '#heal-size' : '#mask-size').value / 400 : +$('#ink-size').value / 1000;
+    const paint = () => { const [a, b] = [live.at(-2) || live[0], live.at(-1)]; Object.assign(view, { lineCap: 'round', lineWidth: wide * k * (tool === 'ink' ? 1 : 2), strokeStyle: tool === 'restore' ? '#34c75966' : tool !== 'ink' ? '#ff3b3066' : $('#ink-color').value }); view.beginPath(); view.moveTo(a[0] * k, a[1] * kh); view.lineTo(b[0] * k + 0.1, b[1] * kh); view.stroke(); };
     paint();
     dragging(el.view, e, (ev) => { const [px, py] = at(ev), last = live.at(-1); if (Math.hypot((px - last[0]) * W, (py - last[1]) * H) > 2) { live.push([px, py]); paint(); } }, () => {
       const pts = live; live = null;
       if (tool === 'ink') {
         const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(0.002, Math.max(...xs) - x0), hh = Math.max(0.002, Math.max(...ys) - y0);
         edit((o) => o.layers.push(Layers.make('ink', { x: x0 + w / 2, y: y0 + hh / 2, w, h: hh, line: wide, color: $('#ink-color').value, points: pts.map((p) => [+((p[0] - x0) / w).toFixed(4), +((p[1] - y0) / hh).toFixed(4)]) })));
-      } else healAlong(pts, wide);
+      } else if (tool === 'heal') healAlong(pts, wide);
+      else { const keep = tool === 'restore', spots = sourceSpots(pts, wide, 0.3); if (spots.length) edit((o) => { if (o.bg) o.bg.marks = [...(o.bg.marks || []), ...spots.map((q) => [...q, keep ? 1 : 0])]; }); }
       render();
     });
   });
   function healAlong(pts, r) {
+    const spots = sourceSpots(pts, r);
+    if (!spots.length) return toast('Brush over the picture itself');
+    edit((o) => o.heal.push(...spots));
+  }
+  function sourceSpots(pts, r, step = 0.6) {
     const spots = [], [w, hh] = [el.view.width, el.view.height];
-    let last = null;
-    for (const p of pts) {
-      if (last && Math.hypot((p[0] - last[0]) * w, (p[1] - last[1]) * hh) < r * w * 0.6) continue;
-      last = p;
+    // Even spacing along the stroke, however fast the pointer moved.
+    const gap = Math.max(1, r * w * step), path = [pts[0]];
+    for (const p of pts.slice(1)) {
+      const from = path.at(-1), d = Math.hypot((p[0] - from[0]) * w, (p[1] - from[1]) * hh), n = Math.floor(d / gap);
+      for (let i = 1; i <= n; i++) path.push([from[0] + ((p[0] - from[0]) * i * gap) / d, from[1] + ((p[1] - from[1]) * i * gap) / d]);
+    }
+    for (const p of path) {
       const [sx, sy, scale] = toSource(current, current.ops, p[0], p[1]);
       if (sx > 0 && sy > 0 && sx < 1 && sy < 1) spots.push([+sx.toFixed(5), +sy.toFixed(5), +((r * natural(current).W) / scale).toFixed(5)]);
     }
-    if (!spots.length) return toast('Brush over the picture itself');
-    edit((o) => o.heal.push(...spots));
+    return spots;
   }
   el.view.addEventListener('pointermove', (e) => {
     const dot = $('#brush-dot');
     dot.hidden = tool === 'move' || e.pointerType === 'touch';
     if (dot.hidden) return;
-    const [x, y, W, H] = at(e), d = tool === 'heal' ? (+$('#heal-size').value / 200) * W : (+$('#ink-size').value / 1000) * W;
+    const [x, y, W, H] = at(e), d = tool !== 'ink' ? (+$(tool === 'heal' ? '#heal-size' : '#mask-size').value / 200) * W : (+$('#ink-size').value / 1000) * W;
     Object.assign(dot.style, { left: `${x * W - d / 2}px`, top: `${y * H - d / 2}px`, width: `${d}px`, height: `${d}px` });
   });
   el.view.addEventListener('pointerleave', () => { $('#brush-dot').hidden = true; });
@@ -810,11 +831,77 @@
     for (const b of $('#chrome').children) b.setAttribute('aria-pressed', String(b.dataset.c === c.chrome));
     for (const b of $('#social').children) { const s = SOCIAL.find((x) => x.id === b.dataset.s); b.setAttribute('aria-pressed', String(s ? Boolean(c.ratio) && s.w === o.size.w && s.h === o.size.h : !c.ratio)); }
     $('#heal-undo').disabled = !o.heal.length;
+    $('#bg-edit').hidden = !o.bg;
+    if (!o.bg && (tool === 'erase' || tool === 'restore')) setTool('move');
+    if (o.bg) { $('#bg-mode').value = o.bg.mode; $('#bg-color').value = o.bg.color; $('#bg-color').hidden = o.bg.mode !== 'color'; $('#bg-amount-row').hidden = o.bg.mode !== 'blur'; set('bg-amount', o.bg.amount); }
     $('#collage-open').hidden = images.length < 2;
     if (o.bg?.mode === 'cut' || (o.canvas?.bg === 'none')) { if (exportOpts.type === 'image/jpeg') fmt.set('image/png'); }
     drawLooks(); syncLayers();
   }
   $('#heal-undo').onclick = () => edit((o) => { o.heal = []; });
+
+  // ---------- Background ----------
+  let finder = null;
+  /** MediaPipe's person finder. Its files load once, from this site, the first time it is used. */
+  function personFinder() {
+    finder ||= (async () => {
+      const urls = {};
+      await Promise.all(['selfie_segmentation.js', 'selfie_segmentation.tflite', 'selfie_segmentation.binarypb', 'selfie_segmentation_solution_simd_wasm_bin.js', 'selfie_segmentation_solution_simd_wasm_bin.wasm'].map(async (f) => {
+        const type = f.endsWith('.js') ? 'text/javascript' : f.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream';
+        urls[f] = URL.createObjectURL(new Blob([await (await Studio.asset(`assets/${f}`)).arrayBuffer()], { type }));
+      }));
+      await new Promise((ok, no) => document.head.append(h('script', { src: urls['selfie_segmentation.js'], onload: ok, onerror: () => no(new Error('The person finder could not start')) })));
+      const seg = new window.SelfieSegmentation({ locateFile: (f) => urls[f] || f });
+      seg.setOptions({ modelSelection: 0 });
+      await seg.initialize();
+      return seg;
+    })().catch((err) => { finder = null; throw err; });
+    return finder;
+  }
+  async function findSubject(img, how, tolerance = 30) {
+    const { width, height } = img.bitmap, k = Math.min(1, 1400 / Math.max(width, height)), c = canvasOf(width * k, height * k), w = c.width, hh = c.height, g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img.bitmap, 0, 0, w, hh);
+    const px = g.getImageData(0, 0, w, hh), light = new Float32Array(w * hh);
+    for (let i = 0; i < light.length; i++) light[i] = (0.299 * px.data[i * 4] + 0.587 * px.data[i * 4 + 1] + 0.114 * px.data[i * 4 + 2]) / 255;
+    let mask;
+    if (how === 'plain') mask = Pixels.plain(px.data, w, hh, tolerance);
+    else {
+      const seg = await personFinder(), found = await new Promise((ok, no) => { seg.onResults((r) => ok(r.segmentationMask)); seg.send({ image: c }).catch(no); });
+      const m = canvasOf(w, hh), q = m.getContext('2d');
+      q.imageSmoothingQuality = 'high'; q.drawImage(found, 0, 0, w, hh);
+      const d = q.getImageData(0, 0, w, hh).data;
+      mask = new Float32Array(w * hh);
+      for (let i = 0; i < mask.length; i++) mask[i] = d[i * 4 + 3] / 255;
+    }
+    const kept = mask.reduce((a, b) => a + b, 0) / mask.length;
+    if (kept < 0.01) throw new Error(how === 'plain' ? 'Everything looked like background. Try a lower tolerance.' : 'No person was found. For things on a plain background, use Plain background.');
+    if (kept > 0.995) throw new Error('No background was found');
+    mask = Pixels.refine(mask, light, w, hh, how === 'plain' ? 2 : 6, how === 'plain' ? 1e-2 : 1e-3);
+    for (let i = 0; i < mask.length; i++) px.data[i * 4 + 3] = Math.round(mask[i] * 255);
+    g.putImageData(px, 0, 0);
+    img.mask = c;
+    img.maskSeq = (img.maskSeq || 0) + 1;
+  }
+  async function cutOut(how, tolerance) {
+    const img = current;
+    await findSubject(img, how, tolerance);
+    if (img !== current) return;
+    edit((o) => { o.bg = { mode: 'cut', color: '#ffffff', amount: 40, ...o.bg, marks: [] }; });
+    render();
+  }
+  $('#bg-person').onclick = () => task('Could not find the person', () => cutOut('person'));
+  $('#bg-plain').onclick = () => task('Could not remove the background', () => cutOut('plain', +$('#bg-tol').value));
+  $('#bg-keep').onclick = () => { setTool('move'); edit((o) => { o.bg = null; }); };
+  const setBg = (change, tag) => edit((o) => { if (o.bg) Object.assign(o.bg, change); }, tag ? { merge: `bg-${tag}` } : {});
+  $('#bg-mode').addEventListener('change', async (e) => {
+    const mode = e.target.value;
+    if (mode !== 'image') return setBg({ mode });
+    const [f] = await pick({ accept: ACCEPT });
+    if (f) await task('Could not use the picture', async () => setBg({ mode, asset: await Layers.addAsset(f) })); else syncPanels();
+  });
+  $('#bg-color').addEventListener('input', (e) => setBg({ color: e.target.value }, 'color'));
+  $('#bg-amount').addEventListener('input', (e) => setBg({ amount: +e.target.value }, 'amount'));
+  for (const id of ['erase', 'restore']) $('#' + id).onclick = () => setTool(tool === id ? 'move' : id);
 
   // ---------- Capture, paste and new ----------
   const stamp = () => new Date().toISOString().slice(0, 19).replace('T', ' ').replace(/:/g, '-');
@@ -1056,6 +1143,17 @@
       return info();
     },
     retouch({ x, y, radius = 0.02 }) { need(); if (![x, y].every((v) => v >= 0 && v <= 1)) throw new Error('x and y go from 0 to 1 on the finished picture'); healAlong([[x, y]], Math.max(0.002, Math.min(0.15, radius))); return info(); },
+    async background({ find, mode, color, amount, path, tolerance = 30, remove }) {
+      const img = need();
+      if (remove) { edit((o) => { o.bg = null; }); return info(); }
+      if (find && !['person', 'plain'].includes(find)) throw new Error('find must be person or plain');
+      if (find || !img.mask) await findSubject(img, find || 'person', Math.max(5, Math.min(100, +tolerance || 30)));
+      const asset = path ? await Layers.addAsset(await Studio.fileArg(path)) : undefined, m = mode || (path ? 'image' : undefined);
+      if (m && !['cut', 'blur', 'color', 'image'].includes(m)) throw new Error('mode must be cut, blur, color or image');
+      if (m === 'image' && !asset && !img.ops.bg?.asset) throw new Error('image needs a path');
+      edit((o) => { o.bg = { mode: 'cut', color: '#ffffff', amount: 40, ...o.bg, ...(find ? { marks: [] } : {}), ...(m ? { mode: m } : {}), ...(color ? { color } : {}), ...(amount != null ? { amount: Math.max(5, Math.min(100, +amount)) } : {}), ...(asset ? { asset } : {}) }; });
+      return info();
+    },
     async collage(o) { if (images.length < 2) throw new Error('Open at least two pictures first'); await addFiles([await toFile(makeCollage({ ...o, ratio: Math.max(0.2, Math.min(5, +o.ratio || 1)) }), 'Collage.png')]); return info(); },
     async new_picture({ width = 1080, height = 1080, color = '#ffffff' }) { if (!(width >= 1 && height >= 1 && width <= 8000 && height <= 8000)) throw new Error('Sizes go from 1 to 8000'); await blank(width, height, color); return info(); },
     async split_carousel({ slides: n = 3 }) { need(); if (!(n >= 2 && n <= 10)) throw new Error('slides goes from 2 to 10'); const out = []; for (const [name, b] of await slides(Math.round(n))) out.push(await Studio.saveResult(b, name)); return { files: out }; },

@@ -40,6 +40,11 @@ await bundle('pdf-studio', 'vendor/fflate.js', `export { zipSync } from 'fflate'
 // Image Studio: fflate zips batch exports.
 await bundle('image-studio', 'vendor/fflate.js', `export { zipSync } from 'fflate';`, 'fflate');
 
+// Image Studio: MediaPipe finds the person in a photo (Apache 2.0, model included). Loaded only when used.
+for (const file of ['selfie_segmentation.js', 'selfie_segmentation.tflite', 'selfie_segmentation.binarypb', 'selfie_segmentation_solution_simd_wasm_bin.js', 'selfie_segmentation_solution_simd_wasm_bin.wasm']) {
+  await copy('image-studio', `assets/${file}`, `@mediapipe/selfie_segmentation/${file}`);
+}
+
 // QR Studio: generators plus the ZXing reader (WebAssembly).
 await bundle('qr-studio', 'vendor/codes.js', `
   import qrcode from 'qrcode-generator';

@@ -61,6 +61,10 @@
     sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
     split: '<path d="M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3M12 4v16"/>',
     merge: '<path d="M8 6h8M8 12h8M8 18h8"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>',
+    panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+    down: '<path d="m6 9 6 6 6-6"/>',
+    grid: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
     more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
     eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
@@ -99,20 +103,21 @@
 
   // ---------- Feedback ----------
   let toastEl, toastTimer;
-  function toast(msg, kind) {
+  // toast('Deleted', null, { label: 'Undo', run }) adds a button.
+  function toast(msg, kind, action) {
     toastEl ||= document.body.appendChild(h('div', { class: 'toast', role: 'status' }));
-    toastEl.textContent = msg;
+    toastEl.replaceChildren(msg);
+    if (action) toastEl.append(h('button', { type: 'button', onclick: () => { toastEl.classList.remove('show'); action.run(); } }, action.label));
     toastEl.classList.toggle('err', kind === 'error');
     toastEl.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove('show'), kind === 'error' ? 4000 : 2200);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), action ? 7000 : kind === 'error' ? 4000 : 2200);
   }
   // progress(null) hides, progress(true) is indeterminate, progress(0..1) is a fraction.
   function progress(value) {
-    const bar = $('.bar');
-    if (!bar) return;
-    let el = $('.progress', bar);
-    if (!el) el = bar.appendChild(h('div', { class: 'progress' }, h('i')));
+    // On the page, not in the header: on the desktop the header moves into the window's title bar.
+    let el = $('body > .progress');
+    if (!el) el = document.body.appendChild(h('div', { class: 'progress' }, h('i')));
     el.hidden = value == null || value === false;
     el.classList.toggle('indeterminate', value === true);
     if (typeof value === 'number') el.firstChild.style.width = Math.round(Math.max(0, Math.min(1, value)) * 100) + '%';
@@ -175,7 +180,7 @@
     if (!embedded) return Promise.reject(new Error('Files are only available on the Phygineer desktop'));
     return new Promise((resolve, reject) => {
       const id = 'studio-' + (++seq);
-      const timer = setTimeout(() => { pending.delete(id); reject(new Error('The desktop did not answer')); }, 15000);
+      const timer = setTimeout(() => { pending.delete(id); reject(new Error('The desktop did not answer')); }, 60000);
       pending.set(id, { resolve, reject, timer });
       parent.postMessage({ ...payload, phy: type, id }, '*');
     });
@@ -188,16 +193,20 @@
   }
   // A desktop file record (with content) as a browser File.
   function recordToFile(rec) {
+    if (rec.encoding === 'blob') return new File([rec.content], rec.name || 'file', { type: rec.mime || '' });
     const bytes = rec.encoding === 'base64' ? b64ToBytes(rec.content || '') : new TextEncoder().encode(rec.content || '');
     return new File([bytes], rec.name || 'file', { type: rec.mime || '' });
   }
   const host = {
     embedded,
-    read: (path) => request('fs.read', { path }),
+    read: (path, as) => request('fs.read', { path, as }),
     list: (path = '') => request('fs.list', { path }),
     remove: (path) => request('fs.delete', { path }),
     write: (path, content, opts = {}) => request('fs.write', { path, content, ...opts }),
-    async readFile(path) { return recordToFile(await host.read(path)); },
+    move: (path, to) => request('fs.move', { path, to }),
+    mkdir: (path) => request('fs.mkdir', { path }),
+    restore: (trashId) => request('fs.restore', { trashId }),
+    async readFile(path) { return recordToFile(await host.read(path, 'blob')); },
     onOpen(fn) { openHandlers.push(fn); },
   };
   addEventListener('message', (e) => {
@@ -210,7 +219,7 @@
       clearTimeout(p.timer);
       d.ok ? p.resolve(d.data) : p.reject(Object.assign(new Error(d.error?.message || 'File error'), { code: d.error?.code }));
     } else if (d.phy === 'file-open' && d.file?.path) {
-      host.read(d.file.path).then(recordToFile).then((file) => {
+      host.readFile(d.file.path).then((file) => {
         for (const fn of openHandlers) fn(file, d.file.path);
       }, (err) => toast('Could not open ' + d.file.name + ': ' + err.message, 'error'));
     }
@@ -231,15 +240,50 @@
   }
   // Save into this app's own folder on the desktop (Files > apps > <app>).
   async function saveToFiles(blob, name) {
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    const rec = await host.write(name, bytes, { mime: blob.type || undefined, overwrite: true });
+    const rec = await host.write(name, blob, { mime: blob.type || undefined, overwrite: true });
     return rec?.path || name;
   }
-  // Shared "Download / Save to Files" output: downloads in a plain browser.
-  async function output(blob, name) {
-    if (!embedded) { download(blob, name); return { name, size: blob.size }; }
-    download(blob, name);
-    return { name, size: blob.size };
+  // A header button with data-save="files" keeps results on the desktop. One with
+  // data-save="download" data-press="id" presses button #id but sends its result to the computer.
+  let destination = 'files';
+  let pressing = false;
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest?.('[data-save]');
+    if (!el || pressing) return;
+    destination = el.dataset.save;
+    const target = el.dataset.press && document.getElementById(el.dataset.press);
+    if (!target) return;
+    pressing = true;
+    try { target.click(); } finally { pressing = false; }
+  }, true);
+  /** Deliver a finished file: into the app's folder on the desktop, or as a download. */
+  async function output(blob, name, { document: isDoc = true } = {}) {
+    if (!embedded || destination === 'download') {
+      download(blob, name);
+      toast(`Downloaded ${name} · ${fmtBytes(blob.size)}`);
+      if (isDoc) unsaved(false);
+      return { name, size: blob.size };
+    }
+    try {
+      const path = window.Studio.library ? await window.Studio.library.save(blob, name, { isDoc }) : await saveToFiles(blob, name);
+      if (isDoc) unsaved(false);
+      toast(`Saved ${path.split('/').pop()} · ${fmtBytes(blob.size)}`);
+      return { name, path, size: blob.size };
+    } catch (err) {
+      if (err.code !== 'EFBIG') throw err;
+      download(blob, name);
+      toast(`${fmtBytes(blob.size)} is too large for browser storage, so it was downloaded instead`);
+      if (isDoc) unsaved(false);
+      return { name, size: blob.size };
+    }
+  }
+  /** Show or clear the unsaved dot. The desktop asks before closing while it shows. */
+  function unsaved(on) { $('[data-titlebar]')?.toggleAttribute('data-unsaved', Boolean(on)); }
+
+  /** Show the header parts marked data-needs-doc only while something is open. */
+  function needsDoc(has) {
+    for (const el of $$('[data-needs-doc]')) el.hidden = !has;
+    window.PhyTitlebar?.refresh(); // The file name is set from code.
   }
 
   // ---------- Assets (work online and in the packaged offline copy) ----------
@@ -254,6 +298,23 @@
     return new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), opts);
   }
 
+  const lib = () => {
+    if (!window.Studio.library) throw new Error('The library is only available on the Phygineer desktop');
+    return window.Studio.library;
+  };
+  const libraryTools = {
+    async library_list({ query = '' } = {}) {
+      const q = String(query).toLowerCase();
+      return { files: (await lib().list()).filter((f) => f.name.toLowerCase().includes(q)).map((f) => ({ ...f, updatedAt: new Date(f.updatedAt).toISOString() })) };
+    },
+    async library_open({ path }) {
+      if (typeof path !== 'string' || !path) throw new Error('Give a path from library_list');
+      if ($('[data-titlebar]')?.hasAttribute('data-unsaved')) throw new Error('The open file has unsaved changes. Save it first.');
+      await lib().open(path, { rethrow: true });
+      return { opened: path };
+    },
+  };
+
   // ---------- Agent tools (sim_call protocol used by mcp.json) ----------
   function tools(api) {
     addEventListener('message', (e) => {
@@ -261,7 +322,7 @@
       if (!d || d.sim_call == null || !e.source) return;
       const reply = (msg) => e.source.postMessage({ sim_result: d.sim_call, ...msg }, '*');
       if (d.method === '__phygineer_ping') return reply({ result: true });
-      const fn = api[d.method];
+      const fn = api[d.method] || libraryTools[d.method];
       if (typeof fn !== 'function') return reply({ error: `Unknown tool "${d.method}"` });
       Promise.resolve()
         .then(() => fn(...(Array.isArray(d.args) ? d.args : [])))
@@ -308,7 +369,7 @@
 
   window.Studio = {
     $, $$, h, icon, hydrateIcons, fmtBytes, fmtTime, baseName, extOf,
-    toast, progress, task, pick, onDrop, accepts, host, download, saveToFiles, output,
+    toast, progress, task, unsaved, needsDoc, pick, onDrop, accepts, host, download, saveToFiles, output,
     asset, workerFromAsset, tools, fileArg, saveResult, blobToDataUrl, seg, b64ToBytes,
   };
   document.readyState === 'loading' ? addEventListener('DOMContentLoaded', () => hydrateIcons()) : hydrateIcons();

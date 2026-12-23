@@ -529,7 +529,8 @@ export function createFs(store, { now = () => Date.now(), makeId = randomId, max
     return sortEntries(entries.filter(Boolean).map(toMeta));
   }
 
-  async function readFile(rawPath) {
+  /** Read a file. `as: 'blob'` returns the content as a Blob instead of text or base64. */
+  async function readFile(rawPath, { as } = {}) {
     const norm = normalizePath(rawPath);
     if (norm === '/') {
       throw new FsError('EISDIR', 'Cannot read root folder as a file');
@@ -540,6 +541,10 @@ export function createFs(store, { now = () => Date.now(), makeId = randomId, max
     }
     if (entry.type === 'folder') {
       throw new FsError('EISDIR', `Cannot read folder as a file: ${norm}`);
+    }
+    if (as === 'blob') {
+      const bytes = entry.encoding === 'base64' ? base64ToBytes(entry.content) : textEncoder.encode(entry.content ?? '');
+      return { ...toMeta(entry), encoding: 'blob', content: new Blob([bytes], { type: entry.mime || '' }) };
     }
     return {
       ...toMeta(entry),
@@ -554,6 +559,12 @@ export function createFs(store, { now = () => Date.now(), makeId = randomId, max
     }
 
     const { createParents = true, overwrite = true } = options;
+    if (content instanceof Blob) {
+      if (content.size > maxFileSize) {
+        throw new FsError('EFBIG', `File exceeds maximum size of ${maxFileSize} bytes`);
+      }
+      content = await content.arrayBuffer();
+    }
     let encodedContent;
     let encoding;
     let size;
@@ -909,4 +920,26 @@ export function createFs(store, { now = () => Date.now(), makeId = randomId, max
     restoreTrash,
     emptyTrash,
   };
+}
+
+const MUTATORS = ['mkdir', 'writeFile', 'move', 'rename', 'remove', 'trash', 'restoreTrash', 'emptyTrash'];
+
+/** Wrap a file system so onChange runs shortly after changes, once for a burst of them. */
+export function watchFs(fs, onChange, { delay = 120 } = {}) {
+  let timer = null;
+  const changed = () => {
+    timer ??= setTimeout(() => {
+      timer = null;
+      onChange();
+    }, delay);
+  };
+  const wrapped = { ...fs };
+  for (const name of MUTATORS) {
+    wrapped[name] = async (...args) => {
+      const result = await fs[name](...args);
+      changed();
+      return result;
+    };
+  }
+  return wrapped;
 }

@@ -84,10 +84,13 @@
   const snapshot = () => ({ pages: pages.map((p) => ({ ...p })), selected: [...selected] });
   function pushUndo(snap) {
     undoStack.push(snap);
+    Studio.unsaved(true);
     if (undoStack.length > 100) undoStack.shift();
     redoStack.length = 0;
   }
   function restore(snap) { pages = snap.pages.map((p) => ({ ...p })); selected = new Set(snap.selected); render(); }
+  // Leaves an empty workspace, for the library's Delete.
+  function closeAll() { pages = []; selected.clear(); sources.clear(); undoStack.length = redoStack.length = 0; delete el.name.dataset.touched; render(); }
   function undo() { if (undoStack.length) { redoStack.push(snapshot()); restore(undoStack.pop()); } }
   function redo() { if (redoStack.length) { undoStack.push(snapshot()); restore(redoStack.pop()); } }
   function change(fn) { const before = snapshot(); fn(); pushUndo(before); render(); }
@@ -137,6 +140,7 @@
   function render() {
     const has = pages.length > 0 || sources.size > 0;
     el.empty.hidden = has;
+    Studio.needsDoc(has);
     el.grid.hidden = el.side.hidden = el.edit.hidden = el.selbar.hidden = !has;
     $('#work').classList.toggle('no-side', !has);
     for (const k of [...selected]) if (!pages.some((p) => p.key === k)) selected.delete(k);
@@ -152,7 +156,7 @@
     $('#save-sel').disabled = !s;
     $('#undo').disabled = !undoStack.length;
     $('#redo').disabled = !redoStack.length;
-    el.docName.textContent = sources.size === 1 ? [...sources.values()][0].name : sources.size ? `${sources.size} files` : '';
+    el.docName.textContent = has && sources.size > 1 ? `${sources.size} files` : '';
     renderSources();
   }
 
@@ -393,8 +397,7 @@
     if (!list.length) return toast('There are no pages to save');
     await task('Could not save', async (progress) => {
       const blob = await buildPdf(list, progress);
-      download(blob, fileName() + suffix + '.pdf');
-      toast(`Saved ${list.length} page${list.length === 1 ? '' : 's'} · ${fmtBytes(blob.size)}`);
+      await Studio.output(blob, fileName() + suffix + '.pdf', { document: !suffix });
     });
   }
 
@@ -512,6 +515,23 @@
 
   onDrop((files) => addFiles(files), { accept: ACCEPT, label: 'Drop PDFs or images to add them' });
   host.onOpen((file) => addFiles([file]));
+  Studio.useLibrary({
+    accept: ['pdf'],
+    async open(file) { closeAll(); await addFiles([file]); },
+    close: closeAll,
+    onRename: (name) => { el.name.value = name; PhyTitlebar.refresh(); },
+    async thumb(file) {
+      await ensureWorker();
+      const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
+      const page = await pdf.getPage(1);
+      const size = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: 96 / Math.min(size.width, size.height) });
+      const canvas = h('canvas', { width: Math.round(viewport.width), height: Math.round(viewport.height) });
+      await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+      pdf.cleanup(); // Not destroy(): that would stop the worker every open document shares.
+      return canvas.toDataURL('image/webp', 0.8);
+    },
+  });
   render();
 
   // ---------- Agent tools (see mcp.json) ----------

@@ -247,8 +247,8 @@
     return new Promise((r) => c.toBlob(r, 'image/png'));
   }
   const fileBase = () => ($('#name').value.trim() || 'code').replace(/[\\/:*?"<>|]+/g, '_');
-  $('#save-png').onclick = () => task('Could not save', async () => download(await pngBlob(state.mode === 'barcode' ? 1200 : 1024), fileBase() + '.png'));
-  $('#save-svg').onclick = () => task('Could not save', async () => download(new Blob([svgText()], { type: 'image/svg+xml' }), fileBase() + '.svg'));
+  $('#save-png').onclick = () => task('Could not save', async () => Studio.output(await pngBlob(state.mode === 'barcode' ? 1200 : 1024), fileBase() + '.png'));
+  $('#save-svg').onclick = () => task('Could not save', async () => Studio.output(new Blob([svgText()], { type: 'image/svg+xml' }), fileBase() + '.svg'));
   $('#copy-img').onclick = () => task('Could not copy', async () => {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob() })]);
     toast('Copied');
@@ -335,6 +335,11 @@
   $('#scan-file').onclick = async () => { const [f] = await pick({ accept: 'image/*' }); if (f) scanFile(f); };
   $('#scan-cam').onclick = startCamera;
   onDrop(([f]) => scanFile(f), { accept: 'image/*', label: 'Drop an image to read its codes' });
+  Studio.useLibrary({
+    accept: ['png', 'svg', 'jpg', 'jpeg', 'webp'],
+    async open(file) { modeSeg.set('scan'); await scanFile(file); },
+    onRename: (name) => { $('#name').value = name; PhyTitlebar.refresh(); },
+  });
   host.onOpen((file) => { if (/^image\//.test(file.type)) scanFile(file); });
   addEventListener('paste', (e) => {
     const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith('image/'));

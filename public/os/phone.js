@@ -1317,7 +1317,7 @@ export function createPhoneShell({
         card.style.opacity = '0';
         card.dataset.justSwiped = 'true';
         setTimeout(() => {
-          wm?.close(item.id);
+          void wm?.requestClose(item.id);
           announce(`Closed ${item.title}`);
         }, prefersReducedMotion() ? 0 : 120);
       } else {
@@ -1393,7 +1393,7 @@ export function createPhoneShell({
       closeBtn.append(createNavIcon('close'));
       closeBtn.addEventListener('click', (event) => {
         event.stopPropagation();
-        wm?.close(item.id);
+        void wm?.requestClose(item.id);
         announce(`Closed ${item.title}`);
       });
 
@@ -1621,7 +1621,7 @@ export function createPhoneShell({
   closeSwitcherBtn.addEventListener('click', closeSwitcher);
   closeAllBtn.addEventListener('click', () => {
     for (const win of getOpenWindows()) {
-      wm?.close(win.id);
+      void wm?.requestClose(win.id);
     }
     closeSwitcher();
     syncBodyAttributes();

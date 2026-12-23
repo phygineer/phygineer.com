@@ -166,6 +166,46 @@
           }
         }
       }
+    },
+    {
+      "name": "library_list",
+      "title": "List library files",
+      "description": "Files in this app's folder on the desktop, newest first.",
+      "method": "library_list",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Only names containing this text."
+          }
+        }
+      },
+      "readOnly": true
+    },
+    {
+      "name": "library_open",
+      "title": "Open a library file",
+      "description": "Open a file from this app's folder in place of the current one. Refuses while there are unsaved changes.",
+      "method": "library_open",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "A path from library_list."
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
     }
   ]
 }

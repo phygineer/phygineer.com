@@ -11,8 +11,8 @@
 </head>
 <body>
 <div class="app">
-  <header class="bar">
-    <button class="btn ghost icon" id="toggle-list" title="Show or hide the note list"><i data-i="merge"></i></button>
+  <header class="bar" data-titlebar>
+    <button class="btn ghost icon" id="toggle-list" title="Show or hide the note list"><i data-i="panel"></i></button>
     <div class="name"><i data-i="note"></i>Notes</div>
     <div class="doc" id="status"></div>
     <div class="grow"></div>
@@ -48,6 +48,7 @@
     </main>
   </div>
 </div>
+<script src="/kit/titlebar.js"></script>
 <script src="/kit/studio-ui.js"></script>
 <script src="vendor/editor.js"></script>
 <script src="app.js"></script>

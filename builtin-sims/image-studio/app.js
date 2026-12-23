@@ -39,7 +39,7 @@
   function select(img) {
     current = img;
     cropping = null;
-    el.name.value = baseName(img.name) + (images.length > 1 ? '' : '-edited');
+    el.name.value = baseName(img.name) + (images.length > 1 || /-edited( \d+)?$/.test(baseName(img.name)) ? '' : '-edited');
     const t = img.file.type;
     if (t === 'image/png' || t === 'image/webp') fmt.set(t);
     syncControls();
@@ -64,6 +64,7 @@
     if (JSON.stringify(before) === JSON.stringify(current.ops)) return;
     const last = current.undo[current.undo.length - 1];
     if (!(merge && last && last.merge === merge)) current.undo.push({ ops: before, merge });
+    Studio.unsaved(true);
     current.redo.length = 0;
     syncControls();
     render();
@@ -147,13 +148,14 @@
     raf = requestAnimationFrame(draw);
     const has = images.length > 0;
     el.empty.hidden = has;
+    Studio.needsDoc(has);
     el.wrap.hidden = el.side.hidden = el.edit.hidden = !has;
     $('#work').classList.toggle('no-side', !has);
     $('#cropbar').hidden = !cropping;
     $('#strip').hidden = images.length < 2;
     $('#save-all').hidden = images.length < 2;
     $('#save-all').textContent = `Apply to all ${images.length} and save ZIP`;
-    $('#doc-name').textContent = current ? `${current.name} · ${current.bitmap.width}×${current.bitmap.height}` : '';
+    $('#doc-name').textContent = current ? `${current.bitmap.width}×${current.bitmap.height}` : '';
     $('#undo').disabled = !current?.undo.length;
     $('#redo').disabled = !current?.redo.length;
     $('#crop').classList.toggle('on', !!cropping);
@@ -361,8 +363,7 @@
   const outName = () => (el.name.value.trim() || 'image').replace(/\.[a-z0-9]+$/i, '').replace(/[\\/:*?"<>|]+/g, '_');
   $('#save').onclick = () => current && task('Could not save', async () => {
     const blob = await encode(current);
-    download(blob, `${outName()}.${EXT[exportOpts.type]}`);
-    toast(`Saved · ${fmtBytes(blob.size)}`);
+    await Studio.output(blob, `${outName()}.${EXT[exportOpts.type]}`);
   });
   // Batch: apply this image's orientation, adjustments, size rule and format to every image.
   function opsFor(img, template) {
@@ -383,8 +384,7 @@
       files[name] = new Uint8Array(await blob.arrayBuffer());
     }
     const zip = new Blob([fflate.zipSync(files, { level: 0 })], { type: 'application/zip' });
-    download(zip, 'images.zip');
-    toast(`${images.length} images · ${fmtBytes(zip.size)}`);
+    await Studio.output(zip, 'images.zip');
   });
 
   // ---------- Toolbar ----------
@@ -413,6 +413,13 @@
 
   onDrop((files) => addFiles(files), { accept: ACCEPT, label: 'Drop images to open them' });
   host.onOpen((file) => addFiles([file]));
+  const closeAll = () => { while (images.length) closeImage(images[0]); };
+  Studio.useLibrary({
+    accept: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'bmp', 'svg', 'zip'],
+    async open(file) { closeAll(); await addFiles([file]); },
+    close: closeAll,
+    onRename: (name) => { el.name.value = name; PhyTitlebar.refresh(); },
+  });
   render();
 
   // ---------- Agent tools (see mcp.json) ----------

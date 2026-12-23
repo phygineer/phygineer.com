@@ -17,7 +17,7 @@ import { fetchCatalog } from './catalog.js';
 import { createState, initState } from './state.js';
 import { createWindowManager } from './wm.js';
 import { openAppWindow } from './app-frame.js';
-import { createFs } from './fs.js';
+import { createFs, watchFs } from './fs.js';
 import { MADE_APP_LIMITS } from './agent-tools.js';
 import {
   buildSandboxDocument,
@@ -214,7 +214,11 @@ async function boot() {
     userApps.has(slug)
       ? async () => buildSandboxDocument(userApps.require(slug).html, await loadKit())
       : null;
-  const fs = store ? createFs(store) : null;
+  const fs = store ? watchFs(createFs(store), notifyFilesChanged) : null;
+  /** Any change to files, from any window or agent, refreshes the lists inside open apps. */
+  function notifyFilesChanged() {
+    for (const win of wmRef?.getWindows() ?? []) wmRef.getWindow(win.id)?.notifyFilesChanged?.();
+  }
   let runAgentCall = null;
   let wmRef = null;
   const agent = createAgentBridge({
@@ -396,6 +400,12 @@ async function boot() {
       wm,
       startMaximized: state.get().settings.appearance?.maximizeApps !== false,
       onFilesChanged: () => wm.getWindow(FILES_WINDOW_ID)?.refresh?.(),
+      confirmDiscard: (title) => showConfirmDialog({
+        title: `Close ${title}?`,
+        message: 'You have changes that are not saved. They will be lost.',
+        confirmLabel: 'Close without saving',
+        danger: true,
+      }),
       app,
       loadUserApp: getAppLoader(app.slug),
       store,

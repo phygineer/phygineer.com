@@ -152,6 +152,7 @@
   function stats() {
     const has = !!buffer;
     $('#empty').hidden = has;
+    Studio.needsDoc(has);
     $('#editor').hidden = $('#side').hidden = $('#edit-tools').hidden = !has;
     $('#work').classList.toggle('no-side', !has);
     if (!has) return;
@@ -162,7 +163,6 @@
     $('#st-peak').textContent = p > 0 ? (20 * Math.log10(p)).toFixed(1) + ' dB' : 'silent';
     $('#t-total').textContent = 'of ' + fmtTime(buffer.duration, true);
     $('#t-end').textContent = fmtTime(buffer.duration);
-    $('#doc-name').textContent = fileName;
     $('#undo').disabled = !undoStack.length;
     $('#redo').disabled = !redoStack.length;
   }
@@ -173,6 +173,7 @@
     undoStack.push(buffer);
     if (undoStack.length > 25) undoStack.shift();
     redoStack.length = 0;
+    Studio.unsaved(true);
     const t = ws.getCurrentTime();
     buffer = next;
     await show(t);
@@ -231,6 +232,12 @@
   $('#add').onclick = openPicker;
   onDrop(([f]) => load(f), { accept: ACCEPT, label: 'Drop an audio or video file' });
   host.onOpen((file) => load(file));
+  Studio.useLibrary({
+    accept: ['wav', 'mp3', 'm4a', 'aac', 'ogg', 'opus', 'flac', 'webm', 'mp4', 'mov'],
+    open: load,
+    close() { ws.pause(); buffer = null; undoStack.length = redoStack.length = 0; stats(); },
+    onRename: (name) => { $('#name').value = name; PhyTitlebar.refresh(); },
+  });
 
   // ---------- Recording ----------
   let recorder = null, recStream = null, recTimer = 0;
@@ -327,8 +334,7 @@
   async function save(buf, suffix = '') {
     await task('Could not save', async (progress) => {
       const blob = await encode(buf, format, undefined, progress);
-      download(blob, `${outName()}${suffix}.${format.ext}`);
-      toast(`Saved · ${fmtBytes(blob.size)}`);
+      await Studio.output(blob, `${outName()}${suffix}.${format.ext}`, { document: !suffix });
     });
   }
   $('#save').onclick = () => buffer && save(buffer);

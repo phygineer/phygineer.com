@@ -34,7 +34,7 @@
       url = URL.createObjectURL(f);
       video.src = url;
       inT = 0; outT = duration;
-      $('#name').value = baseName(f.name) + '-edited';
+      $('#name').value = baseName(f.name).replace(/-edited$/, '') + '-edited';
       render();
       filmstrip();
       if (!info.canDecode) toast('This browser cannot decode this video codec, so it can only be trimmed without changes.', 'error');
@@ -49,16 +49,25 @@
   $('#add').onclick = openPicker;
   onDrop(([f]) => load(f), { accept: ACCEPT, label: 'Drop a video to open it' });
   host.onOpen((f) => load(f));
+  Studio.useLibrary({
+    accept: ['mp4', 'webm', 'mov', 'm4v', 'mkv', 'png', 'mp3', 'm4a'],
+    async open(f) {
+      if (!/^video\//.test(f.type) && !/\.(mp4|webm|mov|m4v|mkv)$/i.test(f.name)) throw new Error('Open pictures and audio in their own studio');
+      await load(f);
+    },
+    close() { video.removeAttribute('src'); video.load(); info = null; render(); },
+    onRename: (name) => { $('#name').value = name; PhyTitlebar.refresh(); },
+  });
 
   // ---------- UI ----------
   const CODEC_NAMES = { avc: 'H.264', hevc: 'H.265', vp8: 'VP8', vp9: 'VP9', av1: 'AV1', aac: 'AAC', opus: 'Opus', mp3: 'MP3', vorbis: 'Vorbis', flac: 'FLAC', ac3: 'AC-3', eac3: 'E-AC-3' };
   function render() {
     const has = !!info;
     $('#empty').hidden = has;
+    Studio.needsDoc(has);
     $('#player').hidden = $('#side').hidden = $('#snapshot').hidden = !has;
     $('#work').classList.toggle('no-side', !has);
     if (!has) return;
-    $('#doc-name').textContent = file.name;
     $('#i-len').textContent = fmtTime(info.duration);
     $('#i-res').textContent = `${info.width} × ${info.height}`;
     $('#i-fps').textContent = info.fps ? info.fps.toFixed(info.fps % 1 ? 2 : 0) + ' fps' : '–';
@@ -228,14 +237,13 @@
         const left = p > 0.02 ? ((performance.now() - t0) / p) * (1 - p) / 1000 : 0;
         $('#export').textContent = `Exporting ${Math.round(p * 100)}%` + (left ? ` · ${fmtTime(left)} left` : '');
       });
-      download(blob, `${outName()}.${FORMATS[set.format].ext}`);
-      toast(`Saved · ${fmtBytes(blob.size)}`);
+      await Studio.output(blob, `${outName()}.${FORMATS[set.format].ext}`);
     } catch (err) {
       if (!(err instanceof MB.ConversionCanceledError)) { console.error(err); toast(err.message || String(err), 'error'); }
     } finally {
       progress(null);
       $('#export').disabled = false;
-      $('#export').replaceChildren(icon('download'), 'Export');
+      $('#export').replaceChildren(icon('save'), 'Export');
       $('#cancel').hidden = true;
     }
   };
@@ -256,7 +264,7 @@
   }
   $('#snapshot').onclick = async () => {
     const t = video.currentTime;
-    download(await frameBlob(t), `${baseName(file.name)}-${fmtTime(t).replace(':', '.')}.png`);
+    await Studio.output(await frameBlob(t), `${baseName(file.name)}-${fmtTime(t).replace(':', '.')}.png`, { document: false });
   };
 
   addEventListener('keydown', (e) => {

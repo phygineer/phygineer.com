@@ -101,7 +101,7 @@ export function buildAppPage(html, { phyJs = '', appearanceJs = '', appCss = '' 
   // Keep the CSS on one line so reported line numbers match the author's source.
   const css = String(appCss).replace(/@font-face\s*\{[^}]*\}\s*/g, '').replace(/\s*\n\s*/g, ' ');
   const body = String(html)
-    .replace(/<script\b[^>]*\bsrc=["']?\/kit\/(?:phy|appearance)\.js["']?[^>]*>\s*<\/script>/gi, '')
+    .replace(/<script\b[^>]*\bsrc=["']?\/kit\/(?:phy|titlebar|appearance)\.js["']?[^>]*>\s*<\/script>/gi, '')
     .replace(/<link\b[^>]*\bhref=["']?\/kit\/app\.css["']?[^>]*>/gi, () => inlineStyle(css));
   const prelude = (offset) =>
     `<!doctype html><meta charset="utf-8">${inlineScript(LOCKDOWN_SCRIPT)}${inlineScript(logScript(offset))}${inlineScript(appearanceJs)}${inlineScript(phyJs)}`;
@@ -142,8 +142,8 @@ export function createKitLoader(fetchImpl = (...args) => globalThis.fetch(...arg
     return res.text();
   };
   return () => {
-    pending ??= Promise.all(['/kit/phy.js', '/kit/appearance.js', '/kit/app.css'].map(text)).then(
-      ([phyJs, appearanceJs, appCss]) => ({ phyJs, appearanceJs, appCss }),
+    pending ??= Promise.all(['/kit/phy.js', '/kit/titlebar.js', '/kit/appearance.js', '/kit/app.css'].map(text)).then(
+      ([phyJs, titlebarJs, appearanceJs, appCss]) => ({ phyJs: `${phyJs}\n${titlebarJs}`, appearanceJs, appCss }),
       (err) => {
         pending = null;
         throw err;

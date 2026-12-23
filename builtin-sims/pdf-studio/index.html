@@ -11,8 +11,10 @@
 </head>
 <body>
 <div class="app">
-  <header class="bar">
+  <header class="bar" data-titlebar>
+    <button class="btn ghost icon" id="lib-toggle" hidden aria-pressed="false" title="Library"><i data-i="panel"></i></button>
     <div class="name"><i data-i="pdf"></i>PDF Studio</div>
+    <input class="file-name" id="name" data-titlebar-name data-needs-doc hidden aria-label="File name" autocomplete="off" spellcheck="false" value="document">
     <div class="doc" id="doc-name"></div>
     <div class="grow"></div>
     <div class="group" id="edit-tools" hidden>
@@ -29,6 +31,15 @@
       <span class="sep"></span>
     </div>
     <button class="btn" id="add"><i data-i="plus"></i><span>Add files</span></button>
+    <button class="btn ghost icon danger" id="doc-delete" hidden title="Move this file to Trash"><i data-i="trash"></i></button>
+    <div class="group" data-needs-doc hidden>
+      <button class="btn primary" id="save" data-titlebar-save data-save="files" title="Save PDF (Ctrl+S)"><i data-i="save"></i>Save</button>
+      <div class="menu"><button class="btn icon" title="More ways to save"><i data-i="down"></i></button>
+        <div class="pop" hidden>
+          <button id="save-sel" data-save="files" disabled><i data-i="save"></i>Save selected pages</button>
+          <button data-save="download" data-press="save"><i data-i="download"></i>Download PDF</button>
+        </div></div>
+    </div>
   </header>
 
   <div class="work" id="work">
@@ -89,14 +100,6 @@
         <button class="btn block" id="to-images"><i data-i="image"></i>Export images</button>
       </div>
 
-      <div class="actions">
-        <div class="field">
-          <label for="name">File name</label>
-          <input class="input" id="name" value="document" autocomplete="off">
-        </div>
-        <button class="btn primary block" id="save"><i data-i="download"></i>Save PDF</button>
-        <button class="btn block" id="save-sel" disabled>Save selected pages</button>
-      </div>
     </aside>
   </div>
 </div>
@@ -112,7 +115,9 @@
   <div class="viewer-body"><canvas id="viewer-canvas"></canvas></div>
 </dialog>
 
+<script src="/kit/titlebar.js"></script>
 <script src="/kit/studio-ui.js"></script>
+<script src="/kit/studio-library.js"></script>
 <script src="vendor/pdfjs.js"></script>
 <script src="vendor/pdf-lib.js"></script>
 <script src="vendor/fflate.js"></script>

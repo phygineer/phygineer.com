@@ -11,12 +11,23 @@
 </head>
 <body>
 <div class="app">
-  <header class="bar">
+  <header class="bar" data-titlebar>
+    <button class="btn ghost icon" id="lib-toggle" hidden aria-pressed="false" title="Library"><i data-i="panel"></i></button>
     <div class="name"><i data-i="video"></i>Video Studio</div>
+    <input class="file-name" id="name" data-titlebar-name data-needs-doc hidden aria-label="File name" autocomplete="off" spellcheck="false" value="video">
     <div class="doc" id="doc-name"></div>
     <div class="grow"></div>
     <button class="btn ghost" id="snapshot" hidden title="Save this frame as a picture"><i data-i="camera"></i><span>Save frame</span></button>
     <button class="btn" id="add"><i data-i="upload"></i><span>Open</span></button>
+    <button class="btn ghost icon danger" id="doc-delete" hidden title="Move this file to Trash"><i data-i="trash"></i></button>
+    <div class="group" data-needs-doc hidden>
+      <button class="btn" id="cancel" hidden>Cancel</button>
+      <button class="btn primary" id="export" data-titlebar-save data-save="files" title="Export video (Ctrl+S)"><i data-i="save"></i>Export</button>
+      <div class="menu"><button class="btn icon" title="More ways to save"><i data-i="down"></i></button>
+        <div class="pop" hidden>
+          <button data-save="download" data-press="export"><i data-i="download"></i>Export and download</button>
+        </div></div>
+    </div>
   </header>
 
   <div class="work" id="work">
@@ -88,15 +99,12 @@
         <label class="check" data-video><input type="checkbox" id="mute"> Remove sound</label>
         <p class="hint" id="estimate"></p>
       </div>
-      <div class="actions">
-        <div class="field"><label for="name">File name</label><input class="input" id="name" value="video" autocomplete="off"></div>
-        <button class="btn primary block" id="export"><i data-i="download"></i>Export</button>
-        <button class="btn block" id="cancel" hidden>Cancel</button>
-      </div>
     </aside>
   </div>
 </div>
+<script src="/kit/titlebar.js"></script>
 <script src="/kit/studio-ui.js"></script>
+<script src="/kit/studio-library.js"></script>
 <script src="vendor/mediabunny.js"></script>
 <script src="app.js"></script>
 </body>

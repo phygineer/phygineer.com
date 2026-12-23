@@ -11,8 +11,10 @@
 </head>
 <body>
 <div class="app">
-  <header class="bar">
+  <header class="bar" data-titlebar>
+    <button class="btn ghost icon" id="lib-toggle" hidden aria-pressed="false" title="Library"><i data-i="panel"></i></button>
     <div class="name"><i data-i="qr"></i>QR Studio</div>
+    <input class="file-name" id="name" data-titlebar-name data-for="qr barcode" aria-label="File name" autocomplete="off" spellcheck="false" value="qr-code">
     <div class="grow"></div>
     <div class="seg" id="mode">
       <button data-v="qr" aria-pressed="true">QR code</button>
@@ -20,6 +22,17 @@
       <button data-v="scan">Scan</button>
     </div>
     <div class="grow"></div>
+    <button class="btn ghost icon danger" id="doc-delete" hidden title="Move this file to Trash"><i data-i="trash"></i></button>
+    <div class="group" data-for="qr barcode">
+      <button class="btn primary" id="save-png" data-titlebar-save data-save="files" title="Save as PNG (Ctrl+S)"><i data-i="save"></i>Save</button>
+      <div class="menu"><button class="btn icon" title="More ways to save"><i data-i="down"></i></button>
+        <div class="pop" hidden>
+          <button id="save-svg" data-save="files"><i data-i="save"></i>Save as SVG</button>
+          <button data-save="download" data-press="save-png"><i data-i="download"></i>Download PNG</button>
+          <button data-save="download" data-press="save-svg"><i data-i="download"></i>Download SVG</button>
+          <button id="copy-img"><i data-i="copy"></i>Copy image</button>
+        </div></div>
+    </div>
   </header>
 
   <div class="work">
@@ -114,18 +127,12 @@
         <div class="results" id="results"></div>
       </div>
 
-      <div class="actions" data-for="qr barcode">
-        <div class="field"><label for="name">File name</label><input class="input" id="name" value="qr-code" autocomplete="off"></div>
-        <div class="row2">
-          <button class="btn primary" id="save-png"><i data-i="download"></i>PNG</button>
-          <button class="btn" id="save-svg"><i data-i="download"></i>SVG</button>
-        </div>
-        <button class="btn block" id="copy-img"><i data-i="copy"></i>Copy image</button>
-      </div>
     </aside>
   </div>
 </div>
+<script src="/kit/titlebar.js"></script>
 <script src="/kit/studio-ui.js"></script>
+<script src="/kit/studio-library.js"></script>
 <script src="vendor/codes.js"></script>
 <script src="app.js"></script>
 </body>

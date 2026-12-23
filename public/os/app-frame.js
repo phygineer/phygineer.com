@@ -7,6 +7,7 @@ import { sendAppAppearance } from './personalization.js';
 import { APPS_CACHE, openCache, packageUrl } from './cache.js';
 import { APP_VALUE_MAX, isValidAppKey, isValidSlug } from './keys.js';
 import { createAppFileGrants, createFs, resolveAppAccess } from './fs.js';
+import { createTitlebarView } from './titlebar.js';
 import { APP_LOG_MAX, USER_APP_ALLOW, USER_APP_SANDBOX, normalizeLogEntry } from './user-apps.js';
 
 // Never include allow-same-origin: apps run in an opaque origin.
@@ -25,7 +26,11 @@ const HANDLED_MESSAGES = new Set([
   'fs.write',
   'fs.list',
   'fs.delete',
+  'fs.move',
+  'fs.mkdir',
+  'fs.restore',
   'app-log',
+  'titlebar',
 ]);
 
 /**
@@ -185,6 +190,7 @@ export function createAppMessageHandler({
   isPaused = () => false,
   onHello = null,
   onLog = null,
+  onTitlebar = null,
   onFilesChanged = null,
 } = {}) {
   const activeFs = fs || (store && typeof store.keys === 'function' ? createFs(store) : null);
@@ -221,6 +227,11 @@ export function createAppMessageHandler({
 
     if (type === 'app-log') {
       if (typeof onLog === 'function') onLog(normalizeLogEntry(data));
+      return true;
+    }
+
+    if (type === 'titlebar') {
+      if (typeof onTitlebar === 'function' && onTitlebar(data) !== false) postToFrame(frameWindow, { phy: 'titlebar-on' });
       return true;
     }
 
@@ -267,7 +278,7 @@ export function createAppMessageHandler({
       return true;
     }
 
-    if (type === 'fs.read' || type === 'fs.write' || type === 'fs.list' || type === 'fs.delete') {
+    if (type.startsWith('fs.')) {
       if (!activeFs) {
         replyFsError(frameWindow, data.id, 'ENOTSUP', 'File system is unavailable');
         return true;
@@ -281,7 +292,7 @@ export function createAppMessageHandler({
         let result;
         if (type === 'fs.read') {
           const access = resolveAppAccess(slug, data.path, fileGrants, { operation: 'read' });
-          result = await activeFs.readFile(access.path);
+          result = await activeFs.readFile(access.path, { as: data.as === 'blob' ? 'blob' : undefined });
         } else if (type === 'fs.write') {
           const access = resolveAppAccess(slug, data.path, fileGrants, { operation: 'write' });
           const options = { createParents: true };
@@ -300,6 +311,20 @@ export function createAppMessageHandler({
               throw err;
             }
           }
+        } else if (type === 'fs.move') {
+          // Both ends must be in the app's own folder; a granted file cannot be moved away.
+          const from = resolveAppAccess(slug, data.path, null, { operation: 'delete' });
+          const to = resolveAppAccess(slug, data.to, null, { operation: 'write' });
+          result = await activeFs.move(from.path, to.path, { createParents: true });
+        } else if (type === 'fs.mkdir') {
+          const access = resolveAppAccess(slug, data.path, null, { operation: 'write' });
+          result = await activeFs.mkdir(access.path);
+        } else if (type === 'fs.restore') {
+          // Undo a delete, but only of something that came from this app's folder.
+          const record = (await activeFs.listTrash()).find((item) => item.id === data.trashId);
+          if (!record) throw Object.assign(new Error('That item is no longer in Trash'), { code: 'ENOENT' });
+          resolveAppAccess(slug, record.originalPath, null, { operation: 'delete' });
+          result = await activeFs.restoreTrash(record.id, { onConflict: 'rename' });
         } else {
           const access = resolveAppAccess(slug, data.path, fileGrants, { operation: 'delete' });
           result = await activeFs.remove(access.path);
@@ -308,7 +333,7 @@ export function createAppMessageHandler({
         if (getFrameWindow() === frameWindow) {
           postToFrame(frameWindow, { phy: 'fs.result', id: data.id, ok: true, data: result });
         }
-        if (type === 'fs.write' || type === 'fs.delete') onFilesChanged?.();
+        if (type !== 'fs.read' && type !== 'fs.list') onFilesChanged?.();
       } catch (err) {
         replyFsError(
           frameWindow,
@@ -393,6 +418,7 @@ export function openAppWindow({
   onMaximize,
   onShare,
   onFilesChanged,
+  confirmDiscard = null,
 } = {}) {
   if (!wm || typeof wm.open !== 'function') {
     throw new TypeError('openAppWindow() requires a window manager');
@@ -416,6 +442,7 @@ export function openAppWindow({
   let kitReady = false;
 
   let handle = null;
+  let titlebarView = null;
   let inFullscreenMsg = false;
 
   const getFrameWindow = () => (handle ? frame.contentWindow : null);
@@ -442,6 +469,16 @@ export function openAppWindow({
     isPaused,
     onLog(entry) {
       if (loadUserApp && logs.length < APP_LOG_MAX) logs.push(entry);
+    },
+    onTitlebar(data) {
+      if (!handle?.toolSlot) return false;
+      titlebarView ??= createTitlebarView({
+        slot: handle.toolSlot,
+        titlebar: handle.titlebar,
+        send: (message) => postToFrame(getFrameWindow(), message),
+      });
+      titlebarView.update(data);
+      return true;
     },
     setMaximized(on) {
       if (!handle) return;
@@ -507,8 +544,10 @@ export function openAppWindow({
       }
       if (typeof onMaximize === 'function') onMaximize(maximized, winHandle);
     },
+    beforeClose: () => (titlebarView?.isUnsaved() && confirmDiscard ? confirmDiscard(title) : true),
     onClose(winHandle) {
       handle = null;
+      titlebarView?.destroy();
       fileGrants.clear();
       pendingOpenFiles.length = 0;
       simCaller.dispose();
@@ -528,6 +567,7 @@ export function openAppWindow({
     /** Run the app's current source again. New code starts without the files the old code was given. */
     handle.reloadApp = () => {
       logs.length = 0;
+      titlebarView?.clear();
       kitReady = false;
       fileGrants.clear();
       pendingOpenFiles.length = 0;
@@ -541,6 +581,8 @@ export function openAppWindow({
       return kitReady;
     };
   }
+  /** Tell the app that files changed elsewhere, so it can refresh its list. */
+  handle.notifyFilesChanged = () => postToFrame(getFrameWindow(), { phy: 'fs.changed' });
   handle.grantFile = (filePath, perms) => fileGrants.grant(filePath, perms);
   handle.openFile = (fileRecord, { writable = false } = {}) => {
     if (!fileRecord || typeof fileRecord.path !== 'string') return;

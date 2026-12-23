@@ -578,6 +578,21 @@ export function createWindowManager({
     return true;
   }
 
+  /** Close on behalf of the person, letting the window ask about unsaved work first. */
+  async function requestClose(id) {
+    const win = windows.get(id);
+    if (!win || win.closing || win.asking) return false;
+    if (typeof win.beforeClose === 'function') {
+      win.asking = true;
+      try {
+        if ((await win.beforeClose(win.handle)) === false) return false;
+      } finally {
+        win.asking = false;
+      }
+    }
+    return close(id);
+  }
+
   function close(id) {
     const win = windows.get(id);
     if (!win || win.closing) return false;
@@ -623,7 +638,7 @@ export function createWindowManager({
     win.titlebar.addEventListener('pointerdown', (event) => {
       if (isPhoneLayout()) return;
       if (event.button !== 0) return;
-      if (event.target.closest('button')) return;
+      if (event.target.closest('button, input, select, .os-tb-group')) return;
 
       focus(win.id);
 
@@ -708,7 +723,7 @@ export function createWindowManager({
     });
 
     win.titlebar.addEventListener('dblclick', (event) => {
-      if (event.target.closest('button')) return;
+      if (event.target.closest('button, input, select, .os-tb-group')) return;
       toggleMaximize(win.id);
     });
   }
@@ -810,6 +825,10 @@ export function createWindowManager({
     titleEl.className = 'os-win-title';
     titleEl.textContent = title;
 
+    // Filled by apps through titlebar.js.
+    const toolSlot = document.createElement('div');
+    toolSlot.className = 'os-win-tools';
+
     const agentSlot = document.createElement('span');
     agentSlot.className = 'os-win-agent-slot';
     agentSlot.dataset.agentSlot = '';
@@ -852,7 +871,7 @@ export function createWindowManager({
     } else {
       controls.append(minBtn, maxBtn, closeBtn);
     }
-    titlebar.append(iconEl, titleEl, agentSlot, controls);
+    titlebar.append(iconEl, titleEl, toolSlot, agentSlot, controls);
 
     const contentWrap = document.createElement('div');
     contentWrap.className = 'os-window-content-wrap';
@@ -896,6 +915,7 @@ export function createWindowManager({
       animHandler: null,
       copyTimer: null,
       onClose: spec.onClose || null,
+      beforeClose: spec.beforeClose || null,
       onFocus: spec.onFocus || null,
       onMinimize: spec.onMinimize || null,
       onMaximize: spec.onMaximize || null,
@@ -911,6 +931,7 @@ export function createWindowManager({
       titlebar,
       body,
       agentSlot,
+      toolSlot,
       focus: () => focus(id),
       minimize: () => minimize(id),
       restore: () => restore(id),
@@ -918,6 +939,7 @@ export function createWindowManager({
       unmaximize: () => clearSnap(id),
       snap: (zone) => setSnap(id, zone),
       close: () => close(id),
+      requestClose: () => requestClose(id),
       setFrame: (frame) => {
         win.frame = frame;
         sendFrameMessage(win, win.paused ? 'pause' : 'resume');
@@ -951,7 +973,7 @@ export function createWindowManager({
 
     minBtn.addEventListener('click', () => minimize(id));
     maxBtn.addEventListener('click', () => toggleMaximize(id));
-    closeBtn.addEventListener('click', () => close(id));
+    closeBtn.addEventListener('click', () => void requestClose(id));
 
     for (const dir of RESIZE_DIRS) {
       const resizeHandle = document.createElement('div');
@@ -1117,6 +1139,7 @@ export function createWindowManager({
     snap: setSnap,
     unsnap: clearSnap,
     close,
+    requestClose,
     setFrame,
     getWindow,
     getWindows,

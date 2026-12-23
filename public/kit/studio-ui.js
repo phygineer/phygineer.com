@@ -312,7 +312,7 @@
     if (!window.Studio.library) throw new Error('The library is only available on the Phygineer desktop');
     return window.Studio.library;
   };
-  const libraryTools = {
+  const sharedTools = {
     async library_list({ query = '' } = {}) {
       const q = String(query).toLowerCase();
       return { files: (await lib().list()).filter((f) => f.name.toLowerCase().includes(q)).map((f) => ({ ...f, updatedAt: new Date(f.updatedAt).toISOString() })) };
@@ -332,7 +332,7 @@
       if (!d || d.sim_call == null || !e.source) return;
       const reply = (msg) => e.source.postMessage({ sim_result: d.sim_call, ...msg }, '*');
       if (d.method === '__phygineer_ping') return reply({ result: true });
-      const fn = api[d.method] || libraryTools[d.method];
+      const fn = api[d.method] || sharedTools[d.method];
       if (typeof fn !== 'function') return reply({ error: `Unknown tool "${d.method}"` });
       Promise.resolve()
         .then(() => fn(...(Array.isArray(d.args) ? d.args : [])))
@@ -380,7 +380,7 @@
   window.Studio = {
     $, $$, h, icon, hydrateIcons, fmtBytes, fmtTime, baseName, extOf,
     toast, progress, task, unsaved, needsDoc, pick, onDrop, accepts, host, download, saveToFiles, output,
-    asset, workerFromAsset, tools, fileArg, saveResult, blobToDataUrl, seg, b64ToBytes,
+    asset, workerFromAsset, tools, sharedTools, fileArg, saveResult, blobToDataUrl, seg, b64ToBytes,
   };
   document.readyState === 'loading' ? addEventListener('DOMContentLoaded', () => hydrateIcons()) : hydrateIcons();
 })();

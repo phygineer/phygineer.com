@@ -193,6 +193,7 @@
   $('#zoom').addEventListener('input', (e) => view.setZoom(e.target.value / 100));
 
   // ---------- Loading ----------
+  let source = null, tags = {}; // The opened file, and its title, artist and cover for exports.
   async function load(file) {
     await task('Could not open', async () => {
       player.pause();
@@ -200,6 +201,8 @@
       undoStack.length = redoStack.length = 0;
       buffer = next;
       fileName = file.name;
+      source = file;
+      tags = await Studio.fileInfo.tags(file);
       $('#name').value = baseName(file.name);
       $('#zoom').value = 0;
       show();
@@ -213,9 +216,11 @@
   Studio.useLibrary({
     accept: ['wav', 'mp3', 'm4a', 'aac', 'ogg', 'opus', 'flac', 'webm', 'mp4', 'mov'],
     open: load,
-    close() { buffer = null; player.set(null); view.set(null); undoStack.length = redoStack.length = 0; stats(); },
+    close() { buffer = source = null; tags = {}; player.set(null); view.set(null); undoStack.length = redoStack.length = 0; stats(); },
     onRename: (name) => { $('#name').value = name; PhyTitlebar.refresh(); },
   });
+
+  Studio.useFileInfo({ file: () => source, async onSaved(file) { source = file; tags = await Studio.fileInfo.tags(file); } });
 
   // ---------- Recording ----------
   let recorder = null, recStream = null, recTimer = 0;
@@ -295,16 +300,17 @@
     if (f.rate) buf = await resample(buf, f.rate);
     else if (f.codec === 'aac' && ![44100, 48000].includes(buf.sampleRate)) buf = await resample(buf, 48000);
     const output = new MB.Output({ format: f.format(), target: new MB.BufferTarget() });
-    const source = new MB.AudioBufferSource({ codec: f.codec, ...(f.lossy ? { bitrate } : {}) });
-    output.addAudioTrack(source);
+    const track = new MB.AudioBufferSource({ codec: f.codec, ...(f.lossy ? { bitrate } : {}) });
+    output.addAudioTrack(track);
+    if (Object.keys(tags).length) output.setMetadataTags(tags);
     await output.start();
     // Feed in chunks so long clips report progress.
     const step = buf.sampleRate * 10;
     for (let at = 0; at < buf.length; at += step) {
       progress?.(at / buf.length);
-      await source.add(slice(buf, at / buf.sampleRate, Math.min(buf.length, at + step) / buf.sampleRate));
+      await track.add(slice(buf, at / buf.sampleRate, Math.min(buf.length, at + step) / buf.sampleRate));
     }
-    source.close();
+    track.close();
     await output.finalize();
     return new Blob([output.target.buffer], { type: f.mime });
   }

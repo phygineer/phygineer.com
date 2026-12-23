@@ -220,3 +220,30 @@ html[data-host-bar] .app { grid-template-rows: minmax(0, 1fr); }
 .lib-move h3 { margin: 0 0 8px; font-size: 15px; }
 .lib-move .btn { justify-content: flex-start; margin-top: 2px; }
 .lib-move > .btn:last-child { justify-content: center; margin-top: 10px; }
+
+/* File details panel */
+.info-dialog { width: min(620px, 94vw); height: min(780px, 90vh); padding: 0; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); overflow: hidden; }
+.info-dialog[open] { display: flex; flex-direction: column; }
+.info-dialog::backdrop { background: #0009; }
+.info-dialog header, .info-dialog footer { display: flex; align-items: center; gap: 8px; padding: 10px 14px; flex: none; }
+.info-dialog header { border-bottom: 1px solid var(--border); }
+.info-dialog header b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.info-dialog footer { border-top: 1px solid var(--border); flex-wrap: wrap; }
+.info-dialog .grow { flex: 1; }
+.info-body { flex: 1; min-height: 0; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.info-body > * { flex: none; }
+.info-edit { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.info-edit textarea.input { min-height: 54px; }
+.info-cover { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; }
+.info-cover img, .info-cover svg.i { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; }
+.info-warn { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; }
+.info-body summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+.info-body summary small { margin-left: 8px; color: var(--muted); font-weight: 400; }
+.info-body dl { margin: 6px 0 0; font-size: 13px; }
+.info-body dl > div { display: grid; grid-template-columns: minmax(110px, 36%) minmax(0, 1fr); gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--border); }
+.info-body dl > div[hidden] { display: none; }
+.info-body dt { color: var(--muted); overflow-wrap: anywhere; }
+.info-body dd { margin: 0; overflow-wrap: anywhere; user-select: text; white-space: pre-wrap; }
+.info-body .personal dt::after { content: "personal"; margin-left: 6px; padding: 0 6px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: 11px; }
+.info-body pre { max-height: 300px; overflow: auto; font-size: 11.5px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+@media (max-width: 560px) { .info-edit { grid-template-columns: 1fr; } }

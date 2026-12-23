@@ -168,6 +168,95 @@
       }
     },
     {
+      "name": "file_info",
+      "title": "File details",
+      "description": "Everything stored in a file: format, size, camera, location, tags, tracks, pages. Reads the file as it was opened, not unsaved edits.",
+      "method": "file_info",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "A file in this app's folder. Omit for the open file."
+          }
+        }
+      },
+      "readOnly": true
+    },
+    {
+      "name": "set_file_info",
+      "title": "Change file details",
+      "description": "Set or clear stored details without compressing the file again. Empty text clears a field. Saves the file under its own name.",
+      "method": "set_file_info",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "A file in this app's folder. Omit for the open file."
+          },
+          "title": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "album": {
+            "type": "string"
+          },
+          "album_artist": {
+            "type": "string"
+          },
+          "track_number": {
+            "type": "string"
+          },
+          "genre": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "description": "Like 2026-12-23T10:30."
+          },
+          "description": {
+            "type": "string"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "lyrics": {
+            "type": "string"
+          },
+          "remove_location": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "remove_personal_info",
+      "title": "Remove personal info",
+      "description": "Save a clean copy without author, camera, location, dates or other details. Quality does not change.",
+      "method": "remove_personal_info",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "A file in this app's folder. Omit for the open file."
+          }
+        }
+      }
+    },
+    {
       "name": "library_list",
       "title": "List library files",
       "description": "Files in this app's folder on the desktop, newest first.",

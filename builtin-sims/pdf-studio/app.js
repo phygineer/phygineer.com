@@ -1153,6 +1153,11 @@
       return canvas.toDataURL('image/webp', 0.8);
     },
   });
+  Studio.useFileInfo({
+    file: () => { const s = inUse()[0]; return s && new File([s.bytes], s.name, { type: s.kind === 'pdf' ? 'application/pdf' : s.mime }); },
+    fields: () => doc.info,
+    apply: (c) => change(() => { for (const k of ['title', 'author', 'subject', 'keywords']) if (c[k] !== undefined) doc.info[k] = c[k]; }),
+  });
   render();
 
   // ---------- Agent tools (see mcp.json) ----------

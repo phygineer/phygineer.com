@@ -276,6 +276,7 @@
     else if (e.key === 'ArrowRight') video.currentTime = Math.min(info.duration, video.currentTime + (e.shiftKey ? 1 : 1 / (info.fps || 30)));
   });
   addEventListener('resize', () => info && filmstrip());
+  Studio.useFileInfo({ file: () => file, onSaved(saved) { file = saved; render(); } });
   render();
 
   // ---------- Agent tools (see mcp.json) ----------

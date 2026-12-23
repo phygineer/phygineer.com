@@ -420,6 +420,7 @@
     close: closeAll,
     onRename: (name) => { el.name.value = name; PhyTitlebar.refresh(); },
   });
+  Studio.useFileInfo({ file: () => current?.file, onSaved(file) { current.file = file; current.name = file.name; render(); } });
   render();
 
   // ---------- Agent tools (see mcp.json) ----------

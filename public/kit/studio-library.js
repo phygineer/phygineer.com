@@ -195,6 +195,7 @@
         act('Download as ZIP', 'download', () => downloadAll([...picked])),
         act('Duplicate', 'copy', () => duplicate([...picked])),
         act('Move to folder', 'folder', () => moveTo([...picked])),
+        window.Studio.fileInfo ? act('Save copies without personal info', 'wand', () => cleanCopies([...picked])) : '',
         act('Delete', 'trash', () => remove([...picked]), 'danger'),
         act('Clear selection', 'x', () => { picked.clear(); draw(); }));
     }
@@ -337,6 +338,25 @@
       };
       for (const path of paths) await add(path, '');
       return out;
+    }
+    async function cleanCopies(paths) {
+      await task('Could not remove the details', async (progress) => {
+        const { clean, cleanName } = window.Studio.fileInfo, skipped = [];
+        let done = 0;
+        for (const path of paths) {
+          progress(done / paths.length);
+          if (entries.find((e) => e.path === path)?.type === 'folder') { skipped.push(nameOf(path)); continue; }
+          try {
+            const blob = await clean(await host.readFile(path)), name = freeName(cleanName(nameOf(path)), names());
+            await host.write(inDir(name), blob, { mime: blob.type || undefined });
+            done++;
+            await refresh();
+          } catch { skipped.push(nameOf(path)); }
+        }
+        picked.clear();
+        draw();
+        toast(`${done} clean cop${done === 1 ? 'y' : 'ies'} saved${skipped.length ? `. Left out: ${skipped.join(', ')}` : ''}`, skipped.length ? 'error' : undefined);
+      });
     }
     async function downloadAll(paths) {
       await task('Could not download', async () => {

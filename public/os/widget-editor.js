@@ -29,36 +29,44 @@ export function webFrame(url) {
   return frame;
 }
 
+/** People type "example.org"; the widget needs a full address. */
+const typedUrl = text => {
+  const value = text.trim();
+  return widgetUrl(/^[a-z][a-z0-9+.-]*:/i.test(value) && !/^[^/]*:\d/.test(value) ? value : 'https://' + value);
+};
+
+const REFRESH = [[0, 'Only when I reload it'], [60, 'Every minute'], [300, 'Every 5 minutes'], [900, 'Every 15 minutes'],
+  [3600, 'Every hour'], [86400, 'Once a day']];
+
 // Scroll the outer viewport, not the remote document. Its internal scroll
 // position and DOM are inaccessible across origins.
 function clipPicker(parent, url, initial) {
   const preview = node('div', 'clip-preview');
-  preview.hidden = true;
+  const empty = node('p', 'clip-empty', 'Load a page, then drag over the part you want on your desktop.');
+  preview.append(empty);
   let crop = initial?.crop ?? null;
   let loaded = initial?.url;
-  const hint = node('p', '', 'Only sites that allow embedding will load. Scroll the preview, then drag over the area to keep. The crop stays at fixed coordinates.');
+  const hint = node('p', '', 'Some sites do not allow this and stay blank. The widget always shows the same spot on the page, even if the page changes.');
   const status = node('output');
   const describe = () => {
-    status.textContent = crop ? 'Selection: ' + crop.width + ' × ' + crop.height + ' px' : 'Full page';
+    status.textContent = crop ? 'Showing the part you selected (' + crop.width + ' × ' + crop.height + ')' : 'Showing the whole page';
+    clear.hidden = !crop;
   };
-  describe();
-  const clear = button('Full page', () => {
-    crop = null;
-    preview.hidden = true;
-    preview.replaceChildren();
-    describe();
-  });
+  let paintCrop = null;
+  const clear = button('Show whole page', () => { crop = null; paintCrop?.(null); describe(); });
   function load() {
     let source;
-    try { source = widgetUrl(url.value); } catch {
-      status.textContent = 'Enter a valid HTTPS address.';
+    try { source = typedUrl(url.value); } catch {
+      status.textContent = 'That is not a web address this can open. It must start with https.';
       return;
     }
+    url.value = source;
     if (source !== loaded) crop = null;
     loaded = source;
     describe();
     preview.classList.remove('panning');
-    pan.textContent = 'Pan';
+    pan.textContent = 'Scroll';
+    pan.hidden = !matchMedia('(any-pointer: coarse)').matches;
     const stage = node('div', 'clip-stage');
     stage.style.width = WEB_VIEW.width + 'px';
     stage.style.height = WEB_VIEW.height + 'px';
@@ -72,15 +80,21 @@ function clipPicker(parent, url, initial) {
       });
     };
     stage.append(frame, mark);
-    preview.replaceChildren(stage);
-    preview.hidden = false;
+    // Fit the page's full width in the dialog. The crop stays in page pixels.
+    const holder = node('div', 'clip-holder');
+    holder.append(stage);
+    preview.replaceChildren(holder);
+    const scale = Math.min(1, preview.clientWidth / WEB_VIEW.width);
+    stage.style.transform = 'scale(' + scale + ')';
+    holder.style.height = WEB_VIEW.height * scale + 'px';
+    paintCrop = paint;
     paint(crop);
-    preview.scrollTo(Math.max(0, (crop?.x || 0) - 24), Math.max(0, (crop?.y || 0) - 24));
+    preview.scrollTo(0, Math.max(0, (crop?.y || 0) * scale - 24));
     let start;
     const point = event => {
       const box = stage.getBoundingClientRect();
-      return [Math.round(Math.max(0, Math.min(box.width, event.clientX - box.left))),
-        Math.round(Math.max(0, Math.min(box.height, event.clientY - box.top)))];
+      return [Math.round(Math.max(0, Math.min(WEB_VIEW.width, (event.clientX - box.left) / scale))),
+        Math.round(Math.max(0, Math.min(WEB_VIEW.height, (event.clientY - box.top) / scale)))];
     };
     stage.onpointerdown = event => {
       if (event.button || !event.isPrimary) return;
@@ -101,19 +115,26 @@ function clipPicker(parent, url, initial) {
       if (next.width >= 48 && next.height >= 36) {
         crop = next;
         describe();
-      } else status.textContent = 'Select at least 48 × 36 pixels.';
+      } else status.textContent = 'That part is too small. Drag over a larger area.';
       paint(crop);
     };
     stage.onpointercancel = () => { start = null; paint(crop); };
   }
   const tools = node('div', 'widget-actions');
-  const pan = button('Pan', () => {
+  const pan = button('Scroll', () => {
     const panning = preview.classList.toggle('panning');
-    pan.textContent = panning ? 'Select region' : 'Pan';
+    pan.textContent = panning ? 'Select' : 'Scroll';
   }, 'Switch between scrolling and selecting on touchscreens');
-  tools.append(button('Load preview', load), pan, clear, status);
-  parent.append(hint, tools, preview);
-  return () => widgetUrl(url.value) === loaded ? crop : null;
+  pan.hidden = true;
+  describe();
+  tools.append(status, pan, clear);
+  const go = button('Load', load, 'Load the page');
+  const bar = node('div', 'clip-bar');
+  url.after(bar);
+  bar.append(url, go);
+  url.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); load(); } };
+  parent.append(preview, tools, hint);
+  return { crop: () => typedUrl(url.value) === loaded ? crop : null, load };
 }
 
 export function editWidget({ current, catalog, save, remove, refresh, personalize, existing, edit }) {
@@ -146,19 +167,27 @@ export function editWidget({ current, catalog, save, remove, refresh, personaliz
   if (current?.slug) app.value = current.slug;
   const city = field(form, 'City · sent to Open-Meteo when you load weather', 'text', current?.city || '');
   city.maxLength = 100;
-  const web = node('div', 'widget-web');
-  const url = field(web, 'Public HTTPS page', 'url', current?.url || '');
-  url.placeholder = 'https://example.org/';
-  const getCrop = clipPicker(web, url, current);
-  const interval = field(web, 'Refresh every (seconds, 0 for manual)', 'number', current?.refresh || 0);
-  interval.min = '0';
-  interval.max = '86400';
+  const web = node('div', 'widget-clip');
+  const url = field(web, 'Web address', 'text', current?.url || '');
+  url.inputMode = 'url';
+  url.autocapitalize = 'none';
+  url.spellcheck = false;
+  url.placeholder = 'example.org';
+  const clip = clipPicker(web, url, current);
   const options = node('div', 'personal-grid');
-  const interactive = field(options, 'Allow interaction', 'checkbox', current?.interactive);
-  const locked = field(options, 'Lock position and size', 'checkbox', current?.locked);
+  const interval = field(options, 'Refresh', 'select');
+  const every = current?.refresh || 0;
+  for (const [seconds, text] of REFRESH) interval.add(new Option(text, seconds));
+  if (!REFRESH.some(([seconds]) => seconds === every)) interval.add(new Option('Every ' + every + ' seconds', every));
+  interval.value = every;
+  const interactive = field(options, 'Let me click inside it', 'checkbox', current?.interactive);
   const radius = field(options, 'Corner radius', 'range', current?.radius ?? 16);
   radius.max = '40';
+  const locked = field(options, 'Lock position and size', 'checkbox', current?.locked);
+  const place = node('details');
+  place.append(node('summary', '', 'Position and size'));
   const size = node('div', 'personal-grid');
+  place.append(size);
   const left = field(size, 'Left', 'number', current?.x ?? '');
   const top = field(size, 'Top', 'number', current?.y ?? '');
   left.placeholder = top.placeholder = 'Automatic';
@@ -174,7 +203,7 @@ export function editWidget({ current, catalog, save, remove, refresh, personaliz
     appRow.hidden = key !== 'app';
     web.hidden = key !== 'web';
     dialog.classList.toggle('wide', !web.hidden);
-    url.disabled = interval.disabled = web.hidden;
+    url.disabled = interval.disabled = interval.parentElement.hidden = web.hidden;
     interactive.parentElement.hidden = appRow.hidden && web.hidden;
   }
   type.onchange = update;
@@ -187,7 +216,7 @@ export function editWidget({ current, catalog, save, remove, refresh, personaliz
   } else actions.append(button('Personalize', () => { dialog.close(); personalize(); }));
   const submit = node('button', 'os-btn os-btn-primary', current ? 'Save changes' : 'Add widget');
   actions.append(close, submit);
-  form.append(title, main, city.parentElement, appRow, web, options, size, error, actions);
+  form.append(title, main, city.parentElement, appRow, web, options, place, error, actions);
   if (!current && existing.length) {
     const manager = node('details');
     manager.append(node('summary', '', 'Manage widgets (' + existing.length + ')'));
@@ -208,10 +237,9 @@ export function editWidget({ current, catalog, save, remove, refresh, personaliz
       if (type.value === 'weather') value.city = city.value;
       if (!appRow.hidden) value.slug = app.value;
       if (!web.hidden) {
-        value.url = widgetUrl(url.value);
-        value.crop = getCrop();
+        value.url = typedUrl(url.value);
+        value.crop = clip.crop();
         value.refresh = +interval.value;
-        if (value.refresh && value.refresh < 60) throw Error('Refresh must be at least 60 seconds.');
         if (value.crop && !width.value && !height.value) {
           value.width = Math.min(540, value.crop.width);
           value.height = Math.round(value.width * value.crop.height / value.crop.width) + 36;
@@ -230,4 +258,5 @@ export function editWidget({ current, catalog, save, remove, refresh, personaliz
   document.body.append(dialog);
   dialog.onclose = () => dialog.remove();
   dialog.showModal();
+  if (current?.url) clip.load();
 }

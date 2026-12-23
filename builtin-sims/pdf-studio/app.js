@@ -818,8 +818,8 @@
   function copyMark() { const p = pageOf(picked.key), { id, ...rest } = structuredClone(pickedMark()); addMark(p, moveBy(rest, 12, 12)); }
 
   // ---------- Document settings ----------
-  const SETUP = { '#s-numbers': 'numbers', '#s-number-text': 'numberText', '#s-start': 'start', '#s-header': 'header', '#s-footer': 'footer' };
-  for (const [id, key] of Object.entries(SETUP)) $(id).addEventListener('input', (e) => { const v = key === 'start' ? Math.max(1, Math.floor(+e.target.value) || 1) : e.target.value; change(() => { doc.setup[key] = v; }, key); });
+  const SETUP = { '#s-numbers': 'numbers', '#s-number-text': 'numberText', '#s-start': 'start', '#s-header': 'header', '#s-footer': 'footer', '#s-paper': 'paper', '#s-margin': 'margin' };
+  for (const [id, key] of Object.entries(SETUP)) $(id).addEventListener('input', (e) => { const v = key === 'start' ? Math.max(1, Math.floor(+e.target.value) || 1) : key === 'margin' ? +e.target.value : e.target.value; change(() => { doc.setup[key] = v; }, key); });
   for (const key of ['title', 'author', 'subject', 'keywords']) $(`#i-${key}`).addEventListener('input', (e) => change(() => { doc.info[key] = e.target.value; }, `info-${key}`));
   const watermark = () => ({ size: 70, opacity: 0.2, angle: 45, ...doc.setup.watermark });
   const setWatermark = (patch, tag) => change(() => { doc.setup.watermark = { ...watermark(), ...patch }; }, tag);
@@ -850,7 +850,7 @@
   function renderSetup() {
     const put = (id, v) => { const node = $(id); if (node !== document.activeElement && node.value !== String(v)) { node.value = v; if (node.type === 'range') node.dispatchEvent(new Event('change')); } };
     const s = doc.setup, w = watermark();
-    put('#s-numbers', s.numbers || ''); put('#s-number-text', s.numberText || '{page}'); put('#s-start', s.start || 1); put('#s-header', s.header || ''); put('#s-footer', s.footer || '');
+    put('#s-numbers', s.numbers || ''); put('#s-number-text', s.numberText || '{page}'); put('#s-start', s.start || 1); put('#s-header', s.header || ''); put('#s-footer', s.footer || ''); put('#s-paper', s.paper || ''); put('#s-margin', s.margin || 0); $('#s-margin').closest('.field').hidden = !s.paper;
     put('#w-text', w.text || ''); put('#w-size', w.size); put('#w-opacity', Math.round(w.opacity * 100)); put('#w-angle', w.angle);
     $('#o-w-size').textContent = `${w.size}%`; $('#o-w-opacity').textContent = `${Math.round(w.opacity * 100)}%`; $('#o-w-angle').textContent = `${w.angle}°`;
     $('#w-logo span').textContent = w.asset ? 'Remove the picture' : 'Use a picture';
@@ -1295,12 +1295,15 @@
       refreshFields();
       return { filled: entries.length };
     },
-    async page_setup({ header, footer, page_numbers, number_style, start, watermark: w }) {
+    async page_setup({ paper, margin, header, footer, page_numbers, number_style, start, watermark: w }) {
       need();
       if (page_numbers && page_numbers !== 'none' && !PdfWrite.POSITIONS[page_numbers]) throw new Error(`page_numbers must be none or one of: ${Object.keys(PdfWrite.POSITIONS).join(', ')}`);
+      if (paper && paper !== 'original' && !PdfWrite.PAPERS[paper]) throw new Error(`paper must be original or one of: ${Object.keys(PdfWrite.PAPERS).join(', ')}`);
       const asset = w?.path ? await addAsset(await Studio.fileArg(w.path)) : null;
       change(() => {
         const s = doc.setup;
+        if (paper != null) s.paper = paper === 'original' ? '' : paper;
+        if (margin != null) s.margin = num(margin, 'margin', 0, 144);
         if (header != null) s.header = String(header).slice(0, 200);
         if (footer != null) s.footer = String(footer).slice(0, 200);
         if (page_numbers != null) s.numbers = page_numbers === 'none' ? '' : page_numbers;

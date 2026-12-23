@@ -11,7 +11,7 @@
    * Build a PDF.
    *   pages    [{ src, index, rot, crop?, marks? }]
    *   sources  Map id -> { kind: 'pdf'|'image'|'blank', name, bytes, mime?, sizes, form? }
-   *   setup    { header, footer, numbers, start, size, watermark: { text|asset, opacity, size, color, angle } }
+   *   setup    { paper, margin, header, footer, numbers, start, size, watermark: { text|asset, opacity, size, color, angle } }
    *   assets   Map id -> { bytes, mime }
    *   raster(bytes, rects)  -> { bytes, mime } picture of a one-page PDF with the rects painted black
    *   textImage(mark)       -> { bytes, w, h } for text the standard PDF fonts cannot write
@@ -47,6 +47,7 @@
       const p = pages[i];
       const page = whole ? out.getPage(i) : redacts(p) ? await redactedPage(ctx, p) : await addPage(ctx, p);
       await decorate(ctx, page, p, redacts(p));
+      if (setup.paper) resize(PDFLib, page, setup);
       await dress(ctx, page, setup, i, pages.length);
     }
 
@@ -236,6 +237,23 @@
     if (p.rot) page.setRotation(degrees((base + p.rot) % 360));
   }
 
+  const PAPERS = { a3: [841.89, 1190.55], a4: [595.28, 841.89], a5: [419.53, 595.28], letter: [612, 792], legal: [612, 1008], square: [612, 612], slide: [540, 960] };
+  /** Put what the page shows on another size of paper, as large as fits. The paper turns to match the page. */
+  function resize(PDFLib, page, { paper, margin = 0 }) {
+    const { PDFName, pushGraphicsState, popGraphicsState, concatTransformationMatrix } = PDFLib, box = page.getCropBox(), size = PAPERS[paper];
+    if (!size) return;
+    const [short, long] = size, [w, h] = box.width > box.height ? [long, short] : [short, long], edge = Math.min(margin, short / 3);
+    const k = Math.min((w - edge * 2) / box.width, (h - edge * 2) / box.height), x = box.x * k - (w - box.width * k) / 2, y = box.y * k - (h - box.height * k) / 2;
+    // Clip to what was shown, so parts outside a crop do not appear in the new margins.
+    page.node.normalize(); page.getContentStream();
+    const { context } = page.doc, clip = [PDFLib.rectangle(box.x, box.y, box.width, box.height), PDFLib.clip(), PDFLib.endPath()];
+    const start = context.register(context.contentStream([pushGraphicsState(), concatTransformationMatrix(k, 0, 0, k, 0, 0), ...clip])), end = context.register(context.contentStream([popGraphicsState()]));
+    page.node.wrapContentStreams(start, end); page.contentStream = page.contentStreamRef = undefined; // What is written next is not scaled.
+    page.scaleAnnotations(k, k);
+    page.setMediaBox(x, y, w, h); page.setCropBox(x, y, w, h);
+    for (const key of ['TrimBox', 'BleedBox', 'ArtBox']) page.node.delete(PDFName.of(key));
+  }
+
   const POSITIONS = { 'bottom-center': [0.5, 1], 'bottom-right': [1, 1], 'bottom-left': [0, 1], 'top-right': [1, 0], 'top-center': [0.5, 0], 'top-left': [0, 0] };
 
   /** Header, footer, page numbers and watermark, upright on the page as it is finally shown. */
@@ -305,5 +323,5 @@
     }
   }
 
-  globalThis.PdfWrite = { build, POSITIONS };
+  globalThis.PdfWrite = { build, POSITIONS, PAPERS };
 })();

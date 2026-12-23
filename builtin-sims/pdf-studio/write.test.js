@@ -119,6 +119,13 @@ test('write: every mark, numbers, header and watermark on blank and picture page
   for (const word of ['Report', '3 / 4', '4 / 4', 'DRAFT']) assert.ok(text.includes(hex(word)), word);
 });
 
+test('write: pages can be put on another paper size', async () => {
+  const sources = await sample(), bytes = await build(PDFLib, { pages: [page(0), page(1, { rot: 90 }), page(2, { crop: { x: 0, y: 0, w: 300, h: 100 } })], sources, setup: { paper: 'a4', margin: 36, footer: 'Same size' } });
+  const doc = await PDFLib.PDFDocument.load(bytes), sizes = doc.getPages().map((p) => { const b = p.getCropBox(); return [Math.round(b.width), Math.round(b.height)]; });
+  assert.deepEqual(sizes, [[595, 842], [595, 842], [842, 595]]);
+  assert.ok((await insides(bytes)).includes('re'), 'what was outside a crop stays hidden');
+});
+
 test('marks: page matrices send the shown corner to the right page corner', () => {
   const box = { x: 10, y: 20, width: 100, height: 200 };
   const corner = (r) => apply(toPage(r, box), 0, 0);

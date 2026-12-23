@@ -12,7 +12,10 @@
     en: { open: 'How to play', skip: 'Skip', back: 'Back', next: 'Next', done: 'Got it', step: 'Step' },
     hi: { open: 'कैसे खेलें', skip: 'छोड़ें', back: 'पीछे', next: 'आगे', done: 'समझ गया', step: 'चरण' },
   };
+  // On the desktop the window already carries the game's name.
+  if (window.parent !== window) document.documentElement.dataset.desk = '';
   const CSS = `
+html[data-desk] :is(.setup, .menu-card) h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .gh{border:1px solid var(--border);border-radius:20px;padding:0;width:min(430px,calc(100vw - 24px));max-height:calc(100dvh - 24px);background:var(--surface);color:var(--text);font-family:var(--sans);box-shadow:0 24px 70px #0008}
 .gh::backdrop{background:#0009}
 .gh-top{display:flex;align-items:center;gap:10px;padding:14px 16px 10px}

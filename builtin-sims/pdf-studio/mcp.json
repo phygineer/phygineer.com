@@ -542,8 +542,8 @@
     },
     {
       "name": "page_setup",
-      "title": "Header, footer, numbers, watermark",
-      "description": "Set what is printed on every page. Text may use {page}, {pages}, {date} and {name}.",
+      "title": "Paper, header, footer, numbers, watermark",
+      "description": "Set the paper size and what is printed on every page. paper puts every page on one size, as large as fits. Text may use {page}, {pages}, {date} and {name}.",
       "method": "page_setup",
       "args": [
         "$"
@@ -551,6 +551,25 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "paper": {
+            "type": "string",
+            "enum": [
+              "original",
+              "a3",
+              "a4",
+              "a5",
+              "letter",
+              "legal",
+              "square",
+              "slide"
+            ]
+          },
+          "margin": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 144,
+            "description": "Empty edge around each resized page, in points"
+          },
           "header": {
             "type": "string"
           },

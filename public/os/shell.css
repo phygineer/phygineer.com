@@ -1340,6 +1340,23 @@ body {
   white-space: nowrap;
 }
 
+.os-store-import {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.os-store-notice {
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
+
+.os-store-notice[hidden] {
+  display: none;
+}
+
 .os-store-layout {
   display: flex;
   flex: 1 1 auto;

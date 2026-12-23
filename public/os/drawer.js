@@ -573,6 +573,7 @@ export function createDrawer({
     close: () => setOpen(false),
     toggle,
     isOpen: () => isOpen,
+    render,
     destroy() {
       document.removeEventListener('keydown', onDocKeyDown);
       if (typeof unsubscribeState === 'function') unsubscribeState();

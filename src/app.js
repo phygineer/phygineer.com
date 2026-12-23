@@ -7,7 +7,7 @@ import express from 'express';
 import { packageApp } from './offline.js';
 import { createBuiltinSims } from './builtin-sims.js';
 import { createCatalogRepository, loadCatalog } from './catalog.js';
-import { createOsMcpHub, createOsMcpRouter, isOsMcpBridgePath, isValidAccessLevel } from './os-mcp.js';
+import { createOsMcpHub, createOsMcpRouter, isOsMcpBridgePath, isOsMcpPath, isValidAccessLevel } from './os-mcp.js';
 import { createOsOAuth } from './os-oauth.js';
 import { createApiRouter } from './routes/api.js';
 
@@ -142,9 +142,12 @@ export function createApp({
   app.set('trust proxy', 1);
   // OS desktops post tool results back, and those can carry rendered images.
   const bridgeJson = express.json({ limit: '24mb' });
-  app.use((req, res, next) =>
-    isOsMcpBridgePath(req.path) ? bridgeJson(req, res, next) : next(),
-  );
+  // Agents send whole apps (apps.create takes up to 512 KB of HTML, more once JSON-escaped).
+  const mcpJson = express.json({ limit: '4mb' });
+  app.use((req, res, next) => {
+    if (isOsMcpBridgePath(req.path)) return bridgeJson(req, res, next);
+    return isOsMcpPath(req.path) ? mcpJson(req, res, next) : next();
+  });
   app.use(express.json());
   app.use((req, res, next) => {
     // Opaque app frames load these public assets with CORS for fonts and integrity checks.

@@ -39,7 +39,7 @@ export const CONFIRMATION_TOGGLES = Object.freeze([
   Object.freeze({
     key: 'confirmPermanentDeletes',
     label: 'Permanent deletes',
-    description: 'Ask before emptying Trash or permanently removing files.',
+    description: 'Ask before emptying Trash or permanently removing files and apps you made.',
     defaultValue: true,
   }),
   Object.freeze({
@@ -58,6 +58,12 @@ export const CONFIRMATION_TOGGLES = Object.freeze([
     key: 'confirmUnsubscribe',
     label: 'Unsubscribing apps',
     description: 'Ask before unsubscribing from an app and deleting its saved data.',
+    defaultValue: true,
+  }),
+  Object.freeze({
+    key: 'confirmInstallApps',
+    label: 'Installing apps made by agents',
+    description: 'Ask before an agent installs an app it wrote. Agents can update apps you already installed without asking.',
     defaultValue: true,
   }),
 ]);

@@ -1,0 +1,123 @@
+/*
+ * Drive a headless Chrome over its debugging protocol, with no extra packages.
+ * Browser tests run in CI, or locally with CHROME_PATH=/path/to/chrome npm test.
+ */
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const CI_PATHS = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
+
+export function findChrome() {
+  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
+  return process.env.CI ? (CI_PATHS.find((file) => existsSync(file)) ?? null) : null;
+}
+
+export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export async function until(check, what, timeoutMs = 10_000) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await check();
+    if (value) return value;
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}`);
+    await sleep(50);
+  }
+}
+
+export async function launchChrome(executable) {
+  const profile = mkdtempSync(path.join(os.tmpdir(), 'phygineer-chrome-'));
+  const child = spawn(
+    executable,
+    [
+      '--headless=new',
+      '--remote-debugging-port=0',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-background-networking',
+      '--use-mock-keychain',
+      '--password-store=basic',
+      '--window-size=1280,860',
+      `--user-data-dir=${profile}`,
+      'about:blank',
+    ],
+    { stdio: ['ignore', 'ignore', 'pipe'] },
+  );
+  const exited = new Promise((resolve) => child.once('exit', resolve));
+  const endpoint = await new Promise((resolve, reject) => {
+    let output = '';
+    const fail = (err) => {
+      clearTimeout(timer);
+      child.kill('SIGKILL');
+      reject(err);
+    };
+    const timer = setTimeout(() => fail(new Error(`Chrome did not start: ${output}`)), 20_000);
+    child.once('error', fail);
+    child.once('exit', () => fail(new Error(`Chrome stopped: ${output}`)));
+    child.stderr.on('data', (chunk) => {
+      output += chunk;
+      const match = /ws:\/\/\S+/.exec(output);
+      if (!match) return;
+      clearTimeout(timer);
+      resolve(match[0]);
+    });
+  });
+
+  const socket = new WebSocket(endpoint);
+  await new Promise((resolve, reject) => {
+    socket.onopen = resolve;
+    socket.onerror = () => reject(new Error('Could not connect to Chrome'));
+  });
+  let seq = 0;
+  const waiting = new Map();
+  socket.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    const entry = waiting.get(message.id);
+    if (!entry) return;
+    waiting.delete(message.id);
+    if (message.error) entry.reject(new Error(message.error.message));
+    else entry.resolve(message.result);
+  };
+  socket.onclose = () => {
+    for (const entry of waiting.values()) entry.reject(new Error('Chrome closed the connection'));
+    waiting.clear();
+  };
+  const send = (method, params = {}, sessionId) =>
+    new Promise((resolve, reject) => {
+      const id = ++seq;
+      waiting.set(id, { resolve, reject });
+      socket.send(JSON.stringify({ id, method, params, sessionId }));
+    });
+
+  return {
+    async open(url) {
+      const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+      const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+      // Act like the front tab: Chrome does not draw hidden tabs, so CSS images would never load.
+      await send('Emulation.setFocusEmulationEnabled', { enabled: true }, sessionId);
+      await send('Page.navigate', { url }, sessionId);
+      return {
+        send: (method, params) => send(method, params, sessionId),
+        close: () => send('Target.closeTarget', { targetId }),
+        async evaluate(expression) {
+          const { result, exceptionDetails } = await send(
+            'Runtime.evaluate',
+            { expression, awaitPromise: true, returnByValue: true, userGesture: true },
+            sessionId,
+          );
+          if (exceptionDetails) {
+            throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
+          }
+          return result.value;
+        },
+      };
+    },
+    async close() {
+      socket.close();
+      child.kill();
+      await exited;
+      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    },
+  };
+}

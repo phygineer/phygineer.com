@@ -98,6 +98,30 @@ viewport, so page redesigns can shift the content. Sites that block embedding ca
 Remote content requires connectivity. Reloading in another browser session asks before loading
 a saved website again. Agent-created external widgets require explicit approval.
 
+### App Studio: apps made by your agent
+
+Ask a paired agent with **Full control** for an app ("make me a habit tracker"). It writes one
+HTML page and calls `apps.create`; you confirm, and the app opens, is pinned to the dock and
+appears in the Store under **Made by you**. The agent gets back any startup errors and can fix
+them with `apps.update`. `apps.read_source`, `apps.errors` and `apps.delete` complete the set.
+Installing and deleting ask first (Settings → Agents). Updates to an app you installed don't.
+
+Made apps are kept in this browser and included in backups. In the Store, **Export** saves one as
+a file (without your saved data) and **Import app** installs such a file.
+
+Their code is untrusted, so they run more tightly than built-in apps (`public/os/user-apps.js`):
+
+- No network, popups, downloads, nested frames, camera or microphone. A policy on an outer frame
+  also stops the app from navigating itself to another site with data in the URL.
+- An app reaches only its own saves (`Phy.store`), its folder in Files (`Phy.fs`), and files you
+  open in it. It cannot call OS or agent tools.
+- **Known limit:** browsers offer no way to block `<link rel="preconnect">`, so a hostile app
+  could still signal a server by opening a bare connection. The WebRTC block relies on Trusted
+  Types, which older browsers lack. Install only apps you trust with the files you open in them.
+
+`npm test` skips the browser tests unless it finds Chrome: CI uses the installed one, and locally
+you can set `CHROME_PATH`. They attack the sandbox and run the whole flow over MCP.
+
 ### Exporting a Humanoid Simulator video
 
 In the simulator, choose **More → Record video**, perform your moves, then stop recording.

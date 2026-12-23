@@ -45,7 +45,7 @@ function calculator(body) {
   body.append(result, keys);
 }
 
-function mountContent(body, item, change, allowed, reload, store) {
+function mountContent(body, item, change, allowed, reload, store, getAppLoader) {
   const cleanups = [];
   function every(fn, ms) {
     const timer = setInterval(fn, ms);
@@ -110,7 +110,7 @@ function mountContent(body, item, change, allowed, reload, store) {
     void update();
     every(update, 60000);
   } else if (item.type === 'app') {
-    const frame = createAppFrameElement({ slug: item.slug, title: item.title });
+    const frame = createAppFrameElement({ slug: item.slug, title: item.title, loadUserApp: getAppLoader(item.slug) });
     const handle = createAppMessageHandler({ slug: item.slug, store, getFrameWindow: () => frame.contentWindow });
     window.addEventListener('message', handle);
     cleanups.push(() => window.removeEventListener('message', handle));
@@ -143,12 +143,13 @@ function mountContent(body, item, change, allowed, reload, store) {
   return () => cleanups.forEach(fn => fn());
 }
 
-export function createWidgets({ root, state, catalog, store, wm, openApp, personalize }) {
+export function createWidgets({ root, state, catalog, store, wm, openApp, personalize, getAppLoader = () => null }) {
   const layer = node('section', 'widget-layer');
   layer.setAttribute('aria-label', 'Desktop widgets');
   const phoneHeader = root.querySelector('.os-phone-header');
   const cards = new Map();
-  const apps = new Map(catalog.apps.map(app => [app.slug, app.title]));
+  // Apps made on this desktop come and go, so read the live catalog.
+  const appTitle = slug => catalog.apps.find(app => app.slug === slug)?.title;
   const allowed = new Set();
   const list = () => state.get().widgets || [];
   const find = id => {
@@ -162,7 +163,7 @@ export function createWidgets({ root, state, catalog, store, wm, openApp, person
   }
   function validate(raw) {
     const item = normalizeWidget(raw);
-    if (item.type === 'app' && !apps.has(item.slug)) throw Error('App unavailable');
+    if (item.type === 'app' && !appTitle(item.slug)) throw Error('App unavailable');
     if (item.url && new URL(item.url).origin === location.origin) throw Error('Use an app widget for this desktop.');
     return item;
   }
@@ -265,10 +266,10 @@ export function createWidgets({ root, state, catalog, store, wm, openApp, person
     if (item.url) {
       try { if (sessionStorage.getItem('widget:' + item.url) === 'yes') allowed.add(item.url); } catch { /* ask on load */ }
     }
-    const unavailable = (item.slug && !apps.has(item.slug)) ||
+    const unavailable = (item.slug && !appTitle(item.slug)) ||
       (item.url && new URL(item.url).origin === location.origin);
     if (unavailable) body.textContent = 'Source unavailable. Edit this widget to choose another.';
-    const dispose = unavailable ? () => {} : mountContent(body, item, change, allowed, () => refresh(id), store);
+    const dispose = unavailable ? () => {} : mountContent(body, item, change, allowed, () => refresh(id), store, getAppLoader);
     const card = { item, el, body, title, dispose() {
       dispose();
       el.remove();
@@ -289,7 +290,7 @@ export function createWidgets({ root, state, catalog, store, wm, openApp, person
       }
       card ??= build(item);
       card.item = item;
-      card.title.textContent = item.title || apps.get(item.slug) || (item.url && new URL(item.url).hostname) || names[item.type];
+      card.title.textContent = item.title || appTitle(item.slug) || (item.url && new URL(item.url).hostname) || names[item.type];
       card.el.style.borderRadius = item.radius + 'px';
       card.el.classList.toggle('locked', item.locked);
       const frame = card.body.querySelector('iframe');

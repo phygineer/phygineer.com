@@ -19,6 +19,7 @@ jobs:
     # 24 is .nvmrc and what Hostinger runs; 26 is the current LTS.
     name: test (node ${{ matrix.node }})
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:

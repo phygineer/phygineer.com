@@ -216,6 +216,7 @@
     move: (path, to) => request('fs.move', { path, to }),
     mkdir: (path) => request('fs.mkdir', { path }),
     restore: (trashId) => request('fs.restore', { trashId }),
+    brand: (value) => request('brand', value === undefined ? {} : { value }),
     async readFile(path) { return recordToFile(await host.read(path, 'blob')); },
     onOpen(fn) { openHandlers.push(fn); },
   };

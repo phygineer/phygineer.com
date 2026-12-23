@@ -167,6 +167,21 @@
     gain: (a, b, db) => { const k = 10 ** (db / 20); return mapRange(buffer, a, b, (v) => v * k); },
     normalize: (a, b) => { const p = peak(buffer, a, b); if (!p) return null; const k = 10 ** (-1 / 20) / p; return mapRange(buffer, a, b, (v) => v * k); },
   };
+  /** Repeats a short sound over the audio. The sum is limited, so it cannot clip. */
+  async function withTag(tag, every, db) {
+    const out = slice(buffer, 0, buffer.duration), voice = await resample(toMono(tag), out.sampleRate), t = voice.getChannelData(0), k = 10 ** (db / 20), step = Math.round(Math.max(every, voice.duration) * out.sampleRate);
+    for (let c = 0; c < out.numberOfChannels; c++) {
+      const d = out.getChannelData(c);
+      for (let at = out.duration > 2 ? out.sampleRate : 0; at < d.length; at += step) for (let i = 0, n = Math.min(t.length, d.length - at); i < n; i++) d[at + i] = Math.max(-1, Math.min(1, d[at + i] + t[i] * k));
+    }
+    return out;
+  }
+  let tagSound = null;
+  $('#tag-pick').onclick = async () => {
+    const [f] = await pick({ accept: ACCEPT });
+    if (f) await task('Could not use that sound', async () => { tagSound = await decode(f); $('#tag-pick span').textContent = f.name; $('#tag-add').disabled = false; });
+  };
+  $('#tag-add').onclick = () => tagSound && task('Could not add it', async () => apply(await withTag(tagSound, Math.max(1, +$('#tag-every').value || 20), Math.max(-40, Math.min(12, +$('#tag-db').value || 0))), 'Added the voice tag'));
   // Fades with no selection cover the first or last 2 seconds (or a tenth of a short clip).
   const fadeSpan = () => Math.min(2, buffer.duration / 10);
   $('#trim').onclick = () => selection && apply(ops.trim(selection.start, selection.end), 'Kept the selection');
@@ -357,6 +372,7 @@
     },
     async volume({ db, start, end }) { await apply(ops.gain(...span(start, end), Math.max(-48, Math.min(48, +db)))); return info(); },
     async normalize({ start, end }) { await apply(ops.normalize(...span(start, end))); return info(); },
+    async voice_tag({ path, every = 20, db = -6 }) { need(); await apply(await withTag(await decode(await Studio.fileArg(path)), Math.max(1, Math.min(600, +every || 20)), Math.max(-40, Math.min(12, +db || 0)))); return info(); },
     undo() { undo(); return info(); },
     async levels({ points = 60 }) {
       const b = need(), n = Math.max(10, Math.min(500, points)), step = b.duration / n;

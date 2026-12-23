@@ -247,3 +247,17 @@ html[data-host-bar] .app { grid-template-rows: minmax(0, 1fr); }
 .info-body .personal dt::after { content: "personal"; margin-left: 6px; padding: 0 6px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: 11px; }
 .info-body pre { max-height: 300px; overflow: auto; font-size: 11.5px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 @media (max-width: 560px) { .info-edit { grid-template-columns: 1fr; } }
+
+/* Watermark controls */
+.wm-row { display: flex; gap: 8px; align-items: flex-start; }
+.wm-row > .input { flex: 1; min-width: 0; }
+.wm-more { display: flex; flex-direction: column; gap: 10px; }
+.wm-more[hidden] { display: none; }
+.wm-places { display: grid; grid-template-columns: repeat(3, 26px); gap: 3px; flex: none; }
+.wm-places button { height: 20px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-2); cursor: pointer; }
+.wm-places button[aria-pressed="true"] { background: var(--action); border-color: var(--action); }
+.wm-side { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.wm-side input[type="color"] { width: 26px; height: 22px; padding: 0; border: 0; background: none; }
+.btn[data-p="tile"][aria-pressed="true"] { background: var(--accent-soft); }
+.wm-presets { display: flex; gap: 6px; }
+.wm-presets .input { flex: 1; min-width: 0; }

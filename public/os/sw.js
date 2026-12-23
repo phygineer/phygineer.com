@@ -75,6 +75,7 @@ export const SHELL_ASSETS = Object.freeze([
   '/kit/studio-library.js',
   '/kit/file-meta.js',
   '/kit/file-info.js',
+  '/kit/watermark.js',
   '/kit/appearance.js',
   '/favicon.ico',
   '/favicon.svg',

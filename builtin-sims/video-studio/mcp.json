@@ -88,6 +88,60 @@
       }
     },
     {
+      "name": "watermark",
+      "title": "Watermark",
+      "description": "Put a text or logo on every frame of the exported video.",
+      "method": "watermark",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "A logo in this app's folder, instead of text."
+          },
+          "place": {
+            "type": "string",
+            "enum": [
+              "top-left",
+              "top",
+              "top-right",
+              "left",
+              "center",
+              "right",
+              "bottom-left",
+              "bottom",
+              "bottom-right",
+              "tile"
+            ]
+          },
+          "size": {
+            "type": "number",
+            "description": "Percent of the width, 3 to 100."
+          },
+          "opacity": {
+            "type": "number",
+            "description": "0.02 to 1."
+          },
+          "angle": {
+            "type": "number"
+          },
+          "color": {
+            "type": "string",
+            "description": "Like #ffffff."
+          },
+          "remove": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
       "name": "export",
       "title": "Export",
       "description": "Convert the trimmed part (or start–end) and save it.",

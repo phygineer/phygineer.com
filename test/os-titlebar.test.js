@@ -112,3 +112,12 @@ test('fs: watchFs reports a burst of changes once, and never reads', async () =>
   await new Promise((r) => setTimeout(r, 30));
   assert.equal(calls, 1);
 });
+
+test('bridge: saved watermarks are shared by the studios only', async () => {
+  const image = bridge('image-studio');
+  assert.equal((await image.ask('brand', {})).data, null);
+  assert.equal((await image.ask('brand', { value: { presets: [{ name: 'Mine' }] } })).ok, true);
+  assert.equal((await image.ask('brand', {})).data.presets[0].name, 'Mine');
+  assert.equal((await image.ask('brand', { value: 'x'.repeat(9_000_000) })).ok, false);
+  for (const slug of ['notes', 'my-app']) assert.equal((await bridge(slug).ask('brand', {})).ok, false);
+});

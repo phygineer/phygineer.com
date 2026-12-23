@@ -220,6 +220,35 @@
       }
     },
     {
+      "name": "voice_tag",
+      "title": "Voice tag",
+      "description": "Repeat a short sound over the open audio as an audible watermark. Can be undone.",
+      "method": "voice_tag",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The sound, in this app's folder."
+          },
+          "every": {
+            "type": "number",
+            "description": "Seconds between repeats."
+          },
+          "db": {
+            "type": "number",
+            "description": "Volume change, -40 to 12."
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
       "name": "undo",
       "title": "Undo",
       "description": "Undo the last edit.",

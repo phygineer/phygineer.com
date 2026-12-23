@@ -94,6 +94,16 @@
         <button class="btn block" id="apply-gain" disabled>Apply volume</button>
       </div>
       <div class="sec">
+        <h3>Voice tag</h3>
+        <p class="hint">A short sound repeated over the audio, as a watermark you can hear.</p>
+        <button class="btn block" id="tag-pick"><i data-i="music"></i><span>Choose a sound</span></button>
+        <div class="row2">
+          <div class="field"><label for="tag-every">Every (seconds)</label><input class="input" id="tag-every" type="number" min="1" max="600" value="20"></div>
+          <div class="field"><label for="tag-db">Volume (dB)</label><input class="input" id="tag-db" type="number" min="-40" max="12" value="-6"></div>
+        </div>
+        <button class="btn block" id="tag-add" disabled>Add to the audio</button>
+      </div>
+      <div class="sec">
         <h3>Save as</h3>
         <div class="chips" id="fmt"></div>
         <div class="field" id="q-row"><label for="quality">Quality</label>

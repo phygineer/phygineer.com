@@ -832,6 +832,21 @@
     const [f] = await pick({ accept: 'image/*' });
     if (f) await task('Could not use the picture', async () => { const asset = await addAsset(f); setWatermark({ asset, text: '' }); });
   };
+  // Presets shared with the other studios. Here a watermark is always in the middle, and angles turn the other way.
+  Studio.watermarkPresets({
+    mount: $('#w-presets'),
+    get() {
+      const w = watermark(), a = w.asset && assets.get(w.asset);
+      if (!a) return w.text ? { ...w, angle: -w.angle, place: 'center', color: '#888888' } : null;
+      const id = `pdf-${w.asset}`;
+      Watermark.logos.set(id, { url: a.url });
+      return { ...w, angle: -w.angle, place: 'center', logo: id };
+    },
+    apply: (m) => task('Could not use it', async () => {
+      const logo = m.logo && Watermark.logos.get(m.logo), asset = logo ? await addAsset(new Blob([Studio.b64ToBytes(logo.url.split(',')[1])], { type: 'image/png' })) : null;
+      setWatermark({ text: m.text, asset, size: m.size, opacity: m.opacity, angle: -m.angle });
+    }),
+  });
   function renderSetup() {
     const put = (id, v) => { const node = $(id); if (node !== document.activeElement && node.value !== String(v)) { node.value = v; if (node.type === 'range') node.dispatchEvent(new Event('change')); } };
     const s = doc.setup, w = watermark();

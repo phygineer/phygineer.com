@@ -12,6 +12,7 @@
   const freshOps = () => ({
     rot: 0, flipH: false, flipV: false, crop: null,
     adj: { bright: 0, contrast: 0, sat: 0, warm: 0, blur: 0, bw: false, sepia: false },
+    wm: null, // See kit/watermark.js
     size: { mode: 'scale', s: 1 }, // or { mode: 'max', px } or { mode: 'exact', w, h }
   });
   const exportOpts = { type: 'image/jpeg', quality: 0.85, bg: '#ffffff' };
@@ -139,6 +140,7 @@
       ctx.drawImage(src, crop.x * k, crop.y * k, crop.w * k, crop.h * k, 0, 0, tw, th); // keep transparency
       ctx.globalCompositeOperation = 'source-over';
     }
+    if (!plain && !skipCrop) Watermark.draw(ctx, tw, th, ops.wm);
     return out;
   }
 
@@ -308,8 +310,11 @@
     edit((o) => { o.size = b.dataset.max ? { mode: 'max', px: +b.dataset.max } : { mode: 'scale', s: +b.dataset.s }; });
   });
 
+  const wm = Studio.useWatermark({ mount: $('#wm-sec'), get: () => current?.ops.wm, set: (m, tag) => edit((o) => { o.wm = m; }, tag ? { merge: `wm-${tag}` } : {}) });
+
   function syncControls() {
     if (!current) return;
+    wm.sync();
     const o = current.ops;
     for (const [key, id] of Object.entries(sliders)) { $('#' + id).value = o.adj[key]; $('#o-' + id.slice(2)).textContent = o.adj[key]; }
     $('#f-bw').setAttribute('aria-pressed', String(o.adj.bw));
@@ -489,6 +494,7 @@
       });
       return info();
     },
+    async watermark(input) { need(); const m = await Studio.markFrom(input); edit((o) => { o.wm = m; }); return info(); },
     reset() { need(); edit((o) => Object.assign(o, freshOps())); return info(); },
     async preview({ width = 800 }) {
       const img = need();

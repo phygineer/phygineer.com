@@ -11,7 +11,7 @@
   // ---------- State ----------
   let file = null, input = null, info = null, url = null;
   let inT = 0, outT = 0;
-  const opts = { format: 'mp4', rotate: 0 };
+  const opts = { format: 'mp4', rotate: 0, wm: null };
   let running = null; // the Conversion while exporting
 
   // ---------- Loading ----------
@@ -76,7 +76,19 @@
     for (const o of $('#res').options) o.disabled = +o.value > 0 && +o.value > Math.min(info.width, info.height);
     placeTrim();
     estimate();
+    drawOverlay();
   }
+  // The watermark over the player, at the same place and size as in the exported video.
+  function drawOverlay() {
+    const c = $('#overlay'), box = video.getBoundingClientRect(), home = video.parentElement.getBoundingClientRect(), k = devicePixelRatio || 1;
+    c.hidden = !info || !opts.wm;
+    if (c.hidden) return;
+    Object.assign(c.style, { left: `${box.left - home.left}px`, top: `${box.top - home.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+    c.width = Math.max(1, box.width * k); c.height = Math.max(1, box.height * k);
+    Watermark.draw(c.getContext('2d'), c.width, c.height, opts.wm);
+  }
+  new ResizeObserver(drawOverlay).observe(video);
+  const wmUi = Studio.useWatermark({ mount: $('#wm-sec'), get: () => opts.wm, set(m) { opts.wm = m; drawOverlay(); } });
   function placeTrim() {
     if (!info) return;
     const d = info.duration || 1, l = (inT / d) * 100, r = (outT / d) * 100;
@@ -153,6 +165,7 @@
     opts.rotate = +b.dataset.r;
     $$('#rotate button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     video.style.transform = opts.rotate ? `rotate(${opts.rotate}deg)` : '';
+    drawOverlay();
   });
   for (const id of ['#res', '#quality', '#fps', '#mute']) $(id).addEventListener('change', estimate);
 
@@ -189,6 +202,17 @@
     mp3: { ext: 'mp3', mime: 'audio/mpeg', make: () => new MB.Mp3OutputFormat(), audio: ['mp3'] },
     m4a: { ext: 'm4a', mime: 'audio/mp4', make: () => new MB.Mp4OutputFormat({ fastStart: 'in-memory' }), audio: ['aac'] },
   };
+  /** Draws the watermark on every frame. */
+  function stamp() {
+    const c = new OffscreenCanvas(2, 2), g = c.getContext('2d');
+    return (sample) => {
+      const w = sample.displayWidth, hgt = sample.displayHeight;
+      if (c.width !== w || c.height !== hgt) { c.width = w; c.height = hgt; }
+      sample.draw(g, 0, 0, w, hgt);
+      Watermark.draw(g, w, hgt, opts.wm);
+      return c;
+    };
+  }
   async function convert(set, start = inT, end = outT, onProgress) {
     const f = FORMATS[set.format];
     const output = new MB.Output({ format: f.make(), target: new MB.BufferTarget() });
@@ -207,6 +231,7 @@
         ...(size.h !== info.height || size.w !== info.width ? { width: size.w, height: size.h, fit: 'contain' } : {}),
         ...(set.rotate ? { rotate: set.rotate } : {}),
         ...(set.fps ? { frameRate: set.fps } : {}),
+        ...(opts.wm ? { process: stamp() } : {}),
       },
       audio: set.mute || !audioCodec ? { discard: true } : { codec: audioCodec, bitrate: set.audioOnly ? 192000 : 128000 },
     });
@@ -306,6 +331,7 @@
       placeTrim();
       return describe();
     },
+    async watermark(input) { opts.wm = await Studio.markFrom(input); wmUi.sync(); drawOverlay(); return { watermark: opts.wm }; },
     async export({ format = 'mp4', start, end, height = 0, quality = 'high', fps = 0, mute = false, rotate = 0, name }) {
       need();
       if (!FORMATS[format]) throw new Error('format must be mp4, webm, mp3 or m4a');

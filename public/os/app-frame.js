@@ -30,10 +30,15 @@ const HANDLED_MESSAGES = new Set([
   'fs.move',
   'fs.mkdir',
   'fs.restore',
+  'brand',
   'app-log',
   'titlebar',
   'disk-connect',
 ]);
+
+const BRAND_APPS = new Set(['image-studio', 'pdf-studio', 'video-studio', 'audio-studio']);
+const BRAND_FILE = '/Brand/watermarks.json';
+const BRAND_MAX = 8_000_000;
 
 /**
  * Create a caller that invokes simulation methods in one sandboxed iframe via
@@ -284,6 +289,30 @@ export function createAppMessageHandler({
       const next = data.on == null ? !current : Boolean(data.on);
       setMaximized(next);
       postToFrame(frameWindow, { phy: 'fullscreen-state', on: Boolean(isMaximized()) });
+      return true;
+    }
+
+    // Saved watermarks, shared by the studios that come with the desktop and by no other app.
+    if (type === 'brand') {
+      if (!activeFs || !BRAND_APPS.has(slug)) {
+        replyFsError(frameWindow, data.id, 'EACCES', 'This app cannot use saved watermarks');
+        return true;
+      }
+      try {
+        let result = null;
+        if (data.value === undefined) {
+          const file = await activeFs.readFile(BRAND_FILE).catch((err) => { if (err?.code === 'ENOENT') return null; throw err; });
+          try { result = file ? JSON.parse(file.content) : null; } catch { result = null; }
+        } else {
+          const text = JSON.stringify(data.value);
+          if (text.length > BRAND_MAX) throw Object.assign(new Error('Too many saved watermarks'), { code: 'EFBIG' });
+          await activeFs.writeFile(BRAND_FILE, text, { createParents: true, mime: 'application/json' });
+          onFilesChanged?.();
+        }
+        if (getFrameWindow() === frameWindow) postToFrame(frameWindow, { phy: 'fs.result', id: data.id, ok: true, data: result });
+      } catch (err) {
+        replyFsError(frameWindow, data.id, err?.code || 'EIO', err?.message || 'Could not read the saved watermarks');
+      }
       return true;
     }
 

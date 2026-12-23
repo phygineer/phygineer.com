@@ -57,6 +57,10 @@ state/geometry/fs/routing/tool modules). Pure logic is kept separate from thin D
   `settings`, and `desktop`. Legacy `phy-sim:<slug>:*` entries from `localStorage` are copied once
   into `kv` on first run; old keys are left in place during the transition window so per-browser
   migration completes safely.
+- **Save to disk:** In Chrome and Edge on a computer, Settings > Storage (or a studio's library pane)
+  can keep the studios' and Notes' files in a folder the user picks, one subfolder per app.
+  `public/os/disk-fs.js` layers that folder under `/apps/<slug>`, so Files, apps and agents use it
+  unchanged. Deleted files go to `.phygineer-trash` there. Backups do not include the folder.
 - **Files, backup & Settings:** The first-party Files app supports folders, search, trash/restore,
   and drag-and-drop. Settings manages light, charcoal and system themes, built-in and
   uploaded wallpapers (JPEG, PNG or WebP up to 20 MB, stored locally and included in backups),

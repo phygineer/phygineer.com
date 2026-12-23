@@ -357,6 +357,7 @@ export function createSettingsView({
   store = null,
   agent = null,
   pwa = null,
+  disk = null,
   replayIntro = null,
   initialSection = 'general',
   persistencePromise = null,
@@ -666,7 +667,59 @@ export function createSettingsView({
   });
   installCard.append(installRow, installDetail, installBtn);
 
-  storagePanel.append(storageTitle, persistCard, installCard, usageCard);
+  const diskCard = makeCard('Save to this computer', null);
+  const diskInfo = document.createElement('p');
+  diskInfo.className = 'os-settings-card-desc';
+  diskInfo.setAttribute('role', 'status');
+  const diskActions = document.createElement('div');
+  diskActions.className = 'os-settings-actions';
+  const diskButton = (text, run) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'os-btn os-btn-secondary';
+    button.textContent = text;
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        await run();
+      } catch (err) {
+        setStatus(err?.message || 'Could not use that folder.', { isError: true });
+      } finally {
+        button.disabled = false;
+        renderDisk();
+      }
+    });
+    return button;
+  };
+  const connectDisk = async (pick) => {
+    const result = await disk.connect({ pick });
+    if (result.cancelled) return;
+    if (result.state !== 'on') setStatus('Access to the folder was not allowed.', { isError: true });
+    else setStatus(result.copied ? `Connected. Copied ${result.copied} file${result.copied === 1 ? '' : 's'} into “${result.name}”.` : `Connected to “${result.name}”.`);
+  };
+  const diskReconnect = diskButton('Reconnect folder', () => connectDisk(false));
+  const diskChoose = diskButton('Choose folder…', () => connectDisk(true));
+  const diskStop = diskButton('Stop using folder', async () => {
+    await disk.disconnect();
+    setStatus('Studios save in this browser again. The files in your folder were not touched.');
+  });
+  diskActions.append(diskReconnect, diskChoose, diskStop);
+  diskCard.append(diskInfo, diskActions);
+  function renderDisk() {
+    const { state: diskState, name } = disk?.status() ?? { state: 'unsupported', name: null };
+    diskInfo.textContent = {
+      unsupported: 'This browser cannot save to a folder. Chrome and Edge on a computer can. Files stay in browser storage here.',
+      off: 'Keep files from the studios and Notes in a folder you choose, with a subfolder for each. Files already saved here are copied in. Backups do not include that folder.',
+      locked: `The browser needs your permission again to use “${name}”.`,
+      on: `Studios and Notes save in “${name}”, with a subfolder for each. Backups do not include that folder.`,
+    }[diskState];
+    diskReconnect.hidden = diskState !== 'locked';
+    diskStop.hidden = diskState !== 'on' && diskState !== 'locked';
+    diskChoose.hidden = diskState === 'unsupported';
+    diskChoose.textContent = diskState === 'on' ? 'Change folder…' : 'Choose folder…';
+  }
+
+  storagePanel.append(storageTitle, diskCard, persistCard, installCard, usageCard);
   panels.set('storage', storagePanel);
 
   /* ------------------------------ Backup ------------------------------- */
@@ -1428,6 +1481,7 @@ export function createSettingsView({
     renderPersistence();
     renderBackupMeta();
     renderFolderState();
+    renderDisk();
     renderAgentsState();
   }
 
@@ -1495,6 +1549,7 @@ export function openSettingsWindow({
   store = null,
   agent = null,
   pwa = null,
+  disk = null,
   replayIntro = null,
   initialSection = 'general',
   persistencePromise = null,
@@ -1516,6 +1571,7 @@ export function openSettingsWindow({
     store,
     agent,
     pwa,
+    disk,
     replayIntro,
     initialSection,
     persistencePromise,

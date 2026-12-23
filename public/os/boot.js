@@ -17,6 +17,7 @@ import { fetchCatalog } from './catalog.js';
 import { createState, initState } from './state.js';
 import { createWindowManager } from './wm.js';
 import { openAppWindow } from './app-frame.js';
+import { createDiskFolder } from './disk-fs.js';
 import { createFs, watchFs } from './fs.js';
 import { MADE_APP_LIMITS } from './agent-tools.js';
 import {
@@ -214,13 +215,30 @@ async function boot() {
     userApps.has(slug)
       ? async () => buildSandboxDocument(userApps.require(slug).html, await loadKit())
       : null;
-  const fs = store ? watchFs(createFs(store), notifyFilesChanged) : null;
+  let wmRef = null;
+  let diskTimer = null;
+  const disk = store ? createDiskFolder({ store, base: createFs(store), onChange: onDiskChange }) : null;
+  const fs = disk ? watchFs(disk.fs, notifyFilesChanged) : null;
+  await disk?.load().catch((err) => console.warn('Could not open the folder on disk', err));
+  /** The folder on disk was connected, lost, or changed by another program. */
+  function onDiskChange() {
+    clearTimeout(diskTimer);
+    diskTimer = setTimeout(() => {
+      for (const win of wmRef?.getWindows() ?? []) wmRef.getWindow(win.id)?.notifyDisk?.();
+      notifyFilesChanged();
+      wmRef?.getWindow(FILES_WINDOW_ID)?.refresh?.();
+      wmRef?.getWindow(SETTINGS_WINDOW_ID)?.refresh?.();
+    }, 200);
+  }
+  // Without change notices from the browser, look again when the person comes back to the tab.
+  window.addEventListener('focus', () => {
+    if (disk?.status().state === 'on') onDiskChange();
+  });
   /** Any change to files, from any window or agent, refreshes the lists inside open apps. */
   function notifyFilesChanged() {
     for (const win of wmRef?.getWindows() ?? []) wmRef.getWindow(win.id)?.notifyFilesChanged?.();
   }
   let runAgentCall = null;
-  let wmRef = null;
   const agent = createAgentBridge({
     store,
     onPairRequest(req) {
@@ -400,6 +418,7 @@ async function boot() {
       wm,
       startMaximized: state.get().settings.appearance?.maximizeApps !== false,
       onFilesChanged: () => wm.getWindow(FILES_WINDOW_ID)?.refresh?.(),
+      disk,
       confirmDiscard: (title) => showConfirmDialog({
         title: `Close ${title}?`,
         message: 'You have changes that are not saved. They will be lost.',
@@ -612,6 +631,7 @@ async function boot() {
       store,
       agent,
       pwa,
+      disk,
       replayIntro,
       initialSection: initialSection || 'general',
       persistencePromise,

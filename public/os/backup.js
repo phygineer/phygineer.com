@@ -4,6 +4,7 @@
  * IndexedDB at import time so node:test can import it directly.
  */
 import { DESKTOP, FILES, KV, SETTINGS, STORES } from './keys.js';
+import { DISK_FOLDER_KEY } from './disk-fs.js';
 import { USER_SETTINGS_KEY, loadState } from './state.js';
 
 export const BACKUP_FORMAT = 'phygineer-backup@1';
@@ -41,7 +42,7 @@ const AGENT_GRANTS_KEY = 'desktop:agent-grants';
 
 function isLocalOnlyKey(storeName, key) {
   return (
-    (storeName === SETTINGS && key === BACKUP_DIR_HANDLE_KEY) ||
+    (storeName === SETTINGS && (key === BACKUP_DIR_HANDLE_KEY || key === DISK_FOLDER_KEY)) ||
     (storeName === DESKTOP && key === AGENT_GRANTS_KEY)
   );
 }

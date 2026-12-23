@@ -113,6 +113,7 @@
     const faces = new Map();    // file version -> its element in the latest list
     const waiting = [];
     let drawing = 0;
+    let disk = { state: 'unsupported', name: null };
 
     const search = h('input', { class: 'input', type: 'search', placeholder: 'Search files', 'aria-label': 'Search files' });
     const crumbs = h('div', { class: 'lib-path' });
@@ -142,6 +143,7 @@
       } catch (err) {
         if (err.code === 'ENOENT' && dir) { dir = ''; return refresh(); }
         entries = [];
+        draw();
         listEl.replaceChildren(h('div', { class: 'lib-none' }, err.message));
         return;
       }
@@ -168,8 +170,12 @@
       if (!list.length) {
         listEl.append(h('div', { class: 'lib-none' }, query ? 'No files match.' : 'Files you save here appear in this list.'));
       }
-      const files = entries.filter((e) => e.type === 'file');
-      foot.replaceChildren(`${files.length} file${files.length === 1 ? '' : 's'} · ${fmtBytes(files.reduce((n, e) => n + e.size, 0)) || '0 B'}`);
+      const files = entries.filter((e) => e.type === 'file' && usable(e));
+      const connect = (text, title) => h('button', { class: 'btn ghost sm', title, onclick: () => parent.postMessage({ phy: 'disk-connect' }, '*') }, text);
+      foot.replaceChildren(`${files.length} file${files.length === 1 ? '' : 's'} · ${fmtBytes(files.reduce((n, e) => n + e.size, 0)) || '0 B'}`,
+        disk.state === 'on' ? h('span', { class: 'lib-disk', title: `Saved in the folder “${disk.name}” on this computer` }, icon('check'), disk.name)
+          : disk.state === 'locked' ? connect('Reconnect folder', `Allow access to “${disk.name}” again`)
+            : disk.state === 'off' ? connect('Save to disk…', 'Keep these files in a folder on this computer') : '');
       drawBulk();
     }
 
@@ -450,6 +456,12 @@
 
     work.prepend(pane, scrim);
     addEventListener('message', (e) => { if (e.source === parent && e.data?.phy === 'fs.changed') refresh(); });
+    addEventListener('message', (e) => {
+      if (e.source !== parent || e.data?.phy !== 'disk-state') return;
+      disk = { state: e.data.state, name: e.data.name };
+      if (e.data.error) toast(e.data.error, 'error');
+      refresh();
+    });
     toggle(innerWidth > 900);
     refresh();
 

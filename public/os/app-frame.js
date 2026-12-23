@@ -7,6 +7,7 @@ import { sendAppAppearance } from './personalization.js';
 import { APPS_CACHE, openCache, packageUrl } from './cache.js';
 import { APP_VALUE_MAX, isValidAppKey, isValidSlug } from './keys.js';
 import { createAppFileGrants, createFs, resolveAppAccess } from './fs.js';
+import { DISK_APPS } from './disk-fs.js';
 import { createTitlebarView } from './titlebar.js';
 import { APP_LOG_MAX, USER_APP_ALLOW, USER_APP_SANDBOX, normalizeLogEntry } from './user-apps.js';
 
@@ -31,6 +32,7 @@ const HANDLED_MESSAGES = new Set([
   'fs.restore',
   'app-log',
   'titlebar',
+  'disk-connect',
 ]);
 
 /**
@@ -191,6 +193,7 @@ export function createAppMessageHandler({
   onHello = null,
   onLog = null,
   onTitlebar = null,
+  onDiskConnect = null,
   onFilesChanged = null,
 } = {}) {
   const activeFs = fs || (store && typeof store.keys === 'function' ? createFs(store) : null);
@@ -232,6 +235,12 @@ export function createAppMessageHandler({
 
     if (type === 'titlebar') {
       if (typeof onTitlebar === 'function' && onTitlebar(data) !== false) postToFrame(frameWindow, { phy: 'titlebar-on' });
+      return true;
+    }
+
+    if (type === 'disk-connect') {
+      // The browser asks the person itself, and only right after they clicked something.
+      onDiskConnect?.();
       return true;
     }
 
@@ -419,6 +428,7 @@ export function openAppWindow({
   onShare,
   onFilesChanged,
   confirmDiscard = null,
+  disk = null,
 } = {}) {
   if (!wm || typeof wm.open !== 'function') {
     throw new TypeError('openAppWindow() requires a window manager');
@@ -446,6 +456,10 @@ export function openAppWindow({
   let inFullscreenMsg = false;
 
   const getFrameWindow = () => (handle ? frame.contentWindow : null);
+  const usesDisk = Boolean(disk) && !loadUserApp && Object.hasOwn(DISK_APPS, slug);
+  const sendDisk = () => {
+    if (usesDisk) postToFrame(getFrameWindow(), { phy: 'disk-state', ...disk.status() });
+  };
   const isMaximized = () => Boolean(handle && handle.getSnap() === 'maximize');
   const isPaused = () => Boolean(handle && handle.element?.dataset?.paused === 'true');
 
@@ -490,8 +504,17 @@ export function openAppWindow({
         inFullscreenMsg = false;
       }
     },
+    async onDiskConnect() {
+      if (!usesDisk) return;
+      try {
+        await disk.connect();
+      } catch (err) {
+        postToFrame(getFrameWindow(), { phy: 'disk-state', ...disk.status(), error: err.message });
+      }
+    },
     onHello() {
       kitReady = true;
+      sendDisk();
       frame.dataset.phyKit = 'true';
       const target = getFrameWindow();
       if (target) {
@@ -581,6 +604,7 @@ export function openAppWindow({
       return kitReady;
     };
   }
+  handle.notifyDisk = sendDisk;
   /** Tell the app that files changed elsewhere, so it can refresh its list. */
   handle.notifyFilesChanged = () => postToFrame(getFrameWindow(), { phy: 'fs.changed' });
   handle.grantFile = (filePath, perms) => fileGrants.grant(filePath, perms);

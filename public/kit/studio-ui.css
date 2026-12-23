@@ -203,7 +203,10 @@ html[data-host-bar] .app { grid-template-rows: minmax(0, 1fr); }
 .lib-bulk { display: flex; align-items: center; gap: 2px; padding: 6px 8px; border-top: 1px solid var(--border); font-size: 13px; }
 .lib-bulk span { flex: 1; }
 .lib-foot { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
-.lib-foot button { margin-left: auto; }
+.lib-foot button, .lib-disk { margin-left: auto; }
+.lib-foot { min-height: 45px; }
+.lib-disk { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-disk svg.i { width: 14px; height: 14px; color: var(--accent); }
 .lib-scrim { display: none; }
 @media (max-width: 900px) {
   .work.has-lib { grid-template-columns: minmax(0, 1fr) 280px; }

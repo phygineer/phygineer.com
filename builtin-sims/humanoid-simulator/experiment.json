@@ -4,7 +4,7 @@
   "name": "SIM-02",
   "title": "Humanoid Simulator",
   "category": "simulators",
-  "summary": "A humanoid robot workbench for AI agents: design the frame, joints, actuators, hands, sensors, battery, shell and face plate with typed parameters, read back specs and renders, then drive it through poses, balance, walking, grasping, jumps and backflips, with full rigid-body dynamics in the air and scored tasks.",
+  "summary": "Design humanoid robots, play them like a game with keys, a controller or an action wheel, direct a whole cast with drones and things to kick and climb, and turn it into video. AI agents can drive the same robots through scored tasks under full physics.",
   "icon": "cpu",
   "status": "active",
   "difficulty": "advanced",

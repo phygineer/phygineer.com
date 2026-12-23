@@ -62,27 +62,20 @@ describe('session MCP manifests', () => {
       assert.ok(robot.tools.some((t) => t.name === name), name);
     }
 
-    // Every tool's method must be on the page's window.sim, which answers {sim_call} messages.
+    // Every tool's method must be one the page answers, in api.js or app.js.
     const html = await readFile(sims.resolve('humanoid-simulator', 'index.html'), 'utf8');
-    assert.match(html, /window\.addEventListener\("message"/);
-    const api = /(?:\b(?:let|const|var) |,)([\w$]+)=Object\.freeze\(\{(.*?)\}\);window\.sim=\1\b/s.exec(html);
-    assert.ok(api, 'window.sim object not found');
+    const own = [...html.matchAll(/<script src="([\w-]+\.js)"/g)].map((m) => m[1]);
+    const source = (await Promise.all(own.map((f) => readFile(sims.resolve('humanoid-simulator', f), 'utf8')))).join('\n');
+    const api = /return \{ (describe: [\s\S]*?) made_with:/.exec(source);
+    assert.ok(api, 'the list of methods was not found');
     for (const tool of robot.tools) {
-      assert.match(api[2], new RegExp(`(^|,)${tool.method}:`), `window.sim.${tool.method} (tool ${tool.name})`);
+      if (tool.method === 'save_scene') assert.match(source, /async save_scene\(/);
+      else assert.match(api[1], new RegExp(`(^|[ ,])${tool.method}[:,]`), `${tool.method} (tool ${tool.name})`);
     }
 
-    // Clips are recorded in the browser and downloaded by hand from the page; nothing is sent anywhere.
+    // Clips wait in the page for the person; the scripts send nothing anywhere.
     for (const id of ['tool-record', 'clip-panel', 'clip-download', 'loop-stop']) assert.match(html, new RegExp(`id="${id}"`), id);
-    const appScript = /<script data-app>([\s\S]*?)<\/script>/.exec(html)[1];
-    assert.doesNotMatch(appScript, /\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket\(/);
-
-    // The page checks its own app script against this build stamp; keep them in step.
-    const stamp = JSON.parse(/window\.__SIM_INTEGRITY=(\{.*?\});/.exec(html)[1]);
-    const app = /<script data-app>([\s\S]*?)<\/script>/.exec(html)[1];
-    let hash = 2166136261;
-    for (let i = 0; i < app.length; i++) hash = Math.imul(hash ^ app.charCodeAt(i), 16777619) >>> 0;
-    assert.equal(app.length, stamp.chars);
-    assert.equal(hash.toString(16).padStart(8, '0'), stamp.fnv1a);
+    assert.doesNotMatch(source, /\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket\(/);
   });
 });
 

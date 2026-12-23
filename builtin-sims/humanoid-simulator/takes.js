@@ -14,7 +14,7 @@
     static from(j) { const t = new Track(String(j.id), j.kind, Math.min(64, j.width | 0), j.meta || {}), n = Math.min(60000, j.n | 0), P = new Int32Array(from64(j.p).buffer), A = new Int16Array(from64(j.a).buffer), w = t.width - 3; if (P.length < n * 3 || A.length < n * w) throw new Error('This recording is damaged'); t.start = j.start | 0; for (let i = 0; i < n; i++) t.rows.push([P[i * 3] / SCALE[0], P[i * 3 + 1] / SCALE[0], P[i * 3 + 2] / SCALE[0], ...Array.from(A.subarray(i * w, i * w + w), (x) => x / SCALE[1])]); return t; }
   }
   class Take {
-    constructor(name = 'Take') { this.name = name; this.tracks = new Map(); this.said = []; this.script = null; this.frames = 0; this.in = 0; this.out = null; this.acc = 0; }
+    constructor(name = 'Take') { this.name = name; this.tracks = new Map(); this.said = []; this.script = null; this.cuts = [{ at: 0, mode: 'orbit' }]; this.speed = 1; this.aspect = '16:9'; this.frames = 0; this.in = 0; this.out = null; this.acc = 0; }
     get length() { return Math.max(0, this.frames - 1) / FPS; } get end() { return this.out ?? this.length; }
     /** Call after every step of the crew; it keeps every second one. */
     add(crew) {
@@ -25,8 +25,8 @@
     /** The scene at a moment, in the same form Crew.show gives. */
     show(t, models) { const f = t * FPS, out = { t, actors: [], things: [], drones: [] }; for (const k of this.tracks.values()) { if (f < k.start - 0.5) continue; const r = k.at(f); if (!r) continue; if (k.kind === 'robot') { const gz = r[9]; out.actors.push({ id: k.id, name: k.meta.name, model: models(k), params: k.meta.params, saying: this.said.find((s) => s.id === k.id && t >= s.from && t <= s.to)?.text || null, frame: { t, q: Float64Array.from(r.slice(10)), base: { R: matrix(r.slice(3, 7)), p: [r[0], r[1], r[2] - gz] }, gz, grip: { l: r[7], r: r[8] }, tauRatio: null, com: null } }); } else out[`${k.kind}s`].push({ id: k.id, p: r.slice(0, 3), q: r.slice(3, 7), on: r[7] > 0.5, spin: t * 60, ...k.meta }); } return out; }
     finish() { let n = this.frames; for (const k of this.tracks.values()) n = Math.max(n, k.start + k.rows.length); this.frames = n; return this; }
-    toJSON() { return { name: this.name, frames: this.frames, in: this.in, out: this.out, said: this.said, script: this.script || undefined, tracks: [...this.tracks.values()].map((t) => t.toJSON()) }; }
-    static from(j) { const t = new Take(String(j.name || 'Take').slice(0, 60)); t.frames = Math.min(60000, j.frames | 0); t.in = Math.max(0, +j.in || 0); t.out = j.out == null ? null : +j.out; t.said = Array.isArray(j.said) ? j.said : []; t.script = j.script && typeof j.script === 'object' ? j.script : null; for (const k of j.tracks || []) t.tracks.set(String(k.id), Track.from(k)); return t; }
+    toJSON() { return { name: this.name, frames: this.frames, in: this.in, out: this.out, said: this.said, cuts: this.cuts, speed: this.speed, aspect: this.aspect, script: this.script || undefined, tracks: [...this.tracks.values()].map((t) => t.toJSON()) }; }
+    static from(j) { const t = new Take(String(j.name || 'Take').slice(0, 60)); t.frames = Math.min(60000, j.frames | 0); t.in = Math.max(0, +j.in || 0); t.out = j.out == null ? null : +j.out; t.said = Array.isArray(j.said) ? j.said : []; if (Array.isArray(j.cuts) && j.cuts.length) t.cuts = j.cuts.slice(0, 200).map((c) => ({ at: Math.max(0, +c?.at || 0), mode: String(c?.mode || 'orbit').slice(0, 12) })).sort((a, b) => a.at - b.at); t.speed = Math.min(4, Math.max(0.1, +j.speed || 1)); if (['16:9', '9:16', '1:1'].includes(j.aspect)) t.aspect = j.aspect; t.script = j.script && typeof j.script === 'object' ? j.script : null; for (const k of j.tracks || []) t.tracks.set(String(k.id), Track.from(k)); return t; }
   }
   Take.FPS = FPS; root.Take = Take;
 })(typeof window === 'undefined' ? globalThis : window);

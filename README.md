@@ -26,7 +26,7 @@ The Web OS runs at http://localhost:3000. Run tests with `npm test`; check the c
 `npm run build`.
 
 The tools use open-source libraries (pdf.js, pdf-lib, Mediabunny, CodeMirror, marked,
-DOMPurify, ZXing, fflate). `npm run vendor` bundles them with esbuild into each app's `vendor/`
+DOMPurify, ZXing, fflate, three.js, Rapier). `npm run vendor` bundles them with esbuild into each app's `vendor/`
 (loaded with `<script>` tags) and `assets/` (fetched at runtime: workers and WebAssembly). The
 output is committed, so the site itself still has no build step. Run it again after updating any
 of those packages.
@@ -128,11 +128,10 @@ you can set `CHROME_PATH`. They attack the sandbox and run the whole flow over M
 
 ### Exporting a Humanoid Simulator video
 
-In the simulator, choose **More → Record video**, perform your moves, then stop recording.
-For both manual and MCP recordings, choose **Export video** in the clip panel or More menu.
-Web OS Files saves the MP4 or WebM under `/apps/humanoid-simulator/` in this browser.
-Open it in Files to watch or download a copy. The file limit is 16 MiB. If export fails,
-the simulator offers a separate download to the computer.
+Press the red button (or Enter in Play), perform, and press it again. The take opens in a timeline
+where you can move, add and remove moves, choose cameras, trim and change the speed. **Make video**
+saves an MP4 under `/apps/humanoid-simulator/` in this browser, and the message that follows can
+open it in Video Studio. Agents do the same with the `takes` tool. The file limit is 16 MiB.
 
 ## Content
 

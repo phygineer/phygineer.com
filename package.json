@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "@codemirror/lang-markdown": "^6.5.3",
+    "@dimforge/rapier3d-compat": "^0.21.0",
     "@huggingface/transformers": "^4.3.2",
     "@mediabunny/mp3-encoder": "^1.66.8",
     "@mediapipe/selfie_segmentation": "^0.1.1675465747",

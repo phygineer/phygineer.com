@@ -17,7 +17,7 @@ import { APP_LOG_MAX, USER_APP_ALLOW, USER_APP_SANDBOX, normalizeLogEntry } from
 export const APP_SANDBOX =
   'allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads';
 // Camera and microphone still ask the person first (QR scanning, audio recording).
-export const APP_ALLOW = 'fullscreen; accelerometer; gyroscope; camera; microphone; clipboard-write; web-share';
+export const APP_ALLOW = 'fullscreen; accelerometer; gyroscope; camera; microphone; clipboard-write; web-share; gamepad';
 const SIM_PROBE_METHOD = '__phygineer_ping';
 
 const HANDLED_MESSAGES = new Set([
@@ -32,6 +32,7 @@ const HANDLED_MESSAGES = new Set([
   'fs.move',
   'fs.mkdir',
   'fs.restore',
+  'fs.open-in',
   'brand',
   'capture.start',
   'capture.ack',
@@ -206,6 +207,7 @@ export function createAppMessageHandler({
   onTitlebar = null,
   onDiskConnect = null,
   onFilesChanged = null,
+  onOpenIn = null,
   capture = null,
   speech = null,
 } = {}) {
@@ -395,6 +397,12 @@ export function createAppMessageHandler({
           const from = resolveAppAccess(slug, data.path, null, { operation: 'delete' });
           const to = resolveAppAccess(slug, data.to, null, { operation: 'write' });
           result = await activeFs.move(from.path, to.path, { createParents: true });
+        } else if (type === 'fs.open-in') {
+          // Hand over one of the app's own files, such as a finished clip to Video Studio.
+          const access = resolveAppAccess(slug, data.path, null, { operation: 'read' });
+          const record = await activeFs.stat(access.path);
+          if (record.type === 'folder' || !isValidSlug(data.app) || !onOpenIn?.(data.app, record)) throw Object.assign(new Error('That app could not be opened'), { code: 'EINVAL' });
+          result = { opened: record.path };
         } else if (type === 'fs.mkdir') {
           const access = resolveAppAccess(slug, data.path, null, { operation: 'write' });
           result = await activeFs.mkdir(access.path);
@@ -412,7 +420,7 @@ export function createAppMessageHandler({
         if (getFrameWindow() === frameWindow) {
           postToFrame(frameWindow, { phy: 'fs.result', id: data.id, ok: true, data: result });
         }
-        if (type !== 'fs.read' && type !== 'fs.list') onFilesChanged?.();
+        if (type !== 'fs.read' && type !== 'fs.list' && type !== 'fs.open-in') onFilesChanged?.();
       } catch (err) {
         replyFsError(
           frameWindow,
@@ -497,6 +505,7 @@ export function openAppWindow({
   onMaximize,
   onShare,
   onFilesChanged,
+  onOpenIn = null,
   confirmDiscard = null,
   disk = null,
 } = {}) {
@@ -553,6 +562,7 @@ export function openAppWindow({
     fs,
     fileGrants,
     onFilesChanged,
+    onOpenIn,
     getFrameWindow,
     isMaximized,
     isPaused,

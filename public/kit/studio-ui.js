@@ -231,6 +231,11 @@
     write: (path, content, opts = {}) => request('fs.write', { path, content, ...opts }),
     move: (path, to) => request('fs.move', { path, to }),
     mkdir: (path) => request('fs.mkdir', { path }),
+    /** Open a file from this app's own folder in another app. */
+    openIn: (app, path) => request('fs.open-in', { app, path }),
+    /** Small settings kept for this app on this device (text, at most 512 KB). */
+    recall: (key) => new Promise((resolve) => { if (!embedded) return resolve(null); const id = `keep-${++seq}`, on = (e) => { if (e.source === parent && e.data?.phy === 'store-value' && e.data.id === id) done(e.data.value); }, done = (v) => { clearTimeout(timer); removeEventListener('message', on); resolve(v); }, timer = setTimeout(done, 3000, null); addEventListener('message', on); parent.postMessage({ phy: 'store-get', id, key }, '*'); }),
+    keep(key, value) { if (embedded) parent.postMessage({ phy: 'store-set', key, value }, '*'); },
     restore: (trashId) => request('fs.restore', { trashId }),
     /** Speech recognition models kept by the desktop. Use kit/speech.js, which runs them. */
     speech(action, payload = {}, onProgress = null) {

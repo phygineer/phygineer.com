@@ -52,6 +52,11 @@
   clip('air_guitar', 'Dance', 'Air guitar', [[0, { L: [55, 45, 30, 75], R: [30, 15, -50, 85], neck_pitch: 0 }], [0.2, { L: [55, 45, 30, 75], R: [12, 15, -50, 70], neck_pitch: 24 }], [0.4, { L: [55, 45, 30, 75], R: [30, 15, -50, 85], neck_pitch: 0 }]], { loop: true });
   clip('drum', 'Dance', 'Drums', [[0, { L: [55, 14, 0, 105], R: [35, 14, 0, 60], neck_pitch: 8 }], [0.17, { L: [35, 14, 0, 60], R: [55, 14, 0, 105], neck_pitch: 0 }], [0.34, { L: [55, 14, 0, 105], R: [35, 14, 0, 60], neck_pitch: 8 }]], { loop: true });
 
+  clip('pick_up', '', 'Reach down', [[0, { B: [38, 6, 0, 12], waist_pitch: 34, neck_pitch: 20 }], [0.4, { B: [38, 6, 0, 12], waist_pitch: 34, neck_pitch: 20 }]]);
+  clip('carry', '', 'Carry', [[0, { B: [32, 4, 0, 78] }], [1, { B: [32, 4, 0, 78] }]], { hold: true });
+  clip('throw', '', 'Throw', [[0, { B: [150, 8, 0, 70], waist_pitch: -8 }], [0.16, { B: [150, 8, 0, 70], waist_pitch: -8 }], [0.3, { B: [70, 6, 0, 5], waist_pitch: 16 }], [0.5, { B: [40, 6, 0, 10], waist_pitch: 6 }]]);
+  clip('press', '', 'Press', [[0, { R: [85, 0, 0, 20] }], [0.35, { R: [92, 0, 0, 0] }], [0.5, { R: [85, 0, 0, 20] }]]);
+
   // Moves that need the legs. In play mode they run alongside any gesture.
   const BODY = {
     jump: { name: 'jump', group: 'Legs', label: 'Jump' }, spin_jump: { name: 'spin_jump', group: 'Legs', label: 'Spin jump' }, backflip: { name: 'backflip', group: 'Legs', label: 'Backflip' }, frontflip: { name: 'frontflip', group: 'Legs', label: 'Front flip' },
@@ -107,7 +112,7 @@
     hop() { const m = this.model, j = m.joints[m.jIndex.l_knee], a = j.act; if (!a) return 0; const push = 0.25 * this.leg, f = (2 * a.tau) / (0.5 * this.leg) - m.mass * G, v = Math.min(Math.sqrt(Math.max(0, (2 * f * push) / m.mass)), a.speed * 0.32 * this.leg); return Math.max(0, Math.min(1, (v * v) / (2 * G))); }
     plant() { const h = this.model.dims.hw / 2; this.feet = {}; for (const s of SIDES) { const k = s === 'l' ? 1 : -1; this.feet[s] = { x: this.pos[0] - Math.sin(this.yaw) * k * h, y: this.pos[1] + Math.cos(this.yaw) * k * h, yaw: this.yaw, z: 0, up: 0 }; this.feet[s].z = this.terrain.heightAt(this.feet[s].x, this.feet[s].y); } this.gz = this.terrain.heightAt(...this.pos); }
     play(name, o = {}) { if (BODY[name]) return this.move(name, o); return this.layers.play(name, { at: this.t, ...o }); }
-    stop(name) { if (name == null || (this.body && this.body.name === name)) this.body = null; return this.layers.stop(name, this.t); }
+    stop(name) { if (this.body && (name == null || this.body.name === name)) this.body.end = Math.min(this.body.end, this.body.t + 0.3); return this.layers.stop(name, this.t); }
     running(name) { return Boolean((this.body && this.body.name === name) || (this.air && this.air.name === name)) || this.layers.running(name, this.t); }
     move(name, o = {}) {
       if (this.fall) return null; if (name === 'jump' || name === 'spin_jump' || name === 'backflip' || name === 'frontflip') {
@@ -116,13 +121,13 @@
         if (high < 0.02) { this.events.push({ t: this.t, type: 'too_weak', note: 'these legs cannot lift the body off the ground' }); return null; }
         return (this.air = { name, flip, spin: (o.turn ?? (name === 'spin_jump' ? 360 : 0)) * RAD, v0: Math.sqrt(2 * G * high), stage: 'crouch', t: 0 });
       }
-      return (this.body = { name, t: 0, side: o.side || 'r', end: BODY[name].loop || BODY[name].hold ? Infinity : 0.75 });
+      return (this.body = { name, t: 0, side: o.side || 'r', end: o.until != null && (BODY[name].loop || BODY[name].hold) ? Math.max(0.3, o.until - this.t) : BODY[name].loop || BODY[name].hold ? Infinity : 0.75 });
     }
     /** A shove, in newton-seconds. The robot steps to catch itself, or falls. */
     push(ix, iy) { const m = this.model.mass, d = [ix / m, iy / m]; this.vel[0] += d[0]; this.vel[1] += d[1]; const hard = Math.hypot(...d) + Math.hypot(...this.vel) * 0.25, hold = 1.15 * Math.sqrt(this.leg / 0.8) * (this.body?.name === 'one_foot' ? 0.4 : 1); this.events.push({ t: this.t, type: 'push', force_n: Math.round(Math.hypot(ix, iy) / 0.1) }); if (hard > hold && !this.air) this.tumble('pushed over', Math.atan2(d[1], d[0])); }
     tumble(reason, dir) { if (this.fall) return; this.fall = { reason, dir, phi: 0.05, w: 0.7 + Math.hypot(...this.vel) / this.leg, stage: 'tip', t: 0 }; this.air = null; this.body = null; this.lift = 0; this.pitch = 0; this.layers.stop(null, this.t); this.events.push({ t: this.t, type: 'fall', reason }); }
     clearance(x, y) { // How far this spot is from the nearest thing that blocks the way.
-      const T = this.terrain; if (!T.near) return null; if (T.groundInfo(x, y).surface === 'water') return 'water'; for (const o of T.near(x, y, 2)) if (T.isBlocking(o) && !o.low && T.distTo(o, x, y) < 0.32) return o.name || o.kind; if (Math.max(Math.abs(x), Math.abs(y)) > (T.half || 1e6) - 25) return 'the edge of the map'; const up = T.heightAt(x, y) - T.heightAt(...this.pos); return up > 0.35 ? 'a ledge' : up < -0.6 ? 'a drop' : null; }
+      const T = this.terrain; if (T.blockAt) { const b = T.blockAt(x, y, this); if (b) return b; } if (!T.near) return null; if (T.groundInfo(x, y).surface === 'water') return 'water'; for (const o of T.near(x, y, 2)) if (T.isBlocking(o) && !o.low && T.distTo(o, x, y) < 0.32) return o.name || o.kind; if (Math.max(Math.abs(x), Math.abs(y)) > (T.half || 1e6) - 25) return 'the edge of the map'; const up = T.heightAt(x, y) - T.heightAt(...this.pos); return up > 0.35 ? 'a ledge' : up < -0.6 ? 'a drop' : null; }
     step(dt = 1 / 60) {
       this.t += dt; this.tick++; const { input: I, model: m } = this, d = m.dims; if (this.fall) return this.stepFall(dt);
       // Speed: limited by how far the feet can hold the weight ahead of or behind the body.
@@ -212,5 +217,5 @@
     return { ok, error, legs: results, gestures: layers.items.map((o) => ({ name: o.c.name, parts: o.c.parts, from_s: Math.round((o.at - t0) * 100) / 100, to_s: Math.round((o.end - t0) * 100) / 100 })), sim_time_s: Math.round((w.t - t0) * 100) / 100, warnings: notes.length ? notes : undefined, fallen: w.fall?.reason };
   }
   R.ACTIONS.parallel = parallel; R.ACTIONS.gesture = (env, a) => parallel(env, { tracks: [{ ...a, type: 'gesture', name: a.name }] });
-  root.Motion = { CLIPS, BODY, Layers, LiveBody, parallel, hull, partsOf, LIST: [...Object.values(BODY), ...Object.values(CLIPS)] };
+  root.Motion = { CLIPS, BODY, Layers, LiveBody, parallel, hull, partsOf, FLAT, LIST: [...Object.values(BODY), ...Object.values(CLIPS)].filter((c) => c.group) };
 })(typeof window === 'undefined' ? globalThis : window);

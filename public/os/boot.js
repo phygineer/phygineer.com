@@ -418,6 +418,7 @@ async function boot() {
       wm,
       startMaximized: state.get().settings.appearance?.maximizeApps !== false,
       onFilesChanged: () => wm.getWindow(FILES_WINDOW_ID)?.refresh?.(),
+      onOpenIn: (slug, record) => openFileInApp(slug, record),
       disk,
       confirmDiscard: (title) => showConfirmDialog({
         title: `Close ${title}?`,

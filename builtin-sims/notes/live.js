@@ -95,7 +95,9 @@
     const add = (a, b, key, draw, clicks = false) => { ranges.push([a, b]); deco.push(widget(key, draw, { block: true, clicks }).range(a, b)); };
     if (props.end) { const end = state.doc.lineAt(Math.max(0, props.end - 1)).to; ranges.push([0, end]); deco.push(Decoration.replace({ block: true }).range(0, end)); }
     syntaxTree(state).iterate({ from: props.end, enter(n) {
-      if (n.name === 'FencedCode') { const src = state.sliceDoc(n.from, n.to), m = /^(`{3,}|~{3,})\s*mermaid[^\n]*\n([\s\S]*?)\n?\1\s*$/i.exec(src); if (m && !touches(state, n.from, n.to)) add(state.doc.lineAt(n.from).from, n.to, `d${m[2]}`, (el) => { el.className = 'md-diagram'; return Render.diagram(el, m[2]); }); return false; }
+      if (n.name === 'FencedCode') { const src = state.sliceDoc(n.from, n.to), m = /^(`{3,}|~{3,})\s*mermaid[^\n]*\n([\s\S]*?)\n?\1\s*$/i.exec(src), v = /^(`{3,}|~{3,})\s*view[ \t]*\n([\s\S]*?)\n?\1\s*$/i.exec(src);
+        if (v && !touches(state, n.from, n.to)) { const ctx = state.facet(context); add(state.doc.lineAt(n.from).from, n.to, `v${ctx.version()}${v[2]}`, (el) => { el.className = 'md-view'; Views.draw(el, v[2], ctx); }, true); return false; }
+        if (m && !touches(state, n.from, n.to)) add(state.doc.lineAt(n.from).from, n.to, `d${m[2]}`, (el) => { el.className = 'md-diagram'; return Render.diagram(el, m[2]); }); return false; }
       if (n.name === 'Table' && !touches(state, n.from, n.to)) { const src = state.sliceDoc(n.from, n.to); add(state.doc.lineAt(n.from).from, n.to, `t${src}`, (el) => { el.className = 'md-table preview'; return Render.into(el, src, state.facet(context)); }); return false; }
     } });
     for (const m of text.matchAll(/^\$\$([\s\S]+?)\$\$[ \t]*$/gm)) { const a = m.index, b = a + m[0].length; if (a >= props.end && !touches(state, a, b) && !ranges.some((r) => a < r[1] && b > r[0])) add(a, b, `M${m[1]}`, (el) => { el.className = 'md-math'; return Render.math(el, m[1].trim(), true); }); }
@@ -104,7 +106,7 @@
   const context = Editor.Facet.define({ combine: (v) => v[0] });
   const blocks = StateField.define({
     create: findBlocks,
-    update: (value, tr) => (tr.docChanged || tr.selection || syntaxTree(tr.state) !== syntaxTree(tr.startState) ? findBlocks(tr.state) : value),
+    update: (value, tr) => (tr.docChanged || tr.selection || tr.annotation(Editor.Transaction.userEvent) === 'vault' || syntaxTree(tr.state) !== syntaxTree(tr.startState) ? findBlocks(tr.state) : value),
     provide: (f) => [EditorView.decorations.from(f, (v) => v.deco), EditorView.atomicRanges.of((view) => view.state.field(f, false)?.deco || Decoration.none)],
   });
   function extension(ctx) {

@@ -49,17 +49,17 @@
   function drop(path) { vault.delete(path); if (index.has(path)) index.discard(path); times.delete(path); dirty.delete(path); stamp++; }
   async function reload() {
     const { files, folders: found } = await store.walk(), now = new Set(files.map((f) => f.path));
+    if ([...folders].sort().join('\n') !== [...found].sort().join('\n')) stamp++;
     folders = new Set(found);
     for (const p of [...vault.notes.keys(), ...vault.files]) if (!now.has(p) && !dirty.has(p)) { drop(p); closePath(p); }
     const changed = files.filter((f) => NOTE.test(f.path) && !dirty.has(f.path) && (!vault.notes.has(f.path) || times.get(f.path) !== f.updatedAt));
-    for (const f of files) if (!NOTE.test(f.path)) vault.addFile(f.path);
+    for (const f of files) if (!NOTE.test(f.path) && !vault.files.has(f.path)) { vault.addFile(f.path); stamp++; }
     for (let i = 0; i < changed.length; i += 40) await Promise.all(changed.slice(i, i + 40).map(async (f) => {
       const text = await store.text(f.path);
       if (dirty.has(f.path)) return;
       times.set(f.path, f.updatedAt);
       if (vault.notes.get(f.path)?.text !== text) { put(f.path, text); syncViews(f.path, text); }
     }));
-    stamp++;
   }
   const taken = (path) => { const k = path.toLowerCase(); return [...vault.notes.keys(), ...vault.files].some((p) => p.toLowerCase() === k); };
   function free(path) { if (!taken(path)) return path; const dot = path.lastIndexOf('.'), a = path.slice(0, dot).replace(/ \d+$/, ''), b = path.slice(dot); for (let n = 2; ; n++) if (!taken(`${a} ${n}${b}`)) return `${a} ${n}${b}`; }
@@ -83,6 +83,7 @@
   }
   function flush() {
     clearTimeout(timer);
+    for (const p of panes) p.saveBoard?.();
     writing = writing.then(async () => {
       for (const path of [...dirty]) {
         const n = vault.notes.get(path);
@@ -96,10 +97,10 @@
   }
 
   // ---------- Panes and tabs ----------
-  const GRAPH = ':graph';
+  const GRAPH = ':graph', CANVAS = /\.canvas$/i, isCanvas = (p) => CANVAS.test(p || ''), label = (p) => (isCanvas(p) ? nameOf(p).replace(CANVAS, '') : stem(p));
   let panes = [], active = null, mode = 'live';
   const Sync = Annotation.define();
-  const current = () => (active?.path && active.path !== GRAPH ? vault.notes.get(active.path) : null);
+  const current = () => (active?.path && active.path !== GRAPH && vault.notes.has(active.path) ? vault.notes.get(active.path) : null);
   const highlight = HighlightStyle.define([
     { tag: t.strong, fontWeight: '700' }, { tag: t.emphasis, fontStyle: 'italic' }, { tag: t.strikethrough, textDecoration: 'line-through' },
     { tag: [t.link, t.url], color: 'var(--accent)' }, { tag: t.monospace, fontFamily: 'var(--mono)', fontSize: '.92em' },
@@ -119,7 +120,7 @@
   const put2 = (text, cursor = text.length) => (v, _c, from, to) => v.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + cursor }, userEvent: 'input' });
   const SLASH = [
     ['Heading 1', '# '], ['Heading 2', '## '], ['Heading 3', '### '], ['Bullet list', '- '], ['Numbered list', '1. '], ['Task', '- [ ] '], ['Quote', '> '], ['Callout', '> [!note] Title\n> ', 17], ['Warning', '> [!warning] '],
-    ['Table', '| Name | Value |\n| --- | --- |\n|  |  |\n', 34], ['Code', '```\n\n```', 4], ['Diagram', '```mermaid\ngraph LR\n  A --> B\n```'], ['Maths', '$$\n\n$$', 3], ['Line', '---\n'], ['Link to a note', '[[]]', 2], ['Embed a note or file', '![[]]', 3],
+    ['Table', '| Name | Value |\n| --- | --- |\n|  |  |\n', 34], ['Code', '```\n\n```', 4], ['Diagram', '```mermaid\ngraph LR\n  A --> B\n```'], ['Maths', '$$\n\n$$', 3], ['Table of notes', '```view\ntype: table\nfrom: \nsort: name\n```\n', 26], ['Board of notes', '```view\ntype: board\nfrom: \ngroup: status\ncolumns: To do, Doing, Done\n```\n', 26], ['Line', '---\n'], ['Link to a note', '[[]]', 2], ['Embed a note or file', '![[]]', 3],
   ];
   /** Menus while typing: / for blocks, [[ for notes, # for tags. */
   function complete(ctx) {
@@ -138,7 +139,12 @@
     return null;
   }
   const liveContext = (path) => ({
-    version: () => 0,
+    version: () => stamp,
+    path,
+    find: (q) => search(q, 500).map((r) => vault.notes.get(r.path)),
+    goto: (p) => open(p),
+    setProp: (p, k, v) => task('Could not change it', () => { const n = vault.notes.get(p), props = { ...n.props }, key = Object.keys(props).find((x) => x.toLowerCase() === k.toLowerCase()) || k; if (v === '') delete props[key]; else props[key] = v; replace(p, Vault.setProperties(n.text, props)); }),
+    add: (w, group) => { const tag = /#([\p{L}\p{N}_/-]+)/u.exec(w.from)?.[1], dir = /path:"?([^"\s]+)/.exec(w.from)?.[1], props = {}; if (group) props[w.group] = group; if (tag) props.tags = [tag]; create({ dir: dir && folders.has(dir) ? dir : undefined, text: Object.keys(props).length ? Vault.setProperties('', props) : '' }); },
     resolve: (target) => vault.resolve(target, path()),
     open: (target, heading, beside) => follow(target, heading, path(), beside),
     tag: (tag) => searchFor(`#${tag}`),
@@ -231,15 +237,17 @@
   function replace(path, text) { changed(path, text); syncViews(path, text); later(); }
 
   function show(p, path, { heading = '', at = null, focus = false, history = true } = {}) {
-    if (p.path && p.path !== GRAPH && vault.notes.has(p.path)) p.states.set(p.path, p.view.state);
+    if (p.path && vault.notes.has(p.path)) p.states.set(p.path, p.view.state);
     if (history && p.path && p.path !== path) { p.back.push(p.path); p.ahead = []; if (p.back.length > 60) p.back.shift(); }
     p.path = path;
     if (path && !p.tabs.includes(path)) p.tabs.push(path);
     focusPane(p);
-    const map = path === GRAPH;
-    p.body.hidden = map || !path; p.map.hidden = !map;
+    const map = path === GRAPH, board = isCanvas(path);
+    closeBoard(p);
+    p.body.hidden = map || board || !path; p.map.hidden = !map && !board;
     if (map) drawGraph(p); else stopGraph(p);
-    if (path && !map) {
+    if (board) openBoard(p);
+    if (path && !map && !board) {
       p.view.setState(stateFor(p, path));
       p.view.dispatch({ effects: p.look.reconfigure(looks() || Live.extension(p.ctx)) });
       p.title.value = stem(path); drawProps(p); p.body.scrollTop = 0;
@@ -264,8 +272,8 @@
   const closePath = (path) => { for (const p of [...panes]) { p.back = p.back.filter((x) => x !== path); closeTab(p, path); } };
   function drawTabs(p) {
     const tab = (path) => {
-      const name = path === GRAPH ? 'Map' : stem(path);
-      return h('div', { class: 'tab', role: 'tab', 'aria-selected': String(path === p.path), title: path === GRAPH ? '' : path, onclick: () => show(p, path), onauxclick: (e) => e.button === 1 && closeTab(p, path) }, path === GRAPH ? icon('graph') : null, h('span', {}, name), h('button', { title: `Close ${name}`, onclick: (e) => { e.stopPropagation(); closeTab(p, path); } }, icon('x')));
+      const name = path === GRAPH ? 'Map' : label(path);
+      return h('div', { class: 'tab', role: 'tab', 'aria-selected': String(path === p.path), title: path === GRAPH ? '' : path, onclick: () => show(p, path), onauxclick: (e) => e.button === 1 && closeTab(p, path) }, path === GRAPH ? icon('graph') : isCanvas(path) ? icon('square') : null, h('span', {}, name), h('button', { title: `Close ${name}`, onclick: (e) => { e.stopPropagation(); closeTab(p, path); } }, icon('x')));
     };
     p.bar.replaceChildren(...p.tabs.map(tab), h('button', { class: 'tab-new', title: 'New note', onclick: () => { focusPane(p); create(); } }, icon('plus')));
     p.bar.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -273,13 +281,14 @@
   async function drawRead(p) { const n = vault.notes.get(p.path); if (n) await Render.into(p.read, n.text, p.ctx); }
   function setMode(m) {
     mode = m; $('#work').dataset.mode = m;
-    for (const p of panes) if (p.path && p.path !== GRAPH) { p.view.dispatch({ effects: p.look.reconfigure(looks() || Live.extension(p.ctx)) }); if (m === 'read') drawRead(p); }
+    for (const p of panes) if (p.path && p.path !== GRAPH && !isCanvas(p.path)) { p.view.dispatch({ effects: p.look.reconfigure(looks() || Live.extension(p.ctx)) }); if (m === 'read') drawRead(p); }
     remember();
   }
   function beside(path = active?.path) { if (panes.length > 2) return toast('Three notes side by side is the most'); const p = makePane(); show(p, path || null); }
   const open = (path, o) => { if (o?.beside) beside(path); else show(active || panes[0], path, o); };
   async function follow(target, heading, from, side) {
     let path = vault.resolve(target, from);
+    if (isCanvas(path)) return open(path, { beside: side });
     if (path && !vault.notes.has(path)) { const file = await store.file(path); return download(file, nameOf(path)); }
     if (!path) path = await make(join(target.includes('/') ? folderOf(target) : folderOf(from || ''), `${Vault.fileName(nameOf(target).replace(NOTE, ''))}.md`), '');
     open(path, { heading, beside: side });
@@ -302,7 +311,7 @@
     await store.move(old, path);
     const isNote = vault.notes.has(old), mended = vault.rename(old, path);
     if (isNote) { if (index.has(old)) index.discard(old); times.set(path, times.get(old)); times.delete(old); }
-    for (const p of panes) { p.tabs = p.tabs.map((x) => (x === old ? path : x)); p.back = p.back.map((x) => (x === old ? path : x)); if (p.states.has(old)) { p.states.set(path, p.states.get(old)); p.states.delete(old); } if (p.path === old) { p.path = path; p.title.value = stem(path); } drawTabs(p); }
+    for (const p of panes) { p.tabs = p.tabs.map((x) => (x === old ? path : x)); p.back = p.back.map((x) => (x === old ? path : x)); if (p.states.has(old)) { p.states.set(path, p.states.get(old)); p.states.delete(old); } if (p.path === old) { p.path = path; p.boardPath = path; p.title.value = stem(path); } drawTabs(p); }
     if (urls.has(old)) { urls.set(path, urls.get(old)); urls.delete(old); }
     if (isNote) put(path, vault.notes.get(path).text);
     for (const m of mended) { const { text } = vault.notes.get(m); put(m, text); dirty.add(m); syncViews(m, text); }
@@ -357,7 +366,7 @@
   }
   function drawTree() {
     const box = $('#tree'), q = $('#search').value.trim(), key = `${stamp}|${q}|${active?.path}|${[...closed]}|${[...folders].length}`;
-    if (key === treeSeen) return;
+    if (key === treeSeen || drag) return; // Redrawing would cancel a drag.
     treeSeen = key;
     if (q) {
       const found = search(q), lit = (s, w) => { const i = w ? s.toLowerCase().indexOf(w) : -1; return i < 0 ? [s] : [s.slice(0, i), h('mark', {}, s.slice(i, i + w.length)), s.slice(i + w.length)]; };
@@ -377,17 +386,17 @@
     box.replaceChildren(...(out.length ? out : [h('p', { class: 'hint' }, 'No notes yet.')]));
   }
   function row(e, depth) {
-    const act = () => { if (e.dir) { closed.has(e.path) ? closed.delete(e.path) : closed.add(e.path); drawTree(); remember(); } else if (vault.notes.has(e.path)) open(e.path); else follow(e.path); };
-    const el = h('div', { class: `row${e.dir ? ' dir' : ''}`, role: 'button', tabindex: '0', draggable: 'true', 'aria-current': String(e.path === active?.path), style: `padding-left:${8 + depth * 14}px`, title: e.path }, icon(e.dir ? (closed.has(e.path) ? 'plus' : 'folder') : vault.notes.has(e.path) ? 'note' : PICTURE.test(e.path) ? 'image' : SOUND.test(e.path) ? 'music' : 'file'), h('span', {}, e.dir ? nameOf(e.path) : vault.notes.has(e.path) ? stem(e.path) : nameOf(e.path)), h('button', { class: 'dots', title: 'More' }, icon('more')));
+    const act = () => { if (e.dir) { closed.has(e.path) ? closed.delete(e.path) : closed.add(e.path); drawTree(); remember(); } else if (vault.notes.has(e.path) || isCanvas(e.path)) open(e.path); else follow(e.path); };
+    const el = h('div', { class: `row${e.dir ? ' dir' : ''}`, role: 'button', tabindex: '0', draggable: 'true', 'aria-current': String(e.path === active?.path), style: `padding-left:${8 + depth * 14}px`, title: e.path }, icon(e.dir ? (closed.has(e.path) ? 'plus' : 'folder') : vault.notes.has(e.path) ? 'note' : isCanvas(e.path) ? 'square' : PICTURE.test(e.path) ? 'image' : SOUND.test(e.path) ? 'music' : 'file'), h('span', {}, e.dir ? nameOf(e.path) : vault.notes.has(e.path) ? stem(e.path) : nameOf(e.path)), h('button', { class: 'dots', title: 'More' }, icon('more')));
     el.onclick = (ev) => (ev.target.closest('.dots') ? menuFor(e, ev.target.closest('.dots')) : ev.ctrlKey || ev.metaKey ? (vault.notes.has(e.path) ? beside(e.path) : act()) : act());
     el.onkeydown = (ev) => { if (ev.target === el && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); act(); } if (ev.key === 'F2') askRename(e); if (ev.key === 'Delete' && ev.target === el) askTrash(e); };
     el.oncontextmenu = (ev) => { ev.preventDefault(); menuFor(e, el); };
     el.ondragstart = (ev) => { drag = e; ev.dataTransfer.setData('text/plain', vault.notes.has(e.path) ? `[[${vault.linkTo(e.path)}]]` : `![[${nameOf(e.path)}]]`); };
-    el.ondragend = () => { drag = null; };
+    el.ondragend = () => { drag = null; drawTree(); };
     const into = e.dir ? e.path : folderOf(e.path);
     el.ondragover = (ev) => { if (drag && drag !== e && folderOf(drag.path) !== into) { ev.preventDefault(); el.classList.add('over'); } };
     el.ondragleave = () => el.classList.remove('over');
-    el.ondrop = (ev) => { el.classList.remove('over'); if (!drag) return; ev.preventDefault(); ev.stopPropagation(); moveInto(drag, into); };
+    el.ondrop = (ev) => { el.classList.remove('over'); if (!drag) return; ev.preventDefault(); ev.stopPropagation(); const held = drag; drag = null; moveInto(held, into); };
     return el;
   }
   const moveInto = (e, dir) => task('Could not move it', () => (e.dir ? moveFolder(e.path, join(dir, nameOf(e.path))) : rename(e.path, free(join(dir, nameOf(e.path))))));
@@ -436,11 +445,11 @@
   };
   const COMMANDS = [
     ['New note', 'Ctrl+Alt+N', () => create()], ["Open today's note", '', async () => open(await daily())], ['Find or make a note', 'Ctrl+O', switcher], ['Search all notes', 'Ctrl+Shift+F', () => { searchFor($('#search').value); $('#search').focus(); }], ['Find and replace in this note', 'Ctrl+F', () => { if (current()) { active.view.focus(); openSearchPanel(active.view); } }], ['Replace in all notes', '', () => replaceAll()],
-    ['Map of notes', '', () => open(GRAPH)], ['Open beside', '', () => beside()], ['Go back', 'Alt+Left', () => go('back', 'ahead')], ['Go forward', 'Alt+Right', () => go('ahead', 'back')], ['Insert template', '', insertTemplate], ['Earlier versions', '', () => versions()], ['Add a property', '', () => addProp(active)], ['Rename this note', '', () => { if (current()) { active.title.focus(); active.title.select(); } }], ['New folder', '', () => newFolder()], ['Close this tab', '', () => active?.path && closeTab(active, active.path)],
+    ['New canvas', '', () => newCanvas()], ['Map of notes', '', () => open(GRAPH)], ['Open beside', '', () => beside()], ['Go back', 'Alt+Left', () => go('back', 'ahead')], ['Go forward', 'Alt+Right', () => go('ahead', 'back')], ['Insert template', '', insertTemplate], ['Earlier versions', '', () => versions()], ['Add a property', '', () => addProp(active)], ['Rename this note', '', () => { if (current()) { active.title.focus(); active.title.select(); } }], ['New folder', '', () => newFolder()], ['Close this tab', '', () => active?.path && closeTab(active, active.path)],
     ['Write with live preview', '', () => view.set('live')], ['Write Markdown', '', () => view.set('source')], ['Read', '', () => view.set('read')], ['Download all notes', '', () => $('#export-all').click()], ['Print or save as PDF', '', () => $('#print').click()], ['Move this note to Trash', '', () => current() && askTrash({ path: active.path })],
   ];
   const palette = () => choose('Type a command', COMMANDS.map(([label, detail, value]) => ({ label, detail, value })), (run) => run());
-  function go(a, b) { const p = active; let path; while ((path = p[a].pop()) && path !== GRAPH && !vault.notes.has(path)); if (!path) return; if (p.path) p[b].push(p.path); show(p, path, { history: false }); }
+  function go(a, b) { const p = active; let path; while ((path = p[a].pop()) && path !== GRAPH && !vault.notes.has(path) && !vault.files.has(path)); if (!path) return; if (p.path) p[b].push(p.path); show(p, path, { history: false }); }
   const newFolder = () => ask('Folder name', 'New folder', (v) => task('Could not make the folder', async () => { const path = Vault.fileName(v); await store.mkdir(path); folders.add(path); later(); }));
   function replaceAll() {
     ask('Find in all notes', '', (find) => ask(`Replace “${find}” with`, '', (to) => {
@@ -489,7 +498,7 @@
       h('div', { class: 'cal' }, ...'MTWTFSS'.split('').map((d) => h('small', {}, d)), ...Array.from({ length: first }, () => h('i')), ...Array.from({ length: days }, (_, i) => { const d = new Date(y, m, i + 1), k = Vault.date(d), path = `${DAILY}/${k}.md`; return h('button', { class: `${vault.notes.has(path) ? 'has' : ''}${k === today ? ' today' : ''}`, 'aria-current': String(active?.path === path), onclick: () => task('Could not open the day', async () => open(await daily(d))) }, String(i + 1)); })),
       h('p', { class: 'hint' }, `Each day has its own note in ${DAILY}. A note called Daily in ${TEMPLATES} is used to start new ones.`));
   }
-  function later() { status(); clearTimeout(queued); queued = setTimeout(() => { drawTree(); drawFacts(); for (const p of panes) if (mode === 'read') drawRead(p); }, 250); }
+  function later() { status(); clearTimeout(queued); queued = setTimeout(() => { drawTree(); drawFacts(); for (const p of panes) { if (mode === 'read') drawRead(p); else if (vault.notes.has(p.path) && /^(`{3,}|~{3,})\s*view/m.test(vault.notes.get(p.path).text)) p.view.dispatch({ annotations: Transaction.userEvent.of('vault') }); } }, 250); }
   function status() {
     const n = current(), text = n ? n.text.slice(n.bodyAt) : '', words = (text.match(/[\p{L}\p{N}’'-]+/gu) || []).length;
     $('#where').textContent = !useFiles ? 'Open on the Phygineer desktop to keep notes' : n ? `${words.toLocaleString()} words · ${dirty.size ? 'saving…' : 'saved'}` : `${vault.notes.size} notes`;
@@ -519,6 +528,25 @@
     p.fitted = false; p.graph.d3Force('charge').strength(-90);
     p.watch = new ResizeObserver(() => p.graph?.width(p.map.clientWidth).height(p.map.clientHeight)); p.watch.observe(p.map);
   }
+
+  // ---------- Canvas ----------
+  function closeBoard(p) { p.board?.destroy(); p.saveBoard?.(); p.board = p.saveBoard = null; }
+  async function openBoard(p) {
+    const path = p.path;
+    let text;
+    try { text = await store.text(path); } catch (err) { p.map.textContent = `Could not open it: ${err.message}`; return; }
+    if (p.path !== path || p.board) return;
+    let unsaved = null, wait = 0;
+    p.saveBoard = () => { clearTimeout(wait); if (unsaved === null) return; const t2 = unsaved, to = p.boardPath; unsaved = null; writing = writing.then(() => store.write(to, new Blob([t2], { type: 'application/json' }))).catch((err) => toast(`Could not save the canvas: ${err.message}`, 'error')); };
+    p.boardPath = path;
+    const ctx = liveContext(() => p.boardPath);
+    p.board = Boards.open(p.map, text, {
+      save: (t2) => { unsaved = t2; clearTimeout(wait); wait = setTimeout(p.saveBoard, 500); }, say: toast, ask, goto: (f) => follow(f, '', p.boardPath),
+      text: (el, t2) => Render.into(el, t2, ctx, 1), file: (el, f, head) => embed(el, f, head, '', 1, p.boardPath),
+      pick: (done) => choose('Add which note or file?', [...vault.notes.keys(), ...vault.files].filter((x) => x !== p.boardPath).map((x) => ({ label: vault.notes.has(x) ? stem(x) : nameOf(x), detail: folderOf(x), value: x })), done),
+    });
+  }
+  async function newCanvas(name = 'Canvas', text = '{}', dir = current() ? folderOf(active.path) : '') { const path = free(join(dir, `${Vault.fileName(name)}.canvas`)); await store.write(path, new Blob([text], { type: 'application/json' })); vault.addFile(path); stamp++; open(path); later(); return path; }
 
   // ---------- Earlier versions ----------
   async function versions() {
@@ -567,12 +595,12 @@
   // ---------- Buttons and keys ----------
   const view = Studio.seg($('#view'), setMode);
   $('#new').onclick = () => create(); $('#find').onclick = switcher; $('#palette').onclick = palette; $('#split').onclick = () => beside(); $('#template').onclick = insertTemplate; $('#history').onclick = () => task('Could not read the versions', versions);
-  $('#graph').onclick = () => open(GRAPH); $('#today').onclick = () => task('Could not open the day', async () => open(await daily())); $('#new-folder').onclick = newFolder; $('#delete').onclick = () => current() && askTrash({ path: active.path });
+  $('#graph').onclick = () => open(GRAPH); $('#today').onclick = () => task('Could not open the day', async () => open(await daily())); $('#new-folder').onclick = newFolder; $('#new-canvas').onclick = () => newCanvas(); $('#delete').onclick = () => current() && askTrash({ path: active.path });
   const side = (name) => { const w = $('#work'); if (innerWidth <= 760) { w.classList.remove(name === 'left' ? 'right-on' : 'left-on'); w.classList.toggle(`${name}-on`); } else w.classList.toggle(`${name}-off`); drawFacts(); remember(); };
   $('#toggle-left').onclick = () => side('left'); $('#toggle-right').onclick = () => side('right');
   for (const b of $$('#facts button')) b.onclick = () => { fact = b.dataset.f; for (const x of $$('#facts button')) x.setAttribute('aria-pressed', String(x === b)); drawFacts(); };
   $('#search').oninput = drawTree; $('#search').onkeydown = (e) => { if (e.key === 'Escape') { e.target.value = ''; drawTree(); } if (e.key === 'Enter') $('#tree .hit')?.click(); };
-  $('#tree').ondragover = (e) => { if (drag) e.preventDefault(); }; $('#tree').ondrop = (e) => { if (drag && e.target === $('#tree')) { e.preventDefault(); moveInto(drag, ''); } };
+  $('#tree').ondragover = (e) => { if (drag) e.preventDefault(); }; $('#tree').ondrop = (e) => { if (drag && e.target === $('#tree')) { e.preventDefault(); const held = drag; drag = null; moveInto(held, ''); } };
   addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase(), mod = e.metaKey || e.ctrlKey, run = (fn) => { e.preventDefault(); e.stopPropagation(); fn(); };
     if ($('dialog[open]')) return;
@@ -598,7 +626,7 @@
     const was = await recall();
     if (was) { for (const f of was.closed || []) closed.add(f); for (const s of was.off || []) $('#work').classList.add(`${s}-off`); }
     if (['live', 'source', 'read'].includes(was?.mode) && was.mode !== 'live') view.set(was.mode); else setMode('live');
-    const good = (x) => x === GRAPH || vault.notes.has(x), left = (was?.panes || []).slice(0, 3).map((p) => ({ tabs: (p.tabs || []).filter(good), path: p.path })).filter((p) => p.tabs.length);
+    const good = (x) => x === GRAPH || vault.notes.has(x) || (isCanvas(x) && vault.files.has(x)), left = (was?.panes || []).slice(0, 3).map((p) => ({ tabs: (p.tabs || []).filter(good), path: p.path })).filter((p) => p.tabs.length);
     if (left.length) left.forEach((w, i) => { const p = panes[i] || makePane(); p.tabs = w.tabs; show(p, good(w.path) ? w.path : w.tabs[0], { history: false }); });
     else show(panes[0], [...vault.notes.keys()].sort((a, b) => (times.get(b) || 0) - (times.get(a) || 0))[0], { history: false });
     started = true; status();
@@ -626,6 +654,14 @@
     rename_note: tool(async ({ name, to }) => { const n = find(name), parts = String(to).replace(NOTE, '').split('/').map(Vault.fileName), path = `${parts.length > 1 ? parts.join('/') : join(folderOf(n.path), parts[0])}.md`; await rename(n.path, path); return { name: path }; }),
     delete_note: tool(async ({ name }) => { const n = find(name); await trash(n.path); return { deleted: n.path, where: useFiles ? 'Trash' : 'gone' }; }),
     daily_note: tool(async ({ date, append }) => { const d = date ? new Date(`${date}T12:00:00`) : new Date(); if (Number.isNaN(+d)) throw new Error('date must look like 2026-01-31'); const path = await daily(d); if (append) { replace(path, `${vault.notes.get(path).text.replace(/\s*$/, '\n')}${append}\n`); await flush(); } open(path); return { name: path, text: vault.notes.get(path).text }; }),
+    canvas: tool(async ({ name, content }) => {
+      const path = [...vault.files].find((f) => isCanvas(f) && (f === name || f.replace(CANVAS, '').toLowerCase() === String(name).replace(CANVAS, '').toLowerCase()));
+      if (!content) { if (!path) throw new Error(`No canvas called "${name}"`); await flush(); await writing; return { name: path, content: JSON.parse(await store.text(path) || '{}') }; }
+      const text = Boards.write(Boards.read(JSON.stringify(content)));
+      if (!path) return { name: await newCanvas(nameOf(String(name)).replace(CANVAS, ''), text, folderOf(String(name))) };
+      for (const p of panes) if (p.path === path) p.saveBoard?.();
+      await writing; await store.write(path, new Blob([text], { type: 'application/json' })); for (const p of panes) if (p.path === path) p.board?.load(text); open(path); return { name: path };
+    }),
     note_map: tool(async () => { const g = vault.graph(); return { notes: g.nodes.filter((n) => !n.missing).map((n) => ({ name: n.id, links: n.links })), links: g.links.map((l) => [l.source, l.target.replace(/^\?/, 'missing: ')]), tags: vault.tags() }; }),
   });
 })();

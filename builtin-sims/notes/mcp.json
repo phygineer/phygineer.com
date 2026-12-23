@@ -1,7 +1,7 @@
 {
   "format": "phygineer-session-mcp@1",
   "enabled": true,
-  "instructions": "Notes is a folder of Markdown files (/apps/notes on the person's desktop) that works like Obsidian: [[Note]] links, ![[embeds]], #tags, properties between --- lines at the top, folders, daily notes and templates. list_notes and search_notes find notes, read_note also gives its links, create_note and update_note write, rename_note mends every link. The person sees every change live, and earlier versions are kept.",
+  "instructions": "Notes is a folder of Markdown files (/apps/notes on the person's desktop) that works like Obsidian: [[Note]] links, ![[embeds]], #tags, properties between --- lines at the top, folders, daily notes and templates. list_notes and search_notes find notes, read_note also gives its links, create_note and update_note write, rename_note mends every link. The person sees every change live, and earlier versions are kept. A ```view block in a note (type: table, board or list; from: a search; group, show, sort, columns) shows notes by their properties.",
   "tools": [
     {
       "name": "list_notes",
@@ -232,6 +232,31 @@
             "description": "Text to add at the end"
           }
         }
+      }
+    },
+    {
+      "name": "canvas",
+      "title": "Read or write a canvas",
+      "description": "A board of cards and arrows in the JSON Canvas format (jsoncanvas.org): nodes of type text, file, link or group with x, y, width and height, and edges with fromNode and toNode. Without content, returns the canvas; with it, writes it, making it if needed.",
+      "method": "canvas",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Canvas name"
+          },
+          "content": {
+            "type": "object",
+            "description": "{ nodes, edges }"
+          }
+        },
+        "required": [
+          "name"
+        ]
       }
     },
     {

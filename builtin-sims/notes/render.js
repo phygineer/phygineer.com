@@ -20,7 +20,7 @@
       { name: 'mathblock', level: 'block', start: (s) => { const i = s.search(/^\$\$/m); return i < 0 ? undefined : i; }, tokenizer(src) { const m = /^\$\$([\s\S]+?)\$\$[ \t]*(?:\n|$)/.exec(src); return m ? { type: 'mathblock', raw: m[0], text: m[1].trim() } : undefined; }, renderer: (t) => `<div data-math="${pack(t.text)}" data-block="1"></div>` },
     ],
     renderer: {
-      code(t) { return (t.lang || '').trim().toLowerCase() === 'mermaid' ? `<div data-diagram="${pack(t.text)}"></div>` : false; },
+      code(t) { const lang = (t.lang || '').trim().toLowerCase(); if (lang === 'view') return `<div data-view="${pack(t.text)}"></div>`; return lang === 'mermaid' ? `<div data-diagram="${pack(t.text)}"></div>` : false; },
       blockquote(t) {
         const m = /^\s*\[!([\w-]+)\]([+-]?)[ \t]*([^\n]*)\n?/.exec(t.text);
         if (!m) return false;
@@ -78,6 +78,7 @@
     const jobs = [];
     for (const m of el.querySelectorAll('[data-math]')) jobs.push(math(m, decodeURIComponent(m.dataset.math), m.dataset.block));
     for (const d of el.querySelectorAll('[data-diagram]')) jobs.push(diagram(d, decodeURIComponent(d.dataset.diagram)));
+    for (const v of el.querySelectorAll('[data-view]')) Views.draw(v, decodeURIComponent(v.dataset.view), ctx);
     for (const img of el.querySelectorAll('img[src]')) { const src = img.getAttribute('src'); if (!/^(https?:|data:|blob:)/i.test(src)) { const box = document.createElement('span'); box.className = 'embed'; img.replaceWith(box); let t = src; try { t = decodeURIComponent(src); } catch { /* used as written */ } jobs.push(ctx.embed(box, t, '', '', depth)); } }
     for (const e of el.querySelectorAll('[data-embed]')) jobs.push(ctx.embed(e, e.dataset.embed, e.dataset.heading, e.dataset.size, depth));
     await Promise.allSettled(jobs);

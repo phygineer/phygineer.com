@@ -81,6 +81,7 @@
     line: '<path d="M5 19 19 5"/>',
     sign: '<path d="M3 17c3-9 6-13 7-11s-4 11-2 11 3-5 5-5 0 4 2 4 2-1 3-2"/><path d="M3 21h18"/>',
     redact: '<path d="M4 5h16M4 19h9"/><path d="M4 10h16v5H4z" fill="currentColor"/>',
+    link: '<path d="M10 14.5a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1.200 1.200"/><path d="M14 9.500a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1.200-1.200"/>',
     calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 2.8v4M16 2.8v4"/>',
     graph: '<circle cx="6" cy="17" r="2.6"/><circle cx="17.5" cy="18" r="2"/><circle cx="13" cy="6" r="2.8"/><path d="m7.2 14.7 4.5-6.2M13.8 8.7l3 7.3M8.6 17.2l6.9.6"/>',
     hash: '<path d="M9.5 4 7.5 20M16.5 4l-2 16M4.5 9h15.5M4 15h15.5"/>',

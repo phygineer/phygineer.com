@@ -1,7 +1,7 @@
 {
   "format": "phygineer-session-mcp@1",
   "enabled": true,
-  "instructions": "Image Studio edits photos in the person's browser without changing the original. To work on a file from Files, call files.open_in_app with slug \"image-studio\". Edits (transform, crop, adjust, resize) stack and can be checked with preview. save writes the result into Files under /apps/image-studio and returns the path; all: true applies the current image's edits to every open image.",
+  "instructions": "Image Studio edits photos in the person's browser without changing the original. To work on a file from Files, call files.open_in_app with slug \"image-studio\". Edits (transform, crop, adjust, look, canvas, add_layer, retouch, watermark, resize) stack and can be checked with preview. describe lists layer ids. save writes the result into Files under /apps/image-studio and returns the path; all: true applies the current image's edits to every open image.",
   "tools": [
     {
       "name": "describe",
@@ -123,7 +123,7 @@
     {
       "name": "adjust",
       "title": "Adjust colours",
-      "description": "Brightness, contrast, saturation and warmth from -100 to 100; blur 0–20; black and white or sepia.",
+      "description": "Brightness, contrast, saturation, warmth, highlights and shadows from -100 to 100; sharpness, vignette and grain 0–100; blur 0–20; straighten in degrees; tilt fixes perspective, -100 to 100; black and white or sepia.",
       "method": "adjust",
       "args": [
         "$"
@@ -151,6 +151,30 @@
           },
           "sepia": {
             "type": "boolean"
+          },
+          "highlights": {
+            "type": "number"
+          },
+          "shadows": {
+            "type": "number"
+          },
+          "sharpness": {
+            "type": "number"
+          },
+          "vignette": {
+            "type": "number"
+          },
+          "grain": {
+            "type": "number"
+          },
+          "straighten": {
+            "type": "number"
+          },
+          "tilt_vertical": {
+            "type": "number"
+          },
+          "tilt_horizontal": {
+            "type": "number"
           }
         }
       }
@@ -184,6 +208,477 @@
             "minimum": 1
           }
         }
+      }
+    },
+    {
+      "name": "auto_enhance",
+      "title": "Auto enhance",
+      "description": "Set brightness, contrast and saturation from the picture itself.",
+      "method": "auto_enhance",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "look",
+      "title": "Look",
+      "description": "Apply a ready-made look, or leave name empty to remove it.",
+      "method": "look",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "",
+              "vivid",
+              "warm",
+              "cool",
+              "fade",
+              "film",
+              "drama",
+              "pastel",
+              "night",
+              "mono",
+              "noir",
+              "sepia"
+            ]
+          },
+          "strength": {
+            "type": "number",
+            "description": "0 to 100."
+          }
+        }
+      }
+    },
+    {
+      "name": "add_layer",
+      "title": "Add to the picture",
+      "description": "Place text, an emoji (as text), a picture, a shape, a drawing, or a blur or pixelate box. Positions and sizes are fractions of the finished picture, 0 to 1; x and y are the centre.",
+      "method": "add_layer",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "image",
+              "rect",
+              "ellipse",
+              "arrow",
+              "line",
+              "ink",
+              "blur",
+              "pixel"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "For image: a file in this app's folder."
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "size": {
+            "type": "number",
+            "description": "Text height, e.g. 0.09."
+          },
+          "width": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          },
+          "rotate": {
+            "type": "number",
+            "description": "Degrees."
+          },
+          "opacity": {
+            "type": "number",
+            "description": "0 to 1."
+          },
+          "color": {
+            "type": "string",
+            "description": "Like #ff3b30."
+          },
+          "background": {
+            "type": "string",
+            "description": "Colour behind text."
+          },
+          "outline": {
+            "type": "string",
+            "description": "Colour around text."
+          },
+          "font": {
+            "type": "string",
+            "enum": [
+              "Clean",
+              "Light",
+              "Meme",
+              "Serif",
+              "Hand",
+              "Type",
+              "Round"
+            ]
+          },
+          "fill": {
+            "type": "boolean"
+          },
+          "round": {
+            "type": "boolean",
+            "description": "Oval instead of a box, for blur and pixel."
+          },
+          "strength": {
+            "type": "number",
+            "description": "Blur or pixel strength, 10 to 100."
+          },
+          "thickness": {
+            "type": "number",
+            "description": "Line thickness, e.g. 0.01."
+          },
+          "points": {
+            "type": "array",
+            "description": "For ink: [[x, y], …].",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "required": [
+          "type"
+        ]
+      }
+    },
+    {
+      "name": "update_layer",
+      "title": "Change a layer",
+      "description": "Move, turn, resize, recolour, hide or reword something on the picture. describe lists the ids.",
+      "method": "update_layer",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "rotate": {
+            "type": "number"
+          },
+          "opacity": {
+            "type": "number"
+          },
+          "text": {
+            "type": "string"
+          },
+          "size": {
+            "type": "number"
+          },
+          "width": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          },
+          "color": {
+            "type": "string"
+          },
+          "hidden": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "remove_layer",
+      "title": "Remove a layer",
+      "description": "Remove something from the picture.",
+      "method": "remove_layer",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "template",
+      "title": "Ready-made layout",
+      "description": "Add a meme, caption bar, title or quote to reword with update_layer.",
+      "method": "template",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "meme",
+              "caption",
+              "title",
+              "quote"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "canvas",
+      "title": "Size and frame",
+      "description": "Shape the picture for posting and set its background, space, corners, shadow and a browser or phone frame.",
+      "method": "canvas",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "size": {
+            "type": "string",
+            "description": "post 1080×1350, square, story 1080×1920, thumb 1280×720, wide 1600×900, link 1200×630, pin 1000×1500.",
+            "enum": [
+              "original",
+              "post",
+              "square",
+              "story",
+              "thumb",
+              "wide",
+              "link",
+              "pin"
+            ]
+          },
+          "fit": {
+            "type": "string",
+            "description": "fit shows everything, fill crops.",
+            "enum": [
+              "fit",
+              "fill"
+            ]
+          },
+          "background": {
+            "type": "string",
+            "enum": [
+              "blur",
+              "color",
+              "gradient",
+              "none"
+            ]
+          },
+          "color": {
+            "type": "string"
+          },
+          "color2": {
+            "type": "string"
+          },
+          "padding": {
+            "type": "number",
+            "description": "0 to 30."
+          },
+          "corner_radius": {
+            "type": "number",
+            "description": "0 to 50."
+          },
+          "shadow": {
+            "type": "boolean"
+          },
+          "frame": {
+            "type": "string",
+            "enum": [
+              "none",
+              "browser",
+              "phone"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "retouch",
+      "title": "Remove a spot",
+      "description": "Cover a spot with matching surroundings. x and y are fractions of the finished picture.",
+      "method": "retouch",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "radius": {
+            "type": "number",
+            "description": "Fraction of the width, e.g. 0.02."
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ]
+      }
+    },
+    {
+      "name": "collage",
+      "title": "Make a collage",
+      "description": "Join the open pictures (up to 9) into a new one.",
+      "method": "collage",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "style": {
+            "type": "string",
+            "enum": [
+              "grid",
+              "feature",
+              "row",
+              "column"
+            ]
+          },
+          "ratio": {
+            "type": "number",
+            "description": "Width divided by height."
+          },
+          "gap": {
+            "type": "number",
+            "description": "0 to 8."
+          },
+          "radius": {
+            "type": "number",
+            "description": "0 to 50."
+          },
+          "color": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "new_picture",
+      "title": "New picture",
+      "description": "Start a blank picture.",
+      "method": "new_picture",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          },
+          "color": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "split_carousel",
+      "title": "Split for a carousel",
+      "description": "Cut the picture into equal slides and save each.",
+      "method": "split_carousel",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "slides": {
+            "type": "number",
+            "description": "2 to 10."
+          }
+        }
+      }
+    },
+    {
+      "name": "export_sizes",
+      "title": "Save several sizes",
+      "description": "Save the picture in several social sizes.",
+      "method": "export_sizes",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sizes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "post",
+                "square",
+                "story",
+                "thumb",
+                "wide",
+                "link",
+                "pin"
+              ]
+            }
+          },
+          "fit": {
+            "type": "string",
+            "enum": [
+              "fit",
+              "fill"
+            ]
+          }
+        },
+        "required": [
+          "sizes"
+        ]
       }
     },
     {

@@ -361,6 +361,33 @@
       }
     },
     {
+      "name": "transcript",
+      "title": "Write out the words",
+      "description": "What is said in English, with the start and end of every word in timeline seconds, so words can be cut with remove. Long recordings take several calls: call again while done is false. Runs on this device; the person downloads the model first.",
+      "method": "transcript",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "enum": [
+              "small",
+              "better"
+            ],
+            "description": "better is slower and more accurate"
+          },
+          "again": {
+            "type": "boolean",
+            "description": "Start over"
+          }
+        }
+      },
+      "readOnly": true
+    },
+    {
       "name": "chapters",
       "title": "Chapters",
       "description": "Read or replace the chapter list. text is ready to paste into YouTube or a podcast app.",

@@ -46,6 +46,17 @@ for (const file of ['selfie_segmentation.js', 'selfie_segmentation.tflite', 'sel
   await copy('image-studio', `assets/${file}`, `@mediapipe/selfie_segmentation/${file}`);
 }
 
+// Speech recognition for Audio Studio and Video Studio (Transformers.js, Apache 2.0; ONNX Runtime Web, MIT).
+// The desktop fetches it only when someone writes out words; public/os/speech.js lists the models.
+await build({
+  entryPoints: [path.join(root, 'scripts/speech-worker.js')],
+  bundle: true, minify: true, format: 'iife', target: 'es2022', legalComments: 'none', logLevel: 'warning',
+  outfile: path.join(root, 'public/os/speech/worker.js'),
+  define: { 'import.meta.url': '"https://localhost/worker.js"' },
+  alias: { '@huggingface/transformers/web': mod('@huggingface/transformers/dist/transformers.web.js'), 'onnxruntime-web/webgpu': mod('onnxruntime-web/dist/ort.wasm.bundle.min.mjs') },
+});
+await copy('../public/os', 'speech/ort.wasm', 'onnxruntime-web/dist/ort-wasm-simd-threaded.wasm');
+
 // QR Studio: generators plus the ZXing reader (WebAssembly).
 await bundle('qr-studio', 'vendor/codes.js', `
   import qrcode from 'qrcode-generator';

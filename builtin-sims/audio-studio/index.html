@@ -89,7 +89,8 @@
       <div class="tabs" id="tabs">
         <button data-tab="add" aria-pressed="true"><i data-i="plus"></i>Add</button>
         <button data-tab="edit" aria-pressed="false"><i data-i="sliders"></i>Edit</button>
-        <button data-tab="clean" aria-pressed="false"><i data-i="wand"></i>Clean up</button>
+        <button data-tab="clean" aria-pressed="false"><i data-i="wand"></i>Clean</button>
+        <button data-tab="text" aria-pressed="false"><i data-i="text"></i>Words</button>
         <button data-tab="export" aria-pressed="false"><i data-i="download"></i>Export</button>
       </div>
       <div data-panel="add">
@@ -127,6 +128,19 @@
           <p class="hint" id="s-found"></p>
           <button class="btn block" id="s-cut" disabled><i data-i="scissors"></i>Remove silences</button></div>
       </div>
+      <div data-panel="text" hidden>
+        <div class="sec" id="t-setup"><h3>Speech to text</h3>
+          <p class="hint">Write out English speech, then edit the sound by its words. It runs on this device; your sound is never uploaded.</p>
+          <div class="field"><label for="t-model">Speech model</label><select class="input" id="t-model"></select></div>
+          <button class="btn primary block" id="t-write"><i data-i="text"></i><span>Write out the words</span></button>
+          <p class="hint" id="t-note"></p>
+          <button class="btn ghost sm" id="t-forget" hidden>Remove the downloaded models</button></div>
+        <div class="sec" id="t-words" hidden><h3>Words</h3>
+          <p class="hint">Click a word to go there. Drag over words to select them, then press Delete to cut them out of the sound.</p>
+          <div class="words" id="words" tabindex="0" aria-label="Transcript"></div>
+          <div class="pair"><button class="btn" id="t-copy"><i data-i="copy"></i>Copy text</button><button class="btn" id="t-srt"><i data-i="save"></i>Captions</button></div>
+          <button class="btn block" id="t-fill">Cut out “um” and “uh”</button></div>
+      </div>
       <div data-panel="export" hidden>
         <div class="sec"><h3>Loudness</h3>
           <div class="chips" id="loud"></div>
@@ -163,6 +177,7 @@
 <script src="/kit/file-info.js"></script>
 <script src="vendor/mediabunny.js"></script>
 <script src="/kit/sound.js"></script>
+<script src="/kit/speech.js"></script>
 <script src="assets/dsp.js"></script>
 <script src="wave.js"></script>
 <script src="tracks.js"></script>

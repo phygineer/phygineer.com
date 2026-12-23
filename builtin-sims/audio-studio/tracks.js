@@ -134,6 +134,12 @@
     return list.map((m, i) => { const s = i ? Math.floor(m.t) : 0, mm = Math.floor(s / 60) % 60; return `${hours ? `${Math.floor(s / 3600)}:${z(mm)}` : mm}:${z(s % 60)} ${m.name}`; }).join('\n');
   }
 
+  /** SubRip text from [{ start, dur, text }]. */
+  function captions(list) {
+    const stamp = (t) => { const ms = Math.round(t * 1000), z = (n, w = 2) => String(n).padStart(w, '0'); return `${z(Math.floor(ms / 3600000))}:${z(Math.floor(ms / 60000) % 60)}:${z(Math.floor(ms / 1000) % 60)},${z(ms % 1000, 3)}`; };
+    return list.map((c, i) => `${i + 1}\n${stamp(c.start)} --> ${stamp(c.start + c.dur)}\n${c.text}\n`).join('\n');
+  }
+
   // ---------- Mixing ----------
   /** How fast to read a clip's sound, and how much it must be stretched first, for its speed and pitch. */
   const motion = (c) => { const r = 2 ** ((c.pitch || 0) / 12); return { read: r, stretch: c.speed / r }; };
@@ -187,5 +193,5 @@
     };
   }
 
-  globalThis.Tracks = { MIN, id, fresh, track, clip, len, endOf, clips, total, trackOf, find, trim, split, remove, removeAll, keep, gap, copy, paste, level, edges, snapTimes, snap, chapters, motion, heard, tail, mixer };
+  globalThis.Tracks = { MIN, id, fresh, track, clip, len, endOf, clips, total, trackOf, find, trim, split, remove, removeAll, keep, gap, copy, paste, level, edges, snapTimes, snap, chapters, captions, motion, heard, tail, mixer };
 })();

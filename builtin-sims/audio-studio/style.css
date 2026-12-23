@@ -51,7 +51,7 @@
 .range-bar .check { white-space: nowrap; }
 
 .side { padding-top: 0; }
-.tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; position: sticky; top: 0; z-index: 2; padding: 6px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1px; position: sticky; top: 0; z-index: 2; padding: 6px; background: var(--surface); border-bottom: 1px solid var(--border); }
 .tabs button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 0 5px; border: 0; border-radius: 9px; background: none; color: var(--muted); font-family: inherit; font-size: 11px; font-weight: 600; line-height: 1.2; cursor: pointer; }
 .tabs button:hover { background: var(--surface-2); }
 .tabs button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); }
@@ -66,6 +66,12 @@
 .mk { display: grid; grid-template-columns: 52px 1fr auto; gap: 6px; align-items: center; margin-bottom: 5px; }
 .mk button:first-child { border: 0; background: none; color: var(--muted); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; text-align: left; padding: 0; }
 .mk .input { height: 28px; }
+.words { max-height: 46vh; overflow: auto; padding: 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 14px; line-height: 1.75; user-select: none; -webkit-user-select: none; cursor: text; outline: none; }
+.words span { border-radius: 4px; padding: 2px 1px; }
+.words span:hover { background: var(--surface-3); }
+.words span.now { background: var(--accent-soft); }
+.words span.on { background: var(--action); color: var(--accent-ink); }
+.words p { margin: 0 0 10px; }
 .rec-bar { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 99px; background: var(--surface); box-shadow: 0 8px 30px #0008; font-variant-numeric: tabular-nums; }
 #rec-wave { width: 120px; height: 24px; }
 .rec-bar .dot { width: 10px; height: 10px; border-radius: 50%; background: #e5342b; animation: blink 1.2s infinite; }

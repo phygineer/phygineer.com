@@ -109,7 +109,7 @@
     const s = await decode(file), t = await Studio.fileInfo.tags(file);
     reset();
     for (const id of sounds.keys()) if (id !== s.id) sounds.delete(id);
-    stretched.clear();
+    stretched.clear(); texts.clear();
     source = file; tags = t || {};
     P.tracks.push(T.track({ name: 'Track 1', role: 'voice', clips: [clipOf(s, {})] }));
     opened(); showTags();
@@ -292,6 +292,7 @@
   function tick() {
     $('#t-now').textContent = fmtTime(time, true);
     const x = PAD() + time * pps, el = $('#head');
+    markWords();
     el.style.left = `${x}px`;
     el.hidden = x - tl.scrollLeft < headW() - 1;
     el.setAttribute('aria-valuenow', time.toFixed(2)); el.setAttribute('aria-valuemax', total().toFixed(2)); el.setAttribute('aria-valuetext', fmtTime(time, true));
@@ -420,6 +421,7 @@
     place();
     $('#range-bar').hidden = !range;
     $('#save-sel').disabled = !range; $('#c-learn').disabled = !range; if (!range) $('#c-learn').checked = false;
+    markWords();
     if (range) $('#sel-info').textContent = `${fmtTime(range.a, true)} – ${fmtTime(range.b, true)} (${(range.b - range.a).toFixed(2)} s)`;
   }
   /** Which tracks a change to the selection reaches. */
@@ -532,7 +534,7 @@
   });
 
   // ---------- Side panel ----------
-  function showTab(id) { $$('#tabs button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tab === id))); $$('#side [data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== id; }); if (id === 'clean') lookQuiet(); else if (quiet.length) { quiet = []; drawRows(); } }
+  function showTab(id) { $$('#tabs button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tab === id))); $$('#side [data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== id; }); if (id === 'text') { lookModels(); drawWords(); } if (id === 'clean') lookQuiet(); else if (quiet.length) { quiet = []; drawRows(); } }
   $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) showTab(b.dataset.tab); });
 
   let syncers = [], shownFor = null;
@@ -630,6 +632,85 @@
   }
   for (const i of ['#s-below', '#s-least', '#s-pad']) $(i).oninput = lookQuiet;
   $('#s-cut').onclick = () => { const list = quiet; if (!list.length) return; edit((p) => T.removeAll(p, list)); toast(`Removed ${list.length} silences`); fit(); lookQuiet(); };
+
+  // ---------- Words ----------
+  // Words belong to a recording and keep its times, so cutting, moving or cleaning clips never makes them wrong.
+  const texts = new Map(); // original recording -> [{ text, start, end }]
+  const rootOf = (id) => sounds.get(id)?.root || id;
+  let shown = [], writing = null, models = { small: false, better: false };
+  $('#t-model').append(...Object.entries(Speech.MODELS).map(([v, t]) => h('option', { value: v }, t)));
+  /** Every word that can be heard now: [{ text, start, end, clip }] in timeline seconds. */
+  function wordsNow() {
+    const out = [];
+    for (const t of P.tracks) for (const c of t.clips) for (const w of texts.get(rootOf(c.src)) || []) {
+      const mid = (w.start + w.end) / 2;
+      if (mid > c.in && mid < c.out) out.push({ text: w.text, clip: c.id, start: c.start + (Math.max(w.start, c.in) - c.in) / c.speed, end: c.start + (Math.min(w.end, c.out) - c.in) / c.speed });
+    }
+    return out.sort((a, b) => a.start - b.start);
+  }
+  const speechClips = () => { const v = P.tracks.filter((t) => t.role === 'voice' && t.clips.length); return (v.length ? v : P.tracks).flatMap((t) => t.clips); };
+  async function writeOut({ model = $('#t-model').value } = {}, onProgress = null) {
+    const ids = [...new Set(speechClips().map((c) => rootOf(c.src)))];
+    if (!ids.length) throw new Error('There is nothing to listen to');
+    let i = 0;
+    for (const id of ids) {
+      const s = sounds.get(speechClips().find((c) => rootOf(c.src) === id)?.src || id); // The cleaned sound is easier to hear.
+      const words = await Speech.write(s.channels, s.rate, { model, onProgress: (v) => onProgress?.((i + v) / ids.length), onWords: (w) => { texts.set(id, [...w]); drawWords(); } });
+      texts.set(id, words); i++;
+    }
+    drawWords();
+    return wordsNow();
+  }
+  async function lookModels() { try { models = await Speech.state(); } catch { models = null; } const m = $('#t-model').value; $('#t-write').disabled = !models || Boolean(writing); $('#t-write span').textContent = models && !models[m] ? 'Download and write out' : texts.size ? 'Write out again' : 'Write out the words'; if (!writing) $('#t-note').textContent = !models ? 'This works on the Phygineer desktop.' : models[m] ? '' : 'The model is downloaded once from huggingface.co and kept in this browser.'; $('#t-forget').hidden = !(models?.small || models?.better); }
+  $('#t-model').onchange = lookModels;
+  $('#t-forget').onclick = () => task('Could not remove them', async () => { await Speech.remove(); await lookModels(); toast('Removed'); });
+  $('#t-write').onclick = () => task('Could not write out the words', async (progress) => {
+    const model = $('#t-model').value, note = (t) => { $('#t-note').textContent = t; };
+    writing = true; $('#t-write').disabled = true;
+    try {
+      if (!models[model]) await Speech.download(model, (v) => { progress(v); note(`Downloading the model: ${pct(v)}`); });
+      note('Listening…');
+      const words = await writeOut({ model }, (v) => { progress(v); note(`Listening: ${pct(v)}`); });
+      if (!words.length) toast('No words were heard');
+    } finally { writing = null; await lookModels(); }
+  });
+  const FILLERS = /^(u+m+|u+h+|e+r+m*|h+m+|a+h+|mm+)[.,!?…]*$/i;
+  function drawWords() {
+    shown = wordsNow();
+    $('#t-words').hidden = !shown.length;
+    if (!shown.length) return;
+    const paras = [];
+    shown.forEach((w, i) => { if (!i || w.start - shown[i - 1].end > 1.2) paras.push(h('p')); paras.at(-1).append(h('span', { 'data-w': i }, w.text), ' '); });
+    $('#words').replaceChildren(...paras);
+    $('#t-fill').hidden = !shown.some((w) => FILLERS.test(w.text));
+    markWords();
+  }
+  let lit = -1;
+  function markWords() {
+    if ($('[data-panel="text"]').hidden || !shown.length) return;
+    const now = shown.findLastIndex((w) => w.start <= time + 0.02), spans = $$('#words span');
+    spans.forEach((el, i) => { const w = shown[i], mid = (w.start + w.end) / 2; el.classList.toggle('on', Boolean(range && mid > range.a && mid < range.b)); el.classList.toggle('now', i === now && time < w.end + 0.3); });
+    if (playing && now !== lit) spans[now]?.scrollIntoView({ block: 'nearest' });
+    lit = now;
+  }
+  /** From just before the first word to just before the next one, so a cut does not clip or double a pause. */
+  const wordSpan = (i, j) => { const a = shown[i], b = shown[j], before = shown[i - 1], next = shown[j + 1]; return [Math.max(before ? before.end : 0, a.start - 0.03), next && next.start - b.end < 0.25 ? Math.max(b.start, next.start - 0.03) : b.end + 0.05]; };
+  $('#words').addEventListener('pointerdown', (e) => {
+    const at = (ev) => { const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.('#words span'); return el ? +el.dataset.w : -1; }, from = at(e), box = $('#words');
+    if (from < 0 || e.button) return;
+    e.preventDefault(); box.focus({ preventScroll: true });
+    box.setPointerCapture(e.pointerId);
+    let went = false;
+    const pickTo = (i, j) => setRange(...wordSpan(Math.min(i, j), Math.max(i, j)));
+    const move = (ev) => { const to = at(ev); if (to >= 0 && (went || to !== from)) { went = true; pickTo(from, to); } };
+    const up = () => { box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', up); box.removeEventListener('pointercancel', up); if (went) return; if (e.shiftKey && range) { const first = shown.findIndex((w) => (w.start + w.end) / 2 > range.a); pickTo(first < 0 ? from : first, from); } else { setRange(0, 0); seek(shown[from].start); } };
+    box.addEventListener('pointermove', move); box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
+  });
+  $('#words').addEventListener('dblclick', (e) => { const el = e.target.closest('span'); if (el) setRange(...wordSpan(+el.dataset.w, +el.dataset.w)); });
+  const plain = () => $$('#words p').map((p) => p.textContent.trim().replace(/\s+/g, ' ')).join('\n\n');
+  $('#t-copy').onclick = async () => { try { await navigator.clipboard.writeText(plain()); toast('Copied'); } catch { await Studio.output(new Blob([plain()], { type: 'text/plain' }), `${outName()}.txt`, { document: false }); } };
+  $('#t-srt').onclick = () => Studio.output(new Blob([T.captions(Speech.lines(shown))], { type: 'application/x-subrip' }), `${outName()}.srt`, { document: false });
+  $('#t-fill').onclick = () => { const cuts = shown.flatMap((w, i) => (FILLERS.test(w.text) ? [wordSpan(i, i)] : [])); edit((p) => T.removeAll(p, cuts)); toast(`Cut ${cuts.length}`); };
 
   // ---------- Export ----------
   const FORMATS = [
@@ -750,6 +831,7 @@
     $('#clean-what').textContent = c?.name || 'Nothing to clean'; $('#c-original').hidden = !s?.root;
     $$('#loud button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === String(P.loud))));
     $('#loud-hint').textContent = Object.values(LOUD).find(([v]) => v === P.loud)?.[1] || `Set to ${P.loud} LUFS.`;
+    if (texts.size && !$('[data-panel="text"]').hidden) drawWords();
     drawMarks(); drawRows();
   }
   render(true); meters();
@@ -815,6 +897,20 @@
     },
     async silences({ remove = false, quieter_than_db = -42, longer_than = 0.6, leave = 0.12 }) { need(); const list = await findQuiet({ below: num(quieter_than_db, -90, -10, 'quieter_than_db'), least: num(longer_than, 0.1, 60, 'longer_than'), pad: num(leave, 0, 2, 'leave') }); if (remove) { edit((p) => T.removeAll(p, list)); fit(); } return { found: list.map((x) => x.map(r3)), removed: Boolean(remove), seconds: r3(total()) }; },
     async chapters({ list }) { need(); if (list) { const l = list.map((x) => ({ t: num(x.time, 0, total(), 'time'), name: String(x.name || 'Chapter').slice(0, 100) })).sort((a, b) => a.t - b.t); edit((p) => { p.marks = l; }); } return { chapters: P.marks, text: T.chapters(P.marks) }; },
+    async transcript({ model = 'small', again = false }) {
+      need();
+      if (!(model in Speech.MODELS)) throw new Error('model must be small or better');
+      if (again && !writing) texts.clear();
+      const missing = speechClips().some((c) => !texts.has(rootOf(c.src)));
+      if (!writing && missing) {
+        if (!(await Speech.state())[model]) throw new Error('The speech model is not downloaded yet. The person can get it under Words in Audio Studio.');
+        const job = writing = writeOut({ model }, (v) => { job.at = v; });
+        job.catch((err) => toast(err.message, 'error')).finally(() => { writing = null; lookModels(); });
+      }
+      if (writing) await Promise.race([Promise.resolve(writing), new Promise((r) => setTimeout(r, 40000))]);
+      const words = wordsNow();
+      return { done: !writing, ...(writing ? { note: 'Still listening. Call transcript again for the rest.' } : {}), text: words.map((w) => w.text).join(' '), words: words.map((w) => [r3(w.start), r3(w.end), w.text]) };
+    },
     async loudness() { need(); const r = await measure({ ...P, loud: null }); return { lufs: Number.isFinite(r.lufs) ? +r.lufs.toFixed(1) : null, peak_db: +r.peak.toFixed(1), target: P.loud }; },
     async voice_tag({ path, every = 20, db = -6 }) { need(); voiceTag(await decode(await Studio.fileArg(path)), clamp(+every || 20, 1, 600), fromDb(clamp(+db || 0, -40, 12))); return info(); },
     async brand_clip({ kind = 'intro' }) { if (!/^(intro|outro)$/.test(kind)) throw new Error('kind must be intro or outro'); return clipInfo(await branded(kind)); },

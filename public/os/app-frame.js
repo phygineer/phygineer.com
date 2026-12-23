@@ -10,6 +10,7 @@ import { createAppFileGrants, createFs, resolveAppAccess } from './fs.js';
 import { DISK_APPS } from './disk-fs.js';
 import { createTitlebarView } from './titlebar.js';
 import { createCapture } from './capture.js';
+import { createSpeech, SPEECH_APPS } from './speech.js';
 import { APP_LOG_MAX, USER_APP_ALLOW, USER_APP_SANDBOX, normalizeLogEntry } from './user-apps.js';
 
 // Never include allow-same-origin: apps run in an opaque origin.
@@ -35,6 +36,7 @@ const HANDLED_MESSAGES = new Set([
   'capture.start',
   'capture.ack',
   'capture.stop',
+  'speech',
   'app-log',
   'titlebar',
   'disk-connect',
@@ -205,6 +207,7 @@ export function createAppMessageHandler({
   onDiskConnect = null,
   onFilesChanged = null,
   capture = null,
+  speech = null,
 } = {}) {
   const activeFs = fs || (store && typeof store.keys === 'function' ? createFs(store) : null);
 
@@ -309,6 +312,23 @@ export function createAppMessageHandler({
           const refused = err?.name === 'NotAllowedError' || err?.name === 'AbortError';
           replyFsError(frameWindow, data.id, refused ? 'EACCES' : err?.code || 'EIO', err?.message || 'Not available');
         }
+      }
+      return true;
+    }
+
+    // Speech recognition models, for the studios that come with the desktop and no other app.
+    if (type === 'speech') {
+      if (!speech || !SPEECH_APPS.has(slug)) {
+        replyFsError(frameWindow, data.id, 'EACCES', 'This app cannot use speech recognition');
+        return true;
+      }
+      try {
+        const run = { state: () => speech.state(), remove: () => speech.remove(), load: () => speech.load(data.model, { download: data.download === true, onProgress: (value) => getFrameWindow() === frameWindow && postToFrame(frameWindow, { phy: 'speech.progress', id: data.id, value }) }) }[data.action];
+        if (!run) throw Object.assign(new Error('Unknown request'), { code: 'EINVAL' });
+        const result = await run();
+        if (getFrameWindow() === frameWindow) frameWindow.postMessage({ phy: 'fs.result', id: data.id, ok: true, data: result ?? null }, '*', data.action === 'load' ? [result.worker, result.wasm, ...Object.values(result.files)] : []);
+      } catch (err) {
+        replyFsError(frameWindow, data.id, err?.code || 'EIO', err?.message || 'Speech recognition is not available');
       }
       return true;
     }
@@ -528,6 +548,7 @@ export function openAppWindow({
   const messageHandler = createAppMessageHandler({
     slug,
     capture,
+    speech: loadUserApp ? null : createSpeech(),
     store,
     fs,
     fileGrants,

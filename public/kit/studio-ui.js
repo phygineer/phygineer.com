@@ -188,6 +188,7 @@
   const pending = new Map();
   const openHandlers = [];
   const captures = new Map();
+  const progressing = new Map();
   function request(type, payload, wait = 60000) {
     if (!embedded) return Promise.reject(new Error('Files are only available on the Phygineer desktop'));
     return new Promise((resolve, reject) => {
@@ -220,6 +221,11 @@
     move: (path, to) => request('fs.move', { path, to }),
     mkdir: (path) => request('fs.mkdir', { path }),
     restore: (trashId) => request('fs.restore', { trashId }),
+    /** Speech recognition models kept by the desktop. Use kit/speech.js, which runs them. */
+    speech(action, payload = {}, onProgress = null) {
+      let id;
+      return request('speech', { action, ...payload, sent(v) { id = v; if (onProgress) progressing.set(id, onProgress); } }, 3600000).finally(() => progressing.delete(id));
+    },
     brand: (value) => request('brand', value === undefined ? {} : { value }),
     /**
      * The camera ('camera'), microphone ('mic') or screen ('screen'), opened by the desktop.
@@ -246,6 +252,8 @@
       pending.delete(d.id);
       clearTimeout(p.timer);
       d.ok ? p.resolve(d.data) : p.reject(Object.assign(new Error(d.error?.message || 'File error'), { code: d.error?.code }));
+    } else if (d.phy === 'speech.progress') {
+      progressing.get(d.id)?.(d.value);
     } else if (d.phy === 'capture.data' && captures.has(d.capture)) {
       const c = captures.get(d.capture);
       if (d.samples) return void c.onsound?.(d.samples);

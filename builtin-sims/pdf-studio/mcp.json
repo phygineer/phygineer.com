@@ -1,7 +1,7 @@
 {
   "format": "phygineer-session-mcp@1",
   "enabled": true,
-  "instructions": "PDF Studio edits PDFs in the person's browser. To work on a file from Files, call files.open_in_app with slug \"pdf-studio\" (or the open tool with a path in this app's folder). describe lists the pages in their current order; page numbers in every tool refer to that order. render_page shows a page so you can check it; extract_text reads its words. save, split and export_images write results into Files under /apps/pdf-studio and return their paths.",
+  "instructions": "PDF Studio edits PDFs in the person's browser. To work on a file from Files, call files.open_in_app with slug \"pdf-studio\" (or the open tool with a path in this app's folder). describe lists the pages in their current order; page numbers in every tool refer to that order. render_page shows a page so you can check it; extract_text reads its words. Add things with add_marks, mark_text, fill_form and page_setup, then look with render_page, which shows exactly what is saved. save, split and export_images write results into Files under /apps/pdf-studio and return their paths.",
   "tools": [
     {
       "name": "describe",
@@ -191,6 +191,464 @@
       "readOnly": true
     },
     {
+      "name": "add_blank_page",
+      "title": "Add a blank page",
+      "description": "Add an empty page after a page (default: at the end, same size as that page).",
+      "method": "add_blank_page",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "after": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "width_pt": {
+            "type": "number"
+          },
+          "height_pt": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    {
+      "name": "crop",
+      "title": "Crop pages",
+      "description": "Show only a part of pages. Points from the top left of the unrotated page. The rest is hidden, not deleted: use mark_text or a redact mark to remove content.",
+      "method": "crop",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pages": {
+            "description": "Page numbers in the current order, e.g. [1,3] or \"2-5, 8\". Omit for all pages.",
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "w": {
+            "type": "number"
+          },
+          "h": {
+            "type": "number"
+          },
+          "remove": {
+            "type": "boolean",
+            "description": "Take the crop off instead."
+          }
+        }
+      }
+    },
+    {
+      "name": "find_text",
+      "title": "Find text",
+      "description": "Where text is on the pages, with boxes in points from the top left.",
+      "method": "find_text",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "pages": {
+            "description": "Page numbers in the current order, e.g. [1,3] or \"2-5, 8\". Omit for all pages.",
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "readOnly": true
+    },
+    {
+      "name": "mark_text",
+      "title": "Highlight or redact text",
+      "description": "Highlight, underline, strike or redact every place a text occurs. Redacted pages are saved as pictures so the text is really gone. Check with render_page: words inside scans are not found.",
+      "method": "mark_text",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "pages": {
+            "description": "Page numbers in the current order, e.g. [1,3] or \"2-5, 8\". Omit for all pages.",
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "as": {
+            "type": "string",
+            "enum": [
+              "highlight",
+              "underline",
+              "strike",
+              "redact"
+            ]
+          },
+          "color": {
+            "type": "string",
+            "description": "Like #ffe066."
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    },
+    {
+      "name": "add_marks",
+      "title": "Add marks",
+      "description": "Add text, shapes, notes, pictures, highlights or redactions. Positions are points from the top left of the unrotated page (see describe for page sizes).",
+      "method": "add_marks",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "marks": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "properties": {
+                "page": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "note",
+                    "rect",
+                    "ellipse",
+                    "line",
+                    "arrow",
+                    "highlight",
+                    "redact",
+                    "image"
+                  ]
+                },
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "w": {
+                  "type": "number",
+                  "description": "Width of boxes and pictures."
+                },
+                "h": {
+                  "type": "number",
+                  "description": "Height. A picture may leave it out to keep its shape."
+                },
+                "x2": {
+                  "type": "number",
+                  "description": "End of a line or arrow."
+                },
+                "y2": {
+                  "type": "number"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "size": {
+                  "type": "number",
+                  "description": "Text size in points."
+                },
+                "font": {
+                  "type": "string",
+                  "enum": [
+                    "sans",
+                    "serif",
+                    "mono"
+                  ]
+                },
+                "bold": {
+                  "type": "boolean"
+                },
+                "color": {
+                  "type": "string",
+                  "description": "Like #1c7ed6."
+                },
+                "fill": {
+                  "type": "string",
+                  "description": "Fill colour for rect and ellipse."
+                },
+                "width": {
+                  "type": "number",
+                  "description": "Line thickness."
+                },
+                "opacity": {
+                  "type": "number"
+                },
+                "path": {
+                  "type": "string",
+                  "description": "Picture file in this app's folder."
+                }
+              },
+              "required": [
+                "page",
+                "type",
+                "x",
+                "y"
+              ]
+            }
+          }
+        },
+        "required": [
+          "marks"
+        ]
+      }
+    },
+    {
+      "name": "list_marks",
+      "title": "List marks",
+      "description": "Everything added on top of the pages, with ids.",
+      "method": "list_marks",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pages": {
+            "description": "Page numbers in the current order, e.g. [1,3] or \"2-5, 8\". Omit for all pages.",
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        }
+      },
+      "readOnly": true
+    },
+    {
+      "name": "remove_marks",
+      "title": "Remove marks",
+      "description": "Remove marks by id from list_marks.",
+      "method": "remove_marks",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "ids"
+        ]
+      }
+    },
+    {
+      "name": "form_fields",
+      "title": "Form fields",
+      "description": "The fillable fields, their kinds, options and current values.",
+      "method": "form_fields",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "readOnly": true
+    },
+    {
+      "name": "fill_form",
+      "title": "Fill in the form",
+      "description": "Set form fields by name. Check boxes take true or false.",
+      "method": "fill_form",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "values": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "values"
+        ]
+      }
+    },
+    {
+      "name": "page_setup",
+      "title": "Header, footer, numbers, watermark",
+      "description": "Set what is printed on every page. Text may use {page}, {pages}, {date} and {name}.",
+      "method": "page_setup",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "header": {
+            "type": "string"
+          },
+          "footer": {
+            "type": "string"
+          },
+          "page_numbers": {
+            "type": "string",
+            "enum": [
+              "none",
+              "bottom-center",
+              "bottom-right",
+              "bottom-left",
+              "top-right",
+              "top-center",
+              "top-left"
+            ]
+          },
+          "number_style": {
+            "type": "string",
+            "description": "For example \"Page {page} of {pages}\"."
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "watermark": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "null removes it.",
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string",
+                "description": "Picture file to use instead of text."
+              },
+              "size": {
+                "type": "number",
+                "description": "Percent of the page width."
+              },
+              "opacity": {
+                "type": "number",
+                "description": "0 to 1."
+              },
+              "angle": {
+                "type": "number",
+                "description": "Degrees."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "set_details",
+      "title": "Document details",
+      "description": "Set title, author, subject and keywords.",
+      "method": "set_details",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "keywords": {
+            "type": "string",
+            "description": "Separated by commas."
+          }
+        }
+      }
+    },
+    {
+      "name": "undo",
+      "title": "Undo",
+      "description": "Undo the last change.",
+      "method": "undo",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
       "name": "render_page",
       "title": "Look at a page",
       "description": "A PNG picture of one page.",
@@ -243,6 +701,14 @@
                 "type": "string"
               }
             ]
+          },
+          "smaller": {
+            "type": "string",
+            "enum": [
+              "medium",
+              "small"
+            ],
+            "description": "Make photos inside smaller."
           }
         }
       }

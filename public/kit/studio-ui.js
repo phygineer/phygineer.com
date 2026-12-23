@@ -70,6 +70,16 @@
     edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     wand: '<path d="m15 4 1 2 2 1-2 1-1 2-1-2-2-1 2-1zM4 20 14 10"/>',
+    print: '<path d="M7 8V3h10v5M7 17H4v-7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7h-3"/><path d="M7 14h10v7H7z"/>',
+    cursor: '<path d="m5 3 14 8-6 2-3 6z"/>',
+    text: '<path d="M5 7V4h14v3M12 4v16M9 20h6"/>',
+    marker: '<path d="m9 14 8-10 4 3-8 10-5 1z"/><path d="M3 21h10"/>',
+    square: '<rect x="4" y="5" width="16" height="14" rx="1"/>',
+    oval: '<ellipse cx="12" cy="12" rx="9" ry="7"/>',
+    arrow: '<path d="M5 19 19 5m0 0h-8m8 0v8"/>',
+    line: '<path d="M5 19 19 5"/>',
+    sign: '<path d="M3 17c3-9 6-13 7-11s-4 11-2 11 3-5 5-5 0 4 2 4 2-1 3-2"/><path d="M3 21h18"/>',
+    redact: '<path d="M4 5h16M4 19h9"/><path d="M4 10h16v5H4z" fill="currentColor"/>',
     volume: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>',
   };
   function icon(name, cls = '') {

@@ -180,6 +180,7 @@
         <button id="shuffle" class="primary" type="button">New shuffle</button>
         <button id="upload" type="button">Upload image</button>
         <input id="file-input" type="file" accept="image/*" hidden />
+        <button type="button" data-help>?</button>
         <button type="button" class="fs-btn" data-phy-fullscreen data-phy-icon aria-label="Full screen" title="Full screen"></button>
       </div>
     </header>
@@ -251,18 +252,15 @@
         </section>
 
         <section class="how-to">
-          <h2>How to play</h2>
-          <ol>
-            <li>Upload a picture or use the built-in landscape.</li>
-            <li>Drag matching neighbors close together to join them. Drop a group near its spot inside the frame and it settles in.</li>
-            <li>Connect every piece to reveal the original picture.</li>
-          </ol>
-          <p class="keyboard-note">Keyboard: <kbd>[</kbd> <kbd>]</kbd> select a group, <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> move it. Hold <kbd>Shift</kbd> for larger steps.</p>
+          <h2>Keyboard</h2>
+          <p class="keyboard-note"><kbd>[</kbd> <kbd>]</kbd> select a group, <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> move it. Hold <kbd>Shift</kbd> for larger steps.</p>
         </section>
       </aside>
     </main>
 
     <script src="lab.js"></script>
     <script src="app.js"></script>
+    <script src="/kit/game-help.js"></script>
+    <script src="help.js"></script>
   </body>
 </html>

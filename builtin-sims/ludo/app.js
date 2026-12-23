@@ -13,7 +13,7 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const rnd = (n) => Math.floor(Math.random() * n);
 const ordinal = (n) => `${n}${['st', 'nd', 'rd'][n - 1] || 'th'}`;
 
-const SETUP = { count: 2, speed: 'normal', type: { red: 'human', green: 'computer', yellow: 'computer', blue: 'computer' } };
+const SETUP = { rules: { ...Rules.DEFAULT_RULES }, count: 2, speed: 'normal', type: { red: 'human', green: 'computer', yellow: 'computer', blue: 'computer' } };
 const cpuPace = () => SPEEDS[SETUP.speed] * (REDUCED ? 0.4 : 1);
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
@@ -100,7 +100,7 @@ function drawBoard(svg) {
     const glow = el('rect', { x: c0 + 0.12, y: r0 + 0.12, width: 5.76, height: 5.76, rx: 0.7, fill: 'none', stroke: '#fff', 'stroke-width': 0.12, opacity: 0 }, g);
     el('rect', { x: c0 + 1, y: r0 + 1, width: 4, height: 4, rx: 0.55, fill: '#26241f', 'fill-opacity': 0.82 }, g);
     for (const [r, cc] of Rules.YARD_SLOTS[c]) {
-      el('circle', { cx: cc + 0.5, cy: r + 0.5, r: 0.5, fill: HEX[c], 'fill-opacity': 0.12, stroke: HEX[c], 'stroke-opacity': 0.55, 'stroke-width': 0.05 }, g);
+      el('circle', { cx: cc, cy: r, r: 0.5, fill: HEX[c], 'fill-opacity': 0.12, stroke: HEX[c], 'stroke-opacity': 0.55, 'stroke-width': 0.05 }, g);
     }
     yards[c] = glow;
   }
@@ -147,10 +147,10 @@ function makeToken(L, color, i, label = true) {
   const body = el('g', { class: 'tb' }, g);
   const ring = el('circle', { r: 0.47, fill: 'none', stroke: '#fff', 'stroke-width': 0.07, opacity: 0 }, body);
   el('circle', { r: 0.36, fill: DARK[color] }, body);
-  el('circle', { r: 0.33, cy: -0.04, fill: `url(#${L.svg.id}-tok-${color})`, stroke: 'rgba(255,255,255,0.85)', 'stroke-width': 0.04 }, body);
-  el('circle', { r: 0.14, cy: -0.06, fill: 'none', stroke: 'rgba(255,255,255,0.45)', 'stroke-width': 0.035 }, body);
+  el('circle', { r: 0.33, fill: `url(#${L.svg.id}-tok-${color})`, stroke: 'rgba(255,255,255,0.85)', 'stroke-width': 0.04 }, body);
+  el('circle', { r: 0.14, fill: 'none', stroke: 'rgba(255,255,255,0.45)', 'stroke-width': 0.035 }, body);
   if (label) {
-    const t = el('text', { y: 0.06, 'text-anchor': 'middle', 'font-size': 0.24, 'font-weight': 800, fill: '#fff', opacity: 0, class: 'num' }, body);
+    const t = el('text', { y: 0.085, 'text-anchor': 'middle', 'font-size': 0.24, 'font-weight': 800, fill: '#fff', opacity: 0, class: 'num' }, body);
     t.textContent = i + 1;
   }
   g._ring = ring;
@@ -169,7 +169,7 @@ let gen = 0;
 
 function startGame(players) {
   gen++;
-  S = { gen, players: players.map((p) => ({ ...p })), state: Rules.createState(players.map((p) => p.color)), tok: {}, waitRoll: null, waitMove: null, pending: [], ended: false, rolls: {}, caps: {} };
+  S = { gen, players: players.map((p) => ({ ...p })), state: Rules.createState(players.map((p) => p.color), SETUP.rules), tok: {}, waitRoll: null, waitMove: null, pending: [], ended: false, rolls: {}, caps: {} };
   showScreen('game');
   $('#btn-finish').hidden = true;
   $('#result').classList.remove('open');
@@ -341,7 +341,7 @@ function syncTokens() {
     S.tok[color].forEach((tok, i) => {
       const rel = S.state.tokens[color][i];
       if (rel < 0) return place(tok, Rules.pointAt(color, -1, i));
-      const key = rel < Rules.TRACK ? `a${Rules.absTrack(color, rel)}` : rel < Rules.FINISH ? `h${color}${rel}` : `f${color}`;
+      const key = rel < Rules.LAP ? `a${Rules.absTrack(color, rel)}` : rel < Rules.FINISH ? `h${color}${rel}` : `f${color}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push({ tok, base: Rules.pointAt(color, rel, i) });
     });
@@ -377,7 +377,7 @@ function markMovable(moves) {
     const p = Rules.pointAt(m.color, m.to, m.token);
     const g = el('g', { class: 'target' }, L.marks);
     el('circle', { cx: p.x, cy: p.y, r: 0.3, fill: HEX[m.color], 'fill-opacity': 0.25, stroke: HEX[m.color], 'stroke-width': 0.06, 'stroke-dasharray': '0.12 0.08' }, g);
-    const capture = m.to < Rules.TRACK && Rules.applyMove(S.state, m, 1).captured.length;
+    const capture = m.to < Rules.LAP && Rules.applyMove(S.state, m, 1).captured.length;
     if (capture) el('path', { d: star(p.x, p.y, 0.22, 0.1), fill: '#fff' }, g);
   }
 }
@@ -419,15 +419,16 @@ $('#board').addEventListener('pointerdown', (e) => {
 
 // ---------- the computer ----------
 function inDanger(state, color, rel) {
-  if (rel < 0 || rel >= Rules.TRACK) return false;
+  if (rel < 0 || rel >= Rules.LAP) return false;
   const abs = Rules.absTrack(color, rel);
-  if (Rules.SAFE.has(abs)) return false;
+  if (Rules.isSafe(state, abs)) return false;
   for (const c of state.order) {
     if (c === color) continue;
     for (const p of state.tokens[c]) {
-      if (p < 0 || p >= Rules.TRACK) continue;
+      if (p < 0 || p >= Rules.LAP) continue;
       const d = (abs - Rules.absTrack(c, p) + Rules.TRACK) % Rules.TRACK;
-      if (d >= 1 && d <= 6) return true;
+      // a pawn about to turn into its home column cannot reach us
+      if (d >= 1 && d <= 6 && p + d < Rules.LAP) return true;
     }
   }
   return false;
@@ -443,8 +444,8 @@ function computerChoose(state, roll, moves) {
     if (m.from < 0) s += 3000;
     if (inDanger(state, m.color, m.from)) s += 2200;
     s += m.to * 3;
-    if (m.to >= Rules.TRACK && m.from < Rules.TRACK) s += 900;
-    if (m.to < Rules.TRACK && Rules.SAFE.has(Rules.absTrack(m.color, m.to))) s += 60;
+    if (m.to >= Rules.LAP && m.from < Rules.LAP) s += 900;
+    if (m.to < Rules.LAP && Rules.isSafe(state, Rules.absTrack(m.color, m.to))) s += 60;
     if (inDanger(res.state, m.color, m.to)) s -= 400;
     if (s > bs) {
       bs = s;
@@ -455,6 +456,13 @@ function computerChoose(state, roll, moves) {
 }
 
 // ---------- the turn loop ----------
+/** Say why nothing can move, so a new player learns the rule from it. */
+function noMoveReason(state, color) {
+  const left = state.tokens[color].filter((p) => p !== Rules.FINISH);
+  if (left.every((p) => p < 0)) return 'You need a 6 to leave home.';
+  if (left.some((p) => p >= Rules.LAP)) return 'Too high: the centre needs the exact number.';
+  return 'No move possible.';
+}
 async function runTurn() {
   const my = gen;
   const alive = () => S && !S.ended && S.gen === my;
@@ -494,7 +502,7 @@ async function runTurn() {
     }
     const moves = Rules.legalMoves(S.state, roll);
     if (!moves.length) {
-      setTurnUI(color, `${cap(color)} rolled ${roll}`, 'No move possible.');
+      setTurnUI(color, `${cap(color)} rolled ${roll}`, noMoveReason(S.state, color));
       log(color, `${cap(color)}: no move`, roll);
       await sleep(850 * Math.max(0.6, pace));
       if (!alive()) return;
@@ -525,7 +533,7 @@ async function runTurn() {
     await animateMove(move, result, pace);
     if (!alive()) return;
 
-    let what = move.from < 0 ? 'leaves the yard' : move.to >= Rules.TRACK && move.from < Rules.TRACK ? 'enters the home lane' : `moves pawn ${move.token + 1}`;
+    let what = move.from < 0 ? 'leaves the yard' : move.to >= Rules.LAP && move.from < Rules.LAP ? 'enters the home lane' : `moves pawn ${move.token + 1}`;
     if (result.captured.length) {
       const victims = [...new Set(result.captured.map((v) => cap(v.color)))].join(' & ');
       S.caps[color] += result.captured.length;
@@ -663,6 +671,10 @@ $('#seats').addEventListener('click', (e) => {
   for (const button of group.querySelectorAll('button')) button.classList.toggle('on', button === b);
   syncSelection(group);
 });
+for (const box of document.querySelectorAll('[data-rule]')) {
+  box.checked = SETUP.rules[box.dataset.rule];
+  box.addEventListener('change', () => { SETUP.rules[box.dataset.rule] = box.checked; });
+}
 $('#speed-btn').addEventListener('click', () => {
   const keys = Object.keys(SPEEDS);
   SETUP.speed = keys[(keys.indexOf(SETUP.speed) + 1) % keys.length];
@@ -673,7 +685,7 @@ $('#speed-btn').addEventListener('click', () => {
 
 function hero() {
   const H = drawBoard($('#hero-board'));
-  const demo = { red: [-1, 5, 20, 54], green: [-1, -1, 30, 10], yellow: [-1, 2, 44, 57], blue: [-1, -1, -1, 17] };
+  const demo = { red: [-1, 5, 20, 53], green: [-1, -1, 30, 10], yellow: [-1, 2, 44, 56], blue: [-1, -1, -1, 17] };
   for (const c of Rules.COLORS) demo[c].forEach((rel, i) => place(makeToken(H, c, i, false), Rules.pointAt(c, rel, i)));
 }
 
@@ -718,5 +730,6 @@ document.addEventListener('keydown', (e) => {
 
 renderSeats();
 hero();
+GameHelp.init(window.LudoHelp(() => (S ? S.state.rules : SETUP.rules)));
 showFace(6, true);
 })();

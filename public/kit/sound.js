@@ -2,7 +2,8 @@
  * Sound maths shared by Audio Studio and Video Studio. No page access; tested in test/kit-sound.test.js.
  *
  *   Sound.mix({ from, frames, rate, parts, duck })   -> [left, right]
- *     part: { at, rate, channels, from, to, gain(t), voice }
+ *     part: { at, rate, channels, from, to, gain(t), voice, key }
+ *     key: true makes a voice turn the music down without being heard itself
  *     at is when channels[0][0] plays; from and to bound it on the timeline; all in seconds
  *   Sound.stretch(channels, rate, speed)              faster or slower at the same pitch
  *   Sound.gainAt(item, t, length)                     volume with fades and drawn points
@@ -48,7 +49,7 @@
         if (!m) { const t = from + i / rate; g = p.gain(t); step = (p.gain(t + 64 / rate) - g) / 64; }
         const pos = (from + i / rate - p.at) * p.rate, l = read(L, pos) * g, r = R === L ? l : read(R, pos) * g;
         g += step;
-        if (i >= 0 && i < frames) { to[0][i] += l; to[1][i] += r; }
+        if (!p.key && i >= 0 && i < frames) { to[0][i] += l; to[1][i] += r; }
         if (wide) level[i + pad] += Math.abs(l) + Math.abs(r);
       }
     }

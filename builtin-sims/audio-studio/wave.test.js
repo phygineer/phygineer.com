@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import './wave.js';
 
-const { buildLevels, measure, tickStep, tickLabel, createPlayer } = globalThis.Wave;
+const { buildLevels, measure, tickStep, tickLabel } = globalThis.Wave;
 
 test('measure: a single spike shows at every zoom', () => {
   const data = new Float32Array(1_000_000);
@@ -35,32 +35,4 @@ test('ruler: marks keep their distance and labels suit the step', () => {
   assert.equal(tickLabel(65.25, 0.05), '1:05.25');
   assert.equal(tickLabel(3661, 60), '1:01:01');
   assert.equal(tickLabel(0.3, 0.1), '0:00.3');
-});
-
-test('player: seeking keeps playing, and play at the end starts again', async () => {
-  globalThis.requestAnimationFrame ??= () => 0;
-  globalThis.cancelAnimationFrame ??= () => {};
-  const starts = [];
-  const ctx = {
-    currentTime: 0, destination: {}, resume: async () => {},
-    createBufferSource: () => ({ connect() {}, disconnect() {}, stop() {}, start: (_w, offset) => starts.push(offset) }),
-  };
-  const states = [];
-  const player = createPlayer(ctx, { onTick() {}, onState: (on) => states.push(on) });
-  player.set({ duration: 10 });
-  player.seek(4);
-  assert.deepEqual(starts, []);
-  await player.play();
-  ctx.currentTime = 2;
-  assert.equal(player.time(), 6);
-  player.seek(1);
-  assert.deepEqual(starts, [4, 1]);
-  ctx.currentTime = 3;
-  player.pause();
-  assert.equal(player.time(), 2);
-  player.seek(99);
-  assert.equal(player.time(), 10);
-  await player.play();
-  assert.deepEqual(starts, [4, 1, 0]);
-  assert.deepEqual(states, [true, false, true]);
 });

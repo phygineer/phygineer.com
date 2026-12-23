@@ -1,12 +1,12 @@
 {
   "format": "phygineer-session-mcp@1",
   "enabled": true,
-  "instructions": "Audio Studio edits sound in the person's browser. Open a file with open (for files outside this app's folder call files.open_in_app with slug \"audio-studio\" first; video files give their sound). Times are in seconds of the current clip, which changes after keep or remove. levels shows loudness over time so you can find silences and loud parts. save encodes and writes into Files under /apps/audio-studio.",
+  "instructions": "Audio Studio mixes sound in the person's browser: tracks holding clips. Open a file with open and add more with add_sound (for files outside this app's folder call files.open_in_app with slug \"audio-studio\" first). describe gives the ids of tracks and clips. Times are seconds on the timeline. Edits never change the recordings and undo reverts them. For speech: clean with enhance, then silences with remove, then mix with loudness -16 for podcasts or -14 for YouTube. save writes the result into Files under /apps/audio-studio.",
   "tools": [
     {
       "name": "describe",
       "title": "Describe",
-      "description": "Length, channels, sample rate, peak level and available formats.",
+      "description": "Length, tracks and clips with ids, effects, chapters, and the formats this browser can save.",
       "method": "describe",
       "args": [
         "$"
@@ -35,6 +35,401 @@
         },
         "required": [
           "path"
+        ]
+      }
+    },
+    {
+      "name": "add_sound",
+      "title": "Add a sound",
+      "description": "Add another audio or video file's sound. Without track it gets its own new track; with track it joins the end of that one, or start.",
+      "method": "add_sound",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "File path. For files outside this app's folder call files.open_in_app first."
+          },
+          "start": {
+            "type": "number",
+            "description": "When it starts, in seconds. Default 0 on a new track."
+          },
+          "track": {
+            "type": "string",
+            "description": "Track id to add it to"
+          },
+          "role": {
+            "type": "string",
+            "description": "music drops under voice when music_ducking is set",
+            "enum": [
+              "voice",
+              "music"
+            ]
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "split",
+      "title": "Split",
+      "description": "Cut the clips under a time in two.",
+      "method": "split",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "time": {
+            "type": "number",
+            "description": "Seconds"
+          },
+          "track": {
+            "type": "string",
+            "description": "Only this track"
+          }
+        },
+        "required": [
+          "time"
+        ]
+      }
+    },
+    {
+      "name": "update_clip",
+      "title": "Change a clip",
+      "description": "Move, trim or shape one clip. in and out are seconds inside its recording.",
+      "method": "update_clip",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Clip id from describe"
+          },
+          "start": {
+            "type": "number",
+            "description": "Start on the timeline"
+          },
+          "in": {
+            "type": "number",
+            "description": "Where it begins in the recording"
+          },
+          "out": {
+            "type": "number",
+            "description": "Where it ends in the recording"
+          },
+          "speed": {
+            "type": "number",
+            "description": "0.5 to 3. The pitch stays"
+          },
+          "pitch": {
+            "type": "number",
+            "description": "Semitones, -12 to 12. The length stays"
+          },
+          "volume_db": {
+            "type": "number",
+            "description": "Volume in dB; 0 is unchanged"
+          },
+          "fade_in": {
+            "type": "number",
+            "description": "Seconds"
+          },
+          "fade_out": {
+            "type": "number",
+            "description": "Seconds"
+          },
+          "track": {
+            "type": "string",
+            "description": "Move it to this track"
+          },
+          "volume_points": {
+            "type": "array",
+            "description": "The volume line: points with time from the clip's start and volume 0 to 1.5. An empty list removes it.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "time": {
+                  "type": "number",
+                  "description": "Seconds"
+                },
+                "volume": {
+                  "type": "number",
+                  "description": "1 is unchanged"
+                }
+              },
+              "required": [
+                "time",
+                "volume"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "update_track",
+      "title": "Change a track",
+      "description": "Name, volume, balance and effects of a track. Use id \"mix\" for effects on everything.",
+      "method": "update_track",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Track id, or \"mix\""
+          },
+          "name": {
+            "type": "string",
+            "description": "New name"
+          },
+          "role": {
+            "type": "string",
+            "description": "What it holds",
+            "enum": [
+              "voice",
+              "music"
+            ]
+          },
+          "volume_db": {
+            "type": "number",
+            "description": "Volume in dB"
+          },
+          "pan": {
+            "type": "number",
+            "description": "-1 left to 1 right"
+          },
+          "mute": {
+            "type": "boolean",
+            "description": "Silence it"
+          },
+          "solo": {
+            "type": "boolean",
+            "description": "Hear only this"
+          },
+          "preset": {
+            "type": "string",
+            "description": "An effect preset from describe; None removes effects"
+          },
+          "effects": {
+            "type": "object",
+            "description": "bass, middle, treble (dB), cut_below (Hz, 0 to 400), compress, reverb, room_size, echo (0 to 1), echo_time (seconds)"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "mix",
+      "title": "Whole mix",
+      "description": "Music ducking under speech, fades of the whole mix, and the loudness to export at.",
+      "method": "mix",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "music_ducking": {
+            "type": "number",
+            "description": "0 off to 1 silent"
+          },
+          "fade_in": {
+            "type": "number",
+            "description": "Seconds"
+          },
+          "fade_out": {
+            "type": "number",
+            "description": "Seconds"
+          },
+          "loudness": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Target in LUFS: -14 YouTube, -16 podcasts, -23 broadcast. null keeps the level."
+          }
+        }
+      }
+    },
+    {
+      "name": "delete",
+      "title": "Delete",
+      "description": "Delete one clip or a whole track by id. To delete a stretch of time use remove.",
+      "method": "delete",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Clip or track id"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "clean",
+      "title": "Clean up",
+      "description": "Clean a recording: enhance (all-in-one for speech), noise, hum, clicks or echo. Every clip cut from that recording changes. For noise, noise_start and noise_end can mark a stretch that is only noise.",
+      "method": "clean",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "what": {
+            "type": "string",
+            "description": "What to do",
+            "enum": [
+              "enhance",
+              "noise",
+              "hum",
+              "clicks",
+              "echo"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "description": "0.1 to 1"
+          },
+          "clip": {
+            "type": "string",
+            "description": "Clip id; default the selected or first clip"
+          },
+          "noise_start": {
+            "type": "number",
+            "description": "Seconds"
+          },
+          "noise_end": {
+            "type": "number",
+            "description": "Seconds"
+          }
+        }
+      }
+    },
+    {
+      "name": "silences",
+      "title": "Silences",
+      "description": "Find quiet stretches, and with remove true cut them from every track.",
+      "method": "silences",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "remove": {
+            "type": "boolean",
+            "description": "Cut them out"
+          },
+          "quieter_than_db": {
+            "type": "number",
+            "description": "Default -42"
+          },
+          "longer_than": {
+            "type": "number",
+            "description": "Seconds, default 0.6"
+          },
+          "leave": {
+            "type": "number",
+            "description": "Seconds kept at each side, default 0.12"
+          }
+        }
+      }
+    },
+    {
+      "name": "chapters",
+      "title": "Chapters",
+      "description": "Read or replace the chapter list. text is ready to paste into YouTube or a podcast app.",
+      "method": "chapters",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "time": {
+                  "type": "number",
+                  "description": "Seconds"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "Name"
+                }
+              },
+              "required": [
+                "time",
+                "name"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "loudness",
+      "title": "Measure loudness",
+      "description": "Loudness in LUFS and the highest peak of the mix as it is.",
+      "method": "loudness",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "readOnly": true
+    },
+    {
+      "name": "brand_clip",
+      "title": "Add the intro or outro",
+      "description": "Add the intro or outro the person saved earlier.",
+      "method": "brand_clip",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "Which",
+            "enum": [
+              "intro",
+              "outro"
+            ]
+          }
+        },
+        "required": [
+          "kind"
         ]
       }
     },
@@ -85,7 +480,7 @@
     {
       "name": "remove",
       "title": "Delete a part",
-      "description": "Delete start–end; what follows moves up.",
+      "description": "Delete a stretch of time and close the gap. Without track, every track is cut so they stay in step.",
       "method": "remove",
       "args": [
         "$"
@@ -102,6 +497,14 @@
             "type": "number",
             "minimum": 0,
             "description": "Seconds"
+          },
+          "track": {
+            "type": "string",
+            "description": "Only this track id; default all"
+          },
+          "close_gap": {
+            "type": "boolean",
+            "description": "Move later sound up. Default true"
           }
         },
         "required": [
@@ -130,6 +533,10 @@
             "type": "number",
             "minimum": 0,
             "description": "Seconds"
+          },
+          "track": {
+            "type": "string",
+            "description": "Only this track id; default all"
           }
         },
         "required": [
@@ -188,6 +595,10 @@
             "type": "number",
             "minimum": 0,
             "description": "Seconds"
+          },
+          "track": {
+            "type": "string",
+            "description": "Only this track id; default all"
           }
         },
         "required": [

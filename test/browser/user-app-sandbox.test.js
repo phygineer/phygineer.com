@@ -110,32 +110,42 @@ describe('App Studio sandbox', { skip: chromePath ? false : 'set CHROME_PATH to 
     const udp = dgram.createSocket('udp4').on('message', () => (hits += 1));
     const port = await listen(web);
     await new Promise((resolve) => udp.bind(0, '127.0.0.1', resolve));
-    const js = build(`http://127.0.0.1:${port}/leak`, udp.address().port);
-    const app = `<body><script>parent.postMessage('ran', '*'); setTimeout(() => { ${js} }, 50);</script>`;
-    const page = await openFrame(
-      `${protectedFrame ? 'safe' : 'plain'}-${index}`,
-      protectedFrame ? buildSandboxDocument(app, KIT) : app,
-      protectedFrame ? USER_APP_SANDBOX : APP_SANDBOX,
-    );
-    await until(() => page.evaluate("window.messages?.includes('ran')"), 'the app to run');
-    if (protectedFrame) await sleep(2500);
-    else await until(() => hits > 0, 'the attack to work without the sandbox');
-    web.closeAllConnections();
-    web.close();
-    udp.close();
-    return hits;
+    let page;
+    try {
+      const js = build(`http://127.0.0.1:${port}/leak`, udp.address().port);
+      const app = `<body><script>parent.postMessage('ran', '*'); setTimeout(() => { ${js} }, 50);</script>`;
+      page = await openFrame(
+        `${protectedFrame ? 'safe' : 'plain'}-${index}`,
+        protectedFrame ? buildSandboxDocument(app, KIT) : app,
+        protectedFrame ? USER_APP_SANDBOX : APP_SANDBOX,
+      );
+      await until(() => page.evaluate("window.messages?.includes('ran')"), 'the app to run');
+      if (protectedFrame) await sleep(2500);
+      else await until(() => hits > 0, 'the attack to work without the sandbox');
+      return hits;
+    } finally {
+      // Always, or one failed attack keeps these sockets open and the test run never ends.
+      web.closeAllConnections();
+      web.close();
+      udp.close();
+      await page?.close();
+    }
   }
 
   it('stops every way out that works in an ordinary app frame', async () => {
-    const results = await Promise.all(
-      Object.entries(ATTACKS).map(async ([name, build], index) => {
-        const [plain, safe] = await Promise.all([
-          attack(index, build, false).catch((err) => err.message),
-          attack(index, build, true),
-        ]);
-        return { name, plain: typeof plain === 'number' ? 'got out' : plain, safe };
-      }),
-    );
+    const results = [];
+    const queue = [...Object.entries(ATTACKS).entries()];
+    const worker = async () => {
+      for (let next = queue.shift(); next; next = queue.shift()) {
+        const [index, [name, build]] = next;
+        const [plain, safe] = await Promise.all(
+          [false, true].map((isProtected) => attack(index, build, isProtected).catch((err) => err.message)),
+        );
+        results[index] = { name, plain: typeof plain === 'number' ? 'got out' : plain, safe };
+      }
+    };
+    // A few at a time: small CI machines are too slow to load every page at once.
+    await Promise.all(Array.from({ length: 6 }, worker));
     assert.deepEqual(
       results,
       Object.keys(ATTACKS).map((name) => ({ name, plain: 'got out', safe: 0 })),

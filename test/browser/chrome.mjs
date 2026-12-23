@@ -47,8 +47,14 @@ export async function launchChrome(executable) {
   const exited = new Promise((resolve) => child.once('exit', resolve));
   const endpoint = await new Promise((resolve, reject) => {
     let output = '';
-    const timer = setTimeout(() => reject(new Error(`Chrome did not start: ${output}`)), 20_000);
-    child.once('error', reject);
+    const fail = (err) => {
+      clearTimeout(timer);
+      child.kill('SIGKILL');
+      reject(err);
+    };
+    const timer = setTimeout(() => fail(new Error(`Chrome did not start: ${output}`)), 20_000);
+    child.once('error', fail);
+    child.once('exit', () => fail(new Error(`Chrome stopped: ${output}`)));
     child.stderr.on('data', (chunk) => {
       output += chunk;
       const match = /ws:\/\/\S+/.exec(output);
@@ -73,6 +79,10 @@ export async function launchChrome(executable) {
     if (message.error) entry.reject(new Error(message.error.message));
     else entry.resolve(message.result);
   };
+  socket.onclose = () => {
+    for (const entry of waiting.values()) entry.reject(new Error('Chrome closed the connection'));
+    waiting.clear();
+  };
   const send = (method, params = {}, sessionId) =>
     new Promise((resolve, reject) => {
       const id = ++seq;
@@ -86,6 +96,7 @@ export async function launchChrome(executable) {
       const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
       return {
         send: (method, params) => send(method, params, sessionId),
+        close: () => send('Target.closeTarget', { targetId }),
         async evaluate(expression) {
           const { result, exceptionDetails } = await send(
             'Runtime.evaluate',

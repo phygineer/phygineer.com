@@ -125,7 +125,7 @@ test('the kit loader retries after a failure', async () => {
   const load = createKitLoader(async (url) => ({ ok, text: async () => url }));
   await assert.rejects(load(), /Could not load/);
   ok = true;
-  assert.equal((await load()).phyJs, '/kit/phy.js');
+  assert.equal((await load()).phyJs, '/kit/phy.js\n/kit/titlebar.js');
 });
 
 test('agents need full control, and installing or deleting asks by default', () => {

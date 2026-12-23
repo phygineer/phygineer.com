@@ -25,8 +25,8 @@ npm run dev
 The Web OS runs at http://localhost:3000. Run tests with `npm test`; check the catalog alone with
 `npm run build`.
 
-The tools use open-source libraries (pdf.js, pdf-lib, Mediabunny, WaveSurfer, CodeMirror, marked,
-DOMPurify, ZXing, fflate). `npm run vendor` bundles them with esbuild into each app's `vendor/`
+The tools use open-source libraries (pdf.js, pdf-lib, Mediabunny, CodeMirror, marked,
+DOMPurify, ZXing, fflate, three.js, Rapier). `npm run vendor` bundles them with esbuild into each app's `vendor/`
 (loaded with `<script>` tags) and `assets/` (fetched at runtime: workers and WebAssembly). The
 output is committed, so the site itself still has no build step. Run it again after updating any
 of those packages.
@@ -57,6 +57,10 @@ state/geometry/fs/routing/tool modules). Pure logic is kept separate from thin D
   `settings`, and `desktop`. Legacy `phy-sim:<slug>:*` entries from `localStorage` are copied once
   into `kv` on first run; old keys are left in place during the transition window so per-browser
   migration completes safely.
+- **Save to disk:** In Chrome and Edge on a computer, Settings > Storage (or a studio's library pane)
+  can keep the studios' and Notes' files in a folder the user picks, one subfolder per app.
+  `public/os/disk-fs.js` layers that folder under `/apps/<slug>`, so Files, apps and agents use it
+  unchanged. Deleted files go to `.phygineer-trash` there. Backups do not include the folder.
 - **Files, backup & Settings:** The first-party Files app supports folders, search, trash/restore,
   and drag-and-drop. Settings manages light, charcoal and system themes, built-in and
   uploaded wallpapers (JPEG, PNG or WebP up to 20 MB, stored locally and included in backups),
@@ -124,11 +128,10 @@ you can set `CHROME_PATH`. They attack the sandbox and run the whole flow over M
 
 ### Exporting a Humanoid Simulator video
 
-In the simulator, choose **More → Record video**, perform your moves, then stop recording.
-For both manual and MCP recordings, choose **Export video** in the clip panel or More menu.
-Web OS Files saves the MP4 or WebM under `/apps/humanoid-simulator/` in this browser.
-Open it in Files to watch or download a copy. The file limit is 16 MiB. If export fails,
-the simulator offers a separate download to the computer.
+Press the red button (or Enter in Play), perform, and press it again. The take opens in a timeline
+where you can move, add and remove moves, choose cameras, trim and change the speed. **Make video**
+saves an MP4 under `/apps/humanoid-simulator/` in this browser, and the message that follows can
+open it in Video Studio. Agents do the same with the `takes` tool. The file limit is 16 MiB.
 
 ## Content
 
@@ -208,6 +211,9 @@ Additional shared components include the following files.
 - `/kit/phy.css`: the dark lab kit (`.phy-bar`, `.phy-layout`, `.phy-panel`, `.phy-btn`, `.phy-tabs`,
   `.phy-stats`, `.phy-log`, …). `/kit/studio.css` is the shared layer of the 3D agent simulators
   (Humanoid, Face Designer).
+- `/kit/project.js` (`Studio.useProject`): editable project files (`.videoproject`, `.audioproject`) that keep
+  the steps and the original files together, plus the `Autosave` copy. Browser storage holds files up to
+  16 MiB; larger projects are downloaded, or saved normally when a folder on disk is connected.
 - `/kit/studio-ui.css` and `/kit/studio-ui.js` (`window.Studio`): the layout and helpers shared by
   the tools: top bar, side panel, empty and drop states, buttons, toasts and progress; file pick,
   whole-window drop and download; `host` for Files (`read`, `write`, `list`, `remove`, and

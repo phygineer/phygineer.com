@@ -2,7 +2,7 @@
 // Run after changing a library version: `npm run vendor`. The output is committed,
 // so the site itself has no build step and works offline.
 import { build } from 'esbuild';
-import { copyFile, mkdir } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -28,6 +28,7 @@ async function bundle(app, out, contents, globalName, { format = 'iife' } = {}) 
 async function copy(app, out, from) {
   await mkdir(path.dirname(path.join(sims, app, out)), { recursive: true });
   await copyFile(mod(from), path.join(sims, app, out));
+  await chmod(path.join(sims, app, out), 0o644); // Some packages ship read-only files.
 }
 
 // PDF Studio: pdf.js renders pages, pdf-lib writes files, fflate zips splits.
@@ -39,6 +40,22 @@ await bundle('pdf-studio', 'vendor/fflate.js', `export { zipSync } from 'fflate'
 
 // Image Studio: fflate zips batch exports.
 await bundle('image-studio', 'vendor/fflate.js', `export { zipSync } from 'fflate';`, 'fflate');
+
+// Image Studio: MediaPipe finds the person in a photo (Apache 2.0, model included). Loaded only when used.
+for (const file of ['selfie_segmentation.js', 'selfie_segmentation.tflite', 'selfie_segmentation.binarypb', 'selfie_segmentation_solution_simd_wasm_bin.js', 'selfie_segmentation_solution_simd_wasm_bin.wasm']) {
+  await copy('image-studio', `assets/${file}`, `@mediapipe/selfie_segmentation/${file}`);
+}
+
+// Speech recognition for Audio Studio and Video Studio (Transformers.js, Apache 2.0; ONNX Runtime Web, MIT).
+// The desktop fetches it only when someone writes out words; public/os/speech.js lists the models.
+await build({
+  entryPoints: [path.join(root, 'scripts/speech-worker.js')],
+  bundle: true, minify: true, format: 'iife', target: 'es2022', legalComments: 'none', logLevel: 'warning',
+  outfile: path.join(root, 'public/os/speech/worker.js'),
+  define: { 'import.meta.url': '"https://localhost/worker.js"' },
+  alias: { '@huggingface/transformers/web': mod('@huggingface/transformers/dist/transformers.web.js'), 'onnxruntime-web/webgpu': mod('onnxruntime-web/dist/ort.wasm.bundle.min.mjs') },
+});
+await copy('../public/os', 'speech/ort.wasm', 'onnxruntime-web/dist/ort-wasm-simd-threaded.wasm');
 
 // QR Studio: generators plus the ZXing reader (WebAssembly).
 await bundle('qr-studio', 'vendor/codes.js', `
@@ -52,15 +69,29 @@ await copy('qr-studio', 'assets/zxing_reader.wasm', 'zxing-wasm/dist/reader/zxin
 // Notes: CodeMirror editor, Markdown preview with sanitizing.
 await bundle('notes', 'vendor/editor.js', `
   export { EditorView, basicSetup } from 'codemirror';
-  export { EditorState, Compartment } from '@codemirror/state';
-  export { keymap } from '@codemirror/view';
+  export { EditorState, Compartment, StateField, Facet, Transaction, Annotation } from '@codemirror/state';
+  export { keymap, ViewPlugin, Decoration, WidgetType, placeholder } from '@codemirror/view';
+  export { autocompletion, startCompletion } from '@codemirror/autocomplete';
+  export { openSearchPanel } from '@codemirror/search';
   export { indentWithTab } from '@codemirror/commands';
   export { markdown, markdownLanguage } from '@codemirror/lang-markdown';
-  export { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+  export { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language';
   export { tags } from '@lezer/highlight';
   export { marked } from 'marked';
   export { default as DOMPurify } from 'dompurify';
+  export { default as MiniSearch } from 'minisearch';
 `, 'Editor');
+// Notes: loaded only when a note has maths or a diagram, or the map is opened (all MIT).
+await bundle('notes', 'assets/katex.js', `export { default } from 'katex';`, 'Katex');
+await bundle('notes', 'assets/mermaid.js', `export { default } from 'mermaid';`, 'Mermaid');
+await bundle('notes', 'assets/force-graph.js', `export { default } from 'force-graph';`, 'ForceGraph');
+{
+  // KaTeX's stylesheet with its fonts inside it, as sandboxed pages load it from a blob.
+  const css = await readFile(mod('katex/dist/katex.min.css'), 'utf8');
+  const fonts = new Map();
+  for (const [, name] of css.matchAll(/url\(fonts\/([\w-]+\.woff2)\)/g)) fonts.set(name, (await readFile(mod(`katex/dist/fonts/${name}`))).toString('base64'));
+  await writeFile(path.join(sims, 'notes/assets/katex.css'), css.replace(/src:url\(fonts\/([\w-]+\.woff2)\)[^;}]*/g, (_, name) => `src:url(data:font/woff2;base64,${fonts.get(name)}) format("woff2")`));
+}
 
 // Audio and Video Studio: Mediabunny reads, cuts and encodes media with WebCodecs.
 // The MP3 encoder registers itself with this same copy of Mediabunny.
@@ -70,8 +101,19 @@ for (const app of ['audio-studio', 'video-studio']) {
     export { registerMp3Encoder } from '@mediabunny/mp3-encoder';
   `, 'Mediabunny');
 }
-await bundle('audio-studio', 'vendor/wavesurfer.js', `
-  export { default as WaveSurfer } from 'wavesurfer.js';
-  export { default as RegionsPlugin } from 'wavesurfer.js/dist/plugins/regions.esm.js';
-`, 'WS');
+// Video Studio: QR codes for link cards.
+await bundle('video-studio', 'vendor/qr.js', `export { default as make } from 'qrcode-generator';`, 'QR');
+// Face Designer and Humanoid Simulator share one copy of three.js (MIT).
+await bundle('../public', 'kit/three.js', `
+  export * from 'three';
+  export { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+  export { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+  export { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+  export { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+  export { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+  export * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+  export { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+`, 'THREE');
+// Humanoid Simulator: Rapier physics for things in the scene (Apache 2.0), loaded when the first one is added.
+await bundle('humanoid-simulator', 'assets/rapier.js', `export { default } from '@dimforge/rapier3d-compat';`, 'Rapier');
 console.log('Vendored libraries into builtin-sims/*/vendor and assets.');

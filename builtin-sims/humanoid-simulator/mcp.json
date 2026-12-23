@@ -1,7 +1,7 @@
 {
   "format": "phygineer-session-mcp@1",
   "enabled": true,
-  "instructions": "You are driving a live humanoid robot simulator open in someone's browser. Start with describe to learn every parameter, action and task. Call reset with a seed and a task (walk_to, grasp, balance, pose_match, design_brief, self_design or free), then observe to read the task goal, the robot's design and specs, and its state (pose, balance, power, battery, grip, target, object). Drive it with act: one action, a list of actions, or a text command such as \"walk_to 2.9 1.3\". Each act returns {ok, error?, events, reward, score, done, observation}; read events and observation.state.balance to see why a move failed or the robot fell, and use get_up after a fall. Design actions (set, set_many) change the body at once; driving actions (walk, walk_to, reach, grip, lift_foot, wait) run simulated time. Coordinates are metres in the world frame, z up; the robot starts at the origin facing +x with +y on its left. Stop when done is true, or call act with {\"type\":\"submit\"} on design and pose tasks. screenshot shows the robot so you can check a pose. The person can watch every move live. To dance, call dance with a routine (sway, groove, robot, celebrate, twist) or your own keyframes: each keyframe sets arm, waist and neck angles and a pelvis offset that move together, and the legs follow so the feet stay planted. dances lists the built-in routines to copy and change. To make a video clip, call record_routine with the actions to film (for example \"dance groove\"), or record with action start, then act or dance, then record with action stop. The clip is recorded in the browser and shown on the session page with a Download button for the person; it is never sent to you or to a server, so tell the person it is ready to download there. To repeat moves without sending them again, save them once with save_sequence, then play_sequence with repeat (or \"forever\" until stop_sequence); add record: true to film the whole loop as one clip. To jump or flip, use act with {\"type\":\"jump\",\"height_m\":0.3} (add forward_m to jump forward), {\"type\":\"backflip\"} or {\"type\":\"frontflip\"}; these run full rigid-body dynamics, so the robot really leaves the ground, spins, and lands or crashes, and the result says why. The default body is too heavy and slow to flip: load {\"type\":\"design_preset\",\"name\":\"stunt\"} first, or design your own light, short, strong body. For low-level control of every joint under the same physics, use {\"type\":\"drive\",\"keyframes\":[...]}. The robot can also live outdoors: reset with world \"outdoor\", or with a task among navigate, patrol, deliver, climb and explore, puts it in a seeded 1.2 km world of hills, a lake, cliffs, paths, trees, rocks, fallen logs and nine landmarks (depot, warehouse, quarry, village, watch tower with stairs, old mill, radio mast, hilltop cairn, lake pier) with doors, parcels on shelves and chargers. Read the area with act {\"type\":\"map\",\"radius\":80} (an ASCII map with a legend) and {\"type\":\"look_around\"} (what the sensors see now, with noise), and check the body's limits with {\"type\":\"gait_info\"} (speed, highest step, whether it can run). Move with {\"type\":\"go_to\",\"landmark\":\"Depot\"} (plans a route and walks it), {\"type\":\"go_to\",\"id\":\"parcel-18\"} (stops within reach), follow_path with your own waypoints, or walk, walk_to, run and run_to over any distance. Long moves report where they stopped and why (arrived, a closed door to open_door, a wall, water, a step or slope too steep, a fall, heat, battery or the time limit); call again to carry on. Use pick_up, put_down, open_door, close_door and charge (on a charging pad). The sprint task runs 50 m in the lab; the default body cannot run, so load {\"type\":\"design_preset\",\"name\":\"runner\"}. Actuators heat like real motors: observation.state.thermal shows each hot joint's temperature, torque limit and seconds to its limits; walks and long moves pace and rest themselves before a leg passes 78 °C, the thermal supervisor stops the robot instead of letting it fall, and {\"type\":\"cool_down\",\"until_c\":60} rests it. Cooling takes tens of seconds to minutes.",
+  "instructions": "You are driving a live humanoid robot simulator open in someone's browser. Start with describe to learn every parameter, action and task. Call reset with a seed and a task (walk_to, grasp, balance, pose_match, design_brief, self_design or free), then observe to read the task goal, the robot's design and specs, and its state (pose, balance, power, battery, grip, target, object). Drive it with act: one action, a list of actions, or a text command such as \"walk_to 2.9 1.3\". Each act returns {ok, error?, events, reward, score, done, observation}; read events and observation.state.balance to see why a move failed or the robot fell, and use get_up after a fall. Design actions (set, set_many) change the body at once; driving actions (walk, walk_to, reach, grip, lift_foot, wait) run simulated time. Coordinates are metres in the world frame, z up; the robot starts at the origin facing +x with +y on its left. Stop when done is true, or call act with {\"type\":\"submit\"} on design and pose tasks. screenshot shows the robot so you can check a pose. The person can watch every move live. To dance, call dance with a routine (sway, groove, robot, celebrate, twist) or your own keyframes: each keyframe sets arm, waist and neck angles and a pelvis offset that move together, and the legs follow so the feet stay planted. dances lists the built-in routines to copy and change. To make a video clip, call record_routine with the actions to film (for example \"dance groove\"), or record with action start, then act or dance, then record with action stop. The clip is recorded in the browser and shown on the session page with a Download button for the person; it is never sent to you or to a server, so tell the person it is ready to download there. To repeat moves without sending them again, save them once with save_sequence, then play_sequence with repeat (or \"forever\" until stop_sequence); add record: true to film the whole loop as one clip. To jump or flip, use act with {\"type\":\"jump\",\"height_m\":0.3} (add forward_m to jump forward), {\"type\":\"backflip\"} or {\"type\":\"frontflip\"}; these run full rigid-body dynamics, so the robot really leaves the ground, spins, and lands or crashes, and the result says why. The default body is too heavy and slow to flip: load {\"type\":\"design_preset\",\"name\":\"stunt\"} first, or design your own light, short, strong body. For low-level control of every joint under the same physics, use {\"type\":\"drive\",\"keyframes\":[...]}. The robot can also live outdoors: reset with world \"outdoor\", or with a task among navigate, patrol, deliver, climb and explore, puts it in a seeded 1.2 km world of hills, a lake, cliffs, paths, trees, rocks, fallen logs and nine landmarks (depot, warehouse, quarry, village, watch tower with stairs, old mill, radio mast, hilltop cairn, lake pier) with doors, parcels on shelves and chargers. Read the area with act {\"type\":\"map\",\"radius\":80} (an ASCII map with a legend) and {\"type\":\"look_around\"} (what the sensors see now, with noise), and check the body's limits with {\"type\":\"gait_info\"} (speed, highest step, whether it can run). Move with {\"type\":\"go_to\",\"landmark\":\"Depot\"} (plans a route and walks it), {\"type\":\"go_to\",\"id\":\"parcel-18\"} (stops within reach), follow_path with your own waypoints, or walk, walk_to, run and run_to over any distance. Long moves report where they stopped and why (arrived, a closed door to open_door, a wall, water, a step or slope too steep, a fall, heat, battery or the time limit); call again to carry on. Use pick_up, put_down, open_door, close_door and charge (on a charging pad). The sprint task runs 50 m in the lab; the default body cannot run, so load {\"type\":\"design_preset\",\"name\":\"runner\"}. Actuators heat like real motors: observation.state.thermal shows each hot joint's temperature, torque limit and seconds to its limits; walks and long moves pace and rest themselves before a leg passes 78 °C, the thermal supervisor stops the robot instead of letting it fall, and {\"type\":\"cool_down\",\"until_c\":60} rests it. Cooling takes tens of seconds to minutes. The scene can hold more than the first robot: scene_act adds and directs up to 60 robots, things to kick, carry and climb, and drones, using a lighter live balance model in real time (the first robot's full physics, tasks and scores stay with act). Call scene_act with commands such as {\"type\":\"add_robot\",\"name\":\"Bolt\"}, {\"type\":\"go\",\"robot\":\"Bolt\",\"x\":2,\"y\":1}, {\"type\":\"do\",\"robot\":\"Bolt\",\"moves\":[\"wave\",\"jump\"]} (moves on different parts of the body run at the same time), {\"type\":\"formation\",\"shape\":\"circle\"}, {\"type\":\"dance\",\"robots\":\"all\",\"name\":\"disco\",\"delay\":0.2}, {\"type\":\"add_thing\",\"kind\":\"football\"} or {\"type\":\"orbit\",\"drone\":\"all\",\"around\":\"Ada\"}; describe lists them all under scene. If several agents share a scene, each should claim a robot first with {\"type\":\"claim\",\"robot\":\"Bolt\",\"agent\":\"your name\"} and pass the same agent name afterwards. Read the scene with scene_observe and let time pass with scene_wait. takes records performances: perform works out a timed list of commands at once, and export saves a video from a chosen camera into the app's folder. save_scene saves everything as a file the person can open again.",
   "tools": [
     {
       "name": "describe",
@@ -619,6 +619,177 @@
       "method": "export_design",
       "args": [],
       "readOnly": true
+    },
+    {
+      "name": "scene_act",
+      "title": "Direct the scene",
+      "description": "Add and direct robots, things and drones in the live scene. Pass one command or a list of up to 100; each is an object with a type and its fields, and at delays it by that many seconds. Types: add_robot, remove, claim, free, go, move, do, stop, say, follow, mirror, copy, formation, dance, push, role, goal, remember, live, rename, pick_up, put_down, throw, use, add_thing, add_drone, fly, take_off, land, orbit, escort. describe explains each under scene.",
+      "method": "scene_act",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "object",
+            "description": "One command, for example {\"type\":\"do\",\"robot\":\"Ada\",\"move\":\"wave\"}"
+          },
+          "commands": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object"
+            },
+            "description": "Several commands, run in order"
+          },
+          "agent": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "Your name, if several agents share the scene. Robots claimed by another agent refuse your commands."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scene_observe",
+      "title": "Look at the scene",
+      "description": "Where everyone and everything is and what they are doing. With robot, what that one robot sees, hears and remembers, its role and its goal.",
+      "method": "scene_observe",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "robot": {
+            "type": "string",
+            "description": "A robot's name or id"
+          }
+        },
+        "additionalProperties": false
+      },
+      "readOnly": true
+    },
+    {
+      "name": "scene_wait",
+      "title": "Let time pass",
+      "description": "Wait while the live scene runs, then return the scene and what happened meanwhile.",
+      "method": "scene_wait",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "seconds": {
+            "type": "number",
+            "minimum": 0.05,
+            "maximum": 45,
+            "description": "How long to wait (default 1)"
+          },
+          "until_idle": {
+            "type": "boolean",
+            "description": "Return as soon as nobody has anything left to do"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "takes",
+      "title": "Record and export takes",
+      "description": "Recorded performances. list; start and stop record what happens live; perform works out a timed list of scene commands at once (each with at, in seconds) and keeps it as a take the person can edit; play shows one; export makes a video from it and saves it in the app's folder; delete removes one.",
+      "method": "takes",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "start",
+              "stop",
+              "perform",
+              "play",
+              "export",
+              "delete"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "Which take, or a name for the new one. The newest is used if left out."
+          },
+          "commands": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "object"
+            },
+            "description": "For perform: scene_act commands, each with at in seconds"
+          },
+          "seconds": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 300,
+            "description": "For perform: length of the take"
+          },
+          "camera": {
+            "type": "string",
+            "enum": [
+              "orbit",
+              "chase",
+              "front",
+              "side",
+              "eyes",
+              "group",
+              "drone",
+              "still",
+              "auto"
+            ],
+            "description": "For export (default: the camera cuts of the take)"
+          },
+          "aspect": {
+            "type": "string",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1"
+            ]
+          },
+          "speed": {
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 4,
+            "description": "For export: 0.5 is half speed"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "save_scene",
+      "title": "Save the scene",
+      "description": "Save the robots, things, drones, takes and settings as a file in the app's folder.",
+      "method": "save_scene",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          }
+        },
+        "additionalProperties": false
+      }
     }
   ]
 }

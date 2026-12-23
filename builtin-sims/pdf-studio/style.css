@@ -1,5 +1,5 @@
 :root { --thumb: 150px; }
-.stage { background: var(--bg); }
+.stage { background: var(--bg); display: flex; flex-direction: column; overflow: hidden; }
 .selbar {
   position: sticky; top: 0; z-index: 5;
   display: flex; align-items: center; gap: 6px;
@@ -16,6 +16,7 @@
   padding: 8px 20px 40px;
   align-items: end;
 }
+
 .page {
   position: relative;
   display: flex; flex-direction: column; align-items: center; gap: 8px;
@@ -76,13 +77,93 @@
 .file .dot { width: 10px; height: 10px; border-radius: 50%; }
 .file .thumb { color: var(--muted); }
 
-.viewer {
-  width: min(1000px, 94vw); height: 92vh; padding: 0; border: 1px solid var(--border); border-radius: 14px;
-  background: var(--surface); color: var(--text);
+
+/* Tools, thumbnails and pages */
+.tools { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--surface); overflow-x: auto; flex: none; }
+.tool-set { display: flex; gap: 2px; flex: none; }
+.side .tool-set { gap: 6px; }
+.tools .btn { flex: none; }
+.tools .btn.icon { width: 30px; }
+.tools [aria-pressed="true"].btn { background: var(--accent-soft); color: var(--accent); }
+.stage[data-mode="arrange"] #tool-set { visibility: hidden; }
+.find { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--surface); flex: none; flex-wrap: wrap; font-size: 13px; }
+.find .input { width: 200px; height: 28px; }
+.desk { flex: 1; min-height: 0; display: grid; grid-template-columns: 132px minmax(0, 1fr); }
+.strip { overflow: auto; border-right: 1px solid var(--border); position: relative; }
+.papers { overflow: auto; padding: 20px 24px 60px; display: flex; flex-direction: column; gap: 20px; outline: none; position: relative; }
+.stage[data-mode="edit"] .selbar { display: none; }
+.stage[data-mode="edit"] .grid { grid-template-columns: 96px; justify-content: center; gap: 8px; padding: 12px 6px 40px; }
+.stage[data-mode="edit"] .page .hover, .stage[data-mode="edit"] .page .tick { display: none; }
+.stage[data-mode="edit"] .page.now .sheet { box-shadow: 0 0 0 2.5px var(--action); }
+.stage[data-mode="edit"] .page.drop-before::before, .stage[data-mode="edit"] .page.drop-after::after { inset: auto 8px auto 8px; width: auto; height: 3px; }
+.stage[data-mode="edit"] .page.drop-before::before { top: -6px; }
+.stage[data-mode="edit"] .page.drop-after::after { bottom: -6px; }
+.stage[data-mode="arrange"] .desk { grid-template-columns: minmax(0, 1fr); }
+.stage[data-mode="arrange"] .strip { border: 0; }
+.stage[data-mode="arrange"] .papers { display: none; }
+.sheet { place-items: normal; }
+.sheet .inner { position: absolute; }
+.sheet .inner > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+.paper { position: relative; flex: none; margin: 0 auto; background: #fff; color: #000; box-shadow: 0 1px 3px #0003, 0 4px 18px #0002; overflow: hidden; color-scheme: only light; }
+.paper .full { position: absolute; }
+.paper canvas, .paper svg.over { position: absolute; inset: 0; width: 100%; height: 100%; }
+#papers:focus-visible { outline: none; }
+.over { overflow: visible; pointer-events: none; touch-action: none; }
+.over.dress { z-index: 3; }
+.papers[data-tool="select"] .over .mark { pointer-events: all; cursor: move; }
+.papers[data-draw] .over:not(.dress) { pointer-events: all; cursor: crosshair; }
+.papers[data-tool="text"] .over:not(.dress) { cursor: text; }
+.over .found { fill: #ffb300; opacity: .4; }
+.over .found.on { opacity: .75; stroke: #e65100; stroke-width: 1; }
+.over .frame { fill: none; stroke: #1c7ed6; vector-effect: non-scaling-stroke; stroke-width: 1.5; }
+.over .grip { fill: #fff; stroke: #1c7ed6; vector-effect: non-scaling-stroke; stroke-width: 1.5; pointer-events: all; cursor: nwse-resize; }
+.over .shade { fill: #000; opacity: .45; }
+.paper textarea.write { position: absolute; z-index: 5; margin: 0; padding: 0; border: 0; outline: 1.5px dashed #1c7ed6; background: #fffc; resize: none; overflow: hidden; white-space: pre; transform-origin: 0 0; line-height: 1.2; }
+.fields { position: absolute; inset: 0; pointer-events: none; }
+.fields > * { position: absolute; margin: 0; pointer-events: auto; border: 1px solid #1c7ed655; border-radius: 2px; background: #e7f1fd; color: #000; padding: 0 2px; min-width: 0; min-height: 0; font-family: Helvetica, Arial, sans-serif; }
+.papers:not([data-tool="select"]) .fields > * { pointer-events: none; }
+#papers .fields select { appearance: none; background-image: none; border-radius: 2px; min-height: 0; padding: 0 2px; }
+.fields input[type="checkbox"], .fields input[type="radio"] { accent-color: #1c7ed6; }
+
+/* The invisible text of pdf.js, for selecting */
+.textLayer { position: absolute; inset: 0; overflow: clip; line-height: 1; text-size-adjust: none; transform-origin: 0 0; --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+.textLayer[data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
+.textLayer[data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }
+.textLayer[data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); }
+.textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; user-select: text; -webkit-user-select: text; }
+.textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { --font-height: 0; --scale-x: 1; --rotate: 0deg; font-size: calc(var(--text-scale-factor) * var(--font-height)); transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.textLayer .markedContent { display: contents; }
+.textLayer ::selection { background: #1c7ed655; color: transparent; }
+
+.side details.sec { gap: 0; border-top: 1px solid var(--border); padding-top: 12px; margin-top: -4px; }
+.side details.sec > summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+.side details.sec[open] > summary { margin-bottom: 10px; }
+.side details.sec > :not(summary) { margin-bottom: 10px; }
+#options h3 { margin: 0; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.swatches button { width: 26px; height: 26px; border-radius: 50%; border: 1px solid #0003; cursor: pointer; padding: 0; }
+.swatches button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--action); }
+.swatches input { width: 26px; height: 26px; padding: 0; border: 0; background: none; cursor: pointer; }
+.toc { display: flex; flex-direction: column; max-height: 280px; overflow: auto; }
+.toc button { border: 0; background: none; text-align: left; padding: 4px 6px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+.toc button:hover { background: var(--surface-2); }
+.sign { width: min(560px, 94vw); padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); }
+.sign::backdrop { background: #0009; }
+.sign[open] { display: flex; flex-direction: column; gap: 12px; }
+.sign .row { display: flex; align-items: center; gap: 8px; }
+.sign canvas { width: 100%; background: #fff; border-radius: 10px; touch-action: none; cursor: crosshair; }
+#print-area { display: none; }
+@media (max-width: 760px) {
+  .desk { grid-template-columns: minmax(0, 1fr); height: 68vh; }
+  .stage[data-mode="edit"] .strip { display: none; }
+  .papers { padding: 12px 10px 40px; }
 }
-.viewer::backdrop { background: #0009; }
-.viewer[open] { display: grid; grid-template-rows: auto 1fr; }
-.viewer-bar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
-.viewer-bar .btn.icon { font-size: 20px; }
-.viewer-body { overflow: auto; display: grid; place-items: center; padding: 18px; background: var(--bg); }
-.viewer-body canvas { max-width: 100%; height: auto; box-shadow: 0 2px 16px #0004; background: #fff; }
+@media print {
+  body { overflow: visible; }
+  .app { display: none; }
+  #print-area { display: block; }
+  #print-area img { display: block; width: 100%; max-height: 100vh; object-fit: contain; break-after: page; }
+  #print-area img:last-child { break-after: auto; }
+  @page { margin: 0; }
+}

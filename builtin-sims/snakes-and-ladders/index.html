@@ -433,6 +433,7 @@
             <path id="soundWaves" d="M15.5 8.5a5 5 0 0 1 0 7" />
           </svg>
         </button>
+        <button class="iconbtn" type="button" data-help>?</button>
         <button class="iconbtn" data-phy-fullscreen data-phy-icon aria-label="Full screen"></button>
       </header>
 
@@ -505,7 +506,10 @@
     </div>
 
     <script src="/kit/phy.js"></script>
+    <script src="/kit/game-help.js"></script>
     <script src="rules.js"></script>
+    <script src="help.js"></script>
     <script src="app.js"></script>
+    <script>GameHelp.init(SnakesHelp(() => ({ exact: document.getElementById('ckExact').checked, six: document.getElementById('ckSix').checked })));</script>
   </body>
 </html>

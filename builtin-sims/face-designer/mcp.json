@@ -1,7 +1,7 @@
 {
   "format": "phygineer-session-mcp@1",
   "enabled": true,
-  "instructions": "You are driving a live 3D face designer open in someone's browser. Start with describe to learn every parameter, action and task. Call reset (task \"free\" to design from a description), then act with set_many to change many parameters at once. After each round of changes call screenshot (or contact_sheet for four angles) and compare the picture with what was asked; repeat until it matches. observe returns the current parameters and a plain-English description. The person can watch every change live.",
+  "instructions": "You are driving a live 3D character designer open in someone's browser. Characters are friendly toy figures: a blocky head with a drawn face, solid hair, hats, glasses, headphones and clothes. Start with describe to learn every setting, action and task. Call reset (task \"free\" to design from a description), then act with set_many to change many settings at once. After each round call screenshot (or contact_sheet for four angles) and compare the picture with what was asked; repeat until it matches. save_face keeps the result. The person can watch every change live.",
   "tools": [
     {
       "name": "describe",
@@ -14,32 +14,63 @@
     {
       "name": "reset",
       "title": "Start an episode",
-      "description": "Start a new episode. Tasks: self_portrait (design your own face, then set_identity and submit), free (start from a seeded random person and design anything; use this to build a face from a description), match (match a target face described in words).",
+      "description": "Start a new episode. Tasks: self_portrait (design your own look, then set_identity and submit), free (start from a seeded random character and design anything; use this to build a face from a description), match (match a target face described in words).",
       "method": "reset",
-      "args": ["seed", "task"],
+      "args": [
+        "seed",
+        "task"
+      ],
       "inputSchema": {
         "type": "object",
         "properties": {
-          "seed": { "type": "integer", "minimum": 0, "description": "Episode seed; the same seed and task give the same start." },
-          "task": { "type": "string", "enum": ["self_portrait", "free", "match"] }
+          "seed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Episode seed; the same seed and task give the same start."
+          },
+          "task": {
+            "type": "string",
+            "enum": [
+              "self_portrait",
+              "free",
+              "match"
+            ]
+          }
         }
       }
     },
     {
       "name": "observe",
       "title": "Read the current state",
-      "description": "Current parameters, a plain-English description of the face, task progress and undo history. compact lists only parameters that differ from the defaults; include_image attaches a rendered picture.",
+      "description": "Current settings, a plain-English description of the face, task progress and undo history. compact lists only settings that differ from the defaults; include_image attaches a rendered picture.",
       "method": "observe",
-      "args": ["$"],
+      "args": [
+        "$"
+      ],
       "readOnly": true,
       "inputSchema": {
         "type": "object",
         "properties": {
-          "compact": { "type": "boolean" },
-          "include_image": { "type": "boolean" },
+          "compact": {
+            "type": "boolean"
+          },
+          "include_image": {
+            "type": "boolean"
+          },
           "camera": {
             "type": "string",
-            "enum": ["portrait", "three_quarter_left", "three_quarter_right", "profile_left", "profile_right", "closeup", "low_angle", "high_angle"]
+            "enum": [
+              "portrait",
+              "bust",
+              "three_quarter_left",
+              "three_quarter_right",
+              "profile_left",
+              "profile_right",
+              "closeup",
+              "low_angle",
+              "high_angle",
+              "back"
+            ]
           }
         }
       }
@@ -47,21 +78,40 @@
     {
       "name": "act",
       "title": "Change the face",
-      "description": "Apply one action or a list of actions, e.g. {\"type\":\"set_many\",\"values\":{\"age\":60,\"hair_style\":\"short\"}}, {\"type\":\"set\",\"param\":\"iris_color\",\"value\":\"green\"}, {\"type\":\"randomize\",\"group\":\"hair\"}, expressions, gaze, speech and camera moves. Call describe for every action type. Returns {ok, error?, warnings?, reward, done, observation}.",
+      "description": "Apply one action or a list of actions, e.g. {\"type\":\"set_many\",\"values\":{\"head_shape\":\"round\",\"hair_style\":\"afro\"}}, {\"type\":\"set\",\"param\":\"iris_color\",\"value\":\"green\"}, {\"type\":\"randomize\",\"group\":\"hair\"}, expressions, gaze, speech and camera moves. Call describe for every action type. Returns {ok, error?, warnings?, reward, done, observation}.",
       "method": "act",
-      "args": ["action"],
+      "args": [
+        "action"
+      ],
       "inputSchema": {
         "type": "object",
         "properties": {
           "action": {
             "description": "An action object with a \"type\" field, or an array of them applied in order.",
             "anyOf": [
-              { "type": "object", "properties": { "type": { "type": "string" } }, "required": ["type"] },
-              { "type": "array", "items": { "type": "object" } }
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
             ]
           }
         },
-        "required": ["action"]
+        "required": [
+          "action"
+        ]
       }
     },
     {
@@ -69,16 +119,37 @@
       "title": "Render a picture",
       "description": "Render the face as a PNG image so you can see it. Optional size (64 to 2048 pixels, default 768) and camera angle.",
       "method": "png",
-      "args": ["$"],
+      "args": [
+        "$"
+      ],
       "readOnly": true,
       "inputSchema": {
         "type": "object",
         "properties": {
-          "width": { "type": "integer", "minimum": 64, "maximum": 2048 },
-          "height": { "type": "integer", "minimum": 64, "maximum": 2048 },
+          "width": {
+            "type": "integer",
+            "minimum": 64,
+            "maximum": 2048
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 64,
+            "maximum": 2048
+          },
           "camera": {
             "type": "string",
-            "enum": ["portrait", "three_quarter_left", "three_quarter_right", "profile_left", "profile_right", "closeup", "low_angle", "high_angle"]
+            "enum": [
+              "portrait",
+              "bust",
+              "three_quarter_left",
+              "three_quarter_right",
+              "profile_left",
+              "profile_right",
+              "closeup",
+              "low_angle",
+              "high_angle",
+              "back"
+            ]
           }
         }
       }
@@ -86,25 +157,61 @@
     {
       "name": "contact_sheet",
       "title": "Render four angles",
-      "description": "One PNG with four views: portrait, three-quarter left, right profile and close-up.",
+      "description": "One PNG with four views: front, three quarters, side and whole figure.",
       "method": "contact_sheet",
-      "args": ["$"],
+      "args": [
+        "$"
+      ],
       "readOnly": true,
       "inputSchema": {
         "type": "object",
-        "properties": { "size": { "type": "integer", "minimum": 128, "maximum": 768, "description": "Size of each view in pixels (default 320)." } }
+        "properties": {
+          "size": {
+            "type": "integer",
+            "minimum": 128,
+            "maximum": 768,
+            "description": "Size of each view in pixels (default 320)."
+          }
+        }
       }
     },
     {
       "name": "identity_card",
       "title": "Export the face",
-      "description": "Export the face as a card (format phygineer-face3d@2) with every parameter, the description, name and statement, and saved versions. include_image adds a 768 px picture.",
+      "description": "Export the character as a card (format phygineer-face3d@3) with every setting, the description, name and statement, and saved looks. include_image adds a 768 px picture.",
       "method": "identity_card",
-      "args": ["$"],
+      "args": [
+        "$"
+      ],
       "readOnly": true,
       "inputSchema": {
         "type": "object",
-        "properties": { "include_image": { "type": "boolean" }, "versions": { "type": "boolean" } }
+        "properties": {
+          "include_image": {
+            "type": "boolean"
+          },
+          "versions": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "save_face",
+      "title": "Save the character",
+      "description": "Save the character as a file in this app's folder on the desktop, where the person can open it again.",
+      "method": "save_face",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "File and character name"
+          }
+        }
       }
     }
   ]

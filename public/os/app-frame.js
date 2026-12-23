@@ -7,13 +7,17 @@ import { sendAppAppearance } from './personalization.js';
 import { APPS_CACHE, openCache, packageUrl } from './cache.js';
 import { APP_VALUE_MAX, isValidAppKey, isValidSlug } from './keys.js';
 import { createAppFileGrants, createFs, resolveAppAccess } from './fs.js';
+import { DISK_APPS } from './disk-fs.js';
+import { createTitlebarView } from './titlebar.js';
+import { createCapture } from './capture.js';
+import { createSpeech, SPEECH_APPS } from './speech.js';
 import { APP_LOG_MAX, USER_APP_ALLOW, USER_APP_SANDBOX, normalizeLogEntry } from './user-apps.js';
 
 // Never include allow-same-origin: apps run in an opaque origin.
 export const APP_SANDBOX =
   'allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads';
 // Camera and microphone still ask the person first (QR scanning, audio recording).
-export const APP_ALLOW = 'fullscreen; accelerometer; gyroscope; camera; microphone; clipboard-write';
+export const APP_ALLOW = 'fullscreen; accelerometer; gyroscope; camera; microphone; clipboard-write; web-share; gamepad';
 const SIM_PROBE_METHOD = '__phygineer_ping';
 
 const HANDLED_MESSAGES = new Set([
@@ -25,8 +29,23 @@ const HANDLED_MESSAGES = new Set([
   'fs.write',
   'fs.list',
   'fs.delete',
+  'fs.move',
+  'fs.mkdir',
+  'fs.restore',
+  'fs.open-in',
+  'brand',
+  'capture.start',
+  'capture.ack',
+  'capture.stop',
+  'speech',
   'app-log',
+  'titlebar',
+  'disk-connect',
 ]);
+
+const BRAND_APPS = new Set(['image-studio', 'pdf-studio', 'video-studio', 'audio-studio']);
+const BRAND_FILE = '/Brand/watermarks.json';
+const BRAND_MAX = 8_000_000;
 
 /**
  * Create a caller that invokes simulation methods in one sandboxed iframe via
@@ -185,7 +204,12 @@ export function createAppMessageHandler({
   isPaused = () => false,
   onHello = null,
   onLog = null,
+  onTitlebar = null,
+  onDiskConnect = null,
   onFilesChanged = null,
+  onOpenIn = null,
+  capture = null,
+  speech = null,
 } = {}) {
   const activeFs = fs || (store && typeof store.keys === 'function' ? createFs(store) : null);
 
@@ -221,6 +245,17 @@ export function createAppMessageHandler({
 
     if (type === 'app-log') {
       if (typeof onLog === 'function') onLog(normalizeLogEntry(data));
+      return true;
+    }
+
+    if (type === 'titlebar') {
+      if (typeof onTitlebar === 'function' && onTitlebar(data) !== false) postToFrame(frameWindow, { phy: 'titlebar-on' });
+      return true;
+    }
+
+    if (type === 'disk-connect') {
+      // The browser asks the person itself, and only right after they clicked something.
+      onDiskConnect?.();
       return true;
     }
 
@@ -267,7 +302,64 @@ export function createAppMessageHandler({
       return true;
     }
 
-    if (type === 'fs.read' || type === 'fs.write' || type === 'fs.list' || type === 'fs.delete') {
+    if (type.startsWith('capture.')) {
+      if (type === 'capture.ack') capture?.ack(data.capture);
+      else if (type === 'capture.stop') capture?.stopById(data.capture);
+      else if (!capture) replyFsError(frameWindow, data.id, 'EACCES', 'This app cannot use the camera, microphone or screen');
+      else {
+        try {
+          const result = await capture.start({ id: data.id, kind: data.kind, facing: data.facing, withMic: data.withMic });
+          if (getFrameWindow() === frameWindow) postToFrame(frameWindow, { phy: 'fs.result', id: data.id, ok: true, data: result });
+        } catch (err) {
+          const refused = err?.name === 'NotAllowedError' || err?.name === 'AbortError';
+          replyFsError(frameWindow, data.id, refused ? 'EACCES' : err?.code || 'EIO', err?.message || 'Not available');
+        }
+      }
+      return true;
+    }
+
+    // Speech recognition models, for the studios that come with the desktop and no other app.
+    if (type === 'speech') {
+      if (!speech || !SPEECH_APPS.has(slug)) {
+        replyFsError(frameWindow, data.id, 'EACCES', 'This app cannot use speech recognition');
+        return true;
+      }
+      try {
+        const run = { state: () => speech.state(), remove: () => speech.remove(), load: () => speech.load(data.model, { download: data.download === true, onProgress: (value) => getFrameWindow() === frameWindow && postToFrame(frameWindow, { phy: 'speech.progress', id: data.id, value }) }) }[data.action];
+        if (!run) throw Object.assign(new Error('Unknown request'), { code: 'EINVAL' });
+        const result = await run();
+        if (getFrameWindow() === frameWindow) frameWindow.postMessage({ phy: 'fs.result', id: data.id, ok: true, data: result ?? null }, '*', data.action === 'load' ? [result.worker, result.wasm, ...Object.values(result.files)] : []);
+      } catch (err) {
+        replyFsError(frameWindow, data.id, err?.code || 'EIO', err?.message || 'Speech recognition is not available');
+      }
+      return true;
+    }
+
+    // Saved watermarks, shared by the studios that come with the desktop and by no other app.
+    if (type === 'brand') {
+      if (!activeFs || !BRAND_APPS.has(slug)) {
+        replyFsError(frameWindow, data.id, 'EACCES', 'This app cannot use saved watermarks');
+        return true;
+      }
+      try {
+        let result = null;
+        if (data.value === undefined) {
+          const file = await activeFs.readFile(BRAND_FILE).catch((err) => { if (err?.code === 'ENOENT') return null; throw err; });
+          try { result = file ? JSON.parse(file.content) : null; } catch { result = null; }
+        } else {
+          const text = JSON.stringify(data.value);
+          if (text.length > BRAND_MAX) throw Object.assign(new Error('Too many saved watermarks'), { code: 'EFBIG' });
+          await activeFs.writeFile(BRAND_FILE, text, { createParents: true, mime: 'application/json' });
+          onFilesChanged?.();
+        }
+        if (getFrameWindow() === frameWindow) postToFrame(frameWindow, { phy: 'fs.result', id: data.id, ok: true, data: result });
+      } catch (err) {
+        replyFsError(frameWindow, data.id, err?.code || 'EIO', err?.message || 'Could not read the saved watermarks');
+      }
+      return true;
+    }
+
+    if (type.startsWith('fs.')) {
       if (!activeFs) {
         replyFsError(frameWindow, data.id, 'ENOTSUP', 'File system is unavailable');
         return true;
@@ -281,7 +373,7 @@ export function createAppMessageHandler({
         let result;
         if (type === 'fs.read') {
           const access = resolveAppAccess(slug, data.path, fileGrants, { operation: 'read' });
-          result = await activeFs.readFile(access.path);
+          result = await activeFs.readFile(access.path, { as: data.as === 'blob' ? 'blob' : undefined });
         } else if (type === 'fs.write') {
           const access = resolveAppAccess(slug, data.path, fileGrants, { operation: 'write' });
           const options = { createParents: true };
@@ -300,6 +392,26 @@ export function createAppMessageHandler({
               throw err;
             }
           }
+        } else if (type === 'fs.move') {
+          // Both ends must be in the app's own folder; a granted file cannot be moved away.
+          const from = resolveAppAccess(slug, data.path, null, { operation: 'delete' });
+          const to = resolveAppAccess(slug, data.to, null, { operation: 'write' });
+          result = await activeFs.move(from.path, to.path, { createParents: true });
+        } else if (type === 'fs.open-in') {
+          // Hand over one of the app's own files, such as a finished clip to Video Studio.
+          const access = resolveAppAccess(slug, data.path, null, { operation: 'read' });
+          const record = await activeFs.stat(access.path);
+          if (record.type === 'folder' || !isValidSlug(data.app) || !onOpenIn?.(data.app, record)) throw Object.assign(new Error('That app could not be opened'), { code: 'EINVAL' });
+          result = { opened: record.path };
+        } else if (type === 'fs.mkdir') {
+          const access = resolveAppAccess(slug, data.path, null, { operation: 'write' });
+          result = await activeFs.mkdir(access.path);
+        } else if (type === 'fs.restore') {
+          // Undo a delete, but only of something that came from this app's folder.
+          const record = (await activeFs.listTrash()).find((item) => item.id === data.trashId);
+          if (!record) throw Object.assign(new Error('That item is no longer in Trash'), { code: 'ENOENT' });
+          resolveAppAccess(slug, record.originalPath, null, { operation: 'delete' });
+          result = await activeFs.restoreTrash(record.id, { onConflict: 'rename' });
         } else {
           const access = resolveAppAccess(slug, data.path, fileGrants, { operation: 'delete' });
           result = await activeFs.remove(access.path);
@@ -308,7 +420,7 @@ export function createAppMessageHandler({
         if (getFrameWindow() === frameWindow) {
           postToFrame(frameWindow, { phy: 'fs.result', id: data.id, ok: true, data: result });
         }
-        if (type === 'fs.write' || type === 'fs.delete') onFilesChanged?.();
+        if (type !== 'fs.read' && type !== 'fs.list' && type !== 'fs.open-in') onFilesChanged?.();
       } catch (err) {
         replyFsError(
           frameWindow,
@@ -393,6 +505,9 @@ export function openAppWindow({
   onMaximize,
   onShare,
   onFilesChanged,
+  onOpenIn = null,
+  confirmDiscard = null,
+  disk = null,
 } = {}) {
   if (!wm || typeof wm.open !== 'function') {
     throw new TypeError('openAppWindow() requires a window manager');
@@ -416,9 +531,14 @@ export function openAppWindow({
   let kitReady = false;
 
   let handle = null;
+  let titlebarView = null;
   let inFullscreenMsg = false;
 
   const getFrameWindow = () => (handle ? frame.contentWindow : null);
+  const usesDisk = Boolean(disk) && !loadUserApp && Object.hasOwn(DISK_APPS, slug);
+  const sendDisk = () => {
+    if (usesDisk) postToFrame(getFrameWindow(), { phy: 'disk-state', ...disk.status() });
+  };
   const isMaximized = () => Boolean(handle && handle.getSnap() === 'maximize');
   const isPaused = () => Boolean(handle && handle.element?.dataset?.paused === 'true');
 
@@ -431,17 +551,33 @@ export function openAppWindow({
     }
   }
 
+  // Never for apps people make themselves, nor for apps shown as widgets.
+  const capture = loadUserApp || !globalThis.document?.body ? null : createCapture({ title, getFrameWindow });
+
   const messageHandler = createAppMessageHandler({
     slug,
+    capture,
+    speech: loadUserApp ? null : createSpeech(),
     store,
     fs,
     fileGrants,
     onFilesChanged,
+    onOpenIn,
     getFrameWindow,
     isMaximized,
     isPaused,
     onLog(entry) {
       if (loadUserApp && logs.length < APP_LOG_MAX) logs.push(entry);
+    },
+    onTitlebar(data) {
+      if (!handle?.toolSlot) return false;
+      titlebarView ??= createTitlebarView({
+        slot: handle.toolSlot,
+        titlebar: handle.titlebar,
+        send: (message) => postToFrame(getFrameWindow(), message),
+      });
+      titlebarView.update(data);
+      return true;
     },
     setMaximized(on) {
       if (!handle) return;
@@ -453,8 +589,17 @@ export function openAppWindow({
         inFullscreenMsg = false;
       }
     },
+    async onDiskConnect() {
+      if (!usesDisk) return;
+      try {
+        await disk.connect();
+      } catch (err) {
+        postToFrame(getFrameWindow(), { phy: 'disk-state', ...disk.status(), error: err.message });
+      }
+    },
     onHello() {
       kitReady = true;
+      sendDisk();
       frame.dataset.phyKit = 'true';
       const target = getFrameWindow();
       if (target) {
@@ -471,6 +616,7 @@ export function openAppWindow({
   });
 
   const onFrameLoad = () => {
+    capture?.stop();
     simCaller.resetReady();
   };
   if (typeof frame.addEventListener === 'function') {
@@ -507,8 +653,11 @@ export function openAppWindow({
       }
       if (typeof onMaximize === 'function') onMaximize(maximized, winHandle);
     },
+    beforeClose: () => (titlebarView?.isUnsaved() && confirmDiscard ? confirmDiscard(title) : true),
     onClose(winHandle) {
+      capture?.stop();
       handle = null;
+      titlebarView?.destroy();
       fileGrants.clear();
       pendingOpenFiles.length = 0;
       simCaller.dispose();
@@ -528,6 +677,7 @@ export function openAppWindow({
     /** Run the app's current source again. New code starts without the files the old code was given. */
     handle.reloadApp = () => {
       logs.length = 0;
+      titlebarView?.clear();
       kitReady = false;
       fileGrants.clear();
       pendingOpenFiles.length = 0;
@@ -541,6 +691,9 @@ export function openAppWindow({
       return kitReady;
     };
   }
+  handle.notifyDisk = sendDisk;
+  /** Tell the app that files changed elsewhere, so it can refresh its list. */
+  handle.notifyFilesChanged = () => postToFrame(getFrameWindow(), { phy: 'fs.changed' });
   handle.grantFile = (filePath, perms) => fileGrants.grant(filePath, perms);
   handle.openFile = (fileRecord, { writable = false } = {}) => {
     if (!fileRecord || typeof fileRecord.path !== 'string') return;

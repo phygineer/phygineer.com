@@ -282,6 +282,7 @@
         <p class="tagline">Watch the ball go under a cup, follow the shuffle, then tap where it hides.</p>
         <button id="btn-easy" class="primary big" type="button">Play · Easy</button>
         <button id="btn-hard" class="big" type="button">Play · Hard<small>starts at level 5</small></button>
+        <button class="ghost big" type="button" data-help>How to play</button>
         <button id="btn-sound-menu" class="ghost big" type="button" aria-pressed="false">Sound on</button>
         <p class="howto">Three lives per game. Each level adds cups, swaps and speed — from level 5 some cups lift without swapping.</p>
       </div>
@@ -298,6 +299,7 @@
           <span class="chip lives" id="chip-lives"><i></i><i></i><i></i></span>
         </div>
         <button id="btn-sound-hud" class="hud-btn icon" type="button" aria-label="Toggle sound" aria-pressed="false">🔊</button>
+        <button class="hud-btn icon" type="button" data-help>?</button>
         <button type="button" class="fs-btn hud-btn icon" data-phy-fullscreen data-phy-icon aria-label="Full screen" title="Full screen"></button>
       </header>
       <div id="stage">
@@ -323,7 +325,10 @@
       </div>
     </div>
 
+    <script src="/kit/game-help.js"></script>
     <script src="rules.js"></script>
+    <script src="help.js"></script>
     <script src="app.js"></script>
+    <script>GameHelp.init(CupsHelp());</script>
   </body>
 </html>

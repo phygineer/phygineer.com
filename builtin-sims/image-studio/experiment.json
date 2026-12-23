@@ -4,7 +4,7 @@
   "name": "TOO-02",
   "title": "Image Studio",
   "category": "tools",
-  "summary": "Crop, rotate, flip, adjust colours, resize and convert photos to JPEG, PNG, WebP or AVIF, one at a time or as a batch, and see the new file size before you save. Location and camera details are removed. Nothing is uploaded.",
+  "summary": "Take, paste or open a picture and make it ready to post: looks, light and colour, text, stickers, drawing, retouching, blur, frames, collages and carousels, in the right size for each site. Convert to JPEG, PNG, WebP or AVIF, one at a time or as a batch. Location and camera details are removed. Nothing is uploaded.",
   "icon": "photo",
   "status": "active",
   "difficulty": "foundational",

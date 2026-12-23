@@ -21,7 +21,7 @@ test('the track is a 52-cell ring and starts sit next to their yards', () => {
       (col === 7 && (row === 0 || row === 14));
     assert.ok(horizontal || vertical || gate, `cell ${row},${col} is outside the cross`);
   }
-  assert.equal(Rules.RING[0].join(','), [6, 0].join(',')); // red starts beside its yard
+  assert.equal(Rules.RING[0].join(','), [6, 1].join(',')); // red starts one square in, as on a printed board
   const origs = Rules.COLORS.map(c => Rules.YARD_ORIGIN[c].join(','));
   assert.equal(origs.length !== new Set(origs).size, false); // yards in distinct corners
   for (const color of Rules.COLORS) {
@@ -69,9 +69,9 @@ test('safe squares block captures', () => {
 
 test('reaching the centre needs the exact roll', () => {
   const s = Rules.createState(['red', 'green']);
-  s.tokens.red = [52, 57, 57, 57];
-  assert.deepEqual(Rules.legalMoves(s, 6), []); // 52 + 6 overshoots
-  const moves = Rules.legalMoves(s, 5);         // 52 + 5 = 57 exactly
+  s.tokens.red = [51, 56, 56, 56];
+  assert.deepEqual(Rules.legalMoves(s, 6), []); // 51 + 6 overshoots
+  const moves = Rules.legalMoves(s, 5);         // 51 + 5 = 56 exactly
   assert.equal(moves.length, 1);
   const res = Rules.applyMove(s, moves[0], 5);
   assert.equal(res.finished, true);
@@ -87,8 +87,8 @@ test('reaching the centre needs the exact roll', () => {
 
 test('bringing the last token home with a six grants no extra roll', () => {
   const s = Rules.createState(['red', 'green']);
-  s.tokens.red = [51, 57, 57, 57];
-  const res = Rules.applyMove(s, { color: 'red', token: 0, from: 51, to: 57 }, 6);
+  s.tokens.red = [50, 56, 56, 56];
+  const res = Rules.applyMove(s, { color: 'red', token: 0, from: 50, to: 56 }, 6);
   assert.equal(res.finished, true);
   assert.equal(Rules.hasWon(res.state, 'red'), true);
   const next = Rules.endTurn(res.state, 6, res);
@@ -98,8 +98,8 @@ test('bringing the last token home with a six grants no extra roll', () => {
 
 test('a capture bonus cannot keep a finished player rolling either', () => {
   const s = Rules.createState(['red', 'green']);
-  s.tokens.red = [52, 57, 57, 57];
-  const res = Rules.applyMove(s, { color: 'red', token: 0, from: 52, to: 57 }, 5);
+  s.tokens.red = [51, 56, 56, 56];
+  const res = Rules.applyMove(s, { color: 'red', token: 0, from: 51, to: 56 }, 5);
   assert.equal(res.finished, true);
   assert.equal(res.extraRoll, true);
   assert.equal(Rules.endTurn(res.state, 5, res).turn, 'green');
@@ -158,4 +158,38 @@ test('three sixes in a row forfeit the turn', () => {
   const forfeited = Rules.endTurn(next, 6, null);
   assert.equal(forfeited.turn, 'green');
   assert.equal(forfeited.sixes, 0);
+});
+
+test('yard spots sit evenly around the middle of their yard', () => {
+  for (const color of Rules.COLORS) {
+    const [row, col] = Rules.YARD_ORIGIN[color];
+    const spots = [0, 1, 2, 3].map(i => Rules.pointAt(color, -1, i));
+    assert.deepEqual(spots.map(p => [p.x - col - 3, p.y - row - 3]), [[-1, -1], [1, -1], [-1, 1], [1, 1]], color);
+  }
+});
+
+test('every pawn turns into its own home column after 51 squares', () => {
+  for (const color of Rules.COLORS) {
+    const gate = Rules.pointAt(color, Rules.LAP - 1, 0);
+    const first = Rules.pointAt(color, Rules.LAP, 0);
+    assert.equal(Math.abs(gate.x - first.x) + Math.abs(gate.y - first.y), 1, `${color} gate touches its column`);
+  }
+  // red's first home square must not be mistaken for the ring square behind red's start
+  const s = Rules.createState(['green', 'red']);
+  s.tokens.red[0] = Rules.LAP;
+  const res = Rules.applyMove(s, { color: 'green', token: 0, from: 35, to: 38 }, 3); // abs 51
+  assert.deepEqual(res.captured, []);
+});
+
+test('house rules change bonuses, safe stars and the third six', () => {
+  const s = Rules.createState(['red', 'green'], { captureBonus: false, safeStars: false, threeSixes: false });
+  s.tokens.red[0] = 3;
+  s.tokens.green[2] = 47; // on the star at abs 8
+  const res = Rules.applyMove(s, { color: 'red', token: 0, from: 3, to: 8 }, 5);
+  assert.deepEqual(res.captured, [{ color: 'green', token: 2 }]);
+  assert.equal(res.extraRoll, false);
+  assert.equal(res.state.rules.safeStars, false);
+  assert.equal(Rules.isSafe(s, Rules.START.green), true); // starts are always safe
+  s.sixes = 2;
+  assert.equal(Rules.isForfeit(s, 6), false);
 });

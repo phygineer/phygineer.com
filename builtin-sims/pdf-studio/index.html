@@ -11,24 +11,29 @@
 </head>
 <body>
 <div class="app">
-  <header class="bar">
+  <header class="bar" data-titlebar>
+    <button class="btn ghost icon" id="lib-toggle" hidden aria-pressed="false" title="Library"><i data-i="panel"></i></button>
     <div class="name"><i data-i="pdf"></i>PDF Studio</div>
+    <input class="file-name" id="name" data-titlebar-name data-needs-doc hidden aria-label="File name" autocomplete="off" spellcheck="false" value="document">
     <div class="doc" id="doc-name"></div>
     <div class="grow"></div>
     <div class="group" id="edit-tools" hidden>
       <button class="btn ghost icon" id="undo" title="Undo (Ctrl+Z)" disabled><i data-i="undo"></i></button>
       <button class="btn ghost icon" id="redo" title="Redo (Ctrl+Shift+Z)" disabled><i data-i="redo"></i></button>
       <span class="sep"></span>
-      <button class="btn ghost icon" id="rot-l" title="Rotate left"><i data-i="rotl"></i></button>
-      <button class="btn ghost icon" id="rot-r" title="Rotate right"><i data-i="rotr"></i></button>
-      <button class="btn ghost icon" id="dup" title="Duplicate"><i data-i="copy"></i></button>
-      <button class="btn ghost icon danger" id="del" title="Delete (Del)"><i data-i="trash"></i></button>
-      <span class="sep"></span>
-      <button class="btn ghost icon" id="zoom-out" title="Smaller thumbnails"><i data-i="zoomout"></i></button>
-      <button class="btn ghost icon" id="zoom-in" title="Larger thumbnails"><i data-i="zoomin"></i></button>
-      <span class="sep"></span>
     </div>
     <button class="btn" id="add"><i data-i="plus"></i><span>Add files</span></button>
+    <button class="btn ghost icon" id="file-info" data-needs-doc hidden title="File details"><i data-i="info"></i></button>
+    <button class="btn ghost icon danger" id="doc-delete" hidden title="Move this file to Trash"><i data-i="trash"></i></button>
+    <div class="group" data-needs-doc hidden>
+      <button class="btn primary" id="save" data-titlebar-save data-save="files" title="Save PDF (Ctrl+S)"><i data-i="save"></i>Save</button>
+      <div class="menu"><button class="btn icon" title="More ways to save"><i data-i="down"></i></button>
+        <div class="pop" hidden>
+          <button id="save-sel" data-save="files" disabled><i data-i="save"></i>Save selected pages</button>
+          <button data-save="download" data-press="save"><i data-i="download"></i>Download PDF</button>
+          <button id="print"><i data-i="print"></i>Print</button>
+        </div></div>
+    </div>
   </header>
 
   <div class="work" id="work">
@@ -36,86 +41,160 @@
       <div class="empty" id="empty">
         <div class="big"><i data-i="pdf"></i></div>
         <h2>Open a PDF</h2>
-        <p>Drop PDFs or images here. Add several to merge them, then drag pages to reorder.</p>
+        <p>Drop PDFs or images here. Write, highlight, sign, fill forms, redact and rearrange pages.</p>
         <div class="row"><button class="btn primary" id="open"><i data-i="upload"></i>Choose files</button></div>
         <small>Everything runs on this device. Nothing is uploaded.</small>
       </div>
-      <div class="selbar" id="selbar" hidden>
-        <span id="sel-count"></span>
-        <button class="btn sm ghost" id="sel-all">Select all</button>
-        <button class="btn sm ghost" id="sel-none">Clear</button>
+      <div class="tools" id="tools" hidden>
+        <div class="seg" id="mode"><button data-v="edit" aria-pressed="true">Edit</button><button data-v="arrange">Arrange</button></div>
+        <div class="tool-set" id="tool-set" role="toolbar" aria-label="Tools">
+          <button class="btn ghost icon" data-tool="select" aria-pressed="true" title="Select and move (V)" aria-label="Select and move (V)"><i data-i="cursor"></i></button>
+          <button class="btn ghost icon" data-tool="text" aria-pressed="false" title="Text (T)" aria-label="Text (T)"><i data-i="text"></i></button>
+          <button class="btn ghost icon" data-tool="highlight" aria-pressed="false" title="Highlight text (H)" aria-label="Highlight text (H)"><i data-i="marker"></i></button>
+          <button class="btn ghost icon" data-tool="ink" aria-pressed="false" title="Draw (D)" aria-label="Draw (D)"><i data-i="edit"></i></button>
+          <button class="btn ghost icon" data-tool="rect" aria-pressed="false" title="Box (B)" aria-label="Box (B)"><i data-i="square"></i></button>
+          <button class="btn ghost icon" data-tool="ellipse" aria-pressed="false" title="Oval (O)" aria-label="Oval (O)"><i data-i="oval"></i></button>
+          <button class="btn ghost icon" data-tool="arrow" aria-pressed="false" title="Arrow (A)" aria-label="Arrow (A)"><i data-i="arrow"></i></button>
+          <button class="btn ghost icon" data-tool="line" aria-pressed="false" title="Line (L)" aria-label="Line (L)"><i data-i="line"></i></button>
+          <button class="btn ghost icon" data-tool="note" aria-pressed="false" title="Sticky note (N)" aria-label="Sticky note (N)"><i data-i="note"></i></button>
+          <button class="btn ghost icon" data-tool="image" aria-pressed="false" title="Picture" aria-label="Picture"><i data-i="image"></i></button>
+          <button class="btn ghost icon" data-tool="sign" aria-pressed="false" title="Signature" aria-label="Signature"><i data-i="sign"></i></button>
+          <button class="btn ghost icon" data-tool="redact" aria-pressed="false" title="Redact (X)" aria-label="Redact (X)"><i data-i="redact"></i></button>
+          <button class="btn ghost icon" data-tool="crop" aria-pressed="false" title="Crop (C)" aria-label="Crop (C)"><i data-i="crop"></i></button>
+        </div>
+        <span class="spacer"></span>
+        <button class="btn ghost icon" id="find-open" title="Find (Ctrl+F)" aria-label="Find"><i data-i="search"></i></button>
+        <button class="btn ghost icon" id="zoom-out" title="Smaller" aria-label="Smaller"><i data-i="zoomout"></i></button>
+        <button class="btn ghost sm" id="zoom-fit" title="Fit the width">Fit</button>
+        <button class="btn ghost icon" id="zoom-in" title="Larger" aria-label="Larger"><i data-i="zoomin"></i></button>
       </div>
-      <div class="grid" id="grid" hidden></div>
+      <div class="find" id="find" hidden>
+        <input class="input" id="find-text" placeholder="Find in document" aria-label="Find in document">
+        <span id="find-count" class="muted" role="status"></span>
+        <button class="btn sm ghost icon" id="find-prev" aria-label="Previous match">‹</button>
+        <button class="btn sm ghost icon" id="find-next" aria-label="Next match">›</button>
+        <button class="btn sm" id="find-mark">Highlight all</button>
+        <button class="btn sm" id="find-redact">Redact all</button>
+        <button class="btn sm ghost icon" id="find-close" aria-label="Close"><i data-i="x"></i></button>
+      </div>
+      <div class="desk" id="desk" hidden>
+        <div class="strip" id="strip">
+          <div class="selbar" id="selbar">
+            <span id="sel-count"></span>
+            <button class="btn sm ghost" id="sel-all">Select all</button>
+            <button class="btn sm ghost" id="sel-none">Clear</button>
+          </div>
+          <div class="grid" id="grid"></div>
+        </div>
+        <div class="papers" id="papers" tabindex="-1"></div>
+      </div>
     </main>
 
     <aside class="side" id="side" hidden>
-      <div class="sec">
-        <h3>Document</h3>
-        <div class="stat"><span>Pages</span><b id="st-pages">0</b></div>
-        <div class="stat"><span>Selected</span><b id="st-sel">0</b></div>
+      <div class="sec" id="options"></div>
+
+      <details class="sec" open>
+        <summary>Pages</summary>
+        <p class="hint" id="page-target"></p>
+        <div class="tool-set">
+          <button class="btn icon" id="rot-l" title="Rotate left"><i data-i="rotl"></i></button>
+          <button class="btn icon" id="rot-r" title="Rotate right"><i data-i="rotr"></i></button>
+          <button class="btn icon" id="dup" title="Duplicate"><i data-i="copy"></i></button>
+          <button class="btn icon" id="blank" title="Add a blank page after"><i data-i="plus"></i></button>
+          <button class="btn icon danger" id="del" title="Delete"><i data-i="trash"></i></button>
+        </div>
         <div class="files" id="sources"></div>
-      </div>
+      </details>
 
-      <div class="sec">
-        <h3>Split</h3>
-        <div class="seg" id="split-mode">
-          <button data-v="each" aria-pressed="true">Each page</button>
-          <button data-v="every">Every N</button>
-          <button data-v="ranges">Ranges</button>
-        </div>
-        <div class="field" id="split-n-row" hidden>
-          <label for="split-n">Pages per file</label>
-          <input class="input" id="split-n" type="number" min="1" value="2">
-        </div>
-        <div class="field" id="split-r-row" hidden>
-          <label for="split-r">Ranges, one file each</label>
-          <input class="input mono" id="split-r" placeholder="1-3, 4-8, 9-">
-        </div>
-        <button class="btn block" id="split"><i data-i="split"></i>Split into ZIP</button>
-      </div>
+      <details class="sec" id="form-sec" hidden><summary>Form</summary><p class="hint" id="form-info"></p></details>
+      <details class="sec" id="toc-sec" hidden><summary>Contents</summary><div class="toc" id="toc"></div></details>
 
-      <div class="sec">
-        <h3>Pages as images</h3>
+      <details class="sec">
+        <summary>Paper size</summary>
+        <div class="field"><label for="s-paper">Every page on</label>
+          <select class="input" id="s-paper"><option value="">Its own size</option><option value="a4">A4</option><option value="letter">Letter</option><option value="legal">Legal</option><option value="a3">A3</option><option value="a5">A5</option><option value="square">Square</option><option value="slide">Slide (16:9)</option></select></div>
+        <div class="field" hidden><label for="s-margin">Empty edge</label>
+          <select class="input" id="s-margin"><option value="0">None</option><option value="18">Narrow</option><option value="36">Normal</option><option value="72">Wide</option></select></div>
+        <p class="hint">Pages are made as large as fits when you save or print. Nothing is cut off.</p>
+      </details>
+      <details class="sec">
+        <summary>Numbers, header and footer</summary>
+        <div class="field"><label for="s-numbers">Page numbers</label>
+          <select class="input" id="s-numbers"><option value="">None</option><option value="bottom-center">Bottom middle</option><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option><option value="top-right">Top right</option><option value="top-left">Top left</option></select></div>
         <div class="row2">
-          <div class="field">
-            <label for="img-fmt">Format</label>
-            <select class="input" id="img-fmt"><option value="png">PNG</option><option value="jpeg" selected>JPEG</option><option value="webp">WebP</option></select>
-          </div>
-          <div class="field">
-            <label for="img-dpi">Resolution</label>
-            <select class="input" id="img-dpi"><option value="72">72 dpi</option><option value="150" selected>150 dpi</option><option value="300">300 dpi</option></select>
-          </div>
+          <div class="field"><label for="s-number-text">Style</label><select class="input" id="s-number-text"><option value="{page}">1</option><option value="{page} / {pages}">1 / 9</option><option value="Page {page} of {pages}">Page 1 of 9</option></select></div>
+          <div class="field"><label for="s-start">Start at</label><input class="input" id="s-start" type="number" min="1" value="1"></div>
         </div>
-        <button class="btn block" id="to-images"><i data-i="image"></i>Export images</button>
-      </div>
+        <div class="field"><label for="s-header">Header</label><input class="input" id="s-header" maxlength="200"></div>
+        <div class="field"><label for="s-footer">Footer</label><input class="input" id="s-footer" maxlength="200" placeholder="{date} and {name} work too"></div>
+      </details>
 
-      <div class="actions">
-        <div class="field">
-          <label for="name">File name</label>
-          <input class="input" id="name" value="document" autocomplete="off">
+      <details class="sec">
+        <summary>Watermark</summary>
+        <div class="field"><label for="w-text">Text</label><input class="input" id="w-text" maxlength="100" placeholder="DRAFT"></div>
+        <button class="btn block" id="w-logo"><i data-i="image"></i><span>Use a picture</span></button>
+        <div class="field"><label for="w-size">Size <output id="o-w-size"></output></label><input type="range" id="w-size" min="10" max="100" value="70"></div>
+        <div class="field"><label for="w-opacity">Strength <output id="o-w-opacity"></output></label><input type="range" id="w-opacity" min="5" max="100" value="20"></div>
+        <div class="field"><label for="w-angle">Angle <output id="o-w-angle"></output></label><input type="range" id="w-angle" min="-90" max="90" step="5" value="45"></div>
+        <div id="w-presets"></div>
+      </details>
+
+      <details class="sec">
+        <summary>Document details</summary>
+        <div class="field"><label for="i-title">Title</label><input class="input" id="i-title"></div>
+        <div class="field"><label for="i-author">Author</label><input class="input" id="i-author"></div>
+        <div class="field"><label for="i-subject">Subject</label><input class="input" id="i-subject"></div>
+        <div class="field"><label for="i-keywords">Keywords</label><input class="input" id="i-keywords" placeholder="Separate with commas"></div>
+      </details>
+
+      <details class="sec">
+        <summary>Make it smaller</summary>
+        <div class="field"><label for="small-level">Photos</label><select class="input" id="small-level"><option value="medium">Good quality</option><option value="small">Smallest file</option></select></div>
+        <button class="btn block" id="small"><i data-i="save"></i>Save a smaller copy</button>
+      </details>
+
+      <details class="sec">
+        <summary>Split</summary>
+        <div class="seg" id="split-mode">
+          <button data-v="each" aria-pressed="true">Each page</button><button data-v="every">Every N</button><button data-v="ranges">Ranges</button>
         </div>
-        <button class="btn primary block" id="save"><i data-i="download"></i>Save PDF</button>
-        <button class="btn block" id="save-sel" disabled>Save selected pages</button>
-      </div>
+        <div class="field" id="split-n-row" hidden><label for="split-n">Pages per file</label><input class="input" id="split-n" type="number" min="1" value="2"></div>
+        <div class="field" id="split-r-row" hidden><label for="split-r">Ranges, one file each</label><input class="input mono" id="split-r" placeholder="1-3, 4-8, 9-"></div>
+        <button class="btn block" id="split"><i data-i="split"></i>Split into ZIP</button>
+      </details>
+
+      <details class="sec">
+        <summary>Pages as pictures</summary>
+        <div class="row2">
+          <div class="field"><label for="img-fmt">Format</label><select class="input" id="img-fmt"><option value="png">PNG</option><option value="jpeg" selected>JPEG</option><option value="webp">WebP</option></select></div>
+          <div class="field"><label for="img-dpi">Resolution</label><select class="input" id="img-dpi"><option value="72">72 dpi</option><option value="150" selected>150 dpi</option><option value="300">300 dpi</option></select></div>
+        </div>
+        <button class="btn block" id="to-images"><i data-i="image"></i>Export pictures</button>
+      </details>
     </aside>
   </div>
 </div>
 
-<dialog class="viewer" id="viewer">
-  <div class="viewer-bar">
-    <b id="viewer-title"></b>
-    <span class="spacer"></span>
-    <button class="btn ghost icon" id="viewer-prev" title="Previous">‹</button>
-    <button class="btn ghost icon" id="viewer-next" title="Next">›</button>
-    <button class="btn ghost icon" id="viewer-close" title="Close"><i data-i="x"></i></button>
-  </div>
-  <div class="viewer-body"><canvas id="viewer-canvas"></canvas></div>
+<dialog class="sign" id="sign">
+  <div class="row"><b>Add a signature</b><span class="spacer"></span><button class="btn ghost icon" id="sign-close" aria-label="Close"><i data-i="x"></i></button></div>
+  <div class="seg" id="sign-mode"><button data-v="draw" aria-pressed="true">Draw</button><button data-v="type">Type</button></div>
+  <canvas id="sign-pad" width="1040" height="360" aria-label="Draw your signature here"></canvas>
+  <input class="input" id="sign-text" hidden maxlength="60" placeholder="Your name" aria-label="Your name">
+  <div class="row"><button class="btn ghost" id="sign-clear">Clear</button><span class="spacer"></span><button class="btn" id="sign-upload"><i data-i="image"></i>Use a picture</button><button class="btn primary" id="sign-add">Add to page</button></div>
 </dialog>
+<div id="print-area" aria-hidden="true"></div>
 
+<script src="/kit/titlebar.js"></script>
 <script src="/kit/studio-ui.js"></script>
+<script src="/kit/studio-library.js"></script>
+<script src="/kit/file-meta.js"></script>
+<script src="/kit/file-info.js"></script>
+<script src="/kit/watermark.js"></script>
 <script src="vendor/pdfjs.js"></script>
 <script src="vendor/pdf-lib.js"></script>
 <script src="vendor/fflate.js"></script>
+<script src="marks.js"></script>
+<script src="write.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -11,93 +11,115 @@
 </head>
 <body>
 <div class="app">
-  <header class="bar">
+  <header class="bar" data-titlebar>
+    <button class="btn ghost icon" id="lib-toggle" hidden aria-pressed="false" title="Library"><i data-i="panel"></i></button>
     <div class="name"><i data-i="video"></i>Video Studio</div>
+    <input class="file-name" id="name" data-titlebar-name data-needs-doc hidden aria-label="File name" autocomplete="off" spellcheck="false" value="video">
     <div class="doc" id="doc-name"></div>
     <div class="grow"></div>
-    <button class="btn ghost" id="snapshot" hidden title="Save this frame as a picture"><i data-i="camera"></i><span>Save frame</span></button>
-    <button class="btn" id="add"><i data-i="upload"></i><span>Open</span></button>
+    <button class="btn ghost icon" id="undo" data-needs-doc hidden disabled title="Undo (Ctrl+Z)"><i data-i="undo"></i></button>
+    <button class="btn ghost icon" id="redo" data-needs-doc hidden disabled title="Redo (Ctrl+Shift+Z)"><i data-i="redo"></i></button>
+    <button class="btn ghost icon" id="snapshot" hidden title="Save this frame as a picture (thumbnail)"><i data-i="camera"></i></button>
+    <button class="btn" id="add"><i data-i="upload"></i><span>Add media</span></button>
+    <button class="btn ghost icon" id="file-info" data-needs-doc hidden title="File details"><i data-i="info"></i></button>
+    <button class="btn ghost icon danger" id="doc-delete" hidden title="Move this file to Trash"><i data-i="trash"></i></button>
+    <div class="group" data-needs-doc hidden>
+      <button class="btn" id="cancel" hidden>Cancel</button>
+      <button class="btn primary" id="export" data-titlebar-save data-save="files" title="Export video (Ctrl+S)"><i data-i="save"></i>Export</button>
+      <div class="menu"><button class="btn icon" title="More ways to save"><i data-i="down"></i></button>
+        <div class="pop" hidden>
+          <button id="save-project" data-save="files" title="Keeps every step and the original files, so you can change it later"><i data-i="save"></i>Save project</button>
+          <button data-save="download" data-press="save-project"><i data-i="download"></i>Download project</button>
+          <button data-save="download" data-press="export"><i data-i="download"></i>Export and download</button>
+        </div></div>
+    </div>
   </header>
 
   <div class="work" id="work">
     <main class="stage" id="stage">
       <div class="empty" id="empty">
         <div class="big"><i data-i="video"></i></div>
-        <h2>Open a video</h2>
-        <p>Trim, shrink, convert to MP4 or WebM, rotate, remove the sound or take it out as audio. Uses your device's video hardware.</p>
-        <div class="row"><button class="btn primary" id="open"><i data-i="upload"></i>Choose video</button></div>
+        <h2>Make a video</h2>
+        <p>Join clips, cut out mistakes, add text, music, captions, an intro and YouTube-style cards. Or just trim, shrink and convert.</p>
+        <div class="row"><button class="btn primary" id="open"><i data-i="upload"></i>Choose videos or pictures</button><button class="btn" id="rec-camera"><i data-i="camera"></i>Record camera</button><button class="btn" id="rec-screen"><i data-i="video"></i>Record screen</button></div>
         <small>Everything runs on this device. Nothing is uploaded.</small>
       </div>
       <div class="player" id="player" hidden>
-        <div class="screen"><video id="video" playsinline preload="auto"></video></div>
+        <div class="screen" id="screen"><canvas id="view"></canvas><div class="sel" id="sel" hidden><i></i></div></div>
         <div class="controls">
           <button class="btn primary icon round" id="play" title="Play or pause (Space)"><i data-i="play"></i></button>
-          <div class="time"><b id="t-now">0:00.00</b><span id="t-range"></span></div>
+          <div class="time"><b id="t-now">0:00.00</b><span id="t-all"></span></div>
           <span class="spacer"></span>
-          <button class="btn sm" id="set-in" title="Start here (I)">Start here</button>
-          <button class="btn sm" id="set-out" title="End here (O)">End here</button>
-          <button class="btn sm ghost" id="reset-trim">Reset</button>
+          <button class="btn sm" id="split" title="Split at the playhead (S)"><i data-i="scissors"></i>Split</button>
+          <button class="btn sm ghost" id="cut-in" title="Cut everything before the playhead in this clip (I)">Start here</button>
+          <button class="btn sm ghost" id="cut-out" title="Cut everything after the playhead in this clip (O)">End here</button>
+          <button class="btn sm ghost icon" id="dup" title="Duplicate (Ctrl+D)"><i data-i="copy"></i></button>
+          <button class="btn sm ghost icon" id="mark" title="Add a chapter here (M)"><i data-i="marker"></i></button>
+          <button class="btn sm ghost icon danger" id="del" title="Delete (Delete)"><i data-i="trash"></i></button>
+          <button class="btn sm ghost icon" id="zoom-out" title="Zoom out (-)"><i data-i="zoomout"></i></button>
+          <button class="btn sm ghost icon" id="zoom-in" title="Zoom in (+)"><i data-i="zoomin"></i></button>
+          <button class="btn sm ghost" id="zoom-fit" title="Show everything (0)">Fit</button>
         </div>
-        <div class="timeline" id="timeline">
-          <div class="frames" id="frames"></div>
-          <div class="dim left" id="dim-l"></div>
-          <div class="dim right" id="dim-r"></div>
-          <div class="trim" id="trim"><span class="grip l" data-g="in"></span><span class="grip r" data-g="out"></span></div>
-          <div class="head" id="head"></div>
-        </div>
+        <div class="tl" id="tl" tabindex="0" aria-label="Timeline"><div class="tl-in" id="tl-in"><canvas class="ruler" id="ruler"></canvas><div id="rows"></div><div class="tl-head" id="head"><b></b></div></div></div>
       </div>
     </main>
 
     <aside class="side" id="side" hidden>
-      <div class="sec">
-        <h3>Source</h3>
-        <div class="stat"><span>Length</span><b id="i-len">–</b></div>
-        <div class="stat"><span>Size</span><b id="i-res">–</b></div>
-        <div class="stat"><span>Frame rate</span><b id="i-fps">–</b></div>
-        <div class="stat"><span>Codecs</span><b id="i-codec">–</b></div>
-        <div class="stat"><span>File</span><b id="i-size">–</b></div>
+      <div class="tabs" id="tabs">
+        <button data-tab="add" aria-pressed="true"><i data-i="plus"></i>Add</button>
+        <button data-tab="edit"><i data-i="sliders"></i>Edit</button>
+        <button data-tab="export"><i data-i="download"></i>Export</button>
       </div>
-      <div class="sec">
-        <h3>Output</h3>
-        <div class="chips" id="fmt">
-          <button data-f="mp4" aria-pressed="true">MP4</button>
-          <button data-f="webm">WebM</button>
-          <button data-f="mp3">MP3 audio</button>
-          <button data-f="m4a">M4A audio</button>
+      <div data-panel="add">
+        <div class="sec"><h3>Clips and sound</h3>
+          <div class="row2"><button class="btn" id="add-clip"><i data-i="video"></i>Clip</button><button class="btn" id="add-pip"><i data-i="image"></i>On top</button>
+          <button class="btn" id="add-sound"><i data-i="music"></i>Music</button><button class="btn" id="add-voice"><i data-i="mic"></i>Voice-over</button>
+          <button class="btn" id="add-camera"><i data-i="camera"></i>Camera</button><button class="btn" id="add-screen"><i data-i="scan"></i>Screen</button></div></div>
+        <div class="sec"><h3>Text</h3><div class="chips" id="texts"></div></div>
+        <div class="sec"><h3>Cards</h3><div class="cards" id="cards"></div><p class="hint">Cards are drawn into the video, so viewers cannot click them. A link card shows a QR code to scan instead.</p></div>
+        <div class="sec"><h3>Cover and point</h3><div class="chips" id="shapes"></div></div>
+        <div class="sec"><h3>Captions</h3><div class="chips"><button id="cap-add">Add caption</button><button id="cap-open">Open SRT or VTT</button><button id="cap-save">Save SRT</button></div></div>
+        <div class="sec"><h3>Intro and outro</h3><div class="chips"><button id="intro-add">Add my intro</button><button id="outro-add">Add my outro</button></div>
+          <p class="hint">Select a clip and choose “Keep as my intro” once, then add it to any video.</p></div>
+      </div>
+      <div data-panel="edit" id="edit" hidden></div>
+      <div data-panel="export" hidden>
+        <div class="sec"><h3>Shape</h3><div class="chips" id="shape"></div>
+          <div class="field"><label for="bg">Background</label><input type="color" id="bg" value="#000000"></div></div>
+        <div class="sec" id="wm-sec"><h3>Watermark</h3></div>
+        <div class="sec" id="chap-sec"><h3>Chapters</h3><div id="marks"></div><div class="chips"><button id="chap-copy">Copy for YouTube</button></div></div>
+        <div class="sec">
+          <h3>Output</h3>
+          <div class="chips"><button id="yt">Ready for YouTube</button></div>
+          <div class="chips" id="fmt"><button data-f="mp4" aria-pressed="true">MP4</button><button data-f="webm">WebM</button><button data-f="mp3">MP3 audio</button><button data-f="m4a">M4A audio</button></div>
+          <div class="field" data-video><label for="res">Resolution</label>
+            <select class="input" id="res"><option value="0">Same as project</option><option value="2160">4K · 2160p</option><option value="1440">1440p</option><option value="1080">Full HD · 1080p</option><option value="720">HD · 720p</option><option value="480">480p</option><option value="360">360p</option></select></div>
+          <div class="field" data-video><label for="quality">Quality</label>
+            <select class="input" id="quality"><option value="very-high">Very high</option><option value="high" selected>High</option><option value="medium">Medium (smaller)</option><option value="low">Low (smallest)</option></select></div>
+          <div class="field" data-video><label for="fps">Frame rate</label>
+            <select class="input" id="fps"><option value="0">Same as project</option><option value="60">60</option><option value="30">30</option><option value="24">24</option><option value="15">15</option></select></div>
+          <label class="check" data-video><input type="checkbox" id="mute"> Remove sound</label>
+          <p class="hint" id="estimate"></p>
         </div>
-        <div class="field" data-video><label for="res">Resolution</label>
-          <select class="input" id="res">
-            <option value="0">Same as source</option>
-            <option value="2160">4K · 2160p</option>
-            <option value="1080">Full HD · 1080p</option>
-            <option value="720">HD · 720p</option>
-            <option value="480">480p</option>
-            <option value="360">360p</option>
-          </select></div>
-        <div class="field" data-video><label for="quality">Quality</label>
-          <select class="input" id="quality">
-            <option value="very-high">Very high</option>
-            <option value="high" selected>High</option>
-            <option value="medium">Medium (smaller)</option>
-            <option value="low">Low (smallest)</option>
-          </select></div>
-        <div class="field" data-video><label for="fps">Frame rate</label>
-          <select class="input" id="fps"><option value="0">Same as source</option><option value="60">60</option><option value="30">30</option><option value="24">24</option><option value="15">15</option></select></div>
-        <div class="field" data-video><span class="label">Rotate</span>
-          <div class="chips" id="rotate"><button data-r="0" aria-pressed="true">None</button><button data-r="90">90° ↻</button><button data-r="180">180°</button><button data-r="270">90° ↺</button></div></div>
-        <label class="check" data-video><input type="checkbox" id="mute"> Remove sound</label>
-        <p class="hint" id="estimate"></p>
-      </div>
-      <div class="actions">
-        <div class="field"><label for="name">File name</label><input class="input" id="name" value="video" autocomplete="off"></div>
-        <button class="btn primary block" id="export"><i data-i="download"></i>Export</button>
-        <button class="btn block" id="cancel" hidden>Cancel</button>
       </div>
     </aside>
   </div>
 </div>
+<div class="rec-bar" id="rec-bar" hidden><span class="dot"></span><b id="rec-what"></b><span id="rec-time">0:00</span><button class="btn primary sm" id="rec-stop">Stop and use</button></div>
+<script src="/kit/titlebar.js"></script>
 <script src="/kit/studio-ui.js"></script>
+<script src="/kit/studio-library.js"></script>
+<script src="/kit/file-meta.js"></script>
+<script src="/kit/file-info.js"></script>
+<script src="/kit/project.js"></script>
+<script src="/kit/watermark.js"></script>
+<script src="/kit/layers.js"></script>
+<script src="/kit/sound.js"></script>
 <script src="vendor/mediabunny.js"></script>
+<script src="vendor/qr.js"></script>
+<script src="timeline.js"></script>
+<script src="cards.js"></script>
+<script src="engine.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

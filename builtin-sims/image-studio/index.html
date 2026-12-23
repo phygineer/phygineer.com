@@ -11,8 +11,10 @@
 </head>
 <body>
 <div class="app">
-  <header class="bar">
+  <header class="bar" data-titlebar>
+    <button class="btn ghost icon" id="lib-toggle" hidden aria-pressed="false" title="Library"><i data-i="panel"></i></button>
     <div class="name"><i data-i="image"></i>Image Studio</div>
+    <input class="file-name" id="name" data-titlebar-name data-needs-doc hidden aria-label="File name" autocomplete="off" spellcheck="false" value="image">
     <div class="doc" id="doc-name"></div>
     <div class="grow"></div>
     <div class="group" id="edit-tools" hidden>
@@ -29,6 +31,17 @@
       <span class="sep"></span>
     </div>
     <button class="btn" id="add"><i data-i="plus"></i><span>Add images</span></button>
+    <div class="menu" data-needs-doc hidden><button class="btn ghost icon" title="Capture or new"><i data-i="camera"></i></button><div class="pop" hidden><button data-new="camera"><i data-i="camera"></i>Take a photo</button><button data-new="screen"><i data-i="scan"></i>Capture the screen</button><button data-new="blank"><i data-i="plus"></i>Blank picture</button></div></div>
+    <button class="btn ghost icon" id="file-info" data-needs-doc hidden title="File details"><i data-i="info"></i></button>
+    <button class="btn ghost icon danger" id="doc-delete" hidden title="Move this file to Trash"><i data-i="trash"></i></button>
+    <div class="group" data-needs-doc hidden>
+      <button class="btn primary" id="save" data-titlebar-save data-save="files" title="Save image (Ctrl+S)"><i data-i="save"></i>Save</button>
+      <div class="menu"><button class="btn icon" title="More ways to save"><i data-i="down"></i></button>
+        <div class="pop" hidden>
+          <button data-save="download" data-press="save"><i data-i="download"></i>Download image</button>
+          <button id="save-all" data-save="files" hidden>Apply to all and save ZIP</button>
+        </div></div>
+    </div>
   </header>
 
   <div class="work" id="work">
@@ -36,13 +49,15 @@
       <div class="empty" id="empty">
         <div class="big"><i data-i="image"></i></div>
         <h2>Open images</h2>
-        <p>Crop, rotate, adjust colours, resize and convert to JPEG, PNG or WebP. Open several to edit them as a batch.</p>
-        <div class="row"><button class="btn primary" id="open"><i data-i="upload"></i>Choose images</button></div>
+        <p>Take, paste or open a picture, then edit it and save it ready to post. Open several to edit them as a batch.</p>
+        <div class="row"><button class="btn primary" id="open"><i data-i="upload"></i>Choose images</button><button class="btn" data-new="camera"><i data-i="camera"></i>Camera</button><button class="btn" data-new="screen"><i data-i="scan"></i>Screen</button><button class="btn" data-new="blank"><i data-i="plus"></i>Blank</button></div>
         <small>Location and camera details are removed when you save. Nothing is uploaded.</small>
       </div>
       <div class="canvas-wrap" id="canvas-wrap" hidden>
         <div class="frame" id="frame">
           <canvas id="view"></canvas>
+          <div class="layer-box" id="layer-box" hidden><span data-act="size" class="nw"></span><span data-act="size" class="ne"></span><span data-act="size" class="sw"></span><span data-act="size" class="se"></span><span data-act="turn" class="turn"></span></div>
+          <div class="brush-dot" id="brush-dot" hidden></div>
           <div class="crop" id="crop-box" hidden>
             <div class="shade"></div>
             <div class="grid3"></div>
@@ -73,20 +88,114 @@
     </main>
 
     <aside class="side" id="side" hidden>
+      <div class="tabs" id="tabs" role="group" aria-label="Tools">
+        <button data-tab="adjust" aria-pressed="true"><i data-i="sliders"></i>Adjust</button>
+        <button data-tab="looks" aria-pressed="false"><i data-i="wand"></i>Looks</button>
+        <button data-tab="add" aria-pressed="false"><i data-i="text"></i>Add</button>
+        <button data-tab="retouch" aria-pressed="false"><i data-i="edit"></i>Retouch</button>
+        <button data-tab="frame" aria-pressed="false"><i data-i="square"></i>Frame</button>
+        <button data-tab="export" aria-pressed="false"><i data-i="download"></i>Export</button>
+      </div>
+
+      <div data-panel="adjust">
       <div class="sec">
-        <h3>Adjust</h3>
+        <button class="btn block" id="auto"><i data-i="wand"></i>Auto enhance</button>
         <div class="field"><label for="a-bright">Brightness <output id="o-bright">0</output></label><input type="range" id="a-bright" min="-100" max="100" value="0"></div>
         <div class="field"><label for="a-contrast">Contrast <output id="o-contrast">0</output></label><input type="range" id="a-contrast" min="-100" max="100" value="0"></div>
+        <div class="field"><label for="a-high">Highlights <output id="o-high">0</output></label><input type="range" id="a-high" min="-100" max="100" value="0"></div>
+        <div class="field"><label for="a-shadow">Shadows <output id="o-shadow">0</output></label><input type="range" id="a-shadow" min="-100" max="100" value="0"></div>
         <div class="field"><label for="a-sat">Saturation <output id="o-sat">0</output></label><input type="range" id="a-sat" min="-100" max="100" value="0"></div>
         <div class="field"><label for="a-warm">Warmth <output id="o-warm">0</output></label><input type="range" id="a-warm" min="-100" max="100" value="0"></div>
+        <div class="field"><label for="a-sharp">Sharpness <output id="o-sharp">0</output></label><input type="range" id="a-sharp" min="0" max="100" value="0"></div>
+        <div class="field"><label for="a-vig">Vignette <output id="o-vig">0</output></label><input type="range" id="a-vig" min="0" max="100" value="0"></div>
+        <div class="field"><label for="a-grain">Grain <output id="o-grain">0</output></label><input type="range" id="a-grain" min="0" max="100" value="0"></div>
         <div class="field"><label for="a-blur">Blur <output id="o-blur">0</output></label><input type="range" id="a-blur" min="0" max="20" value="0"></div>
         <div class="chips">
           <button id="f-bw" aria-pressed="false">Black &amp; white</button>
           <button id="f-sepia" aria-pressed="false">Sepia</button>
-          <button id="f-reset">Reset adjustments</button>
         </div>
       </div>
+      <div class="sec">
+        <h3>Straighten</h3>
+        <div class="field"><label for="g-straight">Angle <output id="o-g-straight">0</output></label><input type="range" id="g-straight" min="-20" max="20" value="0"></div>
+        <div class="field"><label for="g-tiltv">Tilt up and down <output id="o-g-tiltv">0</output></label><input type="range" id="g-tiltv" min="-100" max="100" value="0"></div>
+        <div class="field"><label for="g-tilth">Tilt left and right <output id="o-g-tilth">0</output></label><input type="range" id="g-tilth" min="-100" max="100" value="0"></div>
+        <div class="chips"><button id="f-reset">Reset all of these</button></div>
+      </div>
+      </div>
 
+      <div data-panel="looks" hidden>
+      <div class="sec">
+        <div class="field" id="look-row" hidden><label for="look-k">Strength <output id="o-look-k">100</output></label><input type="range" id="look-k" min="0" max="100" value="100"></div>
+        <div class="looks" id="looks"></div>
+      </div>
+      </div>
+
+      <div data-panel="add" hidden>
+      <div class="sec" id="layer-props" hidden></div>
+      <div class="sec">
+        <div class="row2"><button class="btn" id="add-text"><i data-i="text"></i>Text</button><button class="btn" id="add-pic"><i data-i="image"></i>Picture</button></div>
+        <h3>Shapes and drawing</h3>
+        <div class="tools5" id="shapes">
+          <button data-type="rect" title="Box" aria-label="Box"><i data-i="square"></i></button>
+          <button data-type="ellipse" title="Oval" aria-label="Oval"><i data-i="oval"></i></button>
+          <button data-type="arrow" title="Arrow" aria-label="Arrow"><i data-i="arrow"></i></button>
+          <button data-type="line" title="Line" aria-label="Line"><i data-i="line"></i></button>
+        </div>
+        <div class="brush"><button class="btn" id="draw" aria-pressed="false"><i data-i="edit"></i>Draw</button><input type="color" id="ink-color" value="#ff3b30" aria-label="Pen colour"><input type="range" id="ink-size" min="2" max="60" value="10" aria-label="Pen size"></div>
+        <h3>Stickers</h3>
+        <div class="stickers" id="stickers"></div>
+        <h3>Ready-made</h3>
+        <div class="chips" id="templates"><button data-t="meme">Meme</button><button data-t="caption">Caption bar</button><button data-t="title">Title</button><button data-t="quote">Quote</button></div>
+      </div>
+      <div class="sec" id="layers-sec" hidden><h3>On this picture</h3><div id="layers"></div></div>
+      </div>
+
+      <div data-panel="retouch" hidden>
+      <div class="sec">
+        <h3>Background</h3>
+        <div class="row2"><button class="btn" id="bg-person">Find person</button><button class="btn" id="bg-plain">Plain background</button></div>
+        <div class="field"><label for="bg-tol">Colour range for plain backgrounds</label><input type="range" id="bg-tol" min="5" max="100" value="30"></div>
+        <div id="bg-edit" hidden>
+          <select class="input" id="bg-mode" aria-label="New background"><option value="cut">Transparent</option><option value="blur">Blurred</option><option value="color">Colour</option><option value="image">Another picture…</option></select>
+          <input type="color" id="bg-color" aria-label="Background colour">
+          <div class="field" id="bg-amount-row"><label for="bg-amount">Blur <output id="o-bg-amount"></output></label><input type="range" id="bg-amount" min="5" max="100" value="40"></div>
+          <div class="brush"><button class="btn sm" id="erase" aria-pressed="false">Erase</button><button class="btn sm" id="restore" aria-pressed="false">Restore</button><input type="range" id="mask-size" min="2" max="40" value="12" aria-label="Brush size"></div>
+          <div class="chips"><button id="bg-keep">Bring the background back</button></div>
+        </div>
+      </div>
+      <div class="sec">
+        <h3>Remove spots</h3>
+        <p class="hint">Turn on the brush and paint over a spot, wire or mark.</p>
+        <div class="brush"><button class="btn" id="heal" aria-pressed="false"><i data-i="wand"></i>Brush</button><input type="range" id="heal-size" min="2" max="40" value="10" aria-label="Brush size"></div>
+        <div class="chips"><button id="heal-undo" disabled>Undo all retouching</button></div>
+      </div>
+      <div class="sec">
+        <h3>Hide something</h3>
+        <p class="hint">Cover a face, a number plate or a name. It cannot be uncovered in the saved picture.</p>
+        <div class="row2" id="hiders"><button class="btn" data-type="blur">Blur</button><button class="btn" data-type="pixel">Pixelate</button></div>
+      </div>
+      </div>
+
+      <div data-panel="frame" hidden>
+      <div class="sec">
+        <h3>Size for posting</h3>
+        <div class="seg" id="fit-mode"><button data-v="fit" aria-pressed="true">Show all</button><button data-v="fill">Fill</button></div>
+        <div class="social" id="social"></div>
+      </div>
+      <div class="sec">
+        <h3>Background</h3>
+        <div class="brush"><select class="input" id="c-bg" aria-label="Background"><option value="blur">Blurred picture</option><option value="color">Colour</option><option value="gradient">Two colours</option><option value="none">Transparent</option></select><input type="color" id="c-a" aria-label="Colour"><input type="color" id="c-b" aria-label="Second colour"></div>
+        <div class="field"><label for="c-pad">Space around <output id="o-c-pad">0</output></label><input type="range" id="c-pad" min="0" max="30" value="0"></div>
+        <div class="field"><label for="c-radius">Round corners <output id="o-c-radius">0</output></label><input type="range" id="c-radius" min="0" max="50" value="0"></div>
+        <label class="check"><input type="checkbox" id="c-shadow"> Shadow</label>
+        <span class="label">Screenshot frame</span>
+        <div class="chips" id="chrome"><button data-c="">None</button><button data-c="browser">Browser</button><button data-c="phone">Phone</button></div>
+      </div>
+      <div class="sec"><h3>Collage</h3><button class="btn block" id="collage-open" hidden><i data-i="grid"></i>Make a collage</button><p class="hint">Open two or more pictures to join them.</p></div>
+      </div>
+
+      <div data-panel="export" hidden>
       <div class="sec">
         <h3>Size</h3>
         <div class="row2">
@@ -98,6 +207,10 @@
           <button data-s="1">100%</button><button data-s="0.75">75%</button><button data-s="0.5">50%</button><button data-s="0.25">25%</button>
           <button data-max="1920">1920 px</button><button data-max="1080">1080 px</button>
         </div>
+      </div>
+
+      <div class="sec" id="wm-sec">
+        <h3>Watermark</h3>
       </div>
 
       <div class="sec">
@@ -113,17 +226,33 @@
         <div class="stat"><span>Original</span><b id="st-orig">–</b></div>
         <div class="stat"><span>New file</span><b id="st-new">–</b></div>
       </div>
-
-      <div class="actions">
-        <div class="field"><label for="name">File name</label><input class="input" id="name" autocomplete="off"></div>
-        <button class="btn primary block" id="save"><i data-i="download"></i>Save image</button>
-        <button class="btn block" id="save-all" hidden>Apply to all and save ZIP</button>
+      <div class="sec">
+        <h3>Share</h3>
+        <div class="row2"><button class="btn" id="copy"><i data-i="copy"></i>Copy</button><button class="btn" id="share" hidden><i data-i="upload"></i>Share</button></div>
+      </div>
+      <div class="sec">
+        <h3>Several sizes at once</h3>
+        <div id="sizes"></div>
+        <button class="btn block" id="sizes-save">Save as ZIP</button>
+      </div>
+      <div class="sec">
+        <h3>Carousel</h3>
+        <p class="hint">Cut a wide picture into slides that swipe as one.</p>
+        <div class="brush"><input class="input" id="split-n" type="number" min="2" max="10" value="3" aria-label="Slides"><button class="btn" id="split"><i data-i="split"></i>Save slides</button></div>
+      </div>
       </div>
     </aside>
   </div>
 </div>
+<script src="/kit/titlebar.js"></script>
 <script src="/kit/studio-ui.js"></script>
+<script src="/kit/studio-library.js"></script>
+<script src="/kit/file-meta.js"></script>
+<script src="/kit/file-info.js"></script>
+<script src="/kit/watermark.js"></script>
 <script src="vendor/fflate.js"></script>
+<script src="pixels.js"></script>
+<script src="/kit/layers.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -4,9 +4,10 @@
 //
 // A token position is "rel":
 //   -1        home yard
-//   0..51     the shared 52-square track, relative to the colour's start square
-//   52..56    the colour's 5-square home column
-//   57        centre — finished
+//   0..50     the shared track, relative to the colour's start square. The ring has 52 squares,
+//             but a pawn turns into its home column one short of a full lap.
+//   51..55    the colour's 5-square home column
+//   56        centre — finished
 //
 // Board geometry uses a 15x15 grid, cell = [row, col]; each unit maps 1:1 to
 // SVG user units with (0,0) at the top-left. Play runs clockwise: tokens go
@@ -14,16 +15,21 @@
 
 const COLORS = ['red', 'green', 'yellow', 'blue'];
 const TRACK = 52;
+const LAP = TRACK - 1;
 const HOME = 5;
-const FINISH = TRACK + HOME;
+const FINISH = LAP + HOME;
 const START = { red: 0, green: 13, yellow: 26, blue: 39 };
 // start squares + the star squares 8 steps past each start
 const SAFE = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
+const STARTS = new Set(Object.values(START));
 
-// clockwise ring of track cells, index 0 = red's start square (6, 0)
+// House rules a table can change before a game.
+const DEFAULT_RULES = { threeSixes: true, captureBonus: true, homeBonus: true, safeStars: true };
+
+// clockwise ring of track cells, index 0 = red's start square (6, 1), one in from the arm's tip
 const RING = (() => {
   const ring = [];
-  for (let c = 0; c <= 5; c++) ring.push([6, c]);      // left arm, top row
+  for (let c = 1; c <= 5; c++) ring.push([6, c]);      // left arm, top row
   for (let r = 5; r >= 0; r--) ring.push([r, 6]);      // top arm, left column
   ring.push([0, 7]);                                   // top arm, middle gate
   for (let r = 0; r <= 5; r++) ring.push([r, 8]);      // top arm, right column
@@ -35,10 +41,11 @@ const RING = (() => {
   for (let r = 14; r >= 9; r--) ring.push([r, 6]);     // bottom arm, left column
   for (let c = 5; c >= 0; c--) ring.push([8, c]);      // left arm, bottom row
   ring.push([7, 0]);                                   // left arm, middle gate
+  ring.push([6, 0]);                                   // the arm's tip, just behind red's start
   return ring;
 })();
 
-// home columns, entered from each arm's middle gate (rel 51 -> rel 52)
+// home columns, entered from each arm's middle gate (rel 50 -> rel 51)
 const HOME_COL = {
   red: [[7, 1], [7, 2], [7, 3], [7, 4], [7, 5]],
   green: [[1, 7], [2, 7], [3, 7], [4, 7], [5, 7]],
@@ -53,12 +60,13 @@ const CENTER_OFFSET = { red: [-1, 0], green: [0, -1], yellow: [1, 0], blue: [0, 
 // [row, col] of each 6x6 home yard's top-left corner
 const YARD_ORIGIN = { red: [0, 0], green: [0, 9], yellow: [9, 9], blue: [9, 0] };
 
-// resting spots for the 4 tokens still in the yard
+// Resting spots for the 4 tokens still in the yard: board points, [y, x], one unit either side
+// of the yard's own centre.
 const YARD_SLOTS = {
   red: [[2, 2], [2, 4], [4, 2], [4, 4]],
   green: [[2, 11], [2, 13], [4, 11], [4, 13]],
-  yellow: [[10, 11], [10, 13], [12, 11], [12, 13]],
-  blue: [[10, 2], [10, 4], [12, 2], [12, 4]],
+  yellow: [[11, 11], [11, 13], [13, 11], [13, 13]],
+  blue: [[11, 2], [11, 4], [13, 2], [13, 4]],
 };
 
 function absTrack(color, rel) {
@@ -71,17 +79,21 @@ function cellPoint(cell) {
 
 // Centre of the cell a token sits on; yard tokens sit on their own slot.
 function pointAt(color, rel, token) {
-  if (rel < 0) return cellPoint(YARD_SLOTS[color][token]);
-  if (rel < TRACK) return cellPoint(RING[absTrack(color, rel)]);
-  if (rel < FINISH) return cellPoint(HOME_COL[color][rel - TRACK]);
+  if (rel < 0) return { x: YARD_SLOTS[color][token][1], y: YARD_SLOTS[color][token][0] };
+  if (rel < LAP) return cellPoint(RING[absTrack(color, rel)]);
+  if (rel < FINISH) return cellPoint(HOME_COL[color][rel - LAP]);
   const off = CENTER_OFFSET[color];
   return { x: CENTER[1] + 0.5 + off[0] * 0.8, y: CENTER[0] + 0.5 + off[1] * 0.8 };
 }
 
-function createState(order) {
+function isSafe(state, abs) {
+  return STARTS.has(abs) || (state.rules.safeStars && SAFE.has(abs));
+}
+
+function createState(order, rules = {}) {
   const tokens = {};
   for (const c of COLORS) tokens[c] = [-1, -1, -1, -1];
-  return { order: order.slice(), turn: order[0], tokens, sixes: 0, finishOrder: [] };
+  return { order: order.slice(), turn: order[0], tokens, sixes: 0, finishOrder: [], rules: { ...DEFAULT_RULES, ...rules } };
 }
 
 function hasWon(state, color) {
@@ -99,7 +111,7 @@ function legalMoves(state, roll) {
     }
     const to = from + roll;
     // the centre needs the exact roll
-    if (from >= TRACK && to > FINISH) return;
+    if (to > FINISH) return;
     moves.push({ color, token, from, to });
   });
   return moves;
@@ -110,16 +122,17 @@ function applyMove(state, move, roll) {
   for (const c of COLORS) tokens[c] = state.tokens[c].slice();
   const next = {
     order: state.order, tokens, sixes: state.sixes,
-    finishOrder: state.finishOrder.slice(), turn: state.turn,
+    finishOrder: state.finishOrder.slice(), turn: state.turn, rules: state.rules,
   };
   tokens[move.color][move.token] = move.to;
   const captured = [];
-  if (move.to < TRACK) {
+  if (move.to < LAP) {
     const abs = absTrack(move.color, move.to);
-    if (!SAFE.has(abs)) {
+    if (!isSafe(state, abs)) {
       for (const c of state.order) {
         if (c === move.color) continue;
         const rel = (abs - START[c] + TRACK) % TRACK;
+        if (rel >= LAP) continue; // the square behind a colour's start: its pawns never stand there
         // two or more tokens of one colour share the square as a block: nothing there can be taken
         const there = [];
         state.tokens[c].forEach((p, t) => { if (p === rel) there.push(t); });
@@ -133,13 +146,13 @@ function applyMove(state, move, roll) {
   }
   return {
     state: next, captured, finished,
-    extraRoll: roll === 6 || captured.length > 0 || finished,
+    extraRoll: roll === 6 || (state.rules.captureBonus && captured.length > 0) || (state.rules.homeBonus && finished),
   };
 }
 
 // Three sixes in a row forfeit the roll: no move is made for the third six.
 function isForfeit(state, roll) {
-  return roll === 6 && state.sixes >= 2;
+  return state.rules.threeSixes && roll === 6 && state.sixes >= 2;
 }
 
 // result may be null when no move was made (forfeit or no legal move).
@@ -177,9 +190,9 @@ function allEquivalent(moves) {
 }
 
 const Rules = {
-  COLORS, TRACK, HOME, FINISH, START, SAFE, RING, HOME_COL, CENTER, CENTER_OFFSET,
+  COLORS, TRACK, LAP, HOME, FINISH, START, SAFE, DEFAULT_RULES, RING, HOME_COL, CENTER, CENTER_OFFSET,
   YARD_ORIGIN, YARD_SLOTS, SEATS,
-  absTrack, pointAt, createState, hasWon, legalMoves, applyMove, isForfeit, endTurn, progress,
+  absTrack, pointAt, isSafe, createState, hasWon, legalMoves, applyMove, isForfeit, endTurn, progress,
   allEquivalent,
 };
 

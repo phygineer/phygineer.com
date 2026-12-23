@@ -11,101 +11,179 @@
 </head>
 <body>
 <div class="app">
-  <header class="bar">
+  <header class="bar" data-titlebar>
+    <button class="btn ghost icon" id="lib-toggle" hidden aria-pressed="false" title="Library"><i data-i="panel"></i></button>
     <div class="name"><i data-i="music"></i>Audio Studio</div>
+    <input class="file-name" id="name" data-titlebar-name data-needs-doc hidden aria-label="File name" autocomplete="off" spellcheck="false" value="audio">
     <div class="doc" id="doc-name"></div>
     <div class="grow"></div>
-    <div class="group" id="edit-tools" hidden>
+    <div class="group" data-needs-doc hidden>
       <button class="btn ghost icon" id="undo" title="Undo (Ctrl+Z)" disabled><i data-i="undo"></i></button>
       <button class="btn ghost icon" id="redo" title="Redo (Ctrl+Shift+Z)" disabled><i data-i="redo"></i></button>
-      <span class="sep"></span>
     </div>
-    <button class="btn" id="record"><i data-i="mic"></i><span>Record</span></button>
-    <button class="btn" id="add"><i data-i="upload"></i><span>Open</span></button>
+    <button class="btn" id="record" title="Record on a new track (R)"><i data-i="mic"></i><span>Record</span></button>
+    <button class="btn" id="add"><i data-i="upload"></i><span>Add audio</span></button>
+    <button class="btn ghost icon" id="file-info" data-needs-doc hidden title="File details"><i data-i="info"></i></button>
+    <button class="btn ghost icon danger" id="doc-delete" hidden title="Move this file to Trash"><i data-i="trash"></i></button>
+    <div class="group" data-needs-doc hidden>
+      <button class="btn primary" id="save" data-titlebar-save data-save="files" title="Save audio (Ctrl+S)"><i data-i="save"></i>Save</button>
+      <div class="menu"><button class="btn icon" title="More ways to save"><i data-i="down"></i></button>
+        <div class="pop" hidden>
+          <button id="save-sel" data-save="files" disabled><i data-i="save"></i>Save selection only</button>
+          <button id="save-project" data-save="files" title="Keeps every step and the original files, so you can change it later"><i data-i="save"></i>Save project</button>
+          <button data-save="download" data-press="save-project"><i data-i="download"></i>Download project</button>
+          <button data-save="download" data-press="save"><i data-i="download"></i>Download audio</button>
+        </div></div>
+    </div>
   </header>
 
-  <div class="work" id="work">
+  <div class="work no-side" id="work">
     <main class="stage" id="stage">
       <div class="empty" id="empty">
         <div class="big"><i data-i="music"></i></div>
-        <h2>Open or record audio</h2>
-        <p>Trim, cut, fade and level audio, then save as MP3, M4A, Opus, WAV or FLAC. Video files work too: their sound is taken out.</p>
+        <h2>Make something to listen to</h2>
+        <p>Record, join and mix tracks. Clean up noise and hum, cut silences, add effects, and set the loudness for YouTube or podcasts. Videos work too: their sound is taken out.</p>
         <div class="row">
-          <button class="btn primary" id="open"><i data-i="upload"></i>Choose file</button>
+          <button class="btn primary" id="open"><i data-i="upload"></i>Choose files</button>
           <button class="btn" id="record2"><i data-i="mic"></i>Record</button>
         </div>
         <small>Everything runs on this device. Nothing is uploaded.</small>
       </div>
 
-      <div class="editor" id="editor" hidden>
-        <div class="wave-card">
-          <div class="wave" id="wave"></div>
-          <div class="ruler"><span id="t-start">0:00</span><span id="t-end"></span></div>
-        </div>
-        <div class="transport">
+      <div class="desk" id="desk" hidden>
+        <div class="controls">
           <button class="btn primary icon round" id="play" title="Play or pause (Space)"><i data-i="play"></i></button>
+          <button class="btn ghost icon" id="loop" aria-pressed="false" title="Repeat the selection, or everything (L)"><i data-i="redo"></i></button>
           <div class="time"><b id="t-now">0:00.00</b><span id="t-total"></span></div>
-          <div class="sel-info" id="sel-info">Drag across the waveform to select</div>
+          <canvas id="meter" width="240" height="28" role="img" aria-label="Level meter"></canvas>
           <span class="spacer"></span>
-          <label class="zoom"><i data-i="zoomout"></i><input type="range" id="zoom" min="0" max="400" value="0"><i data-i="zoomin"></i></label>
-        </div>
-        <div class="tools">
-          <button class="btn" id="trim" disabled><i data-i="crop"></i>Keep selection</button>
-          <button class="btn" id="cut" disabled><i data-i="scissors"></i>Delete selection</button>
-          <button class="btn" id="silence" disabled>Silence selection</button>
+          <button class="btn sm" id="split" title="Split at the playhead (S)"><i data-i="scissors"></i>Split</button>
+          <button class="btn ghost icon" id="mark" title="Add a chapter here (M)"><i data-i="marker"></i></button>
+          <button class="btn ghost icon danger" id="del" title="Delete the selection (Delete)"><i data-i="trash"></i></button>
           <span class="sep"></span>
-          <button class="btn" id="fade-in">Fade in</button>
-          <button class="btn" id="fade-out">Fade out</button>
-          <button class="btn" id="normalize"><i data-i="wand"></i>Normalize</button>
+          <button class="btn sm ghost" id="line" aria-pressed="false" title="Draw the volume: click to add a point, drag it, double-click to remove it (V)">Volume line</button>
+          <button class="btn sm ghost" id="spec" aria-pressed="false" title="Show which pitches are heard, to find hum and hiss">Spectrum</button>
+          <button class="btn ghost icon" id="zoom-out" title="Zoom out (−)"><i data-i="zoomout"></i></button>
+          <button class="btn ghost icon" id="zoom-in" title="Zoom in (+)"><i data-i="zoomin"></i></button>
+          <button class="btn ghost sm" id="zoom-fit" title="Show everything">Fit</button>
         </div>
-        <p class="hint center" id="tool-hint">Fades and volume apply to the selection, or to the whole clip when nothing is selected.</p>
-      </div>
-
-      <div class="rec" id="rec" hidden>
-        <div class="rec-dot"></div>
-        <div class="rec-time" id="rec-time">0:00</div>
-        <canvas id="meter" width="600" height="80"></canvas>
-        <button class="btn primary" id="rec-stop"><i data-i="stop"></i>Stop</button>
+        <div class="tl" id="tl" tabindex="0" aria-label="Tracks">
+          <div class="tl-in" id="tl-in">
+            <canvas class="ruler" id="ruler"></canvas>
+            <div id="rows"></div>
+            <div class="range" id="range" hidden><i data-edge="a"></i><i data-edge="b"></i></div>
+            <div class="tl-head" id="head" role="slider" tabindex="0" aria-label="Playhead" aria-valuemin="0"><b></b></div>
+          </div>
+        </div>
+        <div class="range-bar" id="range-bar" hidden>
+          <span id="sel-info"></span>
+          <button class="btn sm" id="r-cut" title="Delete and close the gap (Delete)"><i data-i="scissors"></i>Delete</button>
+          <button class="btn sm" id="r-quiet" title="Leave a gap (Shift+Delete)">Silence</button>
+          <button class="btn sm" id="r-keep" title="Delete everything else"><i data-i="crop"></i>Keep only this</button>
+          <button class="btn sm" id="r-copy" title="Copy (Ctrl+C)"><i data-i="copy"></i>Copy</button>
+          <label class="check"><input type="checkbox" id="r-all" checked> All tracks</label>
+          <button class="btn sm ghost icon" id="r-close" title="Clear the selection (Esc)"><i data-i="x"></i></button>
+        </div>
       </div>
     </main>
 
     <aside class="side" id="side" hidden>
-      <div class="sec">
-        <h3>Clip</h3>
-        <div class="stat"><span>Length</span><b id="st-len">–</b></div>
-        <div class="stat"><span>Channels</span><b id="st-ch">–</b></div>
-        <div class="stat"><span>Sample rate</span><b id="st-sr">–</b></div>
-        <div class="stat"><span>Peak level</span><b id="st-peak">–</b></div>
+      <div class="tabs" id="tabs">
+        <button data-tab="add" aria-pressed="true"><i data-i="plus"></i>Add</button>
+        <button data-tab="edit" aria-pressed="false"><i data-i="sliders"></i>Edit</button>
+        <button data-tab="clean" aria-pressed="false"><i data-i="wand"></i>Clean</button>
+        <button data-tab="text" aria-pressed="false"><i data-i="text"></i>Words</button>
+        <button data-tab="export" aria-pressed="false"><i data-i="download"></i>Export</button>
       </div>
-      <div class="sec">
-        <h3>Volume</h3>
-        <div class="field"><label for="gain">Change <output id="o-gain">0 dB</output></label><input type="range" id="gain" min="-24" max="24" step="1" value="0"></div>
-        <button class="btn block" id="apply-gain" disabled>Apply volume</button>
+      <div data-panel="add">
+        <div class="sec"><h3>Sound</h3>
+          <div class="pair">
+            <button class="btn" id="add-track"><i data-i="music"></i>New track</button>
+            <button class="btn" id="add-end"><i data-i="merge"></i>Join at end</button>
+          </div>
+          <p class="hint">A new track starts at the playhead and plays together with the others.</p></div>
+        <div class="sec"><h3>Record</h3>
+          <button class="btn block" id="record3"><i data-i="mic"></i>Record on a new track</button>
+          <label class="check"><input type="checkbox" id="rec-along"> Play the other tracks while recording. Use headphones.</label></div>
+        <div class="sec"><h3>Intro and outro</h3>
+          <div class="pair"><button class="btn" id="intro-add">Add my intro</button><button class="btn" id="outro-add">Add my outro</button></div>
+          <p class="hint">Select a clip and choose “Keep as my intro” once. It is then one click away in every project.</p></div>
+        <div class="sec"><h3>Voice tag</h3>
+          <p class="hint">A short sound repeated on its own track, as a watermark you can hear.</p>
+          <div class="field"><label for="tag-every">Repeat every (seconds)</label><input class="input" id="tag-every" type="number" min="1" max="600" value="20"></div>
+          <button class="btn block" id="tag-pick"><i data-i="music"></i><span>Choose the sound</span></button></div>
       </div>
-      <div class="sec">
-        <h3>Save as</h3>
-        <div class="chips" id="fmt"></div>
-        <div class="field" id="q-row"><label for="quality">Quality</label>
-          <select class="input" id="quality">
-            <option value="64000">Small · 64 kbps</option>
-            <option value="128000">Good · 128 kbps</option>
-            <option value="192000" selected>High · 192 kbps</option>
-            <option value="320000">Best · 320 kbps</option>
-          </select></div>
-        <label class="check"><input type="checkbox" id="mono"> Mono (half the size for speech)</label>
-        <p class="hint" id="fmt-hint"></p>
+      <div data-panel="edit" id="edit" hidden></div>
+      <div data-panel="clean" hidden>
+        <div class="sec"><h3>Recording</h3><b id="clean-what"></b>
+          <button class="btn primary block" id="c-enhance"><i data-i="wand"></i>Enhance voice</button>
+          <p class="hint">Removes rumble and noise, evens out loud and quiet words, and adds clarity.</p>
+          <button class="btn block ghost" id="c-original" hidden><i data-i="undo"></i>Back to the original</button></div>
+        <div class="sec"><h3>One thing at a time</h3>
+          <div class="field"><label for="c-amount">Strength <output id="o-amount">70%</output></label><input type="range" id="c-amount" min="0.1" max="1" step="0.05" value="0.7"></div>
+          <div class="pair"><button class="btn" id="c-noise">Noise</button><button class="btn" id="c-hum">Hum</button><button class="btn" id="c-clicks">Clicks</button><button class="btn" id="c-echo">Room echo</button></div>
+          <label class="check"><input type="checkbox" id="c-learn" disabled> The selection is only noise: learn from it</label></div>
+        <div class="sec"><h3>Silences</h3>
+          <div class="field"><label for="s-below">Quieter than <output id="o-below"></output></label><input type="range" id="s-below" min="-70" max="-20" step="1" value="-42"></div>
+          <div class="field"><label for="s-least">Longer than <output id="o-least"></output></label><input type="range" id="s-least" min="0.2" max="3" step="0.1" value="0.6"></div>
+          <div class="field"><label for="s-pad">Leave on each side <output id="o-pad"></output></label><input type="range" id="s-pad" min="0" max="0.5" step="0.02" value="0.12"></div>
+          <p class="hint" id="s-found"></p>
+          <button class="btn block" id="s-cut" disabled><i data-i="scissors"></i>Remove silences</button></div>
       </div>
-      <div class="actions">
-        <div class="field"><label for="name">File name</label><input class="input" id="name" value="audio" autocomplete="off"></div>
-        <button class="btn primary block" id="save"><i data-i="download"></i>Save audio</button>
-        <button class="btn block" id="save-sel" disabled>Save selection only</button>
+      <div data-panel="text" hidden>
+        <div class="sec" id="t-setup"><h3>Speech to text</h3>
+          <p class="hint">Write out English speech, then edit the sound by its words. It runs on this device; your sound is never uploaded.</p>
+          <div class="field"><label for="t-model">Speech model</label><select class="input" id="t-model"></select></div>
+          <button class="btn primary block" id="t-write"><i data-i="text"></i><span>Write out the words</span></button>
+          <p class="hint" id="t-note"></p>
+          <button class="btn ghost sm" id="t-forget" hidden>Remove the downloaded models</button></div>
+        <div class="sec" id="t-words" hidden><h3>Words</h3>
+          <p class="hint">Click a word to go there. Drag over words to select them, then press Delete to cut them out of the sound.</p>
+          <div class="words" id="words" tabindex="0" aria-label="Transcript"></div>
+          <div class="pair"><button class="btn" id="t-copy"><i data-i="copy"></i>Copy text</button><button class="btn" id="t-srt"><i data-i="save"></i>Captions</button></div>
+          <button class="btn block" id="t-fill">Cut out “um” and “uh”</button></div>
+      </div>
+      <div data-panel="export" hidden>
+        <div class="sec"><h3>Loudness</h3>
+          <div class="chips" id="loud"></div>
+          <p class="hint" id="loud-hint"></p>
+          <button class="btn block" id="measure">Measure now</button></div>
+        <div class="sec"><h3>File type</h3>
+          <div class="chips" id="fmt"></div>
+          <div class="field" id="q-row"><label for="quality">Quality</label>
+            <select class="input" id="quality">
+              <option value="64000">Small · 64 kbps</option><option value="128000">Good · 128 kbps</option>
+              <option value="192000" selected>High · 192 kbps</option><option value="320000">Best · 320 kbps</option>
+            </select></div>
+          <label class="check"><input type="checkbox" id="mono"> Mono (half the size for speech)</label>
+          <p class="hint" id="fmt-hint"></p></div>
+        <div class="sec"><h3>Details in the file</h3>
+          <div class="cover-row"><button class="cover" id="cover" title="Choose a cover picture"><i data-i="image"></i></button>
+            <div><input class="input" id="tag-title" placeholder="Title" aria-label="Title"><input class="input" id="tag-artist" placeholder="Artist or show" aria-label="Artist or show"><input class="input" id="tag-album" placeholder="Album or series" aria-label="Album or series"></div></div></div>
+        <div class="sec"><h3>Chapters</h3><div id="marks"></div>
+          <button class="btn block" id="chap-copy">Copy the list</button></div>
+        <div class="sec"><h3>Many files</h3>
+          <button class="btn block" id="x-tracks">Each track as its own file</button>
+          <button class="btn block" id="x-chapters">Each chapter as its own file</button>
+          <button class="btn block" id="x-convert">Convert other files…</button>
+          <p class="hint">Uses the file type, quality and loudness chosen above.</p></div>
       </div>
     </aside>
   </div>
 </div>
+<div class="rec-bar" id="rec-bar" hidden><span class="dot"></span><span>Recording</span><b id="rec-time">0:00</b><canvas id="rec-wave" width="240" height="48"></canvas><button class="btn primary sm" id="rec-stop">Stop and use</button></div>
+<script src="/kit/titlebar.js"></script>
 <script src="/kit/studio-ui.js"></script>
+<script src="/kit/studio-library.js"></script>
+<script src="/kit/file-meta.js"></script>
+<script src="/kit/file-info.js"></script>
+<script src="/kit/project.js"></script>
 <script src="vendor/mediabunny.js"></script>
-<script src="vendor/wavesurfer.js"></script>
+<script src="/kit/sound.js"></script>
+<script src="/kit/speech.js"></script>
+<script src="assets/dsp.js"></script>
+<script src="wave.js"></script>
+<script src="tracks.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

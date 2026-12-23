@@ -1,0 +1,520 @@
+/*
+ * Keep the studios' folders on the real disk. The person picks one folder; each studio gets a
+ * subfolder in it, and /apps/<studio> in the virtual file system reads and writes there directly.
+ * Everything else stays in browser storage. Needs the File System Access API (Chrome and Edge on
+ * a computer); elsewhere the base file system is used unchanged.
+ */
+import { SETTINGS } from './keys.js';
+import { FsError, baseName, bytesToBase64, guessMime, isWithinPath, joinPath, normalizePath, parentPath, validateName } from './fs.js';
+
+export const DISK_FOLDER_KEY = 'disk-folder';
+export const DISK_TRASH_DIR = '.phygineer-trash';
+const DISK_TRASH_PREFIX = 'disk-';
+// Text and base64 reads go through messages and agents, so they keep the browser-storage limit.
+const TEXT_READ_MAX = 16 * 1024 * 1024;
+
+/** Apps whose folder can live on disk, and the name of that folder there. */
+export const DISK_APPS = Object.freeze({
+  'pdf-studio': 'PDF Studio',
+  'image-studio': 'Image Studio',
+  'audio-studio': 'Audio Studio',
+  'video-studio': 'Video Studio',
+  'qr-studio': 'QR Studio',
+  notes: 'Notes',
+});
+
+export function isDiskSupported(win = globalThis.window) {
+  return typeof win?.showDirectoryPicker === 'function';
+}
+
+function toFsError(err, path) {
+  if (err instanceof FsError) return err;
+  const code = {
+    NotFoundError: 'ENOENT', TypeMismatchError: 'EISDIR', NotAllowedError: 'EACCES',
+    NoModificationAllowedError: 'EBUSY', QuotaExceededError: 'ENOSPC', TypeError: 'EINVAL',
+  }[err?.name] || 'EIO';
+  const text = {
+    ENOENT: `Not found: ${path}`,
+    EISDIR: `That name is already used by a different kind of item: ${path}`,
+    EACCES: 'The browser no longer has permission to use the folder. Reconnect it.',
+    EBUSY: 'Another program is using that file.',
+    ENOSPC: 'The disk is full.',
+    EINVAL: `This computer does not allow that name: ${path}`,
+  }[code] || err?.message || 'Disk error';
+  return new FsError(code, text);
+}
+
+const guard = async (path, fn) => {
+  try {
+    return await fn();
+  } catch (err) {
+    throw toFsError(err, path);
+  }
+};
+
+const isTextMime = (mime) => /^text\/|json|xml|javascript/.test(mime);
+
+const folderMeta = (path, at = 0) => ({
+  path, name: baseName(path), parent: parentPath(path), type: 'folder', mime: 'inode/directory', size: 0, encoding: null, createdAt: at, updatedAt: at,
+});
+const fileMeta = (path, file) => ({
+  path, name: baseName(path), parent: parentPath(path), type: 'file', mime: file.type || guessMime(path),
+  size: file.size, encoding: null, createdAt: file.lastModified, updatedAt: file.lastModified,
+});
+
+/** The names a folder can show: no dot files, and nothing the virtual file system cannot name. */
+function isVisible(name) {
+  if (name.startsWith('.')) return false;
+  try {
+    return validateName(name) === name;
+  } catch {
+    return false;
+  }
+}
+
+async function readText(handle) {
+  return (await handle.getFile()).text();
+}
+
+async function writeHandle(dir, name, content) {
+  const isNew = !(await dir.getFileHandle(name).catch(() => null));
+  const handle = await dir.getFileHandle(name, { create: true });
+  let stream;
+  try {
+    stream = await handle.createWritable(); // Writes to the side; the file changes on close.
+    await stream.write(content);
+    await stream.close();
+  } catch (err) {
+    await stream?.abort?.().catch(() => {});
+    if (isNew) await dir.removeEntry(name).catch(() => {}); // Leave no empty file behind.
+    throw err;
+  }
+  return handle;
+}
+
+async function copyInto(source, dir, name) {
+  if (source.kind === 'file') {
+    await writeHandle(dir, name, await source.getFile());
+    return;
+  }
+  const target = await dir.getDirectoryHandle(name, { create: true });
+  for await (const [child, handle] of source.entries()) await copyInto(handle, target, child);
+}
+
+/**
+ * Layer disk folders over a base file system.
+ * `getRoot()` returns the folder handle, null when none is chosen, or throws when it is locked.
+ */
+export function createDiskFs(base, { getRoot, apps = DISK_APPS, now = () => Date.now(), makeId = () => crypto.randomUUID() }) {
+  /** Where a path lives: null for the base file system, or its app folder and the names below it. */
+  function locate(rawPath) {
+    const path = normalizePath(rawPath);
+    const [top, slug, ...rest] = path.slice(1).split('/');
+    if (top !== 'apps' || !slug || !Object.hasOwn(apps, slug)) return null;
+    const root = getRoot(path);
+    return root ? { path, root, slug, names: [apps[slug], ...rest] } : null;
+  }
+
+  async function dirAt(root, names, create = false) {
+    let dir = root;
+    for (const name of names) dir = await dir.getDirectoryHandle(name, { create });
+    return dir;
+  }
+
+  /** The handle at a location, or null. */
+  async function handleAt({ root, names }) {
+    let dir;
+    try {
+      dir = await dirAt(root, names.slice(0, -1));
+    } catch (err) {
+      if (err.name === 'NotFoundError' || err.name === 'TypeMismatchError') return null;
+      throw err;
+    }
+    const name = names.at(-1);
+    try {
+      return await dir.getFileHandle(name);
+    } catch (err) {
+      if (err.name === 'NotFoundError') return null;
+      if (err.name !== 'TypeMismatchError') throw err;
+      return dir.getDirectoryHandle(name);
+    }
+  }
+  const metaOf = async (path, handle) => (handle.kind === 'file' ? fileMeta(path, await handle.getFile()) : folderMeta(path));
+  const sorted = (entries) => entries.sort((a, b) =>
+    a.type !== b.type ? (a.type === 'folder' ? -1 : 1) : a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+
+  async function stat(rawPath) {
+    const at = locate(rawPath);
+    if (!at) return base.stat(rawPath);
+    return guard(at.path, async () => {
+      const handle = await handleAt(at);
+      return handle ? metaOf(at.path, handle) : null;
+    });
+  }
+
+  async function mkdir(rawPath, options) {
+    const at = locate(rawPath);
+    if (!at) return base.mkdir(rawPath, options);
+    return guard(at.path, async () => {
+      if (options?.recursive === false && (await handleAt(at))) throw new FsError('EEXIST', `${at.path} already exists`);
+      await dirAt(at.root, at.names, true);
+      return folderMeta(at.path, now());
+    });
+  }
+
+  async function list(rawPath = '/') {
+    const at = locate(rawPath);
+    if (at) {
+      return guard(at.path, async () => {
+        const dir = await dirAt(at.root, at.names);
+        const entries = [];
+        for await (const [name, handle] of dir.entries()) {
+          if (!isVisible(name)) continue;
+          // A file can vanish between listing and reading it.
+          const meta = await metaOf(joinPath(at.path, name), handle).catch(() => null);
+          if (meta) entries.push(meta);
+        }
+        return sorted(entries);
+      });
+    }
+    const path = normalizePath(rawPath);
+    if (path !== '/' && path !== '/apps') return base.list(rawPath);
+    const root = rootOrNull();
+    if (!root) return base.list(rawPath);
+    const present = [];
+    for (const [slug, folder] of Object.entries(apps)) {
+      if (await root.getDirectoryHandle(folder).catch(() => null)) present.push(folderMeta(`/apps/${slug}`));
+    }
+    const entries = await base.list(rawPath).catch((err) => {
+      if (err.code === 'ENOENT' && present.length) return [];
+      throw err;
+    });
+    const extra = path === '/apps' ? present : present.length ? [folderMeta('/apps')] : [];
+    return sorted([...entries, ...extra.filter((e) => !entries.some((have) => have.path === e.path))]);
+  }
+  function rootOrNull() {
+    try {
+      return getRoot();
+    } catch {
+      return null;
+    }
+  }
+
+  async function readFile(rawPath, options = {}) {
+    const at = locate(rawPath);
+    if (!at) return base.readFile(rawPath, options);
+    return guard(at.path, async () => {
+      const handle = await handleAt(at);
+      if (!handle) throw new FsError('ENOENT', `File not found: ${at.path}`);
+      if (handle.kind !== 'file') throw new FsError('EISDIR', `Cannot read folder as a file: ${at.path}`);
+      const file = await handle.getFile();
+      const meta = fileMeta(at.path, file);
+      if (options.as === 'blob') return { ...meta, encoding: 'blob', content: file };
+      if (file.size > TEXT_READ_MAX) throw new FsError('EFBIG', 'That file is too large to read this way. Open it in its studio.');
+      return isTextMime(meta.mime)
+        ? { ...meta, encoding: 'utf8', content: await file.text() }
+        : { ...meta, encoding: 'base64', content: bytesToBase64(await file.arrayBuffer()) };
+    });
+  }
+
+  async function writeFile(rawPath, content, options = {}) {
+    const at = locate(rawPath);
+    if (!at) return base.writeFile(rawPath, content, options);
+    return guard(at.path, async () => {
+      if (at.names.length < 2) throw new FsError('EISDIR', `Cannot overwrite folder with file: ${at.path}`);
+      const existing = await handleAt(at);
+      if (existing && existing.kind !== 'file') throw new FsError('EISDIR', `Cannot overwrite folder with file: ${at.path}`);
+      if (existing && options.overwrite === false) throw new FsError('EEXIST', `File already exists: ${at.path}`);
+      let data = content;
+      if (options.encoding === 'base64' && typeof content === 'string') data = Uint8Array.from(atob(content), (c) => c.charCodeAt(0));
+      else if (content == null) data = '';
+      const dir = await dirAt(at.root, at.names.slice(0, -1), options.createParents !== false);
+      const handle = await writeHandle(dir, at.names.at(-1), data);
+      return fileMeta(at.path, await handle.getFile());
+    });
+  }
+
+  /** Copy a file or folder between any two places, then return nothing. The target must be free. */
+  async function copyTree(from, to) {
+    const meta = await stat(from);
+    if (meta.type === 'folder') {
+      await mkdir(to);
+      for (const child of await list(from)) await copyTree(child.path, joinPath(to, child.name));
+      return;
+    }
+    const { content: blob, mime } = await readFile(from, { as: 'blob' });
+    // Browser storage keeps text as text, so notes stay searchable and readable there.
+    const content = !locate(to) && isTextMime(mime) ? await blob.text() : blob;
+    await writeFile(to, content, { mime, createParents: true, overwrite: false });
+  }
+
+  async function move(rawSrc, rawDest, options = {}) {
+    const from = locate(rawSrc);
+    const to = locate(rawDest);
+    if (!from && !to) return base.move(rawSrc, rawDest, options);
+    const src = normalizePath(rawSrc);
+    const dest = normalizePath(rawDest);
+    const meta = await stat(src);
+    if (!meta) throw new FsError('ENOENT', `Not found: ${src}`);
+    if (src === dest) return meta;
+    if (from && from.names.length < 2) throw new FsError('EINVAL', 'A studio folder cannot be moved');
+    if (meta.type === 'folder' && isWithinPath(dest, src)) throw new FsError('EINVAL', 'Cannot move a folder into itself');
+    const taken = await stat(dest);
+    // On most computers "Photo.png" and "photo.png" are the same file: go through another name.
+    // If the folder lists the new name itself, they are two different files after all.
+    const sameFile = Boolean(taken) && Boolean(from && to) && src.toLowerCase() === dest.toLowerCase()
+      && !(await list(parentPath(dest))).some((entry) => entry.path === dest);
+    if (taken && !sameFile && !(options.overwrite && taken.type === 'file' && meta.type === 'file')) {
+      throw new FsError('EEXIST', `Destination already exists: ${dest}`);
+    }
+    if (!options.createParents && !(await stat(parentPath(dest)))) {
+      throw new FsError('ENOENT', `Destination folder does not exist: ${parentPath(dest)}`);
+    }
+    if (sameFile) {
+      const middle = joinPath(parentPath(src), `renaming ${makeId()}`);
+      await copyOnDisk(src, middle);
+      await erase(src);
+      await copyOnDisk(middle, dest);
+      await erase(middle);
+      return stat(dest);
+    }
+    if (taken) await remove(dest); // Kept in Trash, never overwritten in place.
+    if (from && to) {
+      await copyOnDisk(src, dest);
+      await erase(src);
+    } else {
+      await copyTree(src, dest);
+      await remove(src); // To Trash: copyTree leaves out hidden files, so keep the original.
+    }
+    return stat(dest);
+  }
+  /** Copy between two places on disk, hidden files included. */
+  async function copyOnDisk(from, to) {
+    const source = locate(from);
+    const target = locate(to);
+    await guard(to, async () => {
+      const dir = await dirAt(target.root, target.names.slice(0, -1), true);
+      await copyInto(await handleAt(source), dir, target.names.at(-1));
+    });
+  }
+  /** Remove from disk for good, only after a complete copy. */
+  async function erase(path) {
+    const at = locate(path);
+    await guard(path, async () => {
+      const dir = await dirAt(at.root, at.names.slice(0, -1));
+      await dir.removeEntry(at.names.at(-1), { recursive: true });
+    });
+  }
+
+  async function rename(rawPath, newName, options = {}) {
+    if (!locate(rawPath)) return base.rename(rawPath, newName, options);
+    return move(rawPath, joinPath(parentPath(rawPath), validateName(newName)), options);
+  }
+
+  async function remove(rawPath) {
+    const at = locate(rawPath);
+    if (!at) return base.remove(rawPath);
+    return guard(at.path, async () => {
+      if (at.names.length < 2) throw new FsError('EINVAL', 'A studio folder on your disk cannot be deleted here');
+      const handle = await handleAt(at);
+      if (!handle) throw new FsError('ENOENT', `Not found: ${at.path}`);
+      const meta = await metaOf(at.path, handle);
+      const id = `${DISK_TRASH_PREFIX}${makeId()}`;
+      const box = await dirAt(at.root, [DISK_TRASH_DIR, id], true);
+      await copyInto(handle, box, 'item');
+      const record = { id, name: meta.name, type: meta.type, originalPath: at.path, trashedAt: now(), size: meta.size, mime: meta.mime, itemCount: 1 };
+      await writeHandle(box, 'record.json', JSON.stringify(record));
+      await erase(at.path); // Only after the copy is complete.
+      return record;
+    });
+  }
+
+  async function diskTrash() {
+    const root = rootOrNull();
+    const bin = await root?.getDirectoryHandle(DISK_TRASH_DIR).catch(() => null);
+    const records = [];
+    if (!bin) return records;
+    for await (const [id, dir] of bin.entries()) {
+      if (dir.kind !== 'directory' || !id.startsWith(DISK_TRASH_PREFIX)) continue;
+      try {
+        const record = JSON.parse(await readText(await dir.getFileHandle('record.json')));
+        // The file is on the person's disk and could have been edited: only accept a studio path.
+        if (record.id === id && locate(record.originalPath)?.names.length > 1) records.push({ ...record, name: baseName(record.originalPath) });
+      } catch {
+        /* An unfinished delete: the original is still in place. */
+      }
+    }
+    return records;
+  }
+
+  async function listTrash() {
+    const all = [...(await base.listTrash()), ...(await diskTrash())];
+    return all.sort((a, b) => (b.trashedAt || 0) - (a.trashedAt || 0));
+  }
+
+  async function restoreTrash(id, options = {}) {
+    if (typeof id !== 'string' || !id.startsWith(DISK_TRASH_PREFIX)) {
+      return base.restoreTrash(id, options);
+    }
+    const record = (await diskTrash()).find((item) => item.id === id);
+    if (!record) throw new FsError('ENOENT', `Trash item not found: ${id}`);
+    let path = record.originalPath;
+    if (await stat(path)) {
+      if (options.onConflict !== 'rename') throw new FsError('EEXIST', `An item already exists at ${path}`);
+      const dot = record.name.lastIndexOf('.');
+      const [stem, ext] = dot > 0 ? [record.name.slice(0, dot), record.name.slice(dot)] : [record.name, ''];
+      for (let n = 1; await stat(path); n++) path = joinPath(parentPath(record.originalPath), `${stem} (restored${n > 1 ? ` ${n}` : ''})${ext}`);
+    }
+    const at = locate(path);
+    return guard(path, async () => {
+      const bin = await at.root.getDirectoryHandle(DISK_TRASH_DIR);
+      const box = await bin.getDirectoryHandle(id);
+      const item = await box.getFileHandle('item').catch(() => box.getDirectoryHandle('item'));
+      await copyInto(item, await dirAt(at.root, at.names.slice(0, -1), true), at.names.at(-1));
+      await bin.removeEntry(id, { recursive: true });
+      return { path, entry: await stat(path) };
+    });
+  }
+
+  async function emptyTrash() {
+    const { deleted } = await base.emptyTrash();
+    const records = await diskTrash();
+    const bin = records.length ? await getRoot().getDirectoryHandle(DISK_TRASH_DIR) : null;
+    for (const { id } of records) await bin.removeEntry(id, { recursive: true });
+    return { deleted: deleted + records.length };
+  }
+
+  async function search(query, options = {}) {
+    const root = rootOrNull();
+    const found = await base.search(query, options);
+    if (!root) return found;
+    const scope = normalizePath(options.dir ?? '/');
+    const terms = String(query ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const limit = Number.isFinite(options.limit) && options.limit > 0 ? options.limit : 100;
+    if (!terms.length) return found;
+    const hits = [];
+    const walk = async (dir) => {
+      for (const entry of await list(dir)) {
+        if (hits.length >= limit) return;
+        let text = `${entry.name}\n${entry.path}`.toLowerCase();
+        if (options.includeContent && /^text\/|json/.test(entry.mime) && entry.size < 1048576) {
+          text += `\n${(await readFile(entry.path)).content.toLowerCase()}`;
+        }
+        if (isWithinPath(entry.path, scope) && entry.path !== scope && terms.every((t) => text.includes(t))) hits.push(entry);
+        if (entry.type === 'folder') await walk(entry.path);
+      }
+    };
+    for (const slug of Object.keys(apps)) {
+      const top = `/apps/${slug}`;
+      if (isWithinPath(top, scope)) await walk(top).catch(() => {});
+      else if (isWithinPath(scope, top)) await walk(scope).catch(() => {});
+    }
+    // Browser copies below a folder that now lives on disk are not reachable, so do not list them.
+    return sorted([...found.filter((e) => !locate(e.path)), ...hits]).slice(0, limit);
+  }
+
+  return { stat, mkdir, list, readFile, writeFile, move, rename, search, remove, trash: remove, listTrash, restoreTrash, emptyTrash };
+}
+
+/**
+ * The chosen folder and its permission. State is 'unsupported', 'off', 'locked' or 'on'.
+ * connect() must run from a click: the browser shows its own folder and permission dialogs.
+ */
+export function createDiskFolder({ store, base, win = globalThis.window, apps = DISK_APPS, onChange = () => {} }) {
+  let handle = null;
+  let state = isDiskSupported(win) ? 'off' : 'unsupported';
+  let observer = null;
+
+  const status = () => ({ state, name: handle?.name ?? null });
+  function set(next) {
+    state = next;
+    onChange(status());
+  }
+
+  const fs = createDiskFs(base, {
+    apps,
+    // Never fall back silently to browser storage: files would end up in two places.
+    getRoot() {
+      if (state === 'locked') throw new FsError('ELOCKED', `Reconnect the folder “${handle.name}” to use these files.`);
+      return state === 'on' ? handle : null;
+    },
+  });
+
+  async function watch() {
+    observer?.disconnect?.();
+    observer = null;
+    if (state !== 'on' || typeof win.FileSystemObserver !== 'function') return;
+    try {
+      observer = new win.FileSystemObserver(() => onChange(status()));
+      await observer.observe(handle, { recursive: true });
+    } catch {
+      observer = null; // Lists still refresh when the window gets focus.
+    }
+  }
+
+  async function load() {
+    if (state === 'unsupported') return status();
+    handle = (await store.get(SETTINGS, DISK_FOLDER_KEY).catch(() => null)) ?? null;
+    if (!handle) return status();
+    const allowed = await handle.queryPermission({ mode: 'readwrite' }).catch(() => 'prompt');
+    set(allowed === 'granted' ? 'on' : 'locked');
+    await watch();
+    return status();
+  }
+
+  /** Copy what the studios already have in browser storage. Existing files on disk always stay. */
+  async function copyExisting() {
+    let copied = 0;
+    const walk = async (path) => {
+      for (const entry of await base.list(path).catch(() => [])) {
+        if (entry.type === 'folder') await walk(entry.path);
+        else if (!(await fs.stat(entry.path))) {
+          const { content, mime } = await base.readFile(entry.path, { as: 'blob' });
+          await fs.writeFile(entry.path, content, { mime, overwrite: false });
+          copied += 1;
+        }
+      }
+    };
+    for (const slug of Object.keys(apps)) await walk(`/apps/${slug}`);
+    return copied;
+  }
+
+  async function connect({ pick = false } = {}) {
+    if (state === 'unsupported') throw new FsError('ENOTSUP', 'This browser cannot save to a folder. Use Chrome or Edge on a computer.');
+    if (handle && !pick) {
+      if ((await handle.requestPermission({ mode: 'readwrite' })) !== 'granted') return { ...status(), copied: 0 };
+      set('on');
+      await watch();
+      return { ...status(), copied: 0 };
+    }
+    let next;
+    try {
+      next = await win.showDirectoryPicker({ id: 'phygineer', mode: 'readwrite' });
+    } catch (err) {
+      if (err?.name === 'AbortError') return { ...status(), copied: 0, cancelled: true };
+      throw err;
+    }
+    await store.set(SETTINGS, DISK_FOLDER_KEY, next);
+    handle = next;
+    state = 'on';
+    try {
+      for (const slug of Object.keys(apps)) await fs.mkdir(`/apps/${slug}`);
+      return { ...status(), copied: await copyExisting() };
+    } finally {
+      set('on'); // Also after a failed copy: the folder is in use, and the originals are still in the browser.
+      await watch();
+    }
+  }
+
+  /** Go back to browser storage. Nothing on the disk is touched. */
+  async function disconnect() {
+    await store.delete(SETTINGS, DISK_FOLDER_KEY);
+    observer?.disconnect?.();
+    observer = null;
+    handle = null;
+    if (state !== 'unsupported') set('off');
+    return status();
+  }
+
+  return { fs, load, connect, disconnect, status };
+}

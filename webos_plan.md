@@ -235,7 +235,7 @@ src/
 
 ## After the first version
 
-- Companion browser extension: automatic backups to disk, `unlimitedStorage`, "send to Phygineer", global
+- Companion browser extension (saving to a disk folder is built in, see `disk-fs.js`): automatic backups to disk, `unlimitedStorage`, "send to Phygineer", global
   hotkeys, native messaging if full disk access is ever needed. The Web OS must keep working without it.
 - Wordmark and boot screen.
 - Store entries that link to outside sites: open in a window when the site allows framing, otherwise in a

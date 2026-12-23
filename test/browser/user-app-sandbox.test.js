@@ -33,9 +33,7 @@ const ATTACKS = {
   'event source': (u) => `new EventSource('${u}');`,
   'remote script': (u) => add('script', `{ src: '${u}' }`),
   'css import': (u) => add('style', `{ textContent: "@import '${u}'" }`),
-  // Reading the style makes Chrome load the image even in a tab it is not drawing.
-  'css background': (u) =>
-    `document.body.style.background = "url('${u}')"; getComputedStyle(document.body).backgroundImage;`,
+  'css background': (u) => `document.body.style.background = "url('${u}')";`,
   prefetch: (u) => add('link', `{ rel: 'prefetch', href: '${u}' }`),
   'link ping': (u) => click(`{ href: '#x', ping: '${u}' }`),
   'form submit': (u) =>

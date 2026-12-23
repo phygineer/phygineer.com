@@ -92,8 +92,11 @@ export async function launchChrome(executable) {
 
   return {
     async open(url) {
-      const { targetId } = await send('Target.createTarget', { url });
+      const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
       const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+      // Act like the front tab: Chrome does not draw hidden tabs, so CSS images would never load.
+      await send('Emulation.setFocusEmulationEnabled', { enabled: true }, sessionId);
+      await send('Page.navigate', { url }, sessionId);
       return {
         send: (method, params) => send(method, params, sessionId),
         close: () => send('Target.closeTarget', { targetId }),

@@ -7,6 +7,7 @@ import { sendAppAppearance } from './personalization.js';
 import { APPS_CACHE, openCache, packageUrl } from './cache.js';
 import { APP_VALUE_MAX, isValidAppKey, isValidSlug } from './keys.js';
 import { createAppFileGrants, createFs, resolveAppAccess } from './fs.js';
+import { APP_LOG_MAX, USER_APP_ALLOW, USER_APP_SANDBOX, normalizeLogEntry } from './user-apps.js';
 
 // Never include allow-same-origin: apps run in an opaque origin.
 export const APP_SANDBOX =
@@ -24,6 +25,7 @@ const HANDLED_MESSAGES = new Set([
   'fs.write',
   'fs.list',
   'fs.delete',
+  'app-log',
 ]);
 
 /**
@@ -182,6 +184,7 @@ export function createAppMessageHandler({
   setMaximized = () => {},
   isPaused = () => false,
   onHello = null,
+  onLog = null,
   onFilesChanged = null,
 } = {}) {
   const activeFs = fs || (store && typeof store.keys === 'function' ? createFs(store) : null);
@@ -213,6 +216,11 @@ export function createAppMessageHandler({
       if (typeof isPaused === 'function' && isPaused()) {
         postToFrame(frameWindow, { phy: 'pause' });
       }
+      return true;
+    }
+
+    if (type === 'app-log') {
+      if (typeof onLog === 'function') onLog(normalizeLogEntry(data));
       return true;
     }
 
@@ -331,19 +339,31 @@ export async function loadFrameSource(frame, slug, src, storage) {
   frame.src = src;
 }
 
+/** Load a user-made app's sandbox document into its frame. */
+export async function loadUserAppFrame(frame, loadUserApp) {
+  try {
+    frame.srcdoc = await loadUserApp();
+  } catch {
+    frame.srcdoc = '<!doctype html><p style="font:16px system-ui;padding:24px">This app could not be loaded. Close it and try again.</p>';
+  }
+}
+
 /**
- * Create the sandboxed iframe element for an app.
+ * Create the sandboxed iframe element for an app. For an app made on this desktop pass
+ * `loadUserApp`, which resolves to its buildSandboxDocument() page; it gets a stricter sandbox.
  */
-export function createAppFrameElement({ slug, title, doc = globalThis.document } = {}) {
+export function createAppFrameElement({ slug, title, loadUserApp = null, doc = globalThis.document } = {}) {
   const src = buildAppUrl(slug);
   const frame = doc.createElement('iframe');
   frame.className = 'os-app-frame';
   frame.title = `${String(title || slug)} app`;
-  frame.setAttribute('sandbox', APP_SANDBOX);
-  frame.allow = APP_ALLOW;
+  frame.setAttribute('sandbox', loadUserApp ? USER_APP_SANDBOX : APP_SANDBOX);
+  frame.allow = loadUserApp ? USER_APP_ALLOW : APP_ALLOW;
   frame.allowFullscreen = true;
   frame.addEventListener?.('load', () => sendAppAppearance(frame, doc.documentElement));
-  if (globalThis.caches) {
+  if (loadUserApp) {
+    void loadUserAppFrame(frame, loadUserApp);
+  } else if (globalThis.caches) {
     // Set the sandbox before loading either source. An opaque iframe cannot
     // fetch the parent's cache itself, so hand it the self-contained document.
     void loadFrameSource(frame, slug, src, globalThis.caches);
@@ -360,6 +380,7 @@ export function createAppFrameElement({ slug, title, doc = globalThis.document }
 export function openAppWindow({
   wm,
   app,
+  loadUserApp = null,
   store = null,
   fs = null,
   windowTarget = globalThis.window,
@@ -388,9 +409,10 @@ export function openAppWindow({
   }
 
   const title = app.title || slug;
-  const frame = createAppFrameElement({ slug, title });
+  const frame = createAppFrameElement({ slug, title, loadUserApp });
   const fileGrants = createAppFileGrants();
   const pendingOpenFiles = [];
+  const logs = [];
   let kitReady = false;
 
   let handle = null;
@@ -418,6 +440,9 @@ export function openAppWindow({
     getFrameWindow,
     isMaximized,
     isPaused,
+    onLog(entry) {
+      if (loadUserApp && logs.length < APP_LOG_MAX) logs.push(entry);
+    },
     setMaximized(on) {
       if (!handle) return;
       inFullscreenMsg = true;
@@ -468,6 +493,7 @@ export function openAppWindow({
     icon: app.icon,
     content: frame,
     startMaximized,
+    showShare: !loadUserApp, // The link would open nothing on another computer.
     frame,
     getFrameWindow: () => frame.contentWindow,
     width,
@@ -497,6 +523,24 @@ export function openAppWindow({
   });
 
   handle.callSim = (method, args, opts) => simCaller.call(method, args, opts);
+  if (loadUserApp) {
+    handle.getLogs = () => logs.map((entry) => ({ ...entry }));
+    /** Run the app's current source again. New code starts without the files the old code was given. */
+    handle.reloadApp = () => {
+      logs.length = 0;
+      kitReady = false;
+      fileGrants.clear();
+      pendingOpenFiles.length = 0;
+      return loadUserAppFrame(frame, loadUserApp);
+    };
+    /** Resolve once the app has started and had a moment to report startup errors. */
+    handle.whenStarted = async ({ timeoutMs = 5000, settleMs = 800 } = {}) => {
+      const deadline = Date.now() + timeoutMs;
+      while (handle && !kitReady && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => setTimeout(r, settleMs));
+      return kitReady;
+    };
+  }
   handle.grantFile = (filePath, perms) => fileGrants.grant(filePath, perms);
   handle.openFile = (fileRecord, { writable = false } = {}) => {
     if (!fileRecord || typeof fileRecord.path !== 'string') return;

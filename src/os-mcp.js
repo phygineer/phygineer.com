@@ -1102,6 +1102,7 @@ export function createOsMcpRouter({
           'If you signed in, you are already paired; call `status` to check. ' +
           'To use an app, open it with apps.open, list its tools with apps.tools, and run them with apps.call ' +
           '(they may also appear directly as apps.<slug>.<tool>). Never guess tool names. ' +
+          'With full control you can also make new apps for the user with apps.create and fix them with apps.update. ' +
           'Otherwise call `pair` to get a short code and ask the user to enter it in Phygineer Web OS ' +
           '(Settings → Agents or the pairing dialog) and choose an access level.',
       },

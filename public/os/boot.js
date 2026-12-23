@@ -18,6 +18,14 @@ import { createState, initState } from './state.js';
 import { createWindowManager } from './wm.js';
 import { openAppWindow } from './app-frame.js';
 import { createFs } from './fs.js';
+import { MADE_APP_LIMITS } from './agent-tools.js';
+import {
+  buildSandboxDocument,
+  createKitLoader,
+  createUserApps,
+  parseUserAppFile,
+  serializeUserApp,
+} from './user-apps.js';
 import { exportBackup, getLastBackupInfo, importBackup } from './backup.js';
 import { FILES_WINDOW_ID, openFilesWindow } from './files.js';
 import {
@@ -32,6 +40,7 @@ import {
   STORE_WINDOW_ID,
   filterStoreApps,
   openStoreWindow,
+  removeAppSavedData,
   showConfirmDialog,
   subscribeApp,
   unsubscribeApp,
@@ -197,6 +206,14 @@ async function boot() {
   void applyWallpaper(state.get().settings.wallpaper);
 
   const catalog = (await catalogPromise) ?? { categories: [], apps: [] };
+  const userApps = createUserApps({ store, catalog });
+  await userApps.load().catch(() => {}); // The desktop still works without them.
+  const loadKit = createKitLoader();
+  // Opens the current source each time, so a reload picks up an update.
+  const getAppLoader = (slug) =>
+    userApps.has(slug)
+      ? async () => buildSandboxDocument(userApps.require(slug).html, await loadKit())
+      : null;
   const fs = store ? createFs(store) : null;
   let runAgentCall = null;
   let wmRef = null;
@@ -236,8 +253,17 @@ async function boot() {
   } else {
     void agent.start();
   }
-  const catalogBySlug = new Map(catalog.apps.map((app) => [app.slug, app]));
-  const catalogSlugs = new Set(catalogBySlug.keys());
+  const catalogBySlug = new Map();
+  const catalogSlugs = new Set();
+  function indexCatalog() {
+    catalogBySlug.clear();
+    catalogSlugs.clear();
+    for (const app of catalog.apps) {
+      catalogBySlug.set(app.slug, app);
+      catalogSlugs.add(app.slug);
+    }
+  }
+  indexCatalog();
   const desktopRoot = document.getElementById('desktop');
   const dockEl = document.querySelector('.os-dock');
 
@@ -371,6 +397,7 @@ async function boot() {
       startMaximized: state.get().settings.appearance?.maximizeApps !== false,
       onFilesChanged: () => wm.getWindow(FILES_WINDOW_ID)?.refresh?.(),
       app,
+      loadUserApp: getAppLoader(app.slug),
       store,
       fs,
       onFocus: () => {
@@ -394,6 +421,96 @@ async function boot() {
       win.openFile(fileRecord, { writable });
     }
     return win;
+  };
+
+  /** Show a change to the made apps everywhere. Views read catalog.apps, which is already updated. */
+  function refreshCatalogViews() {
+    indexCatalog();
+    desktop?.render();
+    dock?.render();
+    phone?.render();
+    if (drawer?.isOpen()) drawer.render();
+    wm.getWindow(STORE_WINDOW_ID)?.refresh?.();
+  }
+
+  async function installMadeApp(raw, { pin = false } = {}) {
+    const record = await userApps.create(raw);
+    refreshCatalogViews();
+    await subscribeApp({ state, slug: record.slug });
+    if (pin) await state.update((draft) => pinApp(draft, record.slug, { requireSubscribed: true }));
+    return record;
+  }
+
+  async function deleteMadeApp(slug) {
+    const { title } = userApps.require(slug);
+    wm.getWindow(slug)?.close();
+    await removeAppSavedData(store, slug);
+    // Move its files to Trash too, so a later app with the same name cannot read them.
+    await fs?.remove(`/apps/${slug}`).catch((err) => {
+      if (err?.code !== 'ENOENT') throw err;
+    });
+    await userApps.remove(slug);
+    await unsubscribeApp({ state, store, slug, confirmed: true });
+    refreshCatalogViews();
+    wm.getWindow(FILES_WINDOW_ID)?.refresh?.();
+    return title;
+  }
+
+  /** After a backup is restored: close apps it removed or replaced, then read the restored ones. */
+  async function reloadMadeApps() {
+    for (const win of wm.getWindows()) {
+      if (userApps.has(win.slug)) wm.close(win.id);
+    }
+    await userApps.load();
+    refreshCatalogViews();
+  }
+
+  /** Startup result for an agent: did the app start, and what went wrong. */
+  async function startMadeApp(slug) {
+    const win = wm.getWindow(slug) ?? openApp(slug);
+    const started = await win.whenStarted();
+    return { open: true, started, errors: win.getLogs() };
+  }
+
+  const madeApps = {
+    async importFile(file) {
+      if (file.size > 4 * 1024 * 1024) throw new Error('This file is too large to be a Phygineer app.');
+      const app = userApps.checkCreate(parseUserAppFile(await file.text()));
+      const ok = await showConfirmDialog({
+        title: `Install ${app.title}?`,
+        message: `Only install apps from people you trust. ${MADE_APP_LIMITS}`,
+        confirmLabel: 'Install app',
+      });
+      if (!ok) return '';
+      await installMadeApp(app);
+      return `Installed ${app.title}.`;
+    },
+    exportFile(slug) {
+      const record = userApps.require(slug);
+      const url = URL.createObjectURL(new Blob([serializeUserApp(record)], { type: 'application/json' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${slug.slice(3)}.phygineer-app.json`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return `Exported ${record.title}. The file holds the app, not your saved data.`;
+    },
+    async confirmDelete(slug) {
+      const { title } = userApps.require(slug);
+      if (getConfirmationSettings(state.get().settings).confirmPermanentDeletes) {
+        const ok = await showConfirmDialog({
+          title: `Delete ${title}?`,
+          message: 'The app and its saved data will be permanently deleted. Its folder in Files moves to Trash.',
+          confirmLabel: 'Delete app',
+          danger: true,
+        });
+        if (!ok) return '';
+      }
+      await deleteMadeApp(slug);
+      return `Deleted ${title}.`;
+    },
   };
 
   const toggleFiles = () => {
@@ -452,6 +569,7 @@ async function boot() {
       store,
       openApp,
       initialCategory: category || 'all',
+      madeApps,
       onUnsubscribe: (slug) => {
         const win = wm.getWindow(slug);
         if (win) win.close();
@@ -488,6 +606,7 @@ async function boot() {
       initialSection: initialSection || 'general',
       persistencePromise,
       onAfterImport: () => {
+        void reloadMadeApps();
         applyThemeToDocument(state.get().settings.theme);
         void applyWallpaper(state.get().settings.wallpaper);
         const filesWin = wm.getWindow(FILES_WINDOW_ID);
@@ -540,6 +659,7 @@ async function boot() {
   const widgetHandlers = createWidgets({
     root: desktopRoot, state, catalog, store, wm, openApp,
     personalize: () => toggleSettings('personalization'),
+    getAppLoader,
   });
 
   const onPopState = () => {
@@ -622,8 +742,19 @@ async function boot() {
     getSettings: () => state.get().settings,
     confirmFn: ({ title, message, confirmLabel, danger, signal }) =>
       showConfirmDialog({ title, message, confirmLabel, danger, signal }),
-    skipConfirmation: (toolName, input) =>
-      toolName === 'store.unsubscribe' && !state.get().subscribed.includes(String(input?.slug ?? '')),
+    // Don't ask about calls that would change nothing: their handler fails or does nothing.
+    skipConfirmation: (toolName, input) => {
+      if (toolName === 'store.unsubscribe') return !state.get().subscribed.includes(String(input?.slug ?? ''));
+      if (toolName === 'apps.delete') return !userApps.has(input?.slug);
+      if (toolName === 'apps.create') {
+        try {
+          userApps.checkCreate(input);
+        } catch {
+          return true;
+        }
+      }
+      return false;
+    },
     callAppTool: async (slug, method, args) => {
       const win = wm.getWindow(slug);
       if (!win || typeof win.callSim !== 'function') {
@@ -768,6 +899,32 @@ async function boot() {
         return { id: win.id, slug: win.slug, title: win.title };
       },
 
+      'apps.create': async ({ title, summary, icon, html, pin = true }) => {
+        const { slug } = await installMadeApp({ title, summary, icon, html }, { pin: pin !== false });
+        return { slug, ...(await startMadeApp(slug)) };
+      },
+      'apps.update': async ({ slug, title, summary, icon, html, edits }) => {
+        const before = userApps.require(slug);
+        const after = await userApps.update(slug, { title, summary, icon, html, edits });
+        refreshCatalogViews();
+        const win = wm.getWindow(slug);
+        // The title bar is built once per window.
+        if (win && (before.title !== after.title || before.icon !== after.icon)) win.close();
+        else if (win) await win.reloadApp();
+        return { slug, title: after.title, ...(await startMadeApp(slug)) };
+      },
+      'apps.read_source': ({ slug }) => userApps.require(slug),
+      'apps.errors': ({ slug }) => {
+        userApps.require(slug);
+        const win = wm.getWindow(slug);
+        if (!win) throw new Error(`"${slug}" is not open. Open it with apps.open first.`);
+        return { slug, errors: win.getLogs() };
+      },
+      'apps.delete': async ({ slug }) => {
+        await deleteMadeApp(slug);
+        return { deleted: slug };
+      },
+
       'files.list': async ({ path = '/' }) => ({
         path,
         entries: await requireFs().list(path),
@@ -826,6 +983,7 @@ async function boot() {
           state,
           confirmed: true,
         });
+        await reloadMadeApps();
         applyThemeToDocument(state.get().settings.theme);
         void applyWallpaper(state.get().settings.wallpaper);
         const filesWin = wm.getWindow(FILES_WINDOW_ID);

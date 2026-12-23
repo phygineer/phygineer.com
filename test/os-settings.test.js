@@ -81,13 +81,14 @@ function createFakeDirectoryHandle(name = 'Phygineer Backups', { permission = 'g
 /*                          Confirmation toggle defaults                      */
 /* -------------------------------------------------------------------------- */
 
-test('settings: all four confirmation toggles exist and default to true', () => {
+test('settings: all five confirmation toggles exist and default to true', () => {
   const keys = CONFIRMATION_TOGGLES.map((t) => t.key);
   assert.deepEqual(keys, [
     'confirmPermanentDeletes',
     'confirmOverwritingImports',
     'confirmDataLeaving',
     'confirmUnsubscribe',
+    'confirmInstallApps',
   ]);
 
   assert.deepEqual(DEFAULT_CONFIRMATIONS, {
@@ -95,6 +96,7 @@ test('settings: all four confirmation toggles exist and default to true', () => 
     confirmOverwritingImports: true,
     confirmDataLeaving: true,
     confirmUnsubscribe: true,
+    confirmInstallApps: true,
   });
 
   const defaults = getConfirmationDefaults();
@@ -116,6 +118,7 @@ test('settings: all four confirmation toggles exist and default to true', () => 
       confirmOverwritingImports: true,
       confirmDataLeaving: true,
       confirmUnsubscribe: false,
+      confirmInstallApps: true,
     },
   );
 

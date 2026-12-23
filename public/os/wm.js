@@ -1072,7 +1072,8 @@ export function createWindowManager({
   }
 
   function getWindow(id) {
-    return windows.get(id)?.handle || null;
+    const win = windows.get(id);
+    return win && !win.closing ? win.handle : null;
   }
 
   function getWindows() {

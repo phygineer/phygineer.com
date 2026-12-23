@@ -383,10 +383,15 @@ export function createStoreView({
   onUnsubscribe = null,
   initialCategory = 'all',
   confirmFn = null,
+  madeApps = null,
 } = {}) {
   const categories = catalog?.categories ?? [];
   const apps = catalog?.apps ?? [];
-  const appsBySlug = new Map(apps.map((app) => [app.slug, app]));
+  // Read the live list: apps made on this desktop come and go while the Store is open.
+  const appsBySlug = {
+    get: (slug) => apps.find((app) => app.slug === slug),
+    has: (slug) => apps.some((app) => app.slug === slug),
+  };
 
   let activeCategory = initialCategory || 'all';
   let searchQuery = '';
@@ -417,6 +422,34 @@ export function createStoreView({
 
   header.append(searchWrap, countBadge);
 
+  /** Run a made-app action and say what happened, or show why it failed. */
+  async function runMadeAppAction(action) {
+    try {
+      const message = await action();
+      if (message) setNotice(message);
+    } catch (err) {
+      setNotice(err?.message || 'That did not work.');
+    }
+  }
+
+  if (madeApps) {
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = '.json,application/json';
+    fileInput.hidden = true;
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files?.[0];
+      fileInput.value = '';
+      if (file) void runMadeAppAction(() => madeApps.importFile(file));
+    });
+    const importBtn = document.createElement('button');
+    importBtn.type = 'button';
+    importBtn.className = 'os-btn os-btn-sm os-btn-secondary os-store-import';
+    importBtn.textContent = 'Import app';
+    importBtn.addEventListener('click', () => fileInput.click());
+    header.append(importBtn, fileInput);
+  }
+
   const layout = document.createElement('div');
   layout.className = 'os-store-layout';
 
@@ -432,8 +465,18 @@ export function createStoreView({
   statusBar.setAttribute('role', 'status');
   statusBar.setAttribute('aria-live', 'polite');
 
+  const notice = document.createElement('div');
+  notice.className = 'os-store-notice';
+  notice.setAttribute('role', 'status');
+  notice.hidden = true;
+
+  function setNotice(text) {
+    notice.textContent = text;
+    notice.hidden = !text;
+  }
+
   layout.append(sidebar, content);
-  root.append(header, layout, statusBar);
+  root.append(header, notice, layout, statusBar);
 
   function announce(msg) {
     statusMessage = msg;
@@ -691,6 +734,21 @@ export function createStoreView({
 
     wrap.append(backBtn, hero, summary, actions);
 
+    if (app.userMade && madeApps) {
+      const exportBtn = document.createElement('button');
+      exportBtn.type = 'button';
+      exportBtn.className = 'os-btn os-btn-secondary';
+      exportBtn.textContent = 'Export';
+      exportBtn.addEventListener('click', () => void runMadeAppAction(() => madeApps.exportFile(app.slug)));
+
+      const deleteBtn = document.createElement('button');
+      deleteBtn.type = 'button';
+      deleteBtn.className = 'os-btn os-btn-danger-ghost';
+      deleteBtn.textContent = 'Delete app';
+      deleteBtn.addEventListener('click', () => void runMadeAppAction(() => madeApps.confirmDelete(app.slug)));
+      actions.append(exportBtn, deleteBtn);
+    }
+
     if (pendingUnsubscribeSlug === app.slug) {
       wrap.append(renderConfirmBar(app));
     }
@@ -856,6 +914,7 @@ export function createStoreView({
 
   return {
     element: root,
+    refresh: render,
     setCategory(category) {
       activeCategory = category || 'all';
       detailSlug = null;
@@ -886,6 +945,7 @@ export function openStoreWindow({
   openApp = null,
   onUnsubscribe = null,
   initialCategory = 'all',
+  madeApps = null,
   onClose = null,
 } = {}) {
   if (!wm || typeof wm.open !== 'function') {
@@ -906,6 +966,7 @@ export function openStoreWindow({
     openApp,
     onUnsubscribe,
     initialCategory,
+    madeApps,
     confirmFn: ({ title, message }) =>
       showConfirmDialog({
         title: `Unsubscribe from ${title}?`,
@@ -931,6 +992,7 @@ export function openStoreWindow({
   });
   if (handle) {
     handle.setCategory = (category) => view.setCategory(category);
+    handle.refresh = () => view.refresh();
   }
   return handle;
 }

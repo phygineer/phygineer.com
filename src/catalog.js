@@ -75,6 +75,8 @@ export function parseCategories(raw) {
 export function parseExperiment(raw, slug, categorySlugs) {
   const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
   if (!data || data.format !== EXPERIMENT_FORMAT) throw new Error(`format must be "${EXPERIMENT_FORMAT}"`);
+  // Reserved for apps people make on their own desktop (public/os/user-apps.js).
+  if (slug.startsWith('my-')) throw new Error('slug cannot start with "my-"');
   if (data.slug !== undefined && data.slug !== slug) {
     throw new Error(`slug "${data.slug}" does not match its folder "${slug}"`);
   }

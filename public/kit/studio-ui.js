@@ -81,6 +81,11 @@
     line: '<path d="M5 19 19 5"/>',
     sign: '<path d="M3 17c3-9 6-13 7-11s-4 11-2 11 3-5 5-5 0 4 2 4 2-1 3-2"/><path d="M3 21h18"/>',
     redact: '<path d="M4 5h16M4 19h9"/><path d="M4 10h16v5H4z" fill="currentColor"/>',
+    calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 2.8v4M16 2.8v4"/>',
+    graph: '<circle cx="6" cy="17" r="2.6"/><circle cx="17.5" cy="18" r="2"/><circle cx="13" cy="6" r="2.8"/><path d="m7.2 14.7 4.5-6.2M13.8 8.7l3 7.3M8.6 17.2l6.9.6"/>',
+    hash: '<path d="M9.5 4 7.5 20M16.5 4l-2 16M4.5 9h15.5M4 15h15.5"/>',
+    list: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
+    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3.1-3.1a4 4 0 0 0-5.7-5.7L12 6.300"/><path d="M14 10a4 4 0 0 0-5.700 0L5.200 13.100a4 4 0 0 0 5.700 5.700L12 17.700"/>',
     volume: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>',
   };
   function icon(name, cls = '') {

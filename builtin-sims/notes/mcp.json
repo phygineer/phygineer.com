@@ -1,26 +1,31 @@
 {
   "format": "phygineer-session-mcp@1",
   "enabled": true,
-  "instructions": "Notes keeps Markdown notes as .md files in Files under /apps/notes on the person's desktop. list_notes shows them, read_note returns the Markdown, create_note makes a new one (its first line becomes the title and file name), and update_note replaces or appends text. The person sees every change live.",
+  "instructions": "Notes is a folder of Markdown files (/apps/notes on the person's desktop) that works like Obsidian: [[Note]] links, ![[embeds]], #tags, properties between --- lines at the top, folders, daily notes and templates. list_notes and search_notes find notes, read_note also gives its links, create_note and update_note write, rename_note mends every link. The person sees every change live, and earlier versions are kept.",
   "tools": [
     {
       "name": "list_notes",
       "title": "List notes",
-      "description": "Every note with its title, word count and last change.",
+      "description": "Every note with its folder, tags, word count and last change.",
       "method": "list_notes",
       "args": [
         "$"
       ],
       "inputSchema": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "folder": {
+            "type": "string",
+            "description": "Only this folder"
+          }
+        }
       },
       "readOnly": true
     },
     {
       "name": "read_note",
       "title": "Read a note",
-      "description": "The Markdown text of a note.",
+      "description": "The Markdown text, properties, tags, tasks, and the notes it links to and is linked from.",
       "method": "read_note",
       "args": [
         "$"
@@ -30,7 +35,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "Note file name (e.g. \"Shopping.md\") or its title."
+            "description": "The note's path (\"Work/Plan.md\"), its name or an alias."
           }
         },
         "required": [
@@ -52,7 +57,15 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "Note file name (e.g. \"Shopping.md\") or its title."
+            "description": "The note's path (\"Work/Plan.md\"), its name or an alias."
+          },
+          "heading": {
+            "type": "string",
+            "description": "Go to this heading"
+          },
+          "beside": {
+            "type": "boolean",
+            "description": "Next to the open note"
           }
         },
         "required": [
@@ -63,7 +76,7 @@
     {
       "name": "search_notes",
       "title": "Search notes",
-      "description": "Notes containing some text, with an excerpt.",
+      "description": "Best matches first. Words, \"exact words\", #tag, path:folder and [property:value] can be combined.",
       "method": "search_notes",
       "args": [
         "$"
@@ -72,7 +85,8 @@
         "type": "object",
         "properties": {
           "query": {
-            "type": "string"
+            "type": "string",
+            "description": "What to look for"
           }
         },
         "required": [
@@ -84,7 +98,7 @@
     {
       "name": "create_note",
       "title": "Create a note",
-      "description": "Create a note from Markdown. Start with a \"# Title\" line.",
+      "description": "Create a note from Markdown. Without a name, the first line becomes the name.",
       "method": "create_note",
       "args": [
         "$"
@@ -93,7 +107,16 @@
         "type": "object",
         "properties": {
           "text": {
-            "type": "string"
+            "type": "string",
+            "description": "Markdown text"
+          },
+          "name": {
+            "type": "string",
+            "description": "Note name"
+          },
+          "folder": {
+            "type": "string",
+            "description": "Folder, made if missing"
           }
         },
         "required": [
@@ -104,7 +127,7 @@
     {
       "name": "update_note",
       "title": "Edit a note",
-      "description": "Replace a note's text, or append to it.",
+      "description": "Replace all the text, replace one part, append, or set properties.",
       "method": "update_note",
       "args": [
         "$"
@@ -114,7 +137,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "Note file name (e.g. \"Shopping.md\") or its title."
+            "description": "The note's path (\"Work/Plan.md\"), its name or an alias."
           },
           "text": {
             "type": "string",
@@ -123,10 +146,48 @@
           "append": {
             "type": "string",
             "description": "Text to add at the end"
+          },
+          "find": {
+            "type": "string",
+            "description": "Exact text to change"
+          },
+          "replace": {
+            "type": "string",
+            "description": "What to put in its place"
+          },
+          "properties": {
+            "type": "object",
+            "description": "Properties to set; null removes one"
           }
         },
         "required": [
           "name"
+        ]
+      }
+    },
+    {
+      "name": "rename_note",
+      "title": "Rename or move a note",
+      "description": "Changes the name or folder and mends every link to it.",
+      "method": "rename_note",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The note's path (\"Work/Plan.md\"), its name or an alias."
+          },
+          "to": {
+            "type": "string",
+            "description": "New name, or folder/name"
+          }
+        },
+        "required": [
+          "name",
+          "to"
         ]
       }
     },
@@ -143,13 +204,49 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "Note file name (e.g. \"Shopping.md\") or its title."
+            "description": "The note's path (\"Work/Plan.md\"), its name or an alias."
           }
         },
         "required": [
           "name"
         ]
       }
+    },
+    {
+      "name": "daily_note",
+      "title": "Daily note",
+      "description": "Opens a day's note, making it if needed, and can add text to it.",
+      "method": "daily_note",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "YYYY-MM-DD; today if left out"
+          },
+          "append": {
+            "type": "string",
+            "description": "Text to add at the end"
+          }
+        }
+      }
+    },
+    {
+      "name": "note_map",
+      "title": "Map of notes",
+      "description": "Which notes link to which, and every tag with its count.",
+      "method": "note_map",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "readOnly": true
     }
   ]
 }

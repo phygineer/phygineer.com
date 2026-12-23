@@ -2,7 +2,7 @@
 // Run after changing a library version: `npm run vendor`. The output is committed,
 // so the site itself has no build step and works offline.
 import { build } from 'esbuild';
-import { chmod, copyFile, mkdir } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -69,15 +69,29 @@ await copy('qr-studio', 'assets/zxing_reader.wasm', 'zxing-wasm/dist/reader/zxin
 // Notes: CodeMirror editor, Markdown preview with sanitizing.
 await bundle('notes', 'vendor/editor.js', `
   export { EditorView, basicSetup } from 'codemirror';
-  export { EditorState, Compartment } from '@codemirror/state';
-  export { keymap } from '@codemirror/view';
+  export { EditorState, Compartment, StateField, Facet, Transaction, Annotation } from '@codemirror/state';
+  export { keymap, ViewPlugin, Decoration, WidgetType, placeholder } from '@codemirror/view';
+  export { autocompletion, startCompletion } from '@codemirror/autocomplete';
+  export { openSearchPanel } from '@codemirror/search';
   export { indentWithTab } from '@codemirror/commands';
   export { markdown, markdownLanguage } from '@codemirror/lang-markdown';
-  export { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+  export { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language';
   export { tags } from '@lezer/highlight';
   export { marked } from 'marked';
   export { default as DOMPurify } from 'dompurify';
+  export { default as MiniSearch } from 'minisearch';
 `, 'Editor');
+// Notes: loaded only when a note has maths or a diagram, or the map is opened (all MIT).
+await bundle('notes', 'assets/katex.js', `export { default } from 'katex';`, 'Katex');
+await bundle('notes', 'assets/mermaid.js', `export { default } from 'mermaid';`, 'Mermaid');
+await bundle('notes', 'assets/force-graph.js', `export { default } from 'force-graph';`, 'ForceGraph');
+{
+  // KaTeX's stylesheet with its fonts inside it, as sandboxed pages load it from a blob.
+  const css = await readFile(mod('katex/dist/katex.min.css'), 'utf8');
+  const fonts = new Map();
+  for (const [, name] of css.matchAll(/url\(fonts\/([\w-]+\.woff2)\)/g)) fonts.set(name, (await readFile(mod(`katex/dist/fonts/${name}`))).toString('base64'));
+  await writeFile(path.join(sims, 'notes/assets/katex.css'), css.replace(/src:url\(fonts\/([\w-]+\.woff2)\)[^;}]*/g, (_, name) => `src:url(data:font/woff2;base64,${fonts.get(name)}) format("woff2")`));
+}
 
 // Audio and Video Studio: Mediabunny reads, cuts and encodes media with WebCodecs.
 // The MP3 encoder registers itself with this same copy of Mediabunny.

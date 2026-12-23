@@ -17,7 +17,7 @@
     heal: [], // [x, y, r] as fractions of the picture as it was opened
     bg: null, // { mode: 'cut' | 'blur' | 'color' | 'image', color, amount, asset }
     canvas: null, // See Pixels.layout; plus { bg, a, b, radius, shadow }
-    layers: [], // See layers.js
+    layers: [], // See /kit/layers.js
     wm: null, // See kit/watermark.js
     size: { mode: 'scale', s: 1 }, // or { mode: 'max', px } or { mode: 'exact', w, h }
   });

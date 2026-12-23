@@ -303,7 +303,7 @@ export function createAppMessageHandler({
       else if (!capture) replyFsError(frameWindow, data.id, 'EACCES', 'This app cannot use the camera, microphone or screen');
       else {
         try {
-          const result = await capture.start({ id: data.id, kind: data.kind, facing: data.facing });
+          const result = await capture.start({ id: data.id, kind: data.kind, facing: data.facing, withMic: data.withMic });
           if (getFrameWindow() === frameWindow) postToFrame(frameWindow, { phy: 'fs.result', id: data.id, ok: true, data: result });
         } catch (err) {
           const refused = err?.name === 'NotAllowedError' || err?.name === 'AbortError';

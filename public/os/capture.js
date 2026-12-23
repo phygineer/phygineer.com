@@ -29,12 +29,12 @@ export function createCapture({ title, getFrameWindow, media = globalThis.naviga
     post(was.target, { phy: 'capture.end', capture: was.id });
   }
 
-  function sign(kind) {
+  function sign(kind, mic) {
     const el = doc.createElement('div');
     el.className = 'os-capture-sign';
     el.setAttribute('role', 'status');
     const text = doc.createElement('span');
-    text.textContent = `${KINDS[kind]} in use by ${title}`;
+    text.textContent = `${KINDS[kind]}${mic ? ' and microphone' : ''} in use by ${title}`;
     const button = doc.createElement('button');
     button.type = 'button';
     button.textContent = 'Stop';
@@ -45,17 +45,27 @@ export function createCapture({ title, getFrameWindow, media = globalThis.naviga
   }
 
   /** Resolves to what the app needs to know. Pictures and sound follow as capture.data messages. */
-  async function start({ id, kind, facing }) {
+  async function start({ id, kind, facing, withMic = false }) {
     if (!Object.hasOwn(KINDS, kind)) throw Object.assign(new Error('Unknown kind of capture'), { code: 'EINVAL' });
     if (!media) throw Object.assign(new Error('This browser cannot do that'), { code: 'ENOTSUP' });
     stop();
     const mine = turn;
     const target = getFrameWindow();
+    const voice = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+    const both = withMic === true && kind !== 'mic';
     const stream = kind === 'screen'
       ? await media.getDisplayMedia({ video: true, audio: false })
       : await media.getUserMedia(kind === 'mic'
-        ? { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }
-        : { video: { facingMode: facing === 'environment' ? 'environment' : 'user', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+        ? { audio: voice }
+        : { video: { facingMode: facing === 'environment' ? 'environment' : 'user', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: both ? voice : false });
+    if (both && kind === 'screen') {
+      try {
+        for (const track of (await media.getUserMedia({ audio: voice })).getTracks()) stream.addTrack(track);
+      } catch (err) {
+        for (const track of stream.getTracks()) track.stop();
+        throw err;
+      }
+    }
     if (mine !== turn || getFrameWindow() !== target) {
       for (const track of stream.getTracks()) track.stop();
       throw Object.assign(new Error('Stopped'), { code: 'ECANCELED' });
@@ -63,9 +73,10 @@ export function createCapture({ title, getFrameWindow, media = globalThis.naviga
     const current = { id, stream, target, sign: null, clean: null, ack: null };
     active = current;
     for (const track of stream.getTracks()) track.addEventListener('ended', () => active === current && stop());
-    current.sign = sign(kind);
+    current.sign = sign(kind, both);
     try {
-      return await (kind === 'mic' ? sound(current) : pictures(current));
+      if (kind === 'mic') return await sound(current);
+      return { ...(both ? await sound(current) : {}), ...await pictures(current) };
     } catch (err) {
       if (active === current) stop();
       throw err;
@@ -78,7 +89,8 @@ export function createCapture({ title, getFrameWindow, media = globalThis.naviga
     video.playsInline = true;
     video.srcObject = current.stream;
     await video.play();
-    current.clean = () => { video.srcObject = null; };
+    const before = current.clean;
+    current.clean = () => { video.srcObject = null; before?.(); };
     // One picture at a time: the next is sent once the app has taken the last.
     const send = async () => {
       if (active !== current) return;

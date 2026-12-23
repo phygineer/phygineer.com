@@ -223,13 +223,14 @@
     brand: (value) => request('brand', value === undefined ? {} : { value }),
     /**
      * The camera ('camera'), microphone ('mic') or screen ('screen'), opened by the desktop.
+     * withMic adds the microphone to the camera or screen.
      * onframe gets an ImageBitmap to use at once; onsound gets one Float32Array per channel.
      */
-    async capture(kind, { facing, onframe, onsound, onend } = {}) {
+    async capture(kind, { facing, withMic, onframe, onsound, onend } = {}) {
       let id;
       const cap = { ended: false, stop() { if (!cap.ended) parent.postMessage({ phy: 'capture.stop', capture: id }, '*'); } };
       try {
-        Object.assign(cap, await request('capture.start', { kind, facing, sent(v) { id = v; captures.set(id, { onframe, onsound, end() { cap.ended = true; onend?.(); } }); } }, 600000));
+        Object.assign(cap, await request('capture.start', { kind, facing, withMic, sent(v) { id = v; captures.set(id, { onframe, onsound, end() { cap.ended = true; onend?.(); } }); } }, 600000));
       } catch (err) { captures.delete(id); throw err; }
       return cap;
     },

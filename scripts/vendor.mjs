@@ -2,7 +2,7 @@
 // Run after changing a library version: `npm run vendor`. The output is committed,
 // so the site itself has no build step and works offline.
 import { build } from 'esbuild';
-import { copyFile, mkdir } from 'node:fs/promises';
+import { chmod, copyFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -28,6 +28,7 @@ async function bundle(app, out, contents, globalName, { format = 'iife' } = {}) 
 async function copy(app, out, from) {
   await mkdir(path.dirname(path.join(sims, app, out)), { recursive: true });
   await copyFile(mod(from), path.join(sims, app, out));
+  await chmod(path.join(sims, app, out), 0o644); // Some packages ship read-only files.
 }
 
 // PDF Studio: pdf.js renders pages, pdf-lib writes files, fflate zips splits.
@@ -75,4 +76,6 @@ for (const app of ['audio-studio', 'video-studio']) {
     export { registerMp3Encoder } from '@mediabunny/mp3-encoder';
   `, 'Mediabunny');
 }
+// Video Studio: QR codes for link cards.
+await bundle('video-studio', 'vendor/qr.js', `export { default as make } from 'qrcode-generator';`, 'QR');
 console.log('Vendored libraries into builtin-sims/*/vendor and assets.');

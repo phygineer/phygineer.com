@@ -1,6 +1,7 @@
 // Studio library: the left pane listing the files in this app's folder on the desktop.
 // One implementation for every studio. Load after studio-ui.js, then:
 //   Studio.useLibrary({ open(file, path), close(), accept: ['png', 'jpg'], thumb(file) });
+// insert: { label, accepts(name), run(file, path) } adds a menu item that puts a file into the open document.
 // Outside the desktop there is no folder, so nothing is shown.
 (function () {
   'use strict';
@@ -98,7 +99,7 @@
     } finally { v.removeAttribute('src'); URL.revokeObjectURL(url); }
   }
 
-  function useLibrary({ open, close = null, accept = [], thumb = null, onRename = null }) {
+  function useLibrary({ open, close = null, accept = [], thumb = null, onRename = null, insert = null }) {
     if (!host.embedded) return null;
     const work = $('.work');
     const allowed = new Set(accept);
@@ -212,6 +213,7 @@
         h('div', { class: 'menu' },
           h('button', { class: 'btn ghost sm icon', title: `More for ${e.name}` }, icon('more')),
           h('div', { class: 'pop', hidden: true },
+            insert && !folder && insert.accepts(e.name) ? act(insert.label, 'plus', () => insertFiles([e.path])) : null,
             act('Rename', 'edit', () => rename(e, label)),
             folder ? null : act('Duplicate', 'copy', () => duplicate([e.path])),
             act('Move to folder', 'folder', () => moveTo([e.path])),
@@ -270,6 +272,9 @@
         waiting.shift()().finally(() => { drawing--; pump(); });
       }
     }
+
+    /** Put files into the open document instead of opening them in its place. */
+    const insertFiles = (paths) => task('Could not add', async () => { for (const p of paths) await insert.run(await host.readFile(p), p); picked.clear(); draw(); });
 
     function enter(e) { dir = inDir(e.name); picked.clear(); refresh(); }
     async function openEntry(path, { rethrow = false } = {}) {

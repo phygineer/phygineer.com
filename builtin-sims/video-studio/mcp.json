@@ -1,12 +1,12 @@
 {
   "format": "phygineer-session-mcp@1",
   "enabled": true,
-  "instructions": "Video Studio converts and trims video in the person's browser with hardware encoders. Open a file with open (for files outside this app's folder call files.open_in_app with slug \"video-studio\" first). frame returns a picture at a time so you can see what is in the video. export writes the result into Files under /apps/video-studio; videos over 16 MB are offered as a download instead.",
+  "instructions": "Video Studio edits video in the person's browser: clips one after another, things on top (text, cards, captions, picture-in-picture) and sounds. Open a file with open, add more with add_media (for files outside this app's folder call files.open_in_app with slug \"video-studio\" first). Times are seconds on the timeline and positions are 0 to 1. Look at frame after changes. export writes the result into Files under /apps/video-studio; very large videos are offered as a download instead.",
   "tools": [
     {
       "name": "describe",
       "title": "Describe",
-      "description": "Length, size, frame rate, codecs and the current trim.",
+      "description": "Length, size and everything on the timeline with ids: clips, overlays, sounds, chapters.",
       "method": "describe",
       "args": [
         "$"
@@ -20,7 +20,7 @@
     {
       "name": "open",
       "title": "Open a video",
-      "description": "Open a video file.",
+      "description": "Start a new video from a file. Replaces what is open; use add_media to add to it.",
       "method": "open",
       "args": [
         "$"
@@ -39,9 +39,602 @@
       }
     },
     {
+      "name": "add_media",
+      "title": "Add a file",
+      "description": "Add a video, picture or sound from this app's folder. clip joins the main track (at, or the end); overlay shows on top; music and voice go under it.",
+      "method": "add_media",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "as": {
+            "type": "string",
+            "enum": [
+              "clip",
+              "overlay",
+              "music",
+              "voice"
+            ]
+          },
+          "at": {
+            "type": "number",
+            "description": "Seconds on the timeline. Inside a clip, a clip is cut there."
+          },
+          "in": {
+            "type": "number",
+            "description": "Start inside the file."
+          },
+          "out": {
+            "type": "number",
+            "description": "End inside the file (clips and sounds)."
+          },
+          "vol": {
+            "type": "number"
+          },
+          "speed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "add_text",
+      "title": "Add text",
+      "description": "Text over the video.",
+      "method": "add_text",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "Title",
+              "Big caption",
+              "Label",
+              "Quote",
+              "Typewriter"
+            ]
+          },
+          "start": {
+            "type": "number",
+            "description": "Seconds on the timeline. Omit for the playhead."
+          },
+          "seconds": {
+            "type": "number",
+            "description": "How long it shows."
+          },
+          "x": {
+            "type": "number",
+            "description": "Centre, 0 left to 1 right."
+          },
+          "y": {
+            "type": "number",
+            "description": "Centre, 0 top to 1 bottom."
+          },
+          "color": {
+            "type": "string",
+            "description": "Like #ffcc00."
+          },
+          "size": {
+            "type": "number"
+          },
+          "anim": {
+            "type": "string",
+            "enum": [
+              "fade",
+              "pop",
+              "up",
+              "left",
+              "none"
+            ]
+          },
+          "font": {
+            "type": "string",
+            "enum": [
+              "Clean",
+              "Light",
+              "Meme",
+              "Serif",
+              "Hand",
+              "Type",
+              "Round"
+            ]
+          },
+          "bg": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outline": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "text"
+        ]
+      }
+    },
+    {
+      "name": "add_card",
+      "title": "Add a card",
+      "description": "A drawn YouTube-style card. Not clickable; link shows sub as a QR code.",
+      "method": "add_card",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "card": {
+            "type": "string",
+            "enum": [
+              "subscribe",
+              "like",
+              "lower",
+              "title",
+              "link",
+              "handle",
+              "end",
+              "count",
+              "progress",
+              "frame"
+            ]
+          },
+          "start": {
+            "type": "number",
+            "description": "Seconds on the timeline. Omit for the playhead."
+          },
+          "seconds": {
+            "type": "number",
+            "description": "How long it shows."
+          },
+          "x": {
+            "type": "number",
+            "description": "Centre, 0 left to 1 right."
+          },
+          "y": {
+            "type": "number",
+            "description": "Centre, 0 top to 1 bottom."
+          },
+          "color": {
+            "type": "string",
+            "description": "Like #ffcc00."
+          },
+          "size": {
+            "type": "number"
+          },
+          "anim": {
+            "type": "string",
+            "enum": [
+              "fade",
+              "pop",
+              "up",
+              "left",
+              "none"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "sub": {
+            "type": "string",
+            "description": "Second line, or the web address for link."
+          }
+        },
+        "required": [
+          "card"
+        ]
+      }
+    },
+    {
+      "name": "add_shape",
+      "title": "Cover or point",
+      "description": "Blur or pixelate part of the picture, or draw an arrow, box or circle.",
+      "method": "add_shape",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shape": {
+            "type": "string",
+            "enum": [
+              "blur",
+              "pixelate",
+              "arrow",
+              "box",
+              "circle"
+            ]
+          },
+          "start": {
+            "type": "number",
+            "description": "Seconds on the timeline. Omit for the playhead."
+          },
+          "seconds": {
+            "type": "number",
+            "description": "How long it shows."
+          },
+          "x": {
+            "type": "number",
+            "description": "Centre, 0 left to 1 right."
+          },
+          "y": {
+            "type": "number",
+            "description": "Centre, 0 top to 1 bottom."
+          },
+          "color": {
+            "type": "string",
+            "description": "Like #ffcc00."
+          },
+          "anim": {
+            "type": "string",
+            "enum": [
+              "fade",
+              "pop",
+              "up",
+              "left",
+              "none"
+            ]
+          },
+          "w": {
+            "type": "number"
+          },
+          "h": {
+            "type": "number"
+          },
+          "rot": {
+            "type": "number"
+          },
+          "strength": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "shape"
+        ]
+      }
+    },
+    {
+      "name": "update_item",
+      "title": "Change an item",
+      "description": "Change anything on the timeline by id. Clips: in, out, speed, vol, fit (contain, cover, blur), zoom, px, py, rot, flip, fadeIn, fadeOut, move, look, key. Overlays: start, dur, x, y, w, size, text, sub, color, anim, shape, opacity. Sounds: start, in, out, vol, fadeIn, fadeOut, role, points ([{t,v}]). look is Vivid, Warm, Cool, Film, Mono, Night or {bright, contrast, sat, warm, fade, vig}; key removes a colour: {color, near, soft}.",
+      "method": "update_item",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "set": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "set"
+        ]
+      }
+    },
+    {
+      "name": "remove_items",
+      "title": "Remove items",
+      "description": "Remove clips, overlays or sounds by id. Later clips move up.",
+      "method": "remove_items",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "ids"
+        ]
+      }
+    },
+    {
+      "name": "split",
+      "title": "Split",
+      "description": "Cut the main clip, or the item with this id, at a time.",
+      "method": "split",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "time": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "time"
+        ]
+      }
+    },
+    {
+      "name": "cut",
+      "title": "Cut out a part",
+      "description": "Remove everything between two times from the main track and close the gap.",
+      "method": "cut",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "number"
+          },
+          "end": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ]
+      }
+    },
+    {
+      "name": "move_clip",
+      "title": "Move a clip",
+      "description": "Put a clip at another place in the order, counted from 0.",
+      "method": "move_clip",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "index"
+        ]
+      }
+    },
+    {
+      "name": "transition",
+      "title": "Transition",
+      "description": "Between a clip and the one before it, or between all clips.",
+      "method": "transition",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The later clip."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "none",
+              "fade",
+              "black",
+              "slide",
+              "push",
+              "wipe",
+              "zoom",
+              "circle"
+            ]
+          },
+          "seconds": {
+            "type": "number"
+          },
+          "all": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "captions",
+      "title": "Captions",
+      "description": "Replace all captions from SRT/VTT text or a list, change their style, or read them back as SRT.",
+      "method": "captions",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "srt": {
+            "type": "string"
+          },
+          "list": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "number"
+                },
+                "end": {
+                  "type": "number"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "start",
+                "end",
+                "text"
+              ]
+            }
+          },
+          "size": {
+            "type": "number"
+          },
+          "color": {
+            "type": "string"
+          },
+          "bg": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outline": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "y": {
+            "type": "number"
+          },
+          "get": {
+            "type": "boolean",
+            "description": "Return the captions as SRT."
+          }
+        }
+      }
+    },
+    {
+      "name": "project",
+      "title": "Video size",
+      "description": "Size, frame rate and background of the video. music_dip (0 to 1) turns music down under speech.",
+      "method": "project",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "fps": {
+            "type": "integer"
+          },
+          "background": {
+            "type": "string"
+          },
+          "music_dip": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    {
+      "name": "chapters",
+      "title": "Chapters",
+      "description": "Set chapters and get the text for a YouTube description.",
+      "method": "chapters",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "time": {
+                  "type": "number"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "time",
+                "name"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "brand_clip",
+      "title": "Add saved intro or outro",
+      "description": "Add the person's saved intro at the start or outro at the end.",
+      "method": "brand_clip",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "intro",
+              "outro"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      }
+    },
+    {
+      "name": "undo",
+      "title": "Undo",
+      "description": "Undo the last change.",
+      "method": "undo",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
       "name": "frame",
       "title": "See a frame",
-      "description": "A JPEG of the video at a time, to see what is in it.",
+      "description": "A JPEG of the finished picture at a time, with everything on top.",
       "method": "frame",
       "args": [
         "$"
@@ -66,7 +659,7 @@
     {
       "name": "set_trim",
       "title": "Set trim",
-      "description": "Set the part to keep; shown on the timeline.",
+      "description": "Keep only the part between two times.",
       "method": "set_trim",
       "args": [
         "$"
@@ -144,7 +737,7 @@
     {
       "name": "export",
       "title": "Export",
-      "description": "Convert the trimmed part (or start–end) and save it.",
+      "description": "Make the finished file (or start to end of it) and save it.",
       "method": "export",
       "args": [
         "$"
@@ -176,6 +769,7 @@
             "enum": [
               0,
               2160,
+              1440,
               1080,
               720,
               480,
@@ -204,15 +798,6 @@
           },
           "mute": {
             "type": "boolean"
-          },
-          "rotate": {
-            "type": "integer",
-            "enum": [
-              0,
-              90,
-              180,
-              270
-            ]
           },
           "name": {
             "type": "string",

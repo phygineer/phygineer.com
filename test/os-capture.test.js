@@ -18,6 +18,14 @@ test('capture: closing the app while permission is asked turns the camera off ag
   await assert.rejects(cap.start({ id: 'b', kind: 'keyboard' }), { code: 'EINVAL' });
 });
 
+test('capture: refusing the microphone during a screen recording also ends the screen', async () => {
+  const t = track(), frame = { postMessage() {} };
+  const media = { getDisplayMedia: async () => ({ getTracks: () => [t], addTrack() {} }), getUserMedia: async () => { throw new Error('no'); } };
+  const cap = createCapture({ title: 'X', getFrameWindow: () => frame, media, doc: {} });
+  await assert.rejects(cap.start({ id: 'a', kind: 'screen', withMic: true }), /no/);
+  assert.equal(t.stopped, true);
+});
+
 test('bridge: an app without a capture service is refused, and an answer reaches the one that has it', async () => {
   const sent = [];
   const frame = { postMessage: (m) => sent.push(m) };

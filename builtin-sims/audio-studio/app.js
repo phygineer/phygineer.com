@@ -238,51 +238,47 @@
   Studio.useFileInfo({ file: () => source, async onSaved(file) { source = file; tags = await Studio.fileInfo.tags(file); } });
 
   // ---------- Recording ----------
-  let recorder = null, recStream = null, recTimer = 0;
+  let recording = null, recTimer = 0;
   async function startRecording() {
+    if (recording) return;
+    const blocks = [], cv = $('#meter'), g = cv.getContext('2d'), color = css('--accent');
+    recording = true;
     try {
-      recStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      recording = await host.capture('mic', {
+        onsound(channels) {
+          blocks.push(channels);
+          const d = channels[0];
+          g.clearRect(0, 0, cv.width, cv.height);
+          g.strokeStyle = color; g.lineWidth = 2; g.beginPath();
+          for (let i = 0; i < d.length; i += 4) { const x = (i / d.length) * cv.width, y = (cv.height * (1 + d[i])) / 2; i ? g.lineTo(x, y) : g.moveTo(x, y); }
+          g.stroke();
+        },
+        onend: () => finish(blocks),
+      });
     } catch {
+      recording = null;
       return toast('The microphone is blocked or not available.', 'error');
     }
     player.pause();
-    const chunks = [];
-    recorder = new MediaRecorder(recStream);
-    recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-    recorder.onstop = async () => {
-      recStream.getTracks().forEach((t) => t.stop());
-      clearInterval(recTimer);
-      $('#rec').hidden = true;
-      const blob = new Blob(chunks, { type: recorder.mimeType });
-      const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '.');
-      await load(new File([blob], `Recording ${stamp}`, { type: blob.type }));
-    };
-    recorder.start(250);
     $('#empty').hidden = true; $('#editor').hidden = true; $('#rec').hidden = false;
     const t0 = Date.now();
     recTimer = setInterval(() => { $('#rec-time').textContent = fmtTime((Date.now() - t0) / 1000); }, 200);
-    meter(recStream);
   }
-  function meter(stream) {
-    const an = ctx.createAnalyser();
-    ctx.resume();
-    ctx.createMediaStreamSource(stream).connect(an);
-    an.fftSize = 2048;
-    const data = new Float32Array(an.fftSize), cv = $('#meter'), g = cv.getContext('2d');
-    const color = css('--accent');
-    const draw = () => {
-      if (!recorder || recorder.state !== 'recording') return;
-      an.getFloatTimeDomainData(data);
-      g.clearRect(0, 0, cv.width, cv.height);
-      g.strokeStyle = color; g.lineWidth = 2; g.beginPath();
-      for (let i = 0; i < data.length; i += 4) { const x = (i / data.length) * cv.width, y = cv.height / 2 + data[i] * cv.height / 2; i ? g.lineTo(x, y) : g.moveTo(x, y); }
-      g.stroke();
-      requestAnimationFrame(draw);
-    };
-    draw();
+  async function finish(blocks) {
+    const { rate } = recording;
+    recording = null;
+    clearInterval(recTimer);
+    $('#rec').hidden = true;
+    $('#rec-time').textContent = '0:00';
+    if (!blocks.length) { stats(); return toast('Nothing was recorded'); }
+    const chans = Math.min(...blocks.map((b) => b.length)), buf = new AudioBuffer({ numberOfChannels: chans, length: blocks.reduce((n, b) => n + b[0].length, 0), sampleRate: rate });
+    let at = 0;
+    for (const b of blocks) { for (let c = 0; c < chans; c++) buf.copyToChannel(b[c], c, at); at += b[0].length; }
+    const name = new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '.');
+    await load(new File([wav(buf)], `Recording ${name}.wav`, { type: 'audio/wav' }));
   }
   $('#record').onclick = $('#record2').onclick = startRecording;
-  $('#rec-stop').onclick = () => recorder?.state === 'recording' && recorder.stop();
+  $('#rec-stop').onclick = () => recording?.stop?.();
 
   // ---------- Export ----------
   const FORMATS = [

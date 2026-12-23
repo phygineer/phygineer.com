@@ -63,6 +63,7 @@
     merge: '<path d="M8 6h8M8 12h8M8 18h8"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>',
     panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
     down: '<path d="m6 9 6 6 6-6"/>',
+    up: '<path d="m6 15 6-6 6 6"/>',
     grid: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
     more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
@@ -186,11 +187,14 @@
   let seq = 0;
   const pending = new Map();
   const openHandlers = [];
-  function request(type, payload) {
+  const captures = new Map();
+  function request(type, payload, wait = 60000) {
     if (!embedded) return Promise.reject(new Error('Files are only available on the Phygineer desktop'));
     return new Promise((resolve, reject) => {
       const id = 'studio-' + (++seq);
-      const timer = setTimeout(() => { pending.delete(id); reject(new Error('The desktop did not answer')); }, 60000);
+      const timer = setTimeout(() => { pending.delete(id); reject(new Error('The desktop did not answer')); }, wait);
+      if (payload.sent) payload.sent(id);
+      delete payload.sent;
       pending.set(id, { resolve, reject, timer });
       parent.postMessage({ ...payload, phy: type, id }, '*');
     });
@@ -217,6 +221,18 @@
     mkdir: (path) => request('fs.mkdir', { path }),
     restore: (trashId) => request('fs.restore', { trashId }),
     brand: (value) => request('brand', value === undefined ? {} : { value }),
+    /**
+     * The camera ('camera'), microphone ('mic') or screen ('screen'), opened by the desktop.
+     * onframe gets an ImageBitmap to use at once; onsound gets one Float32Array per channel.
+     */
+    async capture(kind, { facing, onframe, onsound, onend } = {}) {
+      let id;
+      const cap = { ended: false, stop() { if (!cap.ended) parent.postMessage({ phy: 'capture.stop', capture: id }, '*'); } };
+      try {
+        Object.assign(cap, await request('capture.start', { kind, facing, sent(v) { id = v; captures.set(id, { onframe, onsound, end() { cap.ended = true; onend?.(); } }); } }, 600000));
+      } catch (err) { captures.delete(id); throw err; }
+      return cap;
+    },
     async readFile(path) { return recordToFile(await host.read(path, 'blob')); },
     onOpen(fn) { openHandlers.push(fn); },
   };
@@ -229,6 +245,14 @@
       pending.delete(d.id);
       clearTimeout(p.timer);
       d.ok ? p.resolve(d.data) : p.reject(Object.assign(new Error(d.error?.message || 'File error'), { code: d.error?.code }));
+    } else if (d.phy === 'capture.data' && captures.has(d.capture)) {
+      const c = captures.get(d.capture);
+      if (d.samples) return void c.onsound?.(d.samples);
+      Promise.resolve(c.onframe?.(d.frame)).catch(() => {}).finally(() => { d.frame.close(); parent.postMessage({ phy: 'capture.ack', capture: d.capture }, '*'); });
+    } else if (d.phy === 'capture.end' && captures.has(d.capture)) {
+      const c = captures.get(d.capture);
+      captures.delete(d.capture);
+      c.end();
     } else if (d.phy === 'file-open' && d.file?.path) {
       host.readFile(d.file.path).then((file) => {
         for (const fn of openHandlers) fn(file, d.file.path);

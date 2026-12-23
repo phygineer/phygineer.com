@@ -9,13 +9,14 @@ import { APP_VALUE_MAX, isValidAppKey, isValidSlug } from './keys.js';
 import { createAppFileGrants, createFs, resolveAppAccess } from './fs.js';
 import { DISK_APPS } from './disk-fs.js';
 import { createTitlebarView } from './titlebar.js';
+import { createCapture } from './capture.js';
 import { APP_LOG_MAX, USER_APP_ALLOW, USER_APP_SANDBOX, normalizeLogEntry } from './user-apps.js';
 
 // Never include allow-same-origin: apps run in an opaque origin.
 export const APP_SANDBOX =
   'allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads';
 // Camera and microphone still ask the person first (QR scanning, audio recording).
-export const APP_ALLOW = 'fullscreen; accelerometer; gyroscope; camera; microphone; clipboard-write';
+export const APP_ALLOW = 'fullscreen; accelerometer; gyroscope; camera; microphone; clipboard-write; web-share';
 const SIM_PROBE_METHOD = '__phygineer_ping';
 
 const HANDLED_MESSAGES = new Set([
@@ -31,6 +32,9 @@ const HANDLED_MESSAGES = new Set([
   'fs.mkdir',
   'fs.restore',
   'brand',
+  'capture.start',
+  'capture.ack',
+  'capture.stop',
   'app-log',
   'titlebar',
   'disk-connect',
@@ -200,6 +204,7 @@ export function createAppMessageHandler({
   onTitlebar = null,
   onDiskConnect = null,
   onFilesChanged = null,
+  capture = null,
 } = {}) {
   const activeFs = fs || (store && typeof store.keys === 'function' ? createFs(store) : null);
 
@@ -289,6 +294,22 @@ export function createAppMessageHandler({
       const next = data.on == null ? !current : Boolean(data.on);
       setMaximized(next);
       postToFrame(frameWindow, { phy: 'fullscreen-state', on: Boolean(isMaximized()) });
+      return true;
+    }
+
+    if (type.startsWith('capture.')) {
+      if (type === 'capture.ack') capture?.ack(data.capture);
+      else if (type === 'capture.stop') capture?.stopById(data.capture);
+      else if (!capture) replyFsError(frameWindow, data.id, 'EACCES', 'This app cannot use the camera, microphone or screen');
+      else {
+        try {
+          const result = await capture.start({ id: data.id, kind: data.kind, facing: data.facing });
+          if (getFrameWindow() === frameWindow) postToFrame(frameWindow, { phy: 'fs.result', id: data.id, ok: true, data: result });
+        } catch (err) {
+          const refused = err?.name === 'NotAllowedError' || err?.name === 'AbortError';
+          replyFsError(frameWindow, data.id, refused ? 'EACCES' : err?.code || 'EIO', err?.message || 'Not available');
+        }
+      }
       return true;
     }
 
@@ -501,8 +522,12 @@ export function openAppWindow({
     }
   }
 
+  // Never for apps people make themselves, nor for apps shown as widgets.
+  const capture = loadUserApp || !globalThis.document?.body ? null : createCapture({ title, getFrameWindow });
+
   const messageHandler = createAppMessageHandler({
     slug,
+    capture,
     store,
     fs,
     fileGrants,
@@ -560,6 +585,7 @@ export function openAppWindow({
   });
 
   const onFrameLoad = () => {
+    capture?.stop();
     simCaller.resetReady();
   };
   if (typeof frame.addEventListener === 'function') {
@@ -598,6 +624,7 @@ export function openAppWindow({
     },
     beforeClose: () => (titlebarView?.isUnsaved() && confirmDiscard ? confirmDiscard(title) : true),
     onClose(winHandle) {
+      capture?.stop();
       handle = null;
       titlebarView?.destroy();
       fileGrants.clear();

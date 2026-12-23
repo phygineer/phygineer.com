@@ -51,6 +51,8 @@ export const SHELL_ASSETS = Object.freeze([
   '/os/wm.js',
   '/os/geometry.js',
   '/os/app-frame.js',
+  '/os/capture.js',
+  '/os/capture-worklet.js',
   '/os/user-apps.js',
   '/os/files.js',
   '/os/titlebar.js',

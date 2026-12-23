@@ -4694,3 +4694,11 @@ body {
     transform: none;
   }
 }
+
+/* Shown for as long as an app uses the camera, microphone or screen. */
+.os-capture-sign {
+  position: fixed; top: 48px; left: 50%; transform: translateX(-50%); z-index: 100000;
+  display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; border-radius: 999px;
+  background: #b3261e; color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 4px 18px #0006;
+}
+.os-capture-sign button { padding: 4px 12px; border: 0; border-radius: 999px; background: #fff; color: #7a1410; font: inherit; cursor: pointer; }

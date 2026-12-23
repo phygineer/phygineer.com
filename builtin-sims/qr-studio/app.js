@@ -293,45 +293,34 @@
       showResults(await decode(file), 'in ' + file.name);
     });
   }
-  let stream = null, scanning = false;
+  let camera = null;
   async function startCamera() {
+    if (camera) return;
+    await zxing();
+    const seen = new Map(), c = $('#scan-canvas');
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });
+      camera = await host.capture('camera', {
+        facing: 'environment',
+        async onframe(frame) {
+          const k = Math.min(1, 1280 / frame.width);
+          c.width = Math.round(frame.width * k); c.height = Math.round(frame.height * k);
+          const ctx = c.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(frame, 0, 0, c.width, c.height);
+          c.hidden = false;
+          const found = await readBarcodes(ctx.getImageData(0, 0, c.width, c.height), { ...READ_OPTS, tryHarder: false }).catch(() => []);
+          let added = false;
+          for (const r of found) if (r.isValid && !seen.has(r.text)) { seen.set(r.text, { format: r.format, text: r.text }); added = true; }
+          if (added) showResults([...seen.values()].reverse(), 'with the camera');
+        },
+        onend() { camera = null; },
+      });
     } catch {
       return toast('The camera is blocked or not available. You can still choose an image.', 'error');
     }
-    await zxing();
-    const v = $('#video');
-    v.srcObject = stream;
-    await v.play();
-    v.hidden = false;
-    $('#scan-canvas').hidden = true;
     $('#scan-empty').hidden = true;
     $('#scan-status').textContent = 'Point the camera at a code…';
-    scanning = true;
-    const c = document.createElement('canvas');
-    const seen = new Map();
-    const loop = async () => {
-      if (!scanning) return;
-      if (v.videoWidth) {
-        c.width = v.videoWidth; c.height = v.videoHeight;
-        const ctx = c.getContext('2d', { willReadFrequently: true });
-        ctx.drawImage(v, 0, 0);
-        const found = await readBarcodes(ctx.getImageData(0, 0, c.width, c.height), { ...READ_OPTS, tryHarder: false }).catch(() => []);
-        let added = false;
-        for (const r of found) if (r.isValid && !seen.has(r.text)) { seen.set(r.text, { format: r.format, text: r.text }); added = true; }
-        if (added) showResults([...seen.values()].reverse(), 'with the camera');
-      }
-      setTimeout(loop, 180);
-    };
-    loop();
   }
-  function stopCamera() {
-    scanning = false;
-    stream?.getTracks().forEach((t) => t.stop());
-    stream = null;
-    $('#video').hidden = true;
-  }
+  function stopCamera() { camera?.stop(); }
   $('#scan-file').onclick = async () => { const [f] = await pick({ accept: 'image/*' }); if (f) scanFile(f); };
   $('#scan-cam').onclick = startCamera;
   onDrop(([f]) => scanFile(f), { accept: 'image/*', label: 'Drop an image to read its codes' });

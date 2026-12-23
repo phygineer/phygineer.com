@@ -1,12 +1,25 @@
 .stage { background: var(--bg); }
 .editor { padding: 28px clamp(16px, 4vw, 40px); display: flex; flex-direction: column; gap: 16px; max-width: 1200px; margin: 0 auto; }
 .wave-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px 18px 8px; box-shadow: 0 1px 3px #0000000d; }
-.wave { min-height: 180px; }
-.wave ::part(region) { border-radius: 4px; }
-.ruler { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); padding-top: 4px; font-variant-numeric: tabular-nums; }
+.wave canvas { display: block; width: 100%; }
+.wv-over { height: 34px; margin-bottom: 8px; border-radius: 6px; cursor: grab; touch-action: none; }
+.wv-main { position: relative; overflow: clip; overflow-clip-margin: 10px; }
+.wv-ruler { height: 26px; cursor: ew-resize; touch-action: none; }
+.wv-body { position: relative; height: 190px; cursor: text; touch-action: pan-y; }
+.wv-wave { position: absolute; inset: 0; height: 100%; }
+.wv-sel { position: absolute; inset-block: 0; border-radius: 4px; background: color-mix(in srgb, var(--action) 22%, transparent); }
+.wv-sel i { position: absolute; inset-block: 0; width: 10px; cursor: ew-resize; touch-action: none; }
+.wv-sel i::after { content: ''; position: absolute; inset-block: 0; left: 4px; width: 2px; background: var(--action); }
+.wv-sel i[data-edge="a"] { left: -5px; }
+.wv-sel i[data-edge="b"] { right: -5px; }
+.wv-head { position: absolute; top: 0; bottom: 0; left: -10px; width: 20px; cursor: ew-resize; touch-action: none; pointer-events: none; outline: none !important; box-shadow: none !important; }
+.wv-head[hidden] { display: none; }
+.wv-head::after { content: ''; position: absolute; top: 10px; bottom: 0; left: 9px; width: 2px; background: var(--wv-cursor); }
+.wv-head b { position: absolute; top: 0; left: 3px; width: 14px; height: 16px; border-radius: 4px 4px 7px 7px; background: var(--wv-cursor); pointer-events: auto; }
+.wv-head:focus-visible b { box-shadow: 0 0 0 3px color-mix(in srgb, var(--wv-cursor) 40%, transparent); }
 .transport { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .btn.round { width: 46px; height: 46px; border-radius: 50%; }
-.btn.round svg.i { width: 20px; height: 20px; fill: currentColor; }
+.btn.round svg.i { width: 20px; height: 20px; fill: currentColor; stroke-width: 1; }
 .time { display: flex; flex-direction: column; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .time b { font-size: 18px; font-weight: 650; }
 .time span { font-size: 12.5px; color: var(--muted); }

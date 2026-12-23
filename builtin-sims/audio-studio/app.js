@@ -1,9 +1,8 @@
-// Audio Studio: edits an AudioBuffer, shows it with WaveSurfer, encodes with Mediabunny (WebCodecs).
+// Audio Studio: edits an AudioBuffer, shows and plays it with wave.js, encodes with Mediabunny (WebCodecs).
 (() => {
   'use strict';
   const { $, $$, h, icon, toast, task, pick, onDrop, download, fmtBytes, fmtTime, baseName, host } = Studio;
   const MB = Mediabunny;
-  const { WaveSurfer, RegionsPlugin } = WS;
   try { MB.registerMp3Encoder(); } catch { /* MP3 stays off if the encoder cannot start */ }
 
   const ACCEPT = 'audio/*,video/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.webm,.mp4,.mov,.mkv';
@@ -14,7 +13,6 @@
   let fileName = 'audio';
   const undoStack = [], redoStack = [];
   let selection = null;   // { start, end } seconds
-  let mediaUrl = null;
 
   // ---------- Buffer helpers ----------
   const make = (channels, length, rate) => new AudioBuffer({ numberOfChannels: channels, length: Math.max(1, length), sampleRate: rate });
@@ -64,7 +62,7 @@
     src.buffer = buf; src.connect(off.destination); src.start();
     return off.startRendering();
   }
-  // 16-bit PCM WAV, used for playback and for "WAV" export.
+  // 16-bit PCM WAV, for "WAV" export.
   function wav(buf) {
     const ch = buf.numberOfChannels, n = buf.length, bytes = 44 + n * ch * 2;
     const dv = new DataView(new ArrayBuffer(bytes));
@@ -77,17 +75,6 @@
     let o = 44;
     for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) { const v = Math.max(-1, Math.min(1, data[c][i])); dv.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true); o += 2; }
     return new Blob([dv.buffer], { type: 'audio/wav' });
-  }
-  function peaksOf(buf, points = 6000) {
-    return Array.from({ length: buf.numberOfChannels }, (_, c) => {
-      const d = buf.getChannelData(c), step = Math.max(1, Math.floor(d.length / points)), out = new Float32Array(Math.ceil(d.length / step));
-      for (let i = 0, j = 0; i < d.length; i += step, j++) {
-        let m = 0;
-        for (let k = i; k < Math.min(i + step, d.length); k++) { const v = Math.abs(d[k]); if (v > m) m = v; }
-        out[j] = m;
-      }
-      return out;
-    });
   }
 
   // ---------- Decoding ----------
@@ -111,43 +98,35 @@
   // Theme colours use light-dark()/color-mix(), which canvas cannot read: resolve them to rgb first.
   const probe = document.body.appendChild(Object.assign(document.createElement('i'), { hidden: true }));
   const css = (name) => { probe.style.color = `var(${name})`; return getComputedStyle(probe).color; };
-  const colors = () => ({ waveColor: css('--line2'), progressColor: css('--accent'), cursorColor: css('--action') });
-  const regions = RegionsPlugin.create();
-  const ws = WaveSurfer.create({
-    container: '#wave', height: 180, normalize: false, autoScroll: true, autoCenter: true,
-    ...colors(), cursorWidth: 2, barWidth: 2, barGap: 1, barRadius: 2,
-    plugins: [regions],
+  const colors = () => ({ wave: css('--line2'), played: css('--accent'), cursor: css('--action'), text: css('--muted') });
+  const player = Wave.createPlayer(ctx, {
+    onTick(t) { view.setTime(t, player.playing); $('#t-now').textContent = fmtTime(t, true); },
+    onState(on) { $('#play').replaceChildren(icon(on ? 'pause' : 'play')); },
   });
-  const recolor = () => ws.setOptions(colors());
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', recolor);
-  new MutationObserver(recolor).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-theme'] });
-  regions.enableDragSelection({ color: 'color-mix(in srgb, var(--action) 22%, transparent)' });
-  regions.on('region-created', (r) => {
-    for (const other of regions.getRegions()) if (other !== r) other.remove();
-    setSelection(r.start, r.end);
+  const view = Wave.createView($('#wave'), {
+    colors,
+    onSeek: (t) => player.seek(t),
+    onScrub: (t) => player.scrub(t),
+    onSelect: (a, b) => setSelection(a, b),
+    onZoom: (z) => { $('#zoom').value = z * 100; },
   });
-  regions.on('region-updated', (r) => setSelection(r.start, r.end));
-  regions.on('region-clicked', (r, e) => { e.stopPropagation(); ws.setTime(r.start); });
-  ws.on('timeupdate', (t) => { $('#t-now').textContent = fmtTime(t, true); });
-  ws.on('play', () => $('#play').replaceChildren(icon('pause')));
-  ws.on('pause', () => $('#play').replaceChildren(icon('play')));
-  ws.on('finish', () => $('#play').replaceChildren(icon('play')));
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', view.redraw);
+  new MutationObserver(view.redraw).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-theme'] });
 
   function setSelection(a, b) {
     selection = b - a > 0.01 ? { start: Math.max(0, a), end: Math.min(buffer.duration, b) } : null;
     const has = !!selection;
     for (const id of ['#trim', '#cut', '#silence', '#save-sel']) $(id).disabled = !has;
-    $('#sel-info').textContent = has ? `Selected ${fmtTime(selection.start, true)} – ${fmtTime(selection.end, true)} (${(selection.end - selection.start).toFixed(2)} s)` : 'Drag across the waveform to select';
+    $('#sel-info').textContent = has ? `Selected ${fmtTime(selection.start, true)} – ${fmtTime(selection.end, true)} (${(selection.end - selection.start).toFixed(2)} s)` : 'Drag to select, click to move the playhead';
   }
-  function clearSelection() { regions.clearRegions(); setSelection(0, 0); }
+  function clearSelection() { view.select(0, 0); }
 
-  async function show(keepTime = 0) {
-    if (mediaUrl) URL.revokeObjectURL(mediaUrl);
-    mediaUrl = URL.createObjectURL(wav(buffer));
-    await ws.load(mediaUrl, peaksOf(buffer), buffer.duration);
-    if (keepTime) ws.setTime(Math.min(keepTime, buffer.duration));
+  function show(keepTime = 0, keepView = false) {
+    player.set(buffer);
+    stats(); // Shows the editor first, so the waveform has a size.
+    view.set(buffer, keepView);
+    player.seek(keepTime);
     clearSelection();
-    stats();
   }
   function stats() {
     const has = !!buffer;
@@ -162,7 +141,6 @@
     const p = peak(buffer);
     $('#st-peak').textContent = p > 0 ? (20 * Math.log10(p)).toFixed(1) + ' dB' : 'silent';
     $('#t-total').textContent = 'of ' + fmtTime(buffer.duration, true);
-    $('#t-end').textContent = fmtTime(buffer.duration);
     $('#undo').disabled = !undoStack.length;
     $('#redo').disabled = !redoStack.length;
   }
@@ -174,9 +152,9 @@
     if (undoStack.length > 25) undoStack.shift();
     redoStack.length = 0;
     Studio.unsaved(true);
-    const t = ws.getCurrentTime();
+    const t = player.time();
     buffer = next;
-    await show(t);
+    show(t, true);
     if (label) toast(label);
   }
   const range = () => selection || { start: 0, end: buffer.duration };
@@ -207,24 +185,24 @@
     apply(ops.gain(r.start, r.end, db), `${db > 0 ? '+' : ''}${db} dB`);
     $('#gain').value = 0; $('#gain').dispatchEvent(new Event('input'));
   };
-  function undo() { if (undoStack.length) { redoStack.push(buffer); buffer = undoStack.pop(); show(ws.getCurrentTime()); } }
-  function redo() { if (redoStack.length) { undoStack.push(buffer); buffer = redoStack.pop(); show(ws.getCurrentTime()); } }
+  function undo() { if (undoStack.length) { redoStack.push(buffer); buffer = undoStack.pop(); show(player.time(), true); } }
+  function redo() { if (redoStack.length) { undoStack.push(buffer); buffer = redoStack.pop(); show(player.time(), true); } }
   $('#undo').onclick = undo;
   $('#redo').onclick = redo;
-  $('#play').onclick = () => { ctx.resume(); ws.playPause(); };
-  $('#zoom').addEventListener('input', (e) => ws.zoom(+e.target.value));
+  $('#play').onclick = () => (player.playing ? player.pause() : player.play());
+  $('#zoom').addEventListener('input', (e) => view.setZoom(e.target.value / 100));
 
   // ---------- Loading ----------
   async function load(file) {
     await task('Could not open', async () => {
-      ws.pause();
+      player.pause();
       const next = await decode(file);
       undoStack.length = redoStack.length = 0;
       buffer = next;
       fileName = file.name;
       $('#name').value = baseName(file.name);
       $('#zoom').value = 0;
-      await show();
+      show();
     });
   }
   const openPicker = async () => { const [f] = await pick({ accept: ACCEPT }); if (f) load(f); };
@@ -235,7 +213,7 @@
   Studio.useLibrary({
     accept: ['wav', 'mp3', 'm4a', 'aac', 'ogg', 'opus', 'flac', 'webm', 'mp4', 'mov'],
     open: load,
-    close() { ws.pause(); buffer = null; undoStack.length = redoStack.length = 0; stats(); },
+    close() { buffer = null; player.set(null); view.set(null); undoStack.length = redoStack.length = 0; stats(); },
     onRename: (name) => { $('#name').value = name; PhyTitlebar.refresh(); },
   });
 
@@ -247,7 +225,7 @@
     } catch {
       return toast('The microphone is blocked or not available.', 'error');
     }
-    ws.pause();
+    player.pause();
     const chunks = [];
     recorder = new MediaRecorder(recStream);
     recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
@@ -347,6 +325,7 @@
     else if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && selection) { e.preventDefault(); $('#cut').click(); }
     else if (e.key === 'Escape') clearSelection();
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); player.seek(player.time() + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 0.1 : 1)); view.reveal(); }
   });
   stats();
 

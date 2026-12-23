@@ -70,8 +70,4 @@ for (const app of ['audio-studio', 'video-studio']) {
     export { registerMp3Encoder } from '@mediabunny/mp3-encoder';
   `, 'Mediabunny');
 }
-await bundle('audio-studio', 'vendor/wavesurfer.js', `
-  export { default as WaveSurfer } from 'wavesurfer.js';
-  export { default as RegionsPlugin } from 'wavesurfer.js/dist/plugins/regions.esm.js';
-`, 'WS');
 console.log('Vendored libraries into builtin-sims/*/vendor and assets.');

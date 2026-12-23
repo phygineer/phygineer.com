@@ -51,14 +51,13 @@
       <div class="editor" id="editor" hidden>
         <div class="wave-card">
           <div class="wave" id="wave"></div>
-          <div class="ruler"><span id="t-start">0:00</span><span id="t-end"></span></div>
         </div>
         <div class="transport">
           <button class="btn primary icon round" id="play" title="Play or pause (Space)"><i data-i="play"></i></button>
           <div class="time"><b id="t-now">0:00.00</b><span id="t-total"></span></div>
-          <div class="sel-info" id="sel-info">Drag across the waveform to select</div>
+          <div class="sel-info" id="sel-info">Drag to select, click to move the playhead</div>
           <span class="spacer"></span>
-          <label class="zoom"><i data-i="zoomout"></i><input type="range" id="zoom" min="0" max="400" value="0"><i data-i="zoomin"></i></label>
+          <label class="zoom"><i data-i="zoomout"></i><input type="range" id="zoom" min="0" max="100" step="any" value="0" aria-label="Zoom"><i data-i="zoomin"></i></label>
         </div>
         <div class="tools">
           <button class="btn" id="trim" disabled><i data-i="crop"></i>Keep selection</button>
@@ -113,7 +112,7 @@
 <script src="/kit/studio-ui.js"></script>
 <script src="/kit/studio-library.js"></script>
 <script src="vendor/mediabunny.js"></script>
-<script src="vendor/wavesurfer.js"></script>
+<script src="wave.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

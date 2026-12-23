@@ -25,7 +25,7 @@ npm run dev
 The Web OS runs at http://localhost:3000. Run tests with `npm test`; check the catalog alone with
 `npm run build`.
 
-The tools use open-source libraries (pdf.js, pdf-lib, Mediabunny, WaveSurfer, CodeMirror, marked,
+The tools use open-source libraries (pdf.js, pdf-lib, Mediabunny, CodeMirror, marked,
 DOMPurify, ZXing, fflate). `npm run vendor` bundles them with esbuild into each app's `vendor/`
 (loaded with `<script>` tags) and `assets/` (fetched at runtime: workers and WebAssembly). The
 output is committed, so the site itself still has no build step. Run it again after updating any

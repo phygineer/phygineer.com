@@ -24,6 +24,7 @@ export const TOOL_GROUPS = Object.freeze([
   'files',
   'settings',
   'backup',
+  'notifications',
 ]);
 
 export const CONFIRMATION_KEYS = Object.freeze({
@@ -114,7 +115,8 @@ const APP_AUTHORING =
   'It runs in a locked sandbox with no internet (no CDN scripts, web fonts or fetch), no localStorage, XMLHttpRequest, iframes, document.write, popups or downloads. ' +
   'Instead use the built-in window.Phy: await Phy.store.get(key) returns a string or null, Phy.store.set(key, string) saves (512 KB a value); ' +
   'await Phy.fs.write(name, content), Phy.fs.read(name) (returns a record with .content) and Phy.fs.list() use the app\u2019s folder in Files; ' +
-  'Phy.onOpenFile(fn) receives a file the user opens in the app. ' +
+  'Phy.onOpenFile(fn) receives a file the user opens in the app; ' +
+  'Phy.notify(title, { body }) leaves a message in the desktop\u2019s notifications (at most 10 a minute, and only while the app is open). ' +
   'To match the desktop, write <html data-app> and <link rel="stylesheet" href="/kit/app.css">, then use var(--bg), var(--surface), var(--text), var(--muted), var(--border) and var(--action). ' +
   'Make it work with touch and on narrow screens.';
 const madeAppProperties = {
@@ -769,6 +771,36 @@ export const OS_TOOLS = Object.freeze([
       },
       required: ['backup'],
     },
+  }),
+  /* ----------------------------- notifications ---------------------------- */
+  defineTool({
+    name: 'notifications.list',
+    group: 'notifications',
+    title: 'List notifications',
+    description: 'Return what happened on this desktop (finished exports, saved files) and the apps still working on something, with progress.',
+    minAccess: 'view',
+  }),
+  defineTool({
+    name: 'notifications.send',
+    group: 'notifications',
+    title: 'Send a notification',
+    description: 'Leave a message for the person on their desktop, marked as coming from you. Use it when long work is done. It stays in the list even with Do not disturb on.',
+    minAccess: 'use_apps',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Up to 120 characters.' },
+        body: { type: 'string', description: 'Up to 240 characters.' },
+      },
+      required: ['title'],
+    },
+  }),
+  defineTool({
+    name: 'notifications.clear',
+    group: 'notifications',
+    title: 'Clear notifications',
+    description: 'Empty the list of notifications.',
+    minAccess: 'full',
   }),
 ]);
 

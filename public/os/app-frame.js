@@ -11,6 +11,8 @@ import { DISK_APPS } from './disk-fs.js';
 import { createTitlebarView } from './titlebar.js';
 import { createCapture } from './capture.js';
 import { createSpeech, SPEECH_APPS } from './speech.js';
+import { cleanNotice } from './notifications.js';
+import { isShortcutId } from './shortcuts.js';
 import { APP_LOG_MAX, USER_APP_ALLOW, USER_APP_SANDBOX, normalizeLogEntry } from './user-apps.js';
 
 // Never include allow-same-origin: apps run in an opaque origin.
@@ -42,6 +44,9 @@ const HANDLED_MESSAGES = new Set([
   'app-log',
   'titlebar',
   'disk-connect',
+  'shortcut',
+  'notify',
+  'job',
 ]);
 
 const BRAND_APPS = new Set(['image-studio', 'pdf-studio', 'video-studio', 'audio-studio']);
@@ -209,6 +214,9 @@ export function createAppMessageHandler({
   onDiskConnect = null,
   onFilesChanged = null,
   onOpenIn = null,
+  onShortcut = null,
+  onNotice = null,
+  onJob = null,
   capture = null,
   speech = null,
 } = {}) {
@@ -251,6 +259,31 @@ export function createAppMessageHandler({
 
     if (type === 'titlebar') {
       if (typeof onTitlebar === 'function' && onTitlebar(data) !== false) postToFrame(frameWindow, { phy: 'titlebar-on' });
+      return true;
+    }
+
+    if (type === 'shortcut') {
+      // Only the app in front can be where the keys were pressed.
+      if (isShortcutId(data.id) && !isPaused()) onShortcut?.(data.id);
+      return true;
+    }
+
+    if (type === 'notify') {
+      const notice = cleanNotice(data);
+      if (!notice) return true;
+      if (notice.path) {
+        try {
+          notice.path = resolveAppAccess(slug, notice.path, null, { operation: 'read' }).path;
+        } catch {
+          notice.path = ''; // Not one of this app's own files.
+        }
+      }
+      onNotice?.(notice);
+      return true;
+    }
+
+    if (type === 'job') {
+      onJob?.(data.value ?? null);
       return true;
     }
 
@@ -507,6 +540,9 @@ export function openAppWindow({
   onShare,
   onFilesChanged,
   onOpenIn = null,
+  onShortcut = null,
+  onNotice = null,
+  onJob = null,
   confirmDiscard = null,
   disk = null,
 } = {}) {
@@ -564,6 +600,9 @@ export function openAppWindow({
     fileGrants,
     onFilesChanged,
     onOpenIn,
+    onShortcut,
+    onNotice,
+    onJob,
     getFrameWindow,
     isMaximized,
     isPaused,
@@ -617,6 +656,7 @@ export function openAppWindow({
   });
 
   const onFrameLoad = () => {
+    onJob?.(null, { stopped: true });
     capture?.stop();
     simCaller.resetReady();
   };
@@ -656,6 +696,7 @@ export function openAppWindow({
     },
     beforeClose: () => (titlebarView?.isUnsaved() && confirmDiscard ? confirmDiscard(title) : true),
     onClose(winHandle) {
+      onJob?.(null, { stopped: true });
       capture?.stop();
       handle = null;
       titlebarView?.destroy();

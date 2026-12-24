@@ -137,6 +137,7 @@ describe('OS tool table and access levels', () => {
       'files',
       'settings',
       'backup',
+      'notifications',
     ]);
 
     const seenNames = new Set();

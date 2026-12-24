@@ -3,7 +3,7 @@
  * Pure helpers are exported at the top so node:test can import this module
  * without a DOM or IndexedDB.
  */
-import { bytesToBase64, guessMime, joinPath, normalizePath } from './fs.js';
+import { bytesToBase64, guessMime, joinPath, normalizePath, parentPath } from './fs.js';
 import { showConfirmDialog } from './store.js';
 
 export const FILES_WINDOW_ID = 'os-files';
@@ -1296,9 +1296,21 @@ export function createFilesView({
 
   void refresh();
 
+  /** Go to a folder, or to a file's folder with the file open. */
+  async function reveal(path) {
+    const entry = await fs.stat(path).catch(() => null);
+    if (!entry) return setStatus('That file is no longer there', { isError: true });
+    await handleOpenEntry(entry.type === 'folder' ? entry : { type: 'folder', path: parentPath(entry.path) || '/' });
+    if (entry.type !== 'folder') {
+      await handleOpenEntry(entry);
+      await refresh();
+    }
+  }
+
   return {
     element: root,
     refresh,
+    reveal,
     destroy() {
       destroyed = true;
     },
@@ -1351,5 +1363,6 @@ export function openFilesWindow({
   });
 
   handle.refresh = () => view.refresh();
+  handle.reveal = (path) => view.reveal(path);
   return handle;
 }

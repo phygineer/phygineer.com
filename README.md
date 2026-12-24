@@ -78,6 +78,19 @@ When shipping shell, catalog or app changes, bump `CACHE_VERSION` in `public/os/
 service worker installs a fresh snapshot. Check new runtime dependencies in `src/offline.js` because
 sandboxed frames cannot rely on the parent service worker to load their subresources.
 
+### Search, shortcuts and notifications
+
+- **Search** (⌘K, Ctrl+K, or the dock) finds apps, files (names and the words inside text files), settings
+  and actions. Files are looked up in this browser only.
+- **Shortcuts** are Ctrl+Alt (⌃⌥ on a Mac) and one key: arrows snap, maximize and restore a window, ` switches
+  windows, W closes, D shows the desktop, B opens notifications and / lists them all. The table is
+  `public/os/shortcuts.js`. Key presses inside a sandboxed app never reach the desktop, so `/kit/appearance.js`
+  recognizes the same keys and sends the shortcut's name; a test keeps the two in step.
+- **Notifications** keep the last 100 messages in this browser (not in backups), show running jobs with
+  progress, and hold quick settings: theme, Do not disturb, and alerts outside the tab (off until you turn
+  them on). The studios report through `Studio.progress`, `Studio.output` and `Studio.notify`; other apps use
+  `Phy.notify(title, { body })`. An app in front stays quiet, and one app can send at most 10 a minute.
+
 ### Personalization and widgets
 
 Apps open maximized within the desktop work area by default. Restore returns to the last
@@ -253,7 +266,8 @@ as a connector in your agent (Claude, Claude Code, Cursor, …) and sign in:
 3. **Pairing with a code.** Agents that can't sign in use `/mcp/code`: an unpaired session can only
    call `pair`, which returns a short code to enter in **Settings → Agents** (or the pairing dialog).
    That pairing lasts as long as the agent's session.
-4. OS tool groups (`desktop`, `widgets`, `dock`, `windows`, `store`, `apps`, `files`, `settings`, `backup`)
+4. OS tool groups (`desktop`, `widgets`, `dock`, `windows`, `store`, `apps`, `files`, `settings`, `backup`,
+   `notifications`)
    are enforced by access level and confirmation toggles (permanent deletes, overwriting imports,
    data leaving the device, unsubscribing apps — all on by default).
 5. While an MCP-enabled app window is open, its `mcp.json` tools appear dynamically as

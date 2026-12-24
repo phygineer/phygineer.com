@@ -14,6 +14,7 @@
  * - window.Phy.fs: read(path), write(path, content, opts), list(path), delete(path).
  *   Inside the Web OS each app sees only its own folder unless the user opens a file into it.
  * - window.Phy.onOpenFile(fn): optional hook called when the user opens a file from Files into the app.
+ * - window.Phy.notify(title, { body }): leave a message in the desktop's notifications.
  */
 (function () {
   const embedded = window.parent !== window;
@@ -392,6 +393,9 @@
     },
     store,
     fs,
+    notify(title, { body = '' } = {}) {
+      if (embedded) window.parent.postMessage({ phy: 'notify', title: String(title), body: String(body) }, '*');
+    },
     onOpenFile: (fn) => {
       if (typeof fn !== 'function') return () => {};
       openFileListeners.add(fn);

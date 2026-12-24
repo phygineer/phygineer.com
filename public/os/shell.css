@@ -2799,7 +2799,11 @@ body {
   color: var(--color-danger);
 }
 
-.os-files-preview {
+.os-files-preview[hidden] {
+  display: none;
+}
+
+.os-files-preview:not([hidden]) {
   display: flex;
   flex-direction: column;
   width: 18rem;

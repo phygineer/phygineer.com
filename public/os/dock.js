@@ -8,6 +8,7 @@ import { createIconNode as createSharedIconNode } from './catalog.js';
 import { FILES_WINDOW_ID } from './files.js';
 import { SETTINGS_WINDOW_ID } from './settings.js';
 import { STORE_WINDOW_ID } from './store.js';
+import { DESKTOP_COUNT } from './wm.js';
 
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const REORDER_THRESHOLD = 6;
@@ -198,6 +199,8 @@ export function createDock({
   onToggleFiles = null,
   onToggleStore = null,
   onToggleSettings = null,
+  onGoToDesktop = null,
+  onMoveToDesktop = null,
 } = {}) {
   const dockEl = el || document.querySelector('.os-dock');
   if (!dockEl) {
@@ -225,6 +228,31 @@ export function createDock({
     dockEl.insertBefore(pinnedHost, insertAnchor);
   } else {
     dockEl.append(dividerBefore, pinnedHost);
+  }
+
+  const pager = document.createElement('div');
+  pager.className = 'dock-desktops';
+  pager.setAttribute('role', 'group');
+  pager.setAttribute('aria-label', 'Desktops');
+  const desktopBtns = wm?.goToDesktop ? Array.from({ length: DESKTOP_COUNT }, (_, i) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = String(i + 1);
+    btn.addEventListener('click', () => { closeMenu(); onGoToDesktop?.(i + 1); });
+    return btn;
+  }) : [];
+  pager.append(...desktopBtns);
+  if (desktopBtns.length) dockEl.append(pager);
+
+  function renderDesktops(openWindows) {
+    desktopBtns.forEach((btn, i) => {
+      const count = openWindows.filter((win) => win.desktop === i + 1).length;
+      const words = `Desktop ${i + 1}${count ? `, ${count} window${count === 1 ? '' : 's'}` : ', empty'}`;
+      btn.title = words;
+      btn.setAttribute('aria-label', words);
+      btn.setAttribute('aria-pressed', String(wm.getDesktop() === i + 1));
+      btn.classList.toggle('has-windows', count > 0);
+    });
   }
 
   let contextMenu = null;
@@ -265,6 +293,21 @@ export function createDock({
       void state.update((draft) => togglePin(draft, item.slug, { requireSubscribed: true }));
     });
     menu.append(pinBtn);
+
+    const openWin = wm?.getWindows?.().find((win) => win.id === item.slug);
+    for (let n = 1; openWin && desktopBtns.length && n <= DESKTOP_COUNT; n++) {
+      if (n === openWin.desktop) continue;
+      const moveBtn = document.createElement('button');
+      moveBtn.type = 'button';
+      moveBtn.className = 'os-context-item';
+      moveBtn.setAttribute('role', 'menuitem');
+      moveBtn.textContent = `Move to desktop ${n}`;
+      moveBtn.addEventListener('click', () => {
+        closeMenu();
+        onMoveToDesktop?.(item.slug, n);
+      });
+      menu.append(moveBtn);
+    }
 
     if (item.pinned) {
       const pinned = state.get().pinned;
@@ -381,6 +424,7 @@ export function createDock({
     const openWindows = wm?.getWindows?.() ?? [];
     const items = getDockItems(state?.get?.() ?? {}, apps, openWindows);
     const pinnedItems = items.filter((item) => item.pinned);
+    renderDesktops(openWindows);
 
     pinnedHost.replaceChildren();
     itemElements.clear();

@@ -312,7 +312,7 @@ export const OS_TOOLS = Object.freeze([
     name: 'windows.list',
     group: 'windows',
     title: 'List open windows',
-    description: 'List open windows with their focus, minimized, and snap state.',
+    description: 'List open windows with their desktop, focus, minimized, and snap state, and the desktop on screen.',
     minAccess: 'view',
   }),
   defineTool({
@@ -398,6 +398,36 @@ export const OS_TOOLS = Object.freeze([
         id: { type: 'string', description: 'Window id or app slug.' },
       },
       required: ['id'],
+    },
+  }),
+
+  defineTool({
+    name: 'windows.go_to_desktop',
+    group: 'windows',
+    title: 'Go to desktop',
+    description: 'Show another of the four desktops. Each has its own open windows.',
+    minAccess: 'use_apps',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        desktop: { type: 'integer', minimum: 1, maximum: 4, description: 'Desktop number.' },
+      },
+      required: ['desktop'],
+    },
+  }),
+  defineTool({
+    name: 'windows.move_to_desktop',
+    group: 'windows',
+    title: 'Move window to desktop',
+    description: 'Put an open window on another desktop. The desktop on screen stays the same.',
+    minAccess: 'use_apps',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Window id or app slug.' },
+        desktop: { type: 'integer', minimum: 1, maximum: 4, description: 'Desktop number.' },
+      },
+      required: ['id', 'desktop'],
     },
   }),
 

@@ -5,7 +5,10 @@
  * test/os-shortcuts.test.js keeps the two in step.
  */
 
-/** Everything but search is Ctrl+Alt (⌃⌥ on a Mac) and one key, by position, so layouts don't matter. */
+/**
+ * Everything but search is Ctrl+Alt (⌃⌥ on a Mac) and one key, by position, so layouts don't matter.
+ * Numbered ones add their number to the id: go-1 to go-4.
+ */
 export const SHORTCUTS = Object.freeze([
   { id: 'search', keys: ['KeyF'], label: 'Search everything', group: 'Find' },
   { id: 'switch', keys: ['Backquote', 'IntlBackslash'], label: 'Switch windows (keep holding, press again for the next)', group: 'Find' },
@@ -18,10 +21,16 @@ export const SHORTCUTS = Object.freeze([
   { id: 'minimize', keys: ['KeyM'], label: 'Minimize', group: 'Windows' },
   { id: 'close', keys: ['KeyW'], label: 'Close', group: 'Windows' },
   { id: 'desktop', keys: ['KeyD'], label: 'Show the desktop, or bring the windows back', group: 'Windows' },
+  { id: 'go', keys: ['Digit1', 'Digit2', 'Digit3', 'Digit4'], numbered: true, label: 'Go to desktop 1 to 4', group: 'Desktops' },
+  { id: 'send', keys: ['Digit1', 'Digit2', 'Digit3', 'Digit4'], numbered: true, shift: true, label: 'Move the window to desktop 1 to 4', group: 'Desktops' },
 ].map(Object.freeze));
 
-const BY_CODE = new Map(SHORTCUTS.flatMap((item) => item.keys.map((code) => [code, item.id])));
-const IDS = new Set(SHORTCUTS.map((item) => item.id));
+const idOf = (item, i) => (item.numbered ? `${item.id}-${i + 1}` : item.id);
+const table = (shift) => new Map(SHORTCUTS.filter((item) => Boolean(item.shift) === shift)
+  .flatMap((item) => item.keys.map((code, i) => [code, idOf(item, i)])));
+const BY_CODE = table(false);
+const BY_SHIFT_CODE = table(true);
+const IDS = new Set([...BY_CODE.values(), ...BY_SHIFT_CODE.values()]);
 /** Holding these down would open and shut things over and over. */
 const NO_REPEAT = new Set(['search', 'alerts', 'help', 'down', 'minimize', 'close', 'desktop']);
 
@@ -39,19 +48,20 @@ export function matchShortcut(event, mac = isMac()) {
     return event.repeat ? null : 'search';
   }
   // AltGr reports Ctrl+Alt on Windows, but it is for typing characters.
-  if (!event.ctrlKey || !event.altKey || event.metaKey || event.shiftKey || event.getModifierState?.('AltGraph')) return null;
-  const id = BY_CODE.get(event.code) ?? null;
-  return event.repeat && NO_REPEAT.has(id) ? null : id;
+  if (!event.ctrlKey || !event.altKey || event.metaKey || event.getModifierState?.('AltGraph')) return null;
+  const id = (event.shiftKey ? BY_SHIFT_CODE : BY_CODE).get(event.code) ?? null;
+  return event.repeat && (NO_REPEAT.has(id) || /-\d$/.test(id)) ? null : id;
 }
 
 const KEY_NAMES = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Backquote: '`', Slash: '/' };
 
 /** The keys to press, for people: ['⌃', '⌥', 'W'] or ['Ctrl', 'Alt', 'W']. */
-export function shortcutKeys(id, mac = isMac()) {
+export function shortcutKeys(id, mac = isMac(), number = null) {
   const item = SHORTCUTS.find((entry) => entry.id === id);
   if (!item) return [];
   const code = item.keys[0];
-  return [...(mac ? ['⌃', '⌥'] : ['Ctrl', 'Alt']), KEY_NAMES[code] ?? code.replace('Key', '')];
+  const key = item.numbered ? number ?? `1–${item.keys.length}` : KEY_NAMES[code] ?? code.replace('Key', '');
+  return [...(mac ? ['⌃', '⌥'] : ['Ctrl', 'Alt']), ...(item.shift ? [mac ? '⇧' : 'Shift'] : []), String(key)];
 }
 
 export const searchKeys = (mac = isMac()) => (mac ? ['⌘', 'K'] : ['Ctrl', 'K']);

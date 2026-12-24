@@ -16,7 +16,9 @@ if (window.parent !== window) {
     KeyF: 'search', Backquote: 'switch', IntlBackslash: 'switch', KeyB: 'alerts', Slash: 'help',
     ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
     KeyM: 'minimize', KeyW: 'close', KeyD: 'desktop',
+    Digit1: 'go-1', Digit2: 'go-2', Digit3: 'go-3', Digit4: 'go-4',
   };
+  const shiftCodes = { Digit1: 'send-1', Digit2: 'send-2', Digit3: 'send-3', Digit4: 'send-4' };
   let switching = false; // The desktop's window switcher is up until Ctrl or Alt is let go.
   window.addEventListener('keyup', event => {
     if (!switching || (event.key !== 'Control' && event.key !== 'Alt')) return;
@@ -29,8 +31,9 @@ if (window.parent !== window) {
     if (!event.repeat || /^(switch|left|right|up)$/.test(id)) window.parent.postMessage({ phy: 'shortcut', id }, '*');
   };
   window.addEventListener('keydown', event => {
-    if (!event.ctrlKey || !event.altKey || event.metaKey || event.shiftKey || event.getModifierState('AltGraph')) return;
-    const id = Object.hasOwn(codes, event.code) ? codes[event.code] : '';
+    if (!event.ctrlKey || !event.altKey || event.metaKey || event.getModifierState('AltGraph')) return;
+    const keys = event.shiftKey ? shiftCodes : codes;
+    const id = Object.hasOwn(keys, event.code) ? keys[event.code] : '';
     if (!id) return;
     event.stopImmediatePropagation();
     send(event, id);

@@ -4,9 +4,10 @@
  */
 import { createIconNode } from './catalog.js';
 
-/** Windows in the order to offer them: the one in use, then the ones used before it. */
+/** Windows in the order to offer them: the one in use, then the ones used before it. Only this desktop's, if it has any. */
 export function switchOrder(windows) {
-  return [...windows].reverse().sort((a, b) => Number(a.minimized) - Number(b.minimized));
+  const here = windows.filter((win) => !win.away);
+  return [...(here.length ? here : windows)].reverse().sort((a, b) => Number(a.minimized) - Number(b.minimized));
 }
 
 export function createSwitcher({ wm, onPick, host = document.body } = {}) {

@@ -1,6 +1,7 @@
 /*
  * Joins search, shortcuts, the window switcher and notifications to the desktop. boot.js makes one.
  */
+import { DESKTOP_COUNT, isDesktopNumber } from './wm.js';
 import { FILES_WINDOW_ID, suggestAppForFile } from './files.js';
 import { STORE_WINDOW_ID } from './store.js';
 import { SETTINGS_WINDOW_ID } from './settings.js';
@@ -30,7 +31,7 @@ export function describePath(path, titleOf = () => null) {
 }
 
 export function createDesktopTools({ wm, state, store, fs, catalog, desktopActions, dockEl, phone }) {
-  const { openApp, openFileInApp, showFiles, showStore, showSettings, setTheme, addWidget, note } = desktopActions;
+  const { openApp, openFileInApp, showFiles, showStore, showSettings, setTheme, addWidget, goToDesktop, note } = desktopActions;
   const notices = createNotifications({ store });
   void notices.load();
   const appOf = (slug) => catalog.apps.find((app) => app.slug === slug) ?? null;
@@ -124,21 +125,31 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
     document.activeElement?.blur?.();
     if (id) wm.getWindow(id)?.element.querySelector('iframe')?.focus();
   }
-  let putAway = [];
+  const putAway = {}; // by desktop
   function showDesktop() {
-    const shown = wm.getWindows().filter((win) => !win.minimized);
+    const shown = wm.getWindows().filter((win) => !win.minimized && !win.away);
+    const here = wm.getDesktop();
     if (shown.length) {
-      putAway = shown.map((win) => win.id);
+      putAway[here] = shown.map((win) => win.id);
       for (const win of shown) wm.minimize(win.id);
       return settleFocus();
     }
-    for (const id of putAway) wm.getWindow(id)?.restore();
-    if (putAway.length) focusWindow(putAway.at(-1));
-    putAway = [];
+    const still = new Set(wm.getWindows().filter((win) => !win.away).map((win) => win.id));
+    const back = (putAway[here] ?? []).filter((id) => still.has(id)); // Some may have moved or closed.
+    for (const id of back) wm.getWindow(id).restore();
+    if (back.length) focusWindow(back.at(-1));
+    delete putAway[here];
   }
   function putDown(win) {
     win.minimize();
     settleFocus();
+  }
+  function changeDesktop(n) {
+    goToDesktop(n);
+    settleFocus();
+  }
+  function sendWindow(n, id = wm.getFocusedId()) {
+    if (id && wm.moveToDesktop(id, n)) settleFocus();
   }
   function moveWindow(action) {
     const id = wm.getFocusedId();
@@ -196,7 +207,7 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
     backdrop.addEventListener('pointerdown', (event) => { if (event.target === backdrop) close(); });
     done.addEventListener('click', close);
     document.body.append(backdrop);
-    done.focus();
+    done.focus({ preventScroll: true });
   }
 
   /* Search */
@@ -204,6 +215,7 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
     const s = state.get();
     const open = wm.getWindows();
     const openIds = new Set(open.map((win) => win.id));
+    const elsewhere = new Map(open.filter((win) => win.away).map((win) => [win.id, `Open on desktop ${win.desktop}`]));
     const mine = new Set(s.subscribed);
     const recent = open.map((win) => win.id).reverse();
     const items = [];
@@ -219,14 +231,14 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
       if (!typed && !running && !mine.has(app.slug)) continue;
       items.push({
         id: `app:${app.slug}`, group: running && !typed ? 'Open now' : 'Apps', title: app.title, icon: app.icon,
-        subtitle: running ? (typed ? 'Open now' : '') : mine.has(app.slug) ? app.summary : `Not added yet · ${app.summary || app.categoryName}`,
+        subtitle: running ? elsewhere.get(app.slug) ?? (typed ? 'Open now' : '') : mine.has(app.slug) ? app.summary : `Not added yet · ${app.summary || app.categoryName}`,
         keywords: `${app.categoryName} ${app.summary}`, boost: running ? 4 : mine.has(app.slug) ? 2 : 0,
         run: () => (running ? focusWindow(app.slug) : openApp(app.slug)),
       });
     }
     for (const [id, winId, title, subtitle, keywords, icon, run] of system) {
       const running = openIds.has(winId);
-      items.push({ id: `system:${id}`, group: running && !typed ? 'Open now' : 'Apps', title, subtitle: running ? (typed ? 'Open now' : '') : subtitle, keywords, icon, boost: 3, run });
+      items.push({ id: `system:${id}`, group: running && !typed ? 'Open now' : 'Apps', title, subtitle: running ? elsewhere.get(winId) ?? (typed ? 'Open now' : '') : subtitle, keywords, icon, boost: 3, run });
     }
     if (typed) {
       for (const [section, title, keywords, icon] of SETTINGS_PAGES) {
@@ -239,11 +251,16 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
     action('alerts', 'Notifications', 'alerts messages bell', 'bolt', () => center.open(), shortcutKeys('alerts'));
     action('shortcuts', 'Keyboard shortcuts', 'keys hotkeys help', 'key', showShortcuts, shortcutKeys('help'));
     action('widget', 'Add a widget', 'clock weather calendar note clip', 'puzzle', addWidget);
-    if (open.length) action('desktop', 'Show the desktop', 'minimize all windows hide', 'cube', showDesktop, shortcutKeys('desktop'));
+    if (open.some((win) => !win.away)) action('desktop', 'Show the desktop', 'minimize all windows hide', 'cube', showDesktop, shortcutKeys('desktop'));
     if (typed) {
       const quiet = setting('doNotDisturb');
       action('quiet', quiet ? 'Turn off do not disturb' : 'Turn on do not disturb', 'silence mute quiet focus notifications', 'lock', () => state.update({ settings: { doNotDisturb: !quiet } }));
-      for (const win of open.length ? ['left', 'right'] : []) {
+      for (let n = 1; n <= DESKTOP_COUNT && !phone?.isPhone?.(); n++) {
+        if (n === wm.getDesktop()) continue;
+        action(`go-${n}`, `Go to desktop ${n}`, 'switch space workspace', 'cube', () => changeDesktop(n), shortcutKeys('go', undefined, n));
+        if (wm.getFocusedId()) action(`send-${n}`, `Move the window to desktop ${n}`, 'send space workspace', 'cube', () => sendWindow(n), shortcutKeys('send', undefined, n));
+      }
+      for (const win of wm.getFocusedId() ? ['left', 'right'] : []) {
         if (!phone?.isPhone?.()) action(`snap-${win}`, `Move the window to the ${win} half`, 'snap split tile side', 'sliders', () => moveWindow(win), shortcutKeys(win));
       }
     }
@@ -282,6 +299,8 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
     else if (id === 'alerts') center.open();
     else if (id === 'help') showShortcuts();
     else if (id === 'desktop') showDesktop();
+    else if (id.startsWith('go-')) changeDesktop(Number(id.at(-1)));
+    else if (id.startsWith('send-')) sendWindow(Number(id.at(-1)));
     else moveWindow(id);
   }
   listenForShortcuts(run, { blocked: waiting });
@@ -291,8 +310,14 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
   if (alertsBtn) alertsBtn.title = `Notifications (${shortcutKeys('alerts').join(' ')})`;
 
   return {
-    run, add, appNotice, appJob, askOutside, notices, center, search,
+    run, changeDesktop, sendWindow, add, appNotice, appJob, askOutside, notices, center, search,
     handlers: {
+      'windows.go_to_desktop': ({ desktop }) => {
+        if (!isDesktopNumber(desktop)) throw new Error(`There are desktops 1 to ${DESKTOP_COUNT}.`);
+        if (phone?.isPhone?.()) throw new Error('The phone layout has no desktops.');
+        changeDesktop(desktop);
+        return { desktop: wm.getDesktop() };
+      },
       'notifications.list': () => ({
         do_not_disturb: setting('doNotDisturb'),
         working: notices.jobs().map(({ app, value }) => ({ app, progress: value === true ? null : value })),

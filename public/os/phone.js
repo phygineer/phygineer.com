@@ -1606,6 +1606,7 @@ export function createPhoneShell({
         closeActionSheet();
         closeSwitcher();
       }
+      syncBodyAttributes(); // The window manager reads the layout from the page.
       wm?.syncLayout?.();
     }
     syncBodyAttributes();

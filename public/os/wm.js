@@ -25,6 +25,9 @@ const ANIM_FALLBACK_MS = 340;
 const COPY_FEEDBACK_MS = 1600;
 const RESIZE_DIRS = Object.freeze(['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']);
 const DEFAULT_BASE_Z = 10;
+/** Every window is on one of these desktops. They last as long as the windows do: until a reload. */
+export const DESKTOP_COUNT = 4;
+export const isDesktopNumber = (n) => Number.isInteger(n) && n >= 1 && n <= DESKTOP_COUNT;
 
 export function buildShareUrl(slug) {
   return `${SHARE_ORIGIN}/apps/${encodeURIComponent(String(slug ?? ''))}`;
@@ -191,6 +194,10 @@ export function createWindowManager({
   let zOrder = [];
   let focusedId = null;
   let destroyed = false;
+  let desktop = 1;
+
+  /** On a desktop that is not the one shown. A phone shows one app at a time, so it has no desktops. */
+  const isAway = (win) => !isPhoneLayout() && win.desktop !== desktop;
 
   const reducedMotionQuery =
     typeof window.matchMedia === 'function'
@@ -357,13 +364,55 @@ export function createWindowManager({
     snapPreview.classList.add('is-visible');
   }
 
+  /** Show this desktop's windows. The others stay laid out behind it, so work in them goes on. */
+  function applyDesktop(from = 0) {
+    for (const win of windows.values()) {
+      const away = isAway(win);
+      const arrives = win.el.classList.contains('is-away') && !away;
+      win.el.classList.toggle('is-away', away);
+      win.el.inert = away;
+      if (arrives && from && !win.minimized && !prefersReducedMotion()) {
+        win.el.animate?.([{ translate: `${from * 48}px 0`, opacity: 0 }, {}], { duration: 180, easing: 'ease-out' });
+      }
+    }
+  }
+
+  function switchDesktop(n) {
+    const from = Math.sign(n - desktop);
+    desktop = n;
+    applyDesktop(from);
+  }
+
+  function goToDesktop(n) {
+    if (!isDesktopNumber(n) || isPhoneLayout()) return false;
+    if (n === desktop) return true;
+    switchDesktop(n);
+    focusTopAvailable();
+    announce(`Desktop ${n}`);
+    emitChange();
+    return true;
+  }
+
+  /** Put a window on another desktop. The desktop on screen stays the same. */
+  function moveToDesktop(id, n) {
+    const win = windows.get(id);
+    if (!win || win.closing || !isDesktopNumber(n) || isPhoneLayout()) return false;
+    if (win.desktop === n) return true;
+    win.desktop = n;
+    applyDesktop();
+    focusTopAvailable();
+    announce(`${win.title} is on desktop ${n}`);
+    emitChange();
+    return true;
+  }
+
   function applyFocusState() {
     zOrder.forEach((id, index) => {
       const win = windows.get(id);
       if (!win) return;
       win.el.style.zIndex = String(baseZ + index);
 
-      const isFocused = !win.minimized && !win.closing && id === focusedId;
+      const isFocused = !win.minimized && !win.closing && !isAway(win) && id === focusedId;
       const shouldBePaused = !isFocused;
 
       win.el.classList.toggle('is-focused', isFocused);
@@ -382,7 +431,7 @@ export function createWindowManager({
     for (let i = zOrder.length - 1; i >= 0; i--) {
       const id = zOrder[i];
       const win = windows.get(id);
-      if (win && !win.minimized && !win.closing) {
+      if (win && !win.minimized && !win.closing && !isAway(win)) {
         focusedId = id;
         applyFocusState();
         return id;
@@ -399,6 +448,7 @@ export function createWindowManager({
     if (win.minimized) {
       return restore(id);
     }
+    if (isAway(win)) switchDesktop(win.desktop);
     zOrder = zOrder.filter((item) => item !== id);
     zOrder.push(id);
     focusedId = id;
@@ -512,6 +562,7 @@ export function createWindowManager({
     const win = windows.get(id);
     if (!win || win.closing) return false;
     if (!win.minimized) return focus(id);
+    if (isAway(win)) switchDesktop(win.desktop);
 
     const workArea = getWorkArea();
     win.rect = win.snap
@@ -908,6 +959,7 @@ export function createWindowManager({
       rect: restored.rect,
       snap: restored?.snap || null,
       restoreRect: restored?.restoreRect || null,
+      desktop,
       minimized: false,
       closing: false,
       paused: null,
@@ -1064,6 +1116,11 @@ export function createWindowManager({
   }
 
   function syncLayout() {
+    // A phone layout shows every window's app; coming back, stay with the one in use.
+    const inUse = windows.get(focusedId);
+    const moved = Boolean(inUse && isAway(inUse));
+    if (moved) desktop = inUse.desktop;
+    applyDesktop();
     if (isPhoneLayout()) {
       updateSnapPreview(null);
       for (const win of windows.values()) {
@@ -1082,6 +1139,7 @@ export function createWindowManager({
         win.el.style.opacity = win.minimized ? '0' : '1';
       }
     }
+    if (moved) emitChange();
   }
 
   window.addEventListener('resize', handleViewportResize);
@@ -1108,10 +1166,14 @@ export function createWindowManager({
         title: win.title,
         icon: win.icon,
         minimized: win.minimized,
-        focused: win.id === focusedId && !win.minimized,
+        desktop: win.desktop,
+        away: isAway(win),
+        focused: win.id === focusedId && !win.minimized && !isAway(win),
         snap: win.snap,
       }));
   }
+
+  const getDesktop = () => desktop;
 
   function getFocusedId() {
     return focusedId;
@@ -1144,6 +1206,9 @@ export function createWindowManager({
     getWindow,
     getWindows,
     getFocusedId,
+    getDesktop,
+    goToDesktop,
+    moveToDesktop,
     getWorkArea,
     syncLayout,
     destroy,

@@ -681,6 +681,8 @@ async function boot() {
     onToggleFiles: toggleFiles,
     onToggleStore: () => toggleStore(),
     onToggleSettings: () => toggleSettings(),
+    onGoToDesktop: (n) => tools?.changeDesktop(n),
+    onMoveToDesktop: (id, n) => tools?.sendWindow(n, id),
   });
 
   phone = createPhoneShell({
@@ -720,6 +722,10 @@ async function boot() {
       showSettings: (section) => (section ? toggleSettings(section) : show(SETTINGS_WINDOW_ID, toggleSettings)),
       setTheme,
       addWidget: () => dockEl.querySelector('.widget-add')?.click(),
+      goToDesktop: (n) => {
+        historyMode = 'replace';
+        wm.goToDesktop(n);
+      },
       note: setNote,
     },
   });
@@ -738,7 +744,7 @@ async function boot() {
       } else if (route.name === 'home') {
         clearNote();
         for (const win of wm.getWindows()) {
-          if (!win.minimized && catalogSlugs.has(win.slug)) {
+          if (!win.minimized && !win.away && catalogSlugs.has(win.slug)) {
             wm.minimize(win.id);
           }
         }
@@ -881,7 +887,7 @@ async function boot() {
         return { pinned: next.pinned };
       },
 
-      'windows.list': () => ({ windows: wm.getWindows() }),
+      'windows.list': () => ({ desktop: wm.getDesktop(), windows: wm.getWindows().map(({ away, ...win }) => win) }),
       'windows.open': ({ slug }) => {
         const win = openWindowBySlug(slug);
         if (!win) throw new Error(`Unknown window or app "${slug}".`);
@@ -907,6 +913,12 @@ async function boot() {
         const ok = zone === 'none' ? wm.unsnap(targetId) : wm.snap(targetId, zone);
         if (!ok) throw new Error(`Window "${id}" is not open.`);
         return { id: targetId, zone };
+      },
+      'windows.move_to_desktop': ({ id, desktop }) => {
+        const targetId = resolveWindowId(id);
+        if (!wm.getWindow(targetId)) throw new Error(`Window "${id}" is not open.`);
+        if (!wm.moveToDesktop(targetId, desktop)) throw new Error('There is no such desktop here. The phone layout has none.');
+        return { id: targetId, desktop };
       },
       'windows.close': ({ id }) => {
         const ok = wm.close(resolveWindowId(id));

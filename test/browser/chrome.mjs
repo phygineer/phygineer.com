@@ -117,6 +117,7 @@ export async function launchChrome(executable) {
       socket.close();
       child.kill();
       await exited;
+      child.stderr.destroy(); // A helper Chrome leaves behind can hold this open and keep the tests from ending.
       rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     },
   };

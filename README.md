@@ -78,14 +78,17 @@ When shipping shell, catalog or app changes, bump `CACHE_VERSION` in `public/os/
 service worker installs a fresh snapshot. Check new runtime dependencies in `src/offline.js` because
 sandboxed frames cannot rely on the parent service worker to load their subresources.
 
-### Search, shortcuts and notifications
+### Search, shortcuts, desktops and notifications
 
 - **Search** (⌘K, Ctrl+K, or the dock) finds apps, files (names and the words inside text files), settings
   and actions. Files are looked up in this browser only.
 - **Shortcuts** are Ctrl+Alt (⌃⌥ on a Mac) and one key: arrows snap, maximize and restore a window, ` switches
-  windows, W closes, D shows the desktop, B opens notifications and / lists them all. The table is
+  windows, W closes, D shows the desktop, B opens notifications and / lists them all.
+  1 to 4 go to a desktop; with Shift they move the window there. The table is
   `public/os/shortcuts.js`. Key presses inside a sandboxed app never reach the desktop, so `/kit/appearance.js`
   recognizes the same keys and sends the shortcut's name; a test keeps the two in step.
+- **Desktops**: four, each with its own windows, from the numbers in the dock. Opening something that is already
+  open goes to its desktop. They live in `wm.js` and are not saved, like the open windows themselves. Phones have none.
 - **Notifications** keep the last 100 messages in this browser (not in backups), show running jobs with
   progress, and hold quick settings: theme, Do not disturb, and alerts outside the tab (off until you turn
   them on). The studios report through `Studio.progress`, `Studio.output` and `Studio.notify`; other apps use

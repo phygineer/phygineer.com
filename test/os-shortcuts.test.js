@@ -7,7 +7,7 @@ const press = (code, mods = {}) => ({ code, key: code, ctrlKey: false, altKey: f
 const both = { ctrlKey: true, altKey: true };
 
 test('shortcuts: matches the table and leaves ordinary typing alone', () => {
-  for (const item of SHORTCUTS) for (const code of item.keys) assert.equal(matchShortcut(press(code, both), true), item.id);
+  for (const item of SHORTCUTS) item.keys.forEach((code, i) => assert.equal(matchShortcut(press(code, { ...both, shiftKey: Boolean(item.shift) }), true), item.numbered ? `${item.id}-${i + 1}` : item.id));
   assert.equal(matchShortcut(press('KeyW'), true), null);
   assert.equal(matchShortcut(press('ArrowLeft', { altKey: true }), true), null, 'moves by a word in text');
   assert.equal(matchShortcut(press('KeyW', { ...both, shiftKey: true }), true), null);
@@ -28,6 +28,11 @@ test('shortcuts: holding a key down cannot close one window after another', () =
   assert.equal(matchShortcut(press('Backquote', { ...both, repeat: true }), true), 'switch');
   assert.equal(isShortcutId('switch-end'), true);
   assert.equal(isShortcutId('constructor'), false);
+  assert.equal(isShortcutId('go-4'), true);
+  assert.equal(isShortcutId('go-5'), false);
+  assert.equal(matchShortcut(press('Digit2', { ...both, repeat: true }), true), null);
+  assert.deepEqual(shortcutKeys('send', false), ['Ctrl', 'Alt', 'Shift', '1–4']);
+  assert.deepEqual(shortcutKeys('go', true, 2), ['⌃', '⌥', '2']);
 });
 
 test('shortcuts: the app kit recognizes exactly the same keys', () => {

@@ -54,6 +54,7 @@ export const SHELL_ASSETS = Object.freeze([
   '/os/grants.js',
   '/os/audit.js',
   '/os/dispatch.js',
+  '/os/proposals.js',
   '/os/workspace-tools.js',
   '/os/workbench-core.js',
   '/os/workbench.js',

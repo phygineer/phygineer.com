@@ -2,6 +2,8 @@ import {
   createAgentBridge,
   createAgentCallRunner,
   createAgentIndicator,
+  createMcpAccess,
+  createProposalPrompt,
   getOrCreateDesktopId,
   parseConnectRequest,
   runConnectFlow,
@@ -27,13 +29,14 @@ import { captureLayout, createWorkspaces } from './workspaces.js';
 import { createIndex } from './search-index.js';
 import { extractPdfText } from './pdf-text.js';
 import { createDispatcher, createGrants } from './dispatch.js';
-import { registerWorkspaceTools, getWorkspaceTool } from './workspace-tools.js';
+import { registerWorkspaceTools } from './workspace-tools.js';
+import { createProposalStore } from './proposals.js';
 import { createClipInbox } from './clips.js';
 import { openPackages, openProjects } from './project-window.js';
 import { mount as mountWorkbench } from './workbench.js';
 import { createFixtureProvider } from './provider-fixture.js';
 import { buildPackageSandboxDocument, createPackageRegistry } from './packages.js';
-import { hasAccessLevel, MADE_APP_LIMITS } from './agent-tools.js';
+import { MADE_APP_LIMITS } from './agent-tools.js';
 import {
   buildSandboxDocument,
   createKitLoader,
@@ -249,11 +252,28 @@ async function boot() {
   const workspaces = await createWorkspaces({ store }).catch(() => createWorkspaces());
   const searchIndex = docStore ? createIndex({ docStore, storage: store, extractPdfText }) : null;
   const grants = createGrants();
-  const dispatcher = createDispatcher({ grants });
+  const dispatcher = createDispatcher({
+    grants,
+    confirm: ({ tool, targets, caller, signal }) => showConfirmDialog({
+      title: `Allow ${caller.name || 'an agent'} to run ${tool.replace(/^command:/, '')}?`,
+      message: targets.length ? `It can change: ${targets.join(', ')}` : 'It can make changes.',
+      confirmLabel: 'Allow',
+      signal,
+    }),
+  });
+  const proposals = docStore ? createProposalStore({ storage: store, docStore, fs, grants, workspaces, audit: dispatcher.audit }) : null;
   const getGrantedRoots = (caller, ws) => grants.list({ callerId: caller.id, workspaceId: ws.id })
     .map((grant) => grant.root)
     .filter((root) => ws.roots.some((workspaceRoot) => isWithinPath(root, workspaceRoot)));
-  registerWorkspaceTools(dispatcher, { docStore, workspaces, searchIndex, extractPdfText, getGrantedRoots });
+  registerWorkspaceTools(dispatcher, { docStore, workspaces, searchIndex, extractPdfText, getGrantedRoots, proposals });
+  if (proposals) {
+    void proposals.reconcile().catch((err) => console.warn('Could not check interrupted changes', err));
+    createProposalPrompt({
+      proposals,
+      ask: showConfirmDialog,
+      onError: (err) => setNote(err?.message || 'The change could not be made.'),
+    });
+  }
 
   const packageHandlers = new Map();
   const packages = createPackageRegistry({
@@ -319,41 +339,7 @@ async function boot() {
       });
     },
     async onToolCall(payload, meta) {
-      const name = payload.tool || payload.method;
-      const workspaceId = payload.workspace_id;
-      const workspaceTool = getWorkspaceTool(name);
-      const session = agent.getState().pairedAgents.find((entry) => entry.session_id === payload.session_id);
-      if (workspaceTool || workspaceId || session?.workspace_id) {
-        const workspace = workspaces.get(workspaceId);
-        if (!workspaceTool || !workspace || session?.workspace_id !== workspaceId) {
-          throw new Error('Reconnect the agent from Projects to grant workspace access.');
-        }
-        if (!hasAccessLevel(session.access_level, workspaceTool.minAccess)) {
-          throw new Error('The agent does not have permission to run that workspace action.');
-        }
-        const caller = { id: session.session_id, kind: 'mcp', workspaceId };
-        const roots = (session.roots ?? []).filter((root) => workspace.roots.some((path) => isWithinPath(root, path)));
-        if (!roots.length) throw new Error('The agent has no authorized workspace folders.');
-        if (workspaceTool.access === 'write') {
-          const allowed = await showConfirmDialog({
-            title: 'Allow agent file write?',
-            message: String(payload.input?.path ?? ''),
-            confirmLabel: 'Allow write',
-            signal: meta.signal,
-          });
-          if (!allowed) throw new Error('The write was declined.');
-        }
-        const current = agent.getState().pairedAgents.find((entry) => entry.session_id === caller.id);
-        if (current?.workspace_id !== workspaceId || current.access_level !== session.access_level ||
-            JSON.stringify(current.roots) !== JSON.stringify(session.roots)) {
-          throw new Error('The agent permission changed before execution.');
-        }
-        grants.revoke(caller.id);
-        for (const root of roots) grants.grant({
-          callerId: caller.id, workspaceId, root, access: session.access_level === 'full' ? 'write' : 'read',
-        });
-        return dispatcher.dispatch({ tool: name, args: payload.input ?? {}, caller, signal: meta.signal });
-      }
+      if (mcpAccess.handles(payload)) return mcpAccess.call(payload, meta);
       if (typeof runAgentCall !== 'function') {
         throw new Error('Desktop is still starting up.');
       }
@@ -366,14 +352,11 @@ async function boot() {
       }
     },
   });
-  let liveAgentScopes = new Map();
-  agent.subscribe(({ pairedAgents }) => {
-    const next = new Map(pairedAgents.map((entry) => [
-      entry.session_id, JSON.stringify([entry.workspace_id, entry.roots, entry.access_level]),
-    ]));
-    for (const [id, scope] of liveAgentScopes) if (next.get(id) !== scope) grants.revoke(id);
-    liveAgentScopes = next;
-  });
+  const mcpAccess = createMcpAccess({ grants, workspaces, dispatcher, getState: agent.getState });
+  // Runs on every change, so an agent the user removes loses its project access at once.
+  const syncAgentAccess = () => void mcpAccess.sync().catch((err) => console.warn('Could not update agent access', err));
+  agent.subscribe(syncAgentAccess);
+  workspaces.subscribe(syncAgentAccess);
   // An agent signing in lands here with ?connect=<request>. Ask the user, then send the browser
   // back to the agent; this tab never starts a bridge of its own, so an open desktop tab keeps it.
   const connectRequest = parseConnectRequest(window.location.search);
@@ -919,7 +902,9 @@ async function boot() {
         if (workspaces.getActive()?.id !== project.id) {
           return { ok: false, error: { code: 'denied', message: 'The project is not active.' } };
         }
-        const caller = { id, kind: 'workbench', workspaceId: project.id };
+        // The demo only sends a write after its own Approve button, so that write is the user's.
+        const kind = request.tool === 'workspace.write_file' ? 'ui' : 'workbench';
+        const caller = { id, kind, workspaceId: project.id };
         for (const root of project.roots) grants.grant({ callerId: id, workspaceId: project.id, root, access: 'write' });
         return dispatcher.dispatch({ ...request, caller });
       },

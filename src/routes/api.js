@@ -1,4 +1,5 @@
 import express from 'express';
+import { OS_VERSION } from '../../public/os/version.js';
 
 /**
  * Read-only REST API over the catalog. Content lives in the repo (content/categories.json and
@@ -10,6 +11,7 @@ export function createApiRouter(repo, { builtinSims = { has: () => false } } = {
   router.get('/health', (_req, res) => {
     res.json({
       status: 'ok',
+      version: OS_VERSION,
       catalog: repo.stats?.() ?? null,
       node: process.version,
       uptime: Math.floor(process.uptime()),

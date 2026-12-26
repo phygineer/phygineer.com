@@ -22,10 +22,12 @@ import {
   readBackupFile,
   shouldConfirmOverwritingImports,
 } from './backup.js';
+import { extension as browserExtension } from './extension.js';
 import { formatFileSize } from './files.js';
 import { THEME_MODES } from './state.js';
 import { requestPersistence } from './storage.js';
 import { showConfirmDialog } from './store.js';
+import { EXTENSION_VERSION, OS_VERSION, isOlder } from './version.js';
 
 import { createAppearanceControls } from './personalization.js';
 import { SETTINGS } from './keys.js';
@@ -589,7 +591,41 @@ export function createSettingsView({
   customize.textContent = 'Personalize desktop';
   customize.onclick = () => selectSection('personalization');
   shortcut.append(customize);
-  generalPanel.append(generalTitle, shortcut, introCard);
+  const extensionCard = makeCard('Browser extension', 'The Browser app needs it to load web pages, which happens on your own computer. It works in Chrome and Edge.');
+  const extensionState = document.createElement('p');
+  extensionState.className = 'os-settings-card-desc';
+  extensionState.textContent = 'Checking…';
+  const extensionSteps = document.createElement('ol');
+  extensionSteps.className = 'os-settings-steps';
+  for (const text of ['Download it and unzip the file. Keep the folder: the browser reads the extension from it.', 'Open chrome://extensions in a new tab and turn on Developer mode.', 'Press Load unpacked and choose the folder.', 'Reload this page.']) {
+    const step = document.createElement('li');
+    step.textContent = text;
+    extensionSteps.append(step);
+  }
+  const extensionLink = document.createElement('a');
+  extensionLink.className = 'os-btn os-btn-secondary';
+  extensionLink.href = '/extension.zip';
+  extensionLink.textContent = `Download extension ${EXTENSION_VERSION}`;
+  extensionCard.append(extensionState, extensionSteps, extensionLink);
+  void browserExtension.info().then((info) => {
+    const old = info && isOlder(info.version, EXTENSION_VERSION);
+    extensionState.textContent = !info ? 'Not installed.'
+      : old ? `Version ${info.version} is installed. To update, replace the files in its folder with the new ones, press the reload button on its card in chrome://extensions, then reload this page.`
+        : `Version ${info.version} is installed.`;
+    extensionSteps.hidden = Boolean(info);
+    extensionLink.hidden = Boolean(info) && !old;
+  });
+
+  const aboutCard = makeCard('About', `Phygineer Web OS ${OS_VERSION}`);
+  const news = document.createElement('a');
+  news.className = 'os-btn os-btn-secondary';
+  news.href = 'https://github.com/phygineer/phygineer.com/releases';
+  news.target = '_blank';
+  news.rel = 'noopener noreferrer';
+  news.textContent = "What's new";
+  aboutCard.append(news);
+
+  generalPanel.append(generalTitle, shortcut, extensionCard, introCard, aboutCard);
   panels.set('general', generalPanel);
 
   /* ------------------------------ Storage ------------------------------ */

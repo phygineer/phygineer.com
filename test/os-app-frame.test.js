@@ -100,7 +100,8 @@ test('app-frame: createAppFrameElement sets sandbox, allow, src, and accessible 
   assert.equal(frame.getAttribute('sandbox'), APP_SANDBOX);
   assert.equal(frame.getAttribute('sandbox').includes('allow-same-origin'), false);
   assert.equal(frame.allow, APP_ALLOW);
-  assert.equal(frame.allowFullscreen, true);
+  assert.match(frame.allow, /\bfullscreen\b/);
+  assert.equal(frame.allowFullscreen, false, 'Chrome warns when both are set');
 });
 
 test('app-frame: handler ignores messages from other sources, bad payloads, and unknown types', async () => {
@@ -516,8 +517,8 @@ test('app-frame: all published catalog apps resolve and serve sandboxed HTML at 
       'ludo', 'monopoly', 'risk', 'scrabble', 'snakes-and-ladders',
     ]);
     assert.deepEqual(slugs('simulators'), ['face-designer', 'humanoid-simulator']);
-    assert.equal(slugs('tools').length, 6);
-    assert.equal(enabled.length, 22);
+    assert.equal(slugs('tools').length, 7);
+    assert.equal(enabled.length, 23);
 
     const results = await Promise.all(
       enabled.map(async (exp) => {

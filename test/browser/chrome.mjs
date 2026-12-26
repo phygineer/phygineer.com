@@ -26,7 +26,8 @@ export async function until(check, what, timeoutMs = 10_000) {
   }
 }
 
-export async function launchChrome(executable) {
+/** `extension` is the folder of an unpacked extension. Chrome only takes one over a debugging pipe. */
+export async function launchChrome(executable, { extension = null, args = [] } = {}) {
   const profile = mkdtempSync(path.join(os.tmpdir(), 'phygineer-chrome-'));
   const child = spawn(
     executable,
@@ -40,9 +41,11 @@ export async function launchChrome(executable) {
       '--password-store=basic',
       '--window-size=1280,860',
       `--user-data-dir=${profile}`,
+      ...(extension ? ['--remote-debugging-pipe', '--enable-unsafe-extension-debugging'] : []),
+      ...args,
       'about:blank',
     ],
-    { stdio: ['ignore', 'ignore', 'pipe'] },
+    { stdio: ['ignore', 'ignore', 'pipe', ...(extension ? ['pipe', 'pipe'] : [])] },
   );
   const exited = new Promise((resolve) => child.once('exit', resolve));
   const endpoint = await new Promise((resolve, reject) => {
@@ -90,6 +93,22 @@ export async function launchChrome(executable) {
       socket.send(JSON.stringify({ id, method, params, sessionId }));
     });
 
+  if (extension) {
+    const answer = new Promise((resolve, reject) => {
+      let text = '';
+      child.stdio[4].on('data', (chunk) => {
+        text += chunk;
+        const message = text.includes('\0') ? JSON.parse(text.slice(0, text.indexOf('\0'))) : null;
+        if (message?.error) reject(new Error(message.error.message));
+        else if (message) resolve(message.result);
+      });
+      exited.then(() => reject(new Error('Chrome stopped while loading the extension')));
+    });
+    child.stdio[3].on('error', () => {}); // Closed with Chrome.
+    child.stdio[3].write(`${JSON.stringify({ id: 1, method: 'Extensions.loadUnpacked', params: { path: extension } })}\0`);
+    await answer;
+  }
+
   return {
     async open(url) {
       const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
@@ -109,6 +128,20 @@ export async function launchChrome(executable) {
           if (exceptionDetails) {
             throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
           }
+          return result.value;
+        },
+      };
+    },
+    /** The frame of a sandboxed app, which Chrome keeps in a process of its own. */
+    async frame(matches) {
+      const { targetInfos } = await send('Target.getTargets', { filter: [{ type: 'iframe' }] });
+      const target = targetInfos.find((info) => matches(info.url));
+      if (!target) throw new Error('That frame is not open');
+      const { sessionId } = await send('Target.attachToTarget', { targetId: target.targetId, flatten: true });
+      return {
+        async evaluate(expression) {
+          const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }, sessionId);
+          if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
           return result.value;
         },
       };

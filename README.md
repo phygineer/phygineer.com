@@ -2,7 +2,7 @@
 
 A personal browser desktop with offline tools, games and MCP-enabled simulators.
 
-[Phygineer Web OS](https://phygineer.com) ships with six tools (PDF, Image, QR, Notes, Audio and Video Studio),
+[Phygineer Web OS](https://phygineer.com) ships with seven tools (PDF, Image, QR, Notes, Audio and Video Studio, and Browser),
 14 games and two simulators.
 This repository is the whole site: a small Node.js/Express server that serves the Web OS shell,
 a catalog kept as JSON files in the repo, built-in simulations in sandboxed iframes, and a paired
@@ -43,6 +43,7 @@ state/geometry/fs/routing/tool modules). Pure logic is kept separate from thin D
 - `GET /experiments/:slug` — redirects (`301`) to `/apps/:slug` (legacy links)
 - `GET /categories/:slug` — redirects (`301`) to `/?store=:slug` (legacy links)
 - `GET /experiments/:slug/sim/` and `GET /experiments/:slug/sim/*` — serves built-in simulations sandboxed
+- `GET /extension.zip` — the browser extension, packed from `extension/`
 - `GET /rest/*` — read-only JSON catalog API (`/health` redirects to `/rest/health`)
 - `POST /mcp` — Streamable HTTP MCP endpoint; agents sign in with OAuth (with SSE bridge at `/mcp/bridge`)
 - `POST /mcp/code` — the same endpoint for agents that can't sign in; they pair with a short code
@@ -141,6 +142,32 @@ Their code is untrusted, so they run more tightly than built-in apps (`public/os
 
 `npm test` skips the browser tests unless it finds Chrome: CI uses the installed one, and locally
 you can set `CHROME_PATH`. They attack the sandbox and run the whole flow over MCP.
+
+### Browser: a web browser your agent can use
+
+Open **Browser** and ask a paired agent (**Use apps** or **Full control**) to look something up. Its tools open
+pages, read an outline with a ref for every link and field, click, type, scroll, manage tabs, run JavaScript,
+take screenshots, read the console and the page's requests, and work inside embedded pages. You see each step in the window, and **Pause agent** stops it. You can browse there yourself too.
+
+Both of you can **mark up a page**. The agent draws boxes, arrows, highlights and numbered notes with `annotate`; you
+press the pencil, drag a box or click something, and add a note. The agent reads your marks with `annotations`. Marks
+stay on their element as the page moves, show in screenshots, and go when the page is left.
+
+It needs the **[Phygineer extension](extension/)** for Chrome or Edge on a computer, which Settings and the app offer as a download. Browsers do not let one site read
+another, so the extension loads each page on the visitor's own computer. **This server never loads web pages for anyone.**
+The app shows the page's HTML in a sandboxed frame with a small script of its own inside
+(`builtin-sims/browser/assets/page.js`). That has consequences:
+
+- **Pages load without your sign-ins.** The extension never uses your browser's cookies; the app keeps its own in memory until it closes.
+- **Signing in is not supported.** Forms with a password field are not sent.
+- **A paired agent sees what it opens.** What its tools read, including screenshots, goes to the agent through this server like every tool call.
+- **Some sites do not work**: those that answer with a robot check (Cloudflare's, for example), and web apps that depend on
+  storage that lasts. Scripts read the page's address through a stand-in, so most others do. Embedded pages get no
+  cookies. A page that its scripts wipe is shown again without them.
+- **Words typed in the address bar** go to Marginalia, a small independent search engine, because the large ones refuse
+  this app. Its results are thinner. Change `SEARCH` in `builtin-sims/browser/core.js` to use another.
+- Screenshots are redrawn from the page, so gradients, video and web fonts can differ.
+- To use the extension with your own copy of this site, change `matches` in `extension/manifest.json`.
 
 ### Exporting a Humanoid Simulator video
 
@@ -318,4 +345,6 @@ messages from its parent frame (see `builtin-sims/face-designer`).
     signs every agent out.
   - `PUBLIC_URL`: the site's public address, used in OAuth metadata (default `https://phygineer.com`;
     set it when you host your own copy, or to `http://localhost:3000` for local development).
+- **Version numbers:** raise the version in `package.json` (`npm version minor --no-git-tag-version`) and `OS_VERSION` in
+  `public/os/version.js` together. Settings shows it, and once it is on `main` GitHub makes a release with that number.
 - **Publishing a change:** commit it and push to `main`; the next deploy serves it.

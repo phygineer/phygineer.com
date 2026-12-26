@@ -66,6 +66,27 @@ await bundle('qr-studio', 'vendor/codes.js', `
 `, 'Codes');
 await copy('qr-studio', 'assets/zxing_reader.wasm', 'zxing-wasm/dist/reader/zxing_reader.wasm');
 
+// Code Studio: CodeMirror languages for HTML, CSS, JavaScript, JSON and Markdown.
+await bundle('code-studio', 'vendor/editor.js', `
+  export { EditorView, basicSetup } from 'codemirror';
+  export { EditorState } from '@codemirror/state';
+  export { keymap } from '@codemirror/view';
+  export { indentWithTab } from '@codemirror/commands';
+  export { html } from '@codemirror/lang-html';
+  export { css } from '@codemirror/lang-css';
+  export { javascript } from '@codemirror/lang-javascript';
+  export { markdown } from '@codemirror/lang-markdown';
+`, 'CodeStudioEditor');
+await bundle('code-studio', 'vendor/fflate.js', `export { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';`, 'fflate');
+await bundle('code-studio', 'vendor/runtime.js', `
+  export * from './public/os/code-preview.js';
+  export * from './public/os/code-package.js';
+  export { STARTER_FILES } from './builtin-sims/code-studio/template.js';
+`, 'CodeStudioRuntime');
+await bundle('archive-manager', 'vendor/fflate.js', `export { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';`, 'fflate');
+await bundle('archive-manager', 'vendor/runtime.js', `export * from './public/os/archive-zip.js';`, 'ArchiveRuntime');
+await bundle('project-board', 'vendor/runtime.js', `export * from './public/os/project-board.js';`, 'BoardRuntime');
+
 // Notes: CodeMirror editor, Markdown preview with sanitizing.
 await bundle('notes', 'vendor/editor.js', `
   export { EditorView, basicSetup } from 'codemirror';

@@ -132,6 +132,28 @@ export async function launchChrome(executable, { extension = null, args = [] } =
         },
       };
     },
+    async frames(matches = () => true) {
+      const { targetInfos } = await send('Target.getTargets', { filter: [{ type: 'iframe' }] });
+      const out = [];
+      for (const info of targetInfos) {
+        if (!matches(info)) continue;
+        const { sessionId } = await send('Target.attachToTarget', { targetId: info.targetId, flatten: true });
+        out.push({
+          url: info.url,
+          title: info.title,
+          async evaluate(expression) {
+            const { result, exceptionDetails } = await send(
+              'Runtime.evaluate',
+              { expression, awaitPromise: true, returnByValue: true, userGesture: true },
+              sessionId,
+            );
+            if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
+            return result.value;
+          },
+        });
+      }
+      return out;
+    },
     /** The frame of a sandboxed app, which Chrome keeps in a process of its own. */
     async frame(matches) {
       const { targetInfos } = await send('Target.getTargets', { filter: [{ type: 'iframe' }] });

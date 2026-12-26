@@ -11,8 +11,12 @@
  *   storage of their own, so inside the experiment page the page keeps small values for them.
  * - window.Phy.onPause(fn) / onResume(fn) / isPaused(): optional hooks called when the Web OS
  *   pauses or resumes an unfocused window. Apps that ignore them keep running.
- * - window.Phy.fs: read(path), write(path, content, opts), list(path), delete(path).
- *   Inside the Web OS each app sees only its own folder unless the user opens a file into it.
+ * - window.Phy.fs: read(path), write(path, content, opts), list(path), mkdir(path), move(path, to),
+ *   delete(path). Write accepts expectedRev. Inside the Web OS each app sees only its own folder
+ *   unless the user opens a file into it.
+ * - window.Phy.folder: request() asks the host to grant one project folder, then list/read/write
+ *   (with expectedRev), create, rename and delete stay inside that folder. The host enforces scope.
+ * - window.Phy.openDocument({workspaceId,path,appId,line,mode,placement}): Worker 2's opener.
  * - window.Phy.onOpenFile(fn): optional hook called when the user opens a file from Files into the app.
  * - window.Phy.documents: host-issued handles. open() and saveAs() go through a host chooser;
  *   save(handle, data) writes the authorized file; raw paths grant nothing. onOpen(fn) receives
@@ -198,6 +202,9 @@
         const err = new Error(errInfo.message || 'File system error');
         if (errInfo.code) err.code = errInfo.code;
         if (errInfo.current) err.current = errInfo.current;
+        if (errInfo.path) err.path = errInfo.path;
+        if (errInfo.expected !== undefined) err.expected = errInfo.expected;
+        if (errInfo.actual !== undefined) err.actual = errInfo.actual;
         pending.reject(err);
       }
       return;
@@ -275,14 +282,57 @@
         if (typeof options.mime === 'string') payload.mime = options.mime;
         if (typeof options.encoding === 'string') payload.encoding = options.encoding;
         if (typeof options.overwrite === 'boolean') payload.overwrite = options.overwrite;
+        if (options.expectedRev !== undefined) payload.expectedRev = options.expectedRev;
       }
       return sendFsRequest('fs.write', payload);
     },
     list(path = '') {
       return sendFsRequest('fs.list', { path });
     },
+    mkdir(path) {
+      return sendFsRequest('fs.mkdir', { path });
+    },
+    move(path, to) {
+      return sendFsRequest('fs.move', { path, to });
+    },
     delete(path) {
       return sendFsRequest('fs.delete', { path });
+    },
+  };
+
+  const folder = {
+    request() {
+      return sendFsRequest('folder.request', {}, 120000);
+    },
+    list(path = '') {
+      return sendFsRequest('folder.list', { path });
+    },
+    read(path) {
+      return sendFsRequest('folder.read', { path });
+    },
+    write(path, content, options = {}) {
+      const payload = { path, content };
+      if (options && typeof options === 'object') {
+        if (typeof options.mime === 'string') payload.mime = options.mime;
+        if (typeof options.encoding === 'string') payload.encoding = options.encoding;
+        if (typeof options.overwrite === 'boolean') payload.overwrite = options.overwrite;
+        if (options.expectedRev !== undefined) payload.expectedRev = options.expectedRev;
+      }
+      return sendFsRequest('folder.write', payload);
+    },
+    create(path, options = {}) {
+      return sendFsRequest('folder.create', {
+        path,
+        type: options.type === 'folder' ? 'folder' : 'file',
+        content: options.content,
+        mime: options.mime,
+      });
+    },
+    rename(path, to) {
+      return sendFsRequest('folder.rename', { path, to });
+    },
+    delete(path) {
+      return sendFsRequest('folder.delete', { path });
     },
   };
 
@@ -434,7 +484,11 @@
     },
     store,
     fs,
+    folder,
     documents,
+    openDocument(options = {}) {
+      return sendFsRequest('openDocument', options, 120000);
+    },
     notify(title, { body = '' } = {}) {
       if (embedded) window.parent.postMessage({ phy: 'notify', title: String(title), body: String(body) }, '*');
     },

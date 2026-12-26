@@ -42,7 +42,7 @@ import {
   serializeUserApp,
 } from './user-apps.js';
 import { exportBackup, getLastBackupInfo, importBackup } from './backup.js';
-import { FILES_WINDOW_ID, openFilesWindow, showPromptDialog } from './files.js';
+import { FILES_WINDOW_ID, openFilesWindow, showPromptDialog, suggestAppForFile } from './files.js';
 import {
   SETTINGS_WINDOW_ID,
   applyThemeSetting,
@@ -571,6 +571,22 @@ async function boot() {
           initialValue: root.replace(/\/$/, '') + '/' + (suggestedName || 'Untitled.md'),
         });
         return path ? { path } : null;
+      },
+      onChooseFolder: async () => {
+        const root = workspaces.getActive()?.roots[0] || '/Projects';
+        const path = await showPromptDialog({
+          title: 'Grant project folder',
+          label: 'Folder path',
+          initialValue: root,
+        });
+        return path ? { path } : null;
+      },
+      onOpenDocument: async (opts) => {
+        const path = opts?.path;
+        if (!path) return { ok: false };
+        const appId = opts.appId || suggestAppForFile({ path, name: path.split('/').pop() }) || 'notes';
+        const win = openFileInApp(appId, { path, name: path.split('/').pop() }, { writable: opts.mode !== 'read', placement: opts.placement });
+        return { ok: Boolean(win), path, appId };
       },
       confirmDiscard: (title) => showConfirmDialog({
         title: `Close ${title}?`,

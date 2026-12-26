@@ -96,6 +96,7 @@ describe('Browser app', { skip: chromePath ? false : 'set CHROME_PATH to run bro
         req.on('data', (c) => { body += c; }).on('end', () => html(`<title>Ordered</title><h1>Got ${body} with ${req.headers.cookie}</h1>`));
         return undefined;
       }
+      if (url.pathname === '/late') return void setTimeout(() => html(PAGES['/late']), 1500); // Embedded pages can be slow.
       if (url.pathname === '/old') return res.writeHead(301, { Location: '/about' }).end();
       return PAGES[url.pathname] ? html(PAGES[url.pathname], url.pathname === '/' ? { 'Set-Cookie': 'visit=7; Path=/; HttpOnly' } : {}) : res.writeHead(404, { 'Content-Type': 'text/html' }).end('<title>Lost</title><h1>There is nothing at this address</h1>');
     }).listen(0, '127.0.0.1');

@@ -98,6 +98,11 @@ export function createSearch({
     input.setAttribute('aria-label', 'Search everything');
     input.setAttribute('aria-controls', 'os-search-results');
     input.setAttribute('aria-expanded', 'true');
+    // An app that finishes loading behind this dialog may take the focus, and then what is typed goes into its document.
+    const keepFocus = () => setTimeout(() => {
+      if (overlay && document.activeElement?.tagName === 'IFRAME') input.focus();
+    });
+    window.addEventListener('blur', keepFocus);
     input.setAttribute('aria-autocomplete', 'list');
     input.autocomplete = 'off';
     input.spellcheck = false;
@@ -237,6 +242,7 @@ export function createSearch({
       if (!overlay) return;
       run += 1;
       clearTimeout(timer);
+      window.removeEventListener('blur', keepFocus);
       overlay.remove();
       overlay = null;
       if (refocus) returnTo?.focus?.();

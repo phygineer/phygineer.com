@@ -16,6 +16,8 @@ it('never restarts an app while its tab is hidden, split and shown again', { ski
       const fs = createFs(store);
       const layer = document.createElement('div');
       document.body.append(layer);
+      window.__started = new Set();
+      document.addEventListener('load', (event) => { if (event.target.tagName === 'IFRAME') window.__started.add(event.target); }, true);
       const host = createTabHost({ layer, openApp: (slug, wm) => openAppWindow({ wm, app: { slug, title: slug }, store, fs }) });
       for (const [id, name] of [['a', 'one.md'], ['b', 'two.md']]) {
         await fs.writeFile(`/T/${name}`, `text of ${name}`, { createParents: true });
@@ -27,7 +29,7 @@ it('never restarts an app while its tab is hidden, split and shown again', { ski
     const frame = (id) => desktop.run((tab) => {
       const el = [...document.querySelectorAll('.os-tab-frame iframe')][tab === 'a' ? 0 : 1];
       el.dataset.mark ??= tab;
-      return { ready: el.dataset.phyKit === 'true', mark: el.dataset.mark, visible: el.checkVisibility() };
+      return { ready: el.dataset.phyKit === 'true' && window.__started.has(el), mark: el.dataset.mark, visible: el.checkVisibility() };
     }, id);
     await until(async () => (await frame('a')).ready && (await frame('b')).ready, 'both apps to start');
     const loads = await desktop.run(() => {

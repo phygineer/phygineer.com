@@ -16,8 +16,11 @@ export function findChrome() {
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** The shared machines of CI are several times slower than a person's computer. */
+const PATIENCE = process.env.CI ? 3 : 1;
+
 export async function until(check, what, timeoutMs = 10_000) {
-  const deadline = Date.now() + timeoutMs;
+  const deadline = Date.now() + timeoutMs * PATIENCE;
   for (;;) {
     const value = await check();
     if (value) return value;

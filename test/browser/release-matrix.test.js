@@ -60,6 +60,9 @@ async function openFromHome(desktop, title, bar) {
   await sleep(400);
 }
 
+/** Search opens with Command-K on a Mac and Control-K elsewhere. */
+const SEARCH_KEY = process.platform === 'darwin' ? 4 : 2;
+
 describe('Release matrix', { skip: chromePath ? false : 'set CHROME_PATH to run browser tests', concurrency: 2 }, () => {
   it('names every control and fits, on a desktop', () => withProject({}, async (desktop) => {
     await desktop.chooseFiles('Add files to this project', [fixture('sites.csv'), fixture('survey.pdf')]);
@@ -143,16 +146,26 @@ describe('Release matrix', { skip: chromePath ? false : 'set CHROME_PATH to run 
     await tabTo('Home');
     await desktop.key('Enter');
     await until(() => desktop.has('New document'), 'Home');
-    await desktop.key('k', { code: 'KeyK', modifiers: 4 });
+    await desktop.key('k', { code: 'KeyK', modifiers: SEARCH_KEY });
     await until(() => desktop.run(() => document.activeElement?.matches('input')), 'search from its shortcut');
     await desktop.page.send('Input.insertText', { text: 'Jobs' });
     await until(() => desktop.run(() => document.querySelector('.os-search-row')?.textContent.includes('Jobs')), 'the result');
     await desktop.key('Enter');
     await desktop.sees('Start a workflow');
-    await desktop.key('k', { code: 'KeyK', modifiers: 4 });
+    await desktop.key('k', { code: 'KeyK', modifiers: SEARCH_KEY });
     await until(() => desktop.run(() => document.activeElement?.matches('input')), 'search again');
     await desktop.key('Escape');
     await until(() => desktop.run(() => !document.querySelector('.os-search-row')?.checkVisibility()), 'Escape to close it');
+  }));
+
+  it('keeps typing in search while an app behind it finishes loading', () => withProject({}, async (desktop) => {
+    await (await desktop.app('notes')).sees('New research note');
+    await desktop.click('Search', { scope: '.os-dock' });
+    await until(() => desktop.run(() => document.activeElement?.matches('.os-search-box')), 'search');
+    await desktop.run(() => document.querySelector('.os-app-frame').focus());
+    await until(() => desktop.run(() => document.activeElement?.matches('.os-search-box')), 'search to have the focus again');
+    await desktop.page.send('Input.insertText', { text: 'Jobs' });
+    assert.equal(await desktop.run(() => document.querySelector('.os-search-box').value), 'Jobs');
   }));
 
   it('plays built-in games from their links without a network', async () => {

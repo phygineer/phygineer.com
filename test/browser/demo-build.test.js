@@ -51,8 +51,8 @@ describe('Build demo', { skip: chromePath ? false : 'set CHROME_PATH to run brow
     assert.equal(await desktop.fileText('/apps/code-studio/index.html'), null, 'nothing is written to a private copy');
 
     await desktop.click('Preview');
-    await until(() => studio.run(() => CodeStudio.getConsole().some((line) => line.includes('edited script runs'))), 'the page’s message');
-    await until(() => studio.run(() => CodeStudio.getConsole().some((line) => /app\.js:\d+.*null/.test(line))), 'the error with its file and line');
+    await until(() => studio.run(() => globalThis.CodeStudio?.getConsole().some((line) => line.includes('edited script runs'))), 'the page’s message');
+    await until(() => studio.run(() => globalThis.CodeStudio?.getConsole().some((line) => /app\.js:\d+.*null/.test(line))), 'the error with its file and line');
     await shot(desktop, 'build-preview.png');
 
     await desktop.click('Package…');
@@ -149,7 +149,7 @@ describe('Build demo', { skip: chromePath ? false : 'set CHROME_PATH to run brow
         document.getElementById('open-folder').click();
         await making;
       });
-      await until(() => studio.run(() => CodeStudio.files.size === 4), 'the project again');
+      await until(() => studio.run(() => globalThis.CodeStudio?.files.size === 4), 'the project again');
     }
     assert.equal(await text('styles.css'), null);
     assert.equal(root.startsWith('/'), true);
@@ -158,7 +158,7 @@ describe('Build demo', { skip: chromePath ? false : 'set CHROME_PATH to run brow
   it('keeps a file that is saved while the folder is being listed', () => buildProject(SITE, async ({ desktop }) => {
     await desktop.click('style.css');
     const studio = await desktop.app('code-studio');
-    await until(() => studio.run(() => CodeStudio.files.size === 4), 'the project');
+    await until(() => studio.run(() => globalThis.CodeStudio?.files.size === 4), 'the project');
     await sleep(500);
     const kept = await studio.run(async () => {
       const home = CodeStudio.home();
@@ -191,7 +191,7 @@ describe('Build demo', { skip: chromePath ? false : 'set CHROME_PATH to run brow
     const open = async (count) => {
       await desktop.goto('/apps/code-studio');
       const own = await desktop.app('code-studio');
-      await until(() => own.run((n) => CodeStudio.home()?.kind === 'own' && CodeStudio.activePath() && CodeStudio.files.size === n, count), `${count} files`);
+      await until(() => own.run((n) => globalThis.CodeStudio?.home()?.kind === 'own' && CodeStudio.activePath() && CodeStudio.files.size === n, count), `${count} files`);
     };
     await desktop.run(async () => {
       const [{ openStorage }, { createFs }] = await Promise.all([import('/os/storage.js'), import('/os/fs.js')]);

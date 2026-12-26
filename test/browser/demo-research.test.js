@@ -35,12 +35,22 @@ async function researchProject(use, options) {
   }
 }
 
+/** The studio says "page 1" before it has a file, so go to page 2 and back to be sure the PDF is there. */
+async function pdfShown(pdf) {
+  for (const page of [2, 1]) {
+    await until(() => pdf.run((n) => {
+      globalThis.PdfResearch?.goToPageNumber(n);
+      return globalThis.PdfResearch?.currentPageNumber() === n;
+    }, page), `page ${page} of the PDF`);
+  }
+}
+
 describe('Research demo', { skip: chromePath ? false : 'set CHROME_PATH to run browser tests', concurrency: 3 }, () => {
   it('quotes a PDF into the document beside it, and the citation opens that page', () => researchProject(async (desktop, notes, root) => {
     await desktop.click('survey.pdf');
     await desktop.click('Split view');
     const pdf = await desktop.app('pdf-studio');
-    await until(() => pdf.run(() => globalThis.PdfResearch?.currentPageNumber() === 1 && document.querySelectorAll('canvas').length > 0), 'the PDF');
+    await pdfShown(pdf);
     await pdf.run(async () => {
       PdfResearch.goToPageNumber(2);
       PdfResearch.setExcerpt('The east well is the deepest at 20.25 m.', 2);
@@ -55,7 +65,7 @@ describe('Research demo', { skip: chromePath ? false : 'set CHROME_PATH to run b
     await pdf.run(() => PdfResearch.goToPageNumber(1));
     await desktop.click('Read'); // the app's own bar is drawn by the desktop
     await until(() => notes.run(() => { const link = document.querySelector('a.phy-doc'); link?.click(); return Boolean(link); }), 'the citation');
-    await until(() => pdf.run(() => PdfResearch.currentPageNumber() === 2), 'page 2 of the PDF that is already open');
+    await until(() => pdf.run(() => globalThis.PdfResearch?.currentPageNumber() === 2), 'page 2 of the PDF that is already open');
     if (process.env.WEBOS_SHOTS) { await sleep(500); await desktop.screenshot(path.join(process.env.WEBOS_SHOTS, 'research-citation.png')); }
   }));
 
@@ -72,7 +82,7 @@ describe('Research demo', { skip: chromePath ? false : 'set CHROME_PATH to run b
     await desktop.click('survey.pdf');
     await desktop.click('Split view');
     const pdf = await desktop.app('pdf-studio');
-    await until(() => pdf.run(() => globalThis.PdfResearch?.currentPageNumber() === 1 && document.querySelectorAll('canvas').length > 0), 'the PDF');
+    await pdfShown(pdf);
     await pdf.run(async () => {
       PdfResearch.setExcerpt('The east well is the deepest at 20.25 m.', 2);
       await PdfResearch.excerptActions('agent');
@@ -92,7 +102,7 @@ describe('Research demo', { skip: chromePath ? false : 'set CHROME_PATH to run b
 
     await desktop.click('Task', { scope: '.wb-tabs' });
     await desktop.click('Survey, page 2', { scope: '.wb-main' });
-    await until(async () => (await desktop.app('pdf-studio')).run(() => PdfResearch.currentPageNumber() === 2), 'page 2 of the PDF');
+    await until(async () => (await desktop.app('pdf-studio')).run(() => globalThis.PdfResearch?.currentPageNumber() === 2), 'page 2 of the PDF');
 
     await desktop.offlineReady();
     await desktop.offline(true);

@@ -32,7 +32,7 @@ export function describePath(path, titleOf = () => null) {
 }
 
 export function createDesktopTools({ wm, state, store, fs, catalog, desktopActions, dockEl, phone, searchIndex = null, workspaces = null } = {}) {
-  const { openApp, openFileInApp, showFiles, showStore, showSettings, setTheme, addWidget, goToDesktop, note, showProjects, showPackages } = desktopActions;
+  const { openApp, openFileInApp, showFiles, showStore, showSettings, setTheme, addWidget, goToDesktop, note, showProjects, showPackages, showJobs, showStorage } = desktopActions;
   const notices = createNotifications({ store });
   void notices.load();
   const appOf = (slug) => catalog.apps.find((app) => app.slug === slug) ?? null;
@@ -227,6 +227,8 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
       ['settings', SETTINGS_WINDOW_ID, 'Settings', 'Theme, storage, backup and agents', 'preferences options', 'gear', () => showSettings()],
     ];
     if (showProjects) system.push(['projects', 'projects', 'Projects', 'Open and restore local workspaces', 'workspace folder agent', 'database', showProjects]);
+    if (showJobs) system.push(['jobs', 'jobs', 'Jobs', 'Index PDFs, export files and clean up data', 'workflow queue batch progress csv zip background', 'clock', showJobs]);
+    if (showStorage) system.push(['storage-recovery', 'storage-recovery', 'Storage and recovery', 'Back up, restore and free up space', 'export import quota project data', 'database', showStorage]);
     if (showPackages) system.push(['app-packages', 'app-packages', 'App packages', 'Install and update local apps', 'zip import rollback', 'puzzle', showPackages]);
     const apps = [...catalog.apps].sort((a, b) => recent.indexOf(b.slug) - recent.indexOf(a.slug) || a.title.localeCompare(b.title));
     for (const app of apps) {
@@ -331,7 +333,7 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
   if (alertsBtn) alertsBtn.title = `Notifications (${shortcutKeys('alerts').join(' ')})`;
 
   return {
-    run, changeDesktop, sendWindow, add, appNotice, appJob, askOutside, notices, center, search,
+    run, changeDesktop, sendWindow, openPath, add, appNotice, appJob, askOutside, notices, center, search,
     handlers: {
       'windows.go_to_desktop': ({ desktop }) => {
         if (!isDesktopNumber(desktop)) throw new Error(`There are desktops 1 to ${DESKTOP_COUNT}.`);

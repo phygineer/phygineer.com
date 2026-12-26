@@ -15,13 +15,20 @@ import { createWidgets } from './widgets.js';
 import { createWallpaperController } from './wallpaper.js';
 import { createCatalogFetch, offlineReady } from './cache.js';
 import { fetchCatalog } from './catalog.js';
-import { createState, initState } from './state.js';
+import { createState, initState, loadState } from './state.js';
 import { createWindowManager } from './wm.js';
 import { openAppWindow } from './app-frame.js';
 import { createDiskFolder } from './disk-fs.js';
 import { createFs, isWithinPath, watchFs } from './fs.js';
 import { createDocStore } from './doc-store.js';
 import { openOpfsBlobStore, recoverBlobs } from './opfs-blobs.js';
+import { createRevisions } from './revisions.js';
+import { createJobs } from './jobs.js';
+import { findWorkflow, registerWorkflows } from './workflows.js';
+import { createJobsPane } from './jobs-pane.js';
+import { createStoragePane } from './storage-pane.js';
+import { openPaneWindow } from './pane-kit.js';
+import { checkEviction, describeProblem, describeStorageError } from './storage-health.js';
 import { createDocuments, createFileHandlerRegistry } from './documents.js';
 import { captureLayout, createWorkspaces } from './workspaces.js';
 import { createIndex } from './search-index.js';
@@ -41,7 +48,7 @@ import {
   parseUserAppFile,
   serializeUserApp,
 } from './user-apps.js';
-import { exportBackup, getLastBackupInfo, importBackup } from './backup.js';
+import { RESTORE_CHANNEL, RESTORE_TAB_ID, exportBackup, getLastBackupInfo, importBackup, recoverRestore } from './backup.js';
 import { FILES_WINDOW_ID, openFilesWindow, showPromptDialog } from './files.js';
 import {
   SETTINGS_WINDOW_ID,
@@ -207,14 +214,22 @@ async function boot() {
     : globalThis.fetch;
   const catalogPromise = fetchCatalog({ fetchImpl }).catch(() => null);
 
+  let blobs = null;
+  const storageProblems = [];
   try {
     store = await openStorage();
+    // Not awaited: Firefox asks the person, and the desktop must not wait for the answer.
     persistencePromise = requestPersistence();
+    blobs = navigator.locks ? await openOpfsBlobStore().catch(() => null) : null;
+    // Finish or undo a restore that a closed tab left behind, before anything reads saved data.
+    const recovered = await recoverRestore({ store, blobs });
+    if (recovered) console.info('Interrupted restore:', recovered.action);
+    if ((await checkEviction({ store })).evicted) storageProblems.push(describeProblem('evicted'));
     await migrateLegacy({ localStorageLike: window.localStorage, store });
     state = await initState(store);
-    await persistencePromise;
-  } catch {
+  } catch (err) {
     /* Storage failures must never stop the shell from showing. */
+    storageProblems.push(describeStorageError(err));
   }
 
   applyThemeToDocument(state.get().settings.theme);
@@ -238,11 +253,11 @@ async function boot() {
   };
   let wmRef = null;
   let diskTimer = null;
-  const blobs = store && navigator.locks ? await openOpfsBlobStore().catch(() => null) : null;
-  if (blobs) await recoverBlobs({ store, blobs }).catch((err) => console.warn('Could not recover file storage', err));
-  const disk = store ? createDiskFolder({ store, base: createFs(store, { blobs }), onChange: onDiskChange }) : null;
+  const history = store ? createRevisions({ store, blobs }) : null;
+  const disk = store ? createDiskFolder({ store, base: createFs(store, { blobs, history: history.hooks }), onChange: onDiskChange }) : null;
   const fs = disk ? watchFs(disk.fs, notifyFilesChanged) : null;
   await disk?.load().catch((err) => console.warn('Could not open the folder on disk', err));
+  history?.attach(fs);
   const docStore = fs ? createDocStore(fs, { blobs, store }) : null;
   const documents = docStore ? createDocuments({ docStore }) : null;
   const fileHandlers = createFileHandlerRegistry();
@@ -275,6 +290,28 @@ async function boot() {
     },
   });
   await packages.load().catch((err) => console.warn('Could not load installed packages', err));
+  // `getProposals` returns null until the agent lane's proposal store is connected here.
+  const getProposals = () => null;
+  const jobs = fs ? createJobs({ store }) : null;
+  if (jobs) registerWorkflows(jobs, { fs, extractPdfText, getProposals, largeFiles: Boolean(blobs) });
+  // Cleaning up large files reads the whole file list, so it waits until the desktop is up.
+  if (store) {
+    (window.requestIdleCallback ?? setTimeout)(async () => {
+      try {
+        const { damaged } = await recoverBlobs({ store, blobs });
+        if (damaged.length) {
+          storageProblems.push({
+            code: 'damaged', title: 'Some files lost their contents', message: `The browser removed the data of ${damaged.slice(0, 5).join(', ')}${damaged.length > 5 ? ' and others' : ''}.`,
+            steps: ['Restore them from a backup.', 'Turn on protection below to prevent this.'],
+          });
+          setNote('Some files lost their contents. Open Storage and recovery from search.');
+        }
+        await history.prune();
+      } catch (err) {
+        console.warn('Could not clean up file storage', err);
+      }
+    });
+  }
   let indexedRootsKey = null;
   function refreshSearchIndex() {
     const roots = [...new Set(workspaces.list().flatMap((workspace) => workspace.roots))].sort();
@@ -760,6 +797,43 @@ async function boot() {
     });
   };
 
+  /** Read everything again after a restore, in this tab or another one. */
+  function afterRestore() {
+    void reloadMadeApps();
+    void packages.load().then(refreshCatalogViews);
+    void workspaces.reload().then(() => restoreProject(workspaces.getActive()));
+    void jobs?.wake();
+    applyThemeToDocument(state.get().settings.theme);
+    void applyWallpaper(state.get().settings.wallpaper);
+    wm.getWindow(FILES_WINDOW_ID)?.refresh?.();
+  }
+  if (store && typeof BroadcastChannel === 'function') {
+    new BroadcastChannel(RESTORE_CHANNEL).addEventListener('message', async ({ data }) => {
+      if (data?.from === RESTORE_TAB_ID) return;
+      if (data?.mode !== 'full') { void workspaces.reload(); return; } // A project was added. Nothing else changed.
+      const restored = await loadState(store);
+      await state.update(() => restored); // Or this tab would save its old settings over the restored ones.
+      afterRestore();
+      setNote('A backup was restored in another tab. Reload this tab before you continue.');
+    });
+  }
+
+  const jobsPane = jobs && createJobsPane({
+    jobs, workspaces, fs, note: setNote, hasProposals: () => Boolean(getProposals()),
+    openPath: (path, { kind }) => (kind === 'folder' ? show(FILES_WINDOW_ID, toggleFiles)?.reveal(path) : tools.openPath(path)),
+  });
+  const storagePane = store && createStoragePane({
+    store, blobs, state, workspaces, disk, afterRestore, problems: () => storageProblems, getApps: () => [...catalogSlugs],
+  });
+  jobs?.subscribe(({ reason, job }) => {
+    // Only the tab that ran the job tells about it.
+    if ((reason !== 'done' && reason !== 'failed') || !tools || wm.getFocusedId() === 'jobs') return;
+    const title = findWorkflow(job.type)?.title ?? 'Job';
+    tools.add(reason === 'done' ? { title: `${title}: done`, body: 'Open Jobs to see the results.' } : { title: `${title}: failed`, body: job.error.message, kind: 'error' });
+  });
+  const showJobs = jobsPane && (() => openPaneWindow(wm, jobsPane));
+  const showStorage = storagePane && (() => openPaneWindow(wm, storagePane));
+
   const toggleSettings = (initialSection = null) => {
     drawer?.close();
     const existing = wm.getWindow(SETTINGS_WINDOW_ID);
@@ -790,15 +864,8 @@ async function boot() {
       replayIntro,
       initialSection: initialSection || 'general',
       persistencePromise,
-      onAfterImport: () => {
-        void reloadMadeApps();
-        void packages.load().then(refreshCatalogViews);
-        void workspaces.reload().then(() => restoreProject(workspaces.getActive()));
-        applyThemeToDocument(state.get().settings.theme);
-        void applyWallpaper(state.get().settings.wallpaper);
-        const filesWin = wm.getWindow(FILES_WINDOW_ID);
-        filesWin?.refresh?.();
-      },
+      onAfterImport: afterRestore,
+      onOpenRecovery: showStorage,
     });
   };
 
@@ -951,6 +1018,8 @@ async function boot() {
         showFiles: () => show(FILES_WINDOW_ID, toggleFiles), note: setNote,
       }) : null,
       showPackages: store ? () => openPackages({ wm, registry: packages, onChange: refreshCatalogViews, note: setNote }) : null,
+      showJobs,
+      showStorage,
       showStore: () => show(STORE_WINDOW_ID, toggleStore),
       showSettings: (section) => (section ? toggleSettings(section) : show(SETTINGS_WINDOW_ID, toggleSettings)),
       setTheme,
@@ -1316,6 +1385,7 @@ async function boot() {
   });
 
   booted = true;
+  if (storageProblems.length) setNote(`${storageProblems[0].title}. Open Storage and recovery from search.`);
   const intro = await maybePlayIntro({
     store,
     apps: catalog.apps,

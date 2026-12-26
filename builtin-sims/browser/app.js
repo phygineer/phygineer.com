@@ -94,7 +94,6 @@
   function keepMarks() { host.keep('bookmarks', JSON.stringify(marks)); paintMarks(); paint(); }
 
   // ---------- Loading ----------
-  const EXTENSION_PAGE = 'https://github.com/phygineer/phygineer.com/tree/main/extension#readme';
   // A busy page can ask for hundreds of files, so they wait their turn here.
   let free = 12;
   const queue = [];
@@ -210,8 +209,13 @@
         show(tab, { reply, html, loaded, load, live, record, y, refreshes, scripts: withScripts, from, source: await agentSource });
       } catch (err) {
         if (!live()) return;
-        if (err.code === 'EOLDEXT') return fail('The Phygineer extension is out of date', 'Get the new version, press the reload button on its card in chrome://extensions, then reload this whole page.', [{ label: 'Get the extension', main: true, run: () => openOutside(EXTENSION_PAGE) }]);
-        if (err.code === 'ENOEXT') return fail('This needs the Phygineer extension', 'Websites do not let other websites load their pages, so a small Chrome extension does it, on your own computer. Add it on a computer with Chrome or Edge, then reload this whole page.', [{ label: 'Get the extension', main: true, run: () => openOutside(EXTENSION_PAGE) }]);
+        if (err.code === 'ENOEXT' || err.code === 'EOLDEXT') {
+          const missing = err.code === 'ENOEXT';
+          return fail(missing ? 'This needs the Phygineer extension' : 'The Phygineer extension is out of date',
+            missing ? 'Websites cannot load each other\'s pages, so a small extension does it on your own computer. In Chrome or Edge: download and unzip it, open chrome://extensions, turn on Developer mode, press Load unpacked and choose the folder. Then reload this whole page.'
+              : 'Download it and replace the files in its folder with the new ones. Press the reload button on its card in chrome://extensions, then reload this whole page.',
+            [{ label: 'Download the extension', main: true, run: () => openOutside(new URL('/extension.zip', document.baseURI).href) }]);
+        }
         fail('This page did not open', err.message || 'Something went wrong.', [{ label: 'Try again', main: true, run: () => reload(tab) }]);
       }
     })();

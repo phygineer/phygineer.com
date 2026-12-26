@@ -9,10 +9,13 @@ Edge on a computer. The desktop works without it, apart from the features listed
 
 ## Add it
 
-1. Download this repository: **Code → Download ZIP** on [its page](https://github.com/phygineer/phygineer.com), then unzip it.
+1. Download it from **Settings → General** on phygineer.com, or from [phygineer.com/extension.zip](https://phygineer.com/extension.zip), and unzip it.
 2. Open `chrome://extensions` (in Edge, `edge://extensions`) and turn on **Developer mode**.
-3. Press **Load unpacked** and choose the `extension` folder. Keep that folder: Chrome reads the extension from it.
+3. Press **Load unpacked** and choose the unzipped folder. Keep that folder: Chrome reads the extension from it.
 4. Reload phygineer.com.
+
+It does not update by itself. **Settings → General** says when there is a new version: replace the files in the folder with
+the new ones and press the reload button on its card in `chrome://extensions`.
 
 ## What it can do
 
@@ -29,11 +32,14 @@ so such a request can arrive there, but its answer is thrown away.
 
 ## Add a feature
 
-1. Write it in `features/` and add a line to `METHODS` in `background.js`. Raise `version` in `manifest.json`.
+1. Write it in `features/` and add a line to `METHODS` in `background.js`. Raise `version` in `manifest.json` and
+   `EXTENSION_VERSION` in `public/os/version.js`, so that Settings offers the update.
 2. Call it from the desktop with `extension.call('name', params)` (`public/os/extension.js`). Missing or older copies of
    the extension give the errors `ENOEXT` and `EOLDEXT`. Apps cannot call the extension: the desktop decides which app
    may use what, as `public/os/web-fetch.js` does.
 3. Add a permission only with the feature that needs it. Chrome may turn the extension off until each person accepts it.
+
+See also the [privacy policy](PRIVACY.md).
 
 ## Limits
 

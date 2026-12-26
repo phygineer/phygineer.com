@@ -43,6 +43,7 @@ state/geometry/fs/routing/tool modules). Pure logic is kept separate from thin D
 - `GET /experiments/:slug` — redirects (`301`) to `/apps/:slug` (legacy links)
 - `GET /categories/:slug` — redirects (`301`) to `/?store=:slug` (legacy links)
 - `GET /experiments/:slug/sim/` and `GET /experiments/:slug/sim/*` — serves built-in simulations sandboxed
+- `GET /extension.zip` — the browser extension, packed from `extension/`
 - `GET /rest/*` — read-only JSON catalog API (`/health` redirects to `/rest/health`)
 - `POST /mcp` — Streamable HTTP MCP endpoint; agents sign in with OAuth (with SSE bridge at `/mcp/bridge`)
 - `POST /mcp/code` — the same endpoint for agents that can't sign in; they pair with a short code
@@ -152,7 +153,7 @@ Both of you can **mark up a page**. The agent draws boxes, arrows, highlights an
 press the pencil, drag a box or click something, and add a note. The agent reads your marks with `annotations`. Marks
 stay on their element as the page moves, show in screenshots, and go when the page is left.
 
-It needs the **[Phygineer extension](extension/)** for Chrome or Edge on a computer. Browsers do not let one site read
+It needs the **[Phygineer extension](extension/)** for Chrome or Edge on a computer, which Settings and the app offer as a download. Browsers do not let one site read
 another, so the extension loads each page on the visitor's own computer. **This server never loads web pages for anyone.**
 The app shows the page's HTML in a sandboxed frame with a small script of its own inside
 (`builtin-sims/browser/assets/page.js`). That has consequences:
@@ -344,4 +345,6 @@ messages from its parent frame (see `builtin-sims/face-designer`).
     signs every agent out.
   - `PUBLIC_URL`: the site's public address, used in OAuth metadata (default `https://phygineer.com`;
     set it when you host your own copy, or to `http://localhost:3000` for local development).
+- **Version numbers:** raise the version in `package.json` (`npm version minor --no-git-tag-version`) and `OS_VERSION` in
+  `public/os/version.js` together. Settings shows it, and once it is on `main` GitHub makes a release with that number.
 - **Publishing a change:** commit it and push to `main`; the next deploy serves it.

@@ -1,0 +1,26 @@
+name: Release
+
+# Makes a GitHub release when the version in package.json on main has none yet.
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          version="v$(node -p 'require("./package.json").version')"
+          if gh release view "$version" >/dev/null 2>&1; then
+            echo "$version is already released"
+          else
+            gh release create "$version" --target "$GITHUB_SHA" --title "Phygineer Web OS $version" --generate-notes
+          fi

@@ -9,6 +9,7 @@ import { createBuiltinSims } from './builtin-sims.js';
 import { createCatalogRepository, loadCatalog } from './catalog.js';
 import { createOsMcpHub, createOsMcpRouter, isOsMcpBridgePath, isOsMcpPath, isValidAccessLevel } from './os-mcp.js';
 import { createOsOAuth } from './os-oauth.js';
+import { packExtension } from './pack-extension.js';
 import { createApiRouter } from './routes/api.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -199,6 +200,13 @@ export function createApp({
     if (!exp || !builtinSims.has(exp.slug)) return res.sendStatus(404);
     res.set('X-Content-Type-Options', 'nosniff');
     res.json({ slug: exp.slug, html: await packageApp(exp.slug, builtinSims, publicDir) });
+  });
+
+  // The browser extension, for the download buttons in Settings and the Browser app.
+  const extension = packExtension();
+  app.get('/extension.zip', (_req, res) => {
+    res.set({ 'Cache-Control': 'no-cache', 'Content-Disposition': `attachment; filename="phygineer-extension-${extension.version}.zip"` });
+    res.type('application/zip').send(extension.zip);
   });
 
   app.get('/health', (_req, res) => {

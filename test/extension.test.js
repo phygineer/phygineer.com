@@ -1,8 +1,13 @@
 /* The browser extension's rules, and the desktop's side of the conversation with it. */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import { checkTarget, isPublicAddress } from '../extension/features/address.js';
+import { createApp } from '../src/app.js';
+import { EXTENSION_VERSION, OS_VERSION, isOlder } from '../public/os/version.js';
 import { createExtension } from '../public/os/extension.js';
 import { createWebFetch } from '../public/os/web-fetch.js';
 
@@ -61,4 +66,33 @@ test('web fetch: passes a request on and hands back bytes', async () => {
   assert.equal(new TextDecoder().decode(reply.body), 'hi');
   assert.deepEqual(reply.setCookies, ['x=1']);
   await assert.rejects(web({ url: 'https://a.com/bad' }), /No such luck/);
+});
+
+test('versions: the desktop, package.json and the extension agree', () => {
+  const read = (file) => JSON.parse(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')).version;
+  assert.equal(OS_VERSION, read('package.json'));
+  assert.equal(EXTENSION_VERSION, read('extension/manifest.json'));
+  assert.equal(isOlder('1.9.0', '1.10.0'), true);
+  assert.equal(isOlder('1.0.0', '1.0.0'), false);
+  assert.equal(isOlder('2.0.0', '1.9.9'), false);
+});
+
+test('download: the site hands out the extension as a ZIP that unzip accepts', async () => {
+  const server = createApp().listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'phygineer-zip-'));
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/extension.zip`);
+    assert.equal(response.headers.get('content-disposition'), `attachment; filename="phygineer-extension-${EXTENSION_VERSION}.zip"`);
+    const file = path.join(folder, 'x.zip');
+    writeFileSync(file, Buffer.from(await response.arrayBuffer()));
+    execFileSync('unzip', ['-q', file, '-d', path.join(folder, 'out')]); // Fails on any damage.
+    for (const name of ['manifest.json', 'background.js', 'content.js', 'features/web-fetch.js', 'features/address.js', 'icons/128.png']) {
+      assert.deepEqual(readFileSync(path.join(folder, 'out', name)), readFileSync(new URL(`../extension/${name}`, import.meta.url)), name);
+    }
+    assert.equal(existsSync(path.join(folder, 'out/README.md')), false);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+    server.close();
+  }
 });

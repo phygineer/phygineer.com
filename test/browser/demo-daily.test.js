@@ -130,8 +130,9 @@ describe('Daily work demo', { skip: chromePath ? false : 'set CHROME_PATH to run
     assert.equal((await names(`${root}/PDF index`)).length, PAPERS + 2, 'one file each, and the index');
     assert.deepEqual(await names(`${root}/Exports`), [], 'the cancelled job made nothing');
     await desktop.click('Open PDF index', { scope: '.os-jobs' });
-    // The brief is open in Notes too; wait for the frame of the index.
-    await until(async () => (await desktop.app('notes')).run(() => /paper\s01/.test(document.body.innerText)), 'the index in Notes', 6000).catch(async (err) => { throw new Error(`${err.message}: ${await (await desktop.app('notes')).run(() => JSON.stringify(document.body.innerText.slice(0, 900)))}`); });
+    // The brief is open in Notes too, in a tab behind this one.
+    await desktop.app('notes', () => /paper\s01/.test(document.body.innerText));
+    await until(() => desktop.run(() => document.querySelector('[role="tab"][aria-selected="true"]')?.textContent.includes('Index.md')), 'the index to be in front');
 
     await openJobs(desktop);
     await desktop.click('Export files', { loose: true, scope: '.os-jobs' });

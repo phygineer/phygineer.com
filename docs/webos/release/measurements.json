@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-26T18:09:57.331Z",
+  "machine": "Apple M4 Pro, 12 cores, 24 GB, Darwin 27.2.0",
+  "chrome": "Google Chrome 159.0.8154.113",
+  "loadAverage": [
+    3,
+    5.3,
+    9.9
+  ],
+  "unit": "ms",
+  "firstVisitFirstPaint": {
+    "median": 48,
+    "min": 44,
+    "max": 68
+  },
+  "launchToHome": {
+    "median": 31,
+    "min": 31,
+    "max": 58
+  },
+  "restoreProjectWithTwoAppsSideBySide": {
+    "median": 182,
+    "min": 180,
+    "max": 183
+  },
+  "launchWithThousandFiles": {
+    "median": 184,
+    "min": 182,
+    "max": 188
+  },
+  "searchContentsOfThousandFiles": {
+    "median": 160,
+    "min": 157,
+    "max": 494
+  },
+  "project": {
+    "files": 1000,
+    "root": "Projects"
+  }
+}

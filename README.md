@@ -292,8 +292,10 @@ resources and tools for listing, searching, reading, and proposing direct file
 writes. The desktop asks before executing a scoped MCP write. **Workbench demo**
 runs a deterministic local research workflow with reviewable file changes.
 
-Open **App packages** from search to install, update, or roll back a local
-`phygineer-package@1` ZIP. Packages run in the same sandbox as user-created apps.
+Open **Library** in the dock to find, open and favorite apps, and to install, update,
+roll back or uninstall a `phygineer-package@1` ZIP. Its permissions can be turned off there
+at any time. Packages run in the same sandbox as user-created apps. To write one, see
+[App packages](docs/webos/app-packages.md).
 The optional browser companion can clip into the active project's Inbox.
 Settings can download or restore a `.phybackup` file that includes large browser
 files. Existing JSON backups remain importable.

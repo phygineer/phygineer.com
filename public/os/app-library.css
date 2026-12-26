@@ -1,0 +1,59 @@
+/* App Library and the browser companion panel. */
+.os-lib { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--color-surface-window); color: var(--color-text); font-size: var(--text-sm); }
+.os-lib.is-drop { outline: 2px dashed var(--color-accent-strong); outline-offset: -8px; }
+.os-lib [hidden] { display: none; }
+.os-lib-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-border); }
+.os-lib-head .os-btn { flex: none; }
+.os-lib-status { margin: 0; padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--color-border); background: var(--color-accent-soft); }
+.os-lib-status.is-error, .os-lib-error { color: var(--color-danger); background: var(--color-danger-soft); }
+.os-lib-error { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); font-size: var(--text-sm); }
+.os-lib-body { display: flex; flex: 1; min-height: 0; }
+.os-lib-nav { flex: 0 0 11.5rem; display: flex; flex-direction: column; gap: 2px; padding: var(--space-3) var(--space-2); border-right: 1px solid var(--color-border); overflow-y: auto; }
+.os-lib-nav-btn { flex: none; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text-muted); font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
+.os-lib-nav-btn:hover { background: var(--color-surface-hover); color: var(--color-text); }
+.os-lib-nav-btn[aria-current] { background: var(--color-accent-soft); color: var(--color-accent-text); font-weight: 600; }
+.os-lib-content { flex: 1; min-width: 0; padding: var(--space-4); overflow-y: auto; outline: none; }
+.os-lib :is(h2, h3, h4, p), .os-modal .os-lib-section :is(h3, p) { margin: 0; }
+.os-lib h2 { font-size: 1.15rem; }
+.os-lib h3, .os-lib-section h3 { font-size: var(--text-sm); }
+.os-lib-meta, .os-lib small, .os-lib-section small, .os-lib-capability small, .os-lib-field small { color: var(--color-text-muted); font-size: var(--text-xs); }
+.os-modal .os-lib-meta { margin: 0; }
+.os-lib-wide > p { font-size: var(--text-sm); line-height: 1.45; }
+.os-lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--space-3); }
+.os-lib-card { display: flex; flex-direction: column; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-solid); }
+.os-lib-card:hover { border-color: var(--color-border-strong); }
+.os-lib-card-main { flex: 1; display: flex; gap: var(--space-3); padding: var(--space-3); border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.os-lib-card-text { display: grid; gap: 2px; align-content: start; min-width: 0; }
+.os-lib-summary { display: -webkit-box; overflow: hidden; color: var(--color-text-muted); font-size: var(--text-xs); line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.os-lib-card-actions { display: flex; justify-content: space-between; padding: 0 var(--space-3) var(--space-3); }
+.os-lib-icon { flex: none; width: 2.25rem; height: 2.25rem; color: var(--color-accent-text); }
+.os-lib-icon.is-large { width: 3.25rem; height: 3.25rem; }
+.os-lib-detail, .os-lib-panel { display: grid; gap: var(--space-4); max-width: 44rem; justify-items: start; }
+.os-lib-detail > :is(section, header, p), .os-lib-panel > :is(section, form, p) { width: 100%; }
+.os-lib-hero { display: flex; align-items: center; gap: var(--space-4); }
+.os-lib-actions, .os-lib-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.os-lib-section { display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--color-border); font-size: var(--text-sm); }
+.os-lib-content > .os-lib-section { margin-top: var(--space-4); max-width: 44rem; }
+.os-lib-capability { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-1) 0; font-size: var(--text-sm); cursor: pointer; }
+.os-lib-capability input { flex: none; width: 1.1rem; height: 1.1rem; margin: 1px 0 0; accent-color: var(--color-accent-strong); }
+.os-lib-capability small { display: block; line-height: 1.4; }
+.os-lib-capability .os-badge, .os-lib-list .os-badge { margin-left: var(--space-2); }
+.os-lib-notice { margin: 0; padding: var(--space-3); border-radius: var(--radius-sm); background: var(--color-status-warn-soft); font-size: var(--text-sm); line-height: 1.45; }
+.os-lib-list { display: grid; gap: var(--space-1); margin: 0; padding-left: 1.2rem; font-size: var(--text-sm); }
+.os-lib-rows { width: 100%; max-width: 44rem; margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.os-lib-rows li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border); }
+.os-lib-rows li > span { min-width: 0; overflow-wrap: anywhere; }
+.os-lib-rows small { display: block; }
+.os-lib-field { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
+.os-lib-field :is(input, select, textarea):not([type="checkbox"]) { width: 100%; box-sizing: border-box; font-size: var(--text-sm); }
+.os-lib-field input[type="checkbox"] { justify-self: start; }
+.os-modal.os-lib-wide { width: min(40rem, 100%); }
+.os-lib-result, .os-lib-diff pre { max-height: 18rem; margin: 0; padding: var(--space-3); overflow: auto; border-radius: var(--radius-sm); background: var(--color-accent-soft); font: var(--text-xs)/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.os-lib-diff { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-3); }
+.os-lib-diff h4 { margin: 0 0 var(--space-1); font-size: var(--text-xs); color: var(--color-text-muted); }
+.os-lib :is(button, input, select, textarea, a):focus-visible { outline: 2px solid var(--color-accent-ring); outline-offset: 1px; }
+:root[data-layout="phone"] .os-lib-body { flex-direction: column; }
+:root[data-layout="phone"] .os-lib-nav { flex: none; flex-direction: row; padding: var(--space-2); border-right: 0; border-bottom: 1px solid var(--color-border); overflow-x: auto; }
+:root[data-layout="phone"] :is(.os-lib-nav-btn, .os-lib .os-btn) { min-height: 2.75rem; }
+
+.os-library-window { height: 100%; }

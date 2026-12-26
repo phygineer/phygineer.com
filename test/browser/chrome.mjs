@@ -146,6 +146,19 @@ export async function launchChrome(executable, { extension = null, args = [] } =
         },
       };
     },
+    /** Every open app frame, each with its document title. Sandboxed frames share the URL about:srcdoc. */
+    async frames() {
+      const { targetInfos } = await send('Target.getTargets', { filter: [{ type: 'iframe' }] });
+      return Promise.all(targetInfos.map(async ({ targetId, url }) => {
+        const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+        const evaluate = async (expression) => {
+          const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }, sessionId);
+          if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
+          return result.value;
+        };
+        return { url, title: await evaluate('document.title').catch(() => ''), evaluate, send: (method, params) => send(method, params, sessionId) };
+      }));
+    },
     async close() {
       socket.close();
       child.kill();

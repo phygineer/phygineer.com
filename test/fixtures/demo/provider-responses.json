@@ -1,0 +1,16 @@
+{
+  "brief": [
+    [
+      { "type": "tool_call", "id": "read-1", "name": "workspace.read_pdf", "args": { "path": "/Research/survey.pdf", "fromPage": 1, "toPage": 2 } },
+      { "type": "usage", "inputTokens": 120, "outputTokens": 20 },
+      { "type": "done" }
+    ],
+    [
+      { "type": "text", "text": "Drafted a brief with page citations." },
+      { "type": "tool_call", "id": "write-1", "name": "workspace.write_file", "args": { "path": "/Research/brief.md", "expectedRev": null, "content": "# Well survey brief\n\nThe east well is the deepest at 20.25 m [Survey, page 2](phy-doc:%2FResearch%2Fsurvey.pdf#page=2).\n" } },
+      { "type": "done" }
+    ],
+    [{ "type": "text", "text": "Ready for review." }, { "type": "done" }]
+  ],
+  "providerError": [[{ "type": "error", "code": "rate_limited", "message": "The provider is busy." }]]
+}

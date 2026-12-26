@@ -1,0 +1,103 @@
+/*
+ * Use the desktop the way a person does: find controls by their visible label or accessible name.
+ * Shared by the acceptance scenarios. Failures name the control that was missing.
+ */
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { createApp } from '../../src/app.js';
+import { launchChrome, until } from './chrome.mjs';
+
+export async function startServer(app = createApp(), port = 0) {
+  const server = app.listen(port, '127.0.0.1');
+  await new Promise((resolve, reject) => { server.once('listening', resolve); server.once('error', reject); });
+  return {
+    origin: `http://127.0.0.1:${server.address().port}`,
+    close: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }),
+  };
+}
+
+/** Runs in the page. The visible controls whose accessible name is `name` (or starts with it, for `loose`). */
+const findControl = `((name, loose, scope) => {
+  const label = (el) => (el.getAttribute('aria-label')
+    || (el.labels && [...el.labels].map((l) => l.textContent).join(' '))
+    || el.textContent || el.title || el.placeholder || '').replace(/\\s+/g, ' ').trim();
+  const roots = scope ? [...document.querySelectorAll(scope)] : [document];
+  const all = roots.flatMap((r) => [...r.querySelectorAll('button, a[href], input, select, textarea, summary, [role="button"], [role="tab"], [role="treeitem"], [role="option"], [role="menuitem"]')]);
+  return all.filter((el) => !el.disabled && el.checkVisibility({ visibilityProperty: true }) && (loose ? label(el).startsWith(name) : label(el) === name));
+})`;
+
+export function driver(page) {
+  const run = (fn, ...args) => page.evaluate(`(${fn})(...${JSON.stringify(args)})`);
+  const self = {
+    page,
+    run,
+    until,
+    /** Click a control for real: the pointer goes to its middle, so anything covering it fails the step. */
+    async click(name, { loose = false, scope = null, timeout } = {}) {
+      const args = JSON.stringify([name, loose, scope]);
+      const box = await until(() => page.evaluate(`(() => {
+        const el = ${findControl}(...${args})[0];
+        if (!el) return null;
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        const r = el.getBoundingClientRect();
+        const x = r.x + r.width / 2, y = r.y + r.height / 2;
+        const top = document.elementFromPoint(x, y);
+        return top && (el.contains(top) || top.contains(el) || el.labels?.[0]?.contains(top)) ? { x, y } : null;
+      })()`), `a clickable "${name}"`, timeout);
+      for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, ...box, button: 'left', clickCount: 1 });
+    },
+    has: (name, { loose = false, scope = null } = {}) => page.evaluate(`${findControl}(...${JSON.stringify([name, loose, scope])}).length > 0`),
+    async fill(name, text, options = {}) {
+      await self.click(name, options);
+      await run(() => document.activeElement.select?.());
+      await page.send('Input.insertText', { text });
+    },
+    async key(key, { code = key, modifiers = 0, text } = {}) {
+      const windowsVirtualKeyCode = { Enter: 13, Escape: 27, Tab: 9, ' ': 32, ArrowDown: 40, ArrowUp: 38 }[key] ?? key.toUpperCase().charCodeAt(0);
+      await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, modifiers, windowsVirtualKeyCode, text: text ?? (key === 'Enter' ? '\r' : undefined) });
+      await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, modifiers, windowsVirtualKeyCode });
+    },
+    text: () => run(() => document.body.innerText),
+    sees: (pattern, timeout) => until(async () => new RegExp(pattern, 'i').test(await self.text()), `the text ${pattern}`, timeout),
+    async viewport(width, height, mobile = false) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height, mobile, deviceScaleFactor: 1 });
+    },
+    async offline(on) {
+      await page.send('Network.enable');
+      await page.send('Network.emulateNetworkConditions', { offline: on, latency: 0, downloadThroughput: on ? 0 : -1, uploadThroughput: on ? 0 : -1 });
+    },
+    offlineReady: () => until(() => run(async () => {
+      const { offlineReady } = await import('/os/cache.js');
+      return Boolean(navigator.serviceWorker.controller) && await offlineReady(caches);
+    }), 'the desktop to be saved for offline use', 30_000),
+    async screenshot(file) {
+      const { data } = await page.send('Page.captureScreenshot', { format: 'png' });
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, Buffer.from(data, 'base64'));
+    },
+  };
+  return self;
+}
+
+/** A server, a fresh Chrome profile and the desktop, all closed together. */
+export async function openDesktop(chromePath, { url = '/', width = 1440, height = 900, mobile = false, args } = {}) {
+  const server = await startServer();
+  let chrome;
+  try {
+    chrome = await launchChrome(chromePath, { args });
+    const page = await chrome.open('about:blank');
+    const desktop = driver(page);
+    await desktop.viewport(width, height, mobile);
+    await page.send('Page.navigate', { url: server.origin + url });
+    await until(() => page.evaluate(`document.readyState === 'complete' && Boolean(document.querySelector('.os-dock'))`), 'the desktop');
+    return Object.assign(desktop, {
+      chrome,
+      origin: server.origin,
+      async close() { await chrome.close(); await server.close(); },
+    });
+  } catch (err) {
+    await chrome?.close();
+    await server.close();
+    throw err;
+  }
+}

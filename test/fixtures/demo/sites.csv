@@ -1,0 +1,5 @@
+site_id,site,region,depth_m
+S1,"North, upper",North,12.5
+S2,South,South,8
+S3,"East ""old"" well",East,20.25
+S4,West,West,

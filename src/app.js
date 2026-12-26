@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { packageApp } from './offline.js';
+import { createBrowseRouter } from './browse.js';
 import { createBuiltinSims } from './builtin-sims.js';
 import { createCatalogRepository, loadCatalog } from './catalog.js';
 import { createOsMcpHub, createOsMcpRouter, isOsMcpBridgePath, isOsMcpPath, isValidAccessLevel } from './os-mcp.js';
@@ -131,6 +132,7 @@ export function createApp({
   oauthSecret = randomBytes(32).toString('base64url'),
   publicUrl = process.env.PUBLIC_URL || 'https://phygineer.com',
   oauthOptions = {},
+  browseOptions = {},
 } = {}) {
   const app = express();
   const cacheModule = stampCacheModule(
@@ -148,6 +150,7 @@ export function createApp({
     if (isOsMcpBridgePath(req.path)) return bridgeJson(req, res, next);
     return isOsMcpPath(req.path) ? mcpJson(req, res, next) : next();
   });
+  app.use(createBrowseRouter(browseOptions)); // Before express.json(): it takes larger bodies.
   app.use(express.json());
   app.use((req, res, next) => {
     // Opaque app frames load these public assets with CORS for fonts and integrity checks.

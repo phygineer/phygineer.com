@@ -516,8 +516,8 @@ test('app-frame: all published catalog apps resolve and serve sandboxed HTML at 
       'ludo', 'monopoly', 'risk', 'scrabble', 'snakes-and-ladders',
     ]);
     assert.deepEqual(slugs('simulators'), ['face-designer', 'humanoid-simulator']);
-    assert.equal(slugs('tools').length, 6);
-    assert.equal(enabled.length, 22);
+    assert.equal(slugs('tools').length, 7);
+    assert.equal(enabled.length, 23);
 
     const results = await Promise.all(
       enabled.map(async (exp) => {

@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "browser",
+  "name": "TOO-07",
+  "title": "Browser",
+  "category": "tools",
+  "summary": "Browse the web in a window that a paired AI agent can use too. It can open pages, read them, click, type, scroll, mark things up, manage tabs and take screenshots while you watch, and you can pause it at any time. Pages run in a locked sandbox, and cookies are forgotten when you close it.",
+  "icon": "globe",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 7,
+  "enabled": true
+}

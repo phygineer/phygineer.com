@@ -189,6 +189,31 @@ function createIconNode(iconName) {
  * Enhance the dock navigation element with dynamic pinned/running apps,
  * horizontal drag/keyboard reordering, and pin/unpin context actions.
  */
+function ensureDockButton(dockEl, action, label, svgPaths) {
+  let btn = dockEl.querySelector(`[data-dock-action="${action}"]`);
+  if (btn) return btn;
+  btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'dock-item';
+  btn.dataset.dockAction = action;
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'dock-icon');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of svgPaths) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  const text = document.createElement('span');
+  text.className = 'dock-label';
+  text.textContent = label;
+  btn.append(svg, text);
+  return btn;
+}
+
 export function createDock({
   el,
   state,
@@ -201,6 +226,10 @@ export function createDock({
   onToggleSettings = null,
   onGoToDesktop = null,
   onMoveToDesktop = null,
+  onToggleHome = null,
+  onToggleProjects = null,
+  onToggleAgent = null,
+  onToggleSwitcher = null,
 } = {}) {
   const dockEl = el || document.querySelector('.os-dock');
   if (!dockEl) {
@@ -208,10 +237,34 @@ export function createDock({
   }
 
   const apps = catalog?.apps ?? [];
+  const homeBtn = ensureDockButton(dockEl, 'home', 'Home', [
+    'M4 11.5 12 4l8 7.5',
+    'M6 10.5V20h12v-9.5',
+  ]);
+  const projectsBtn = ensureDockButton(dockEl, 'projects', 'Projects', [
+    'M4 7h6l2 2h8v10H4Z',
+  ]);
+  const switcherBtn = ensureDockButton(dockEl, 'project-switcher', 'Project switcher', [
+    'M5 7h14',
+    'M5 12h14',
+    'M5 17h10',
+  ]);
+  const agentBtn = ensureDockButton(dockEl, 'agent', 'Agent', [
+    'M12 4v3',
+    'M8 8h8v10H8Z',
+    'M10 21h4',
+  ]);
   const appsBtn = dockEl.querySelector('[data-dock-action="apps"]');
   const filesBtn = dockEl.querySelector('[data-dock-action="files"]');
   const storeBtn = dockEl.querySelector('[data-dock-action="store"]');
   const settingsBtn = dockEl.querySelector('[data-dock-action="settings"]');
+  if (appsBtn) appsBtn.setAttribute('aria-label', 'Apps');
+  if (filesBtn) filesBtn.setAttribute('aria-label', 'Files');
+  const searchBtn = dockEl.querySelector('[data-dock-action="search"]');
+  const shellAnchor = searchBtn || appsBtn || dockEl.firstChild;
+  for (const btn of [homeBtn, projectsBtn, switcherBtn, agentBtn]) {
+    if (btn.parentNode !== dockEl) dockEl.insertBefore(btn, shellAnchor);
+  }
 
   const pinnedHost = document.createElement('div');
   pinnedHost.className = 'dock-apps';
@@ -517,6 +570,23 @@ export function createDock({
     }
   }
 
+  const onHomeClick = () => {
+    closeMenu();
+    if (typeof onToggleHome === 'function') onToggleHome();
+  };
+  const onProjectsClick = () => {
+    closeMenu();
+    if (typeof onToggleProjects === 'function') onToggleProjects();
+  };
+  const onSwitcherClick = () => {
+    closeMenu();
+    if (typeof onToggleSwitcher === 'function') onToggleSwitcher();
+  };
+  const onAgentClick = () => {
+    closeMenu();
+    if (typeof onToggleAgent === 'function') onToggleAgent();
+  };
+
   const onAppsClick = () => {
     closeMenu();
     if (typeof onToggleApps === 'function') onToggleApps();
@@ -550,6 +620,10 @@ export function createDock({
     }
   };
 
+  homeBtn?.addEventListener('click', onHomeClick);
+  projectsBtn?.addEventListener('click', onProjectsClick);
+  switcherBtn?.addEventListener('click', onSwitcherClick);
+  agentBtn?.addEventListener('click', onAgentClick);
   appsBtn?.addEventListener('click', onAppsClick);
   filesBtn?.addEventListener('click', onFilesClick);
   storeBtn?.addEventListener('click', onStoreClick);
@@ -575,10 +649,32 @@ export function createDock({
       if (id === FILES_WINDOW_ID) return filesBtn || dockEl;
       if (id === STORE_WINDOW_ID) return storeBtn || dockEl;
       if (id === SETTINGS_WINDOW_ID) return settingsBtn || dockEl;
+      if (id === 'home') return homeBtn || dockEl;
+      if (id === 'projects') return projectsBtn || dockEl;
+      if (id === 'agent') return agentBtn || dockEl;
       return itemElements.get(id) || appsBtn || dockEl;
+    },
+    setShellPane(paneId) {
+      const map = [
+        [homeBtn, 'home'],
+        [projectsBtn, 'project'],
+        [agentBtn, 'agent'],
+        [filesBtn, 'files'],
+        [storeBtn, 'library'],
+      ];
+      for (const [btn, id] of map) {
+        if (!btn) continue;
+        const on = paneId === id;
+        btn.classList.toggle('is-active', on);
+        btn.setAttribute('aria-current', on ? 'page' : 'false');
+      }
     },
     destroy() {
       closeMenu();
+      homeBtn?.removeEventListener('click', onHomeClick);
+      projectsBtn?.removeEventListener('click', onProjectsClick);
+      switcherBtn?.removeEventListener('click', onSwitcherClick);
+      agentBtn?.removeEventListener('click', onAgentClick);
       appsBtn?.removeEventListener('click', onAppsClick);
       filesBtn?.removeEventListener('click', onFilesClick);
       storeBtn?.removeEventListener('click', onStoreClick);

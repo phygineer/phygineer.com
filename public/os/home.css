@@ -1,0 +1,136 @@
+.os-shell {
+  position: fixed;
+  inset: 0 0 var(--space-8);
+  z-index: 88;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg);
+  color: var(--color-text);
+  overflow: auto;
+  padding: var(--space-6) var(--space-6) 6rem;
+}
+
+.os-shell[hidden] {
+  display: none !important;
+}
+
+.os-shell-pane {
+  width: min(72rem, 100%);
+  margin: 0 auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.os-home-title {
+  margin: 0 0 var(--space-2);
+  font-size: 1.75rem;
+  font-weight: 650;
+}
+
+.os-home-lead,
+.os-home-inbox,
+.os-home-empty,
+.os-home-card-meta {
+  color: var(--color-text-muted);
+}
+
+.os-home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: var(--space-5) 0;
+}
+
+.os-home-tile,
+.os-home-card,
+.os-home-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  text-align: left;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.os-home-tile {
+  padding: var(--space-4) var(--space-5);
+  font-weight: 600;
+}
+
+.os-home-tile:hover,
+.os-home-card:hover,
+.os-home-row:hover {
+  background: var(--color-surface-hover);
+  border-color: var(--color-border-strong);
+}
+
+.os-home-tile:focus-visible,
+.os-home-card:focus-visible,
+.os-home-row:focus-visible,
+.os-home-demo-row .os-btn:focus-visible {
+  outline: 2px solid var(--color-accent-ring);
+  outline-offset: 2px;
+}
+
+.os-home-section {
+  margin: var(--space-6) 0;
+}
+
+.os-home-h {
+  margin: 0 0 var(--space-3);
+  font-size: 1.05rem;
+}
+
+.os-home-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: var(--space-3);
+}
+
+.os-home-card,
+.os-home-row {
+  padding: var(--space-4);
+  width: 100%;
+}
+
+.os-home-card-title {
+  font-weight: 600;
+}
+
+.os-home-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.os-home-demo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.os-windows.is-shell-overlay .os-window {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+:root[data-layout="phone"] .os-shell {
+  padding: var(--space-4) var(--space-4) 6.5rem;
+}
+
+:root[data-layout="phone"][data-shell-pane="home"] .os-phone-home,
+:root[data-layout="phone"][data-shell-pane="project"] .os-phone-home,
+:root[data-layout="phone"][data-shell-pane="agent"] .os-phone-home,
+:root[data-layout="phone"][data-shell-pane="jobs"] .os-phone-home {
+  display: none;
+}
+
+:root[data-layout="phone"][data-shell-pane="home"] .os-dock,
+:root[data-layout="phone"][data-shell-pane="project"] .os-dock {
+  display: none !important;
+}

@@ -30,6 +30,7 @@ import { createDispatcher, createGrants } from './dispatch.js';
 import { registerWorkspaceTools, getWorkspaceTool } from './workspace-tools.js';
 import { createClipInbox } from './clips.js';
 import { openPackages, openProjects } from './project-window.js';
+import { startShell } from './shell-host.js';
 import { mount as mountWorkbench } from './workbench.js';
 import { createFixtureProvider } from './provider-fixture.js';
 import { buildPackageSandboxDocument, createPackageRegistry } from './packages.js';
@@ -408,6 +409,7 @@ async function boot() {
   let dock = null;
   let drawer = null;
   let phone = null;
+  let shell = null;
   let booted = false;
   let handlingPopstate = false;
   let historyMode = 'replace';
@@ -832,6 +834,10 @@ async function boot() {
     onToggleSettings: () => toggleSettings(),
     onGoToDesktop: (n) => tools?.changeDesktop(n),
     onMoveToDesktop: (id, n) => tools?.sendWindow(n, id),
+    onToggleHome: () => shell?.openHome(),
+    onToggleProjects: () => { void shell?.openProject(); },
+    onToggleAgent: () => shell?.openAgent(),
+    onToggleSwitcher: () => shell?.openSwitcher(),
   });
 
   phone = createPhoneShell({
@@ -996,6 +1002,37 @@ async function boot() {
       apps: catalog.apps,
       pwa,
     });
+
+  let shellHost = document.getElementById('os-shell');
+  if (!shellHost) {
+    shellHost = document.createElement('section');
+    shellHost.id = 'os-shell';
+    shellHost.className = 'os-shell';
+    desktopRoot.insertAdjacentElement('afterend', shellHost);
+  }
+  shell = await startShell({
+    host: shellHost,
+    workspaces,
+    fs,
+    wm,
+    dock,
+    note: setNote,
+    openFiles: () => show(FILES_WINDOW_ID, toggleFiles),
+    openStore: () => show(STORE_WINDOW_ID, toggleStore),
+    openWorkbench,
+    apps: [...catalogSlugs],
+    initialRouteName: initialRoute.name,
+    preferDesktop: Boolean(initialStoreCategory),
+  }).catch((error) => {
+    console.warn('Could not start Home shell', error);
+    return null;
+  });
+  document.querySelector('[data-phone-action="home"]')?.addEventListener('click', (event) => {
+    if (!shell) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    shell.openHome();
+  }, true);
 
   if (!connectRequest) await restoreProject(workspaces.getActive()).catch(console.warn);
   if (docStore && !connectRequest) {

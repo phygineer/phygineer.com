@@ -296,7 +296,8 @@ Open **Library** in the dock to find, open and favorite apps, and to install, up
 roll back or uninstall a `phygineer-package@1` ZIP. Its permissions can be turned off there
 at any time. Packages run in the same sandbox as user-created apps. To write one, see
 [App packages](docs/webos/app-packages.md).
-The optional browser companion can clip into the active project's Inbox.
+The optional browser companion saves pages, links, files and tab sets into the project
+you choose. **Library → Browser companion** shows its state and works without it, by hand.
 Settings can download or restore a `.phybackup` file that includes large browser
 files. Existing JSON backups remain importable.
 

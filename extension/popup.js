@@ -1,121 +1,188 @@
-'use strict';
+/*
+ * The toolbar popup: what to save, and the project it goes to. The page is read only when the popup
+ * opens. Everything from a page is shown as text and checked again in background.js.
+ */
+const $ = (id) => document.getElementById(id);
+const ask = async (popupAction, params = {}) => {
+  const answer = await chrome.runtime.sendMessage({ popupAction, ...params }).catch((err) => ({ ok: false, error: err.message }));
+  if (!answer?.ok) throw Object.assign(new Error(answer?.error || 'The extension did not answer. Open this popup again.'), { code: answer?.code });
+  return answer;
+};
+const option = (value, label) => Object.assign(document.createElement('option'), { value, textContent: label });
+const kindInputs = [...document.querySelectorAll('[name=kind]')];
+const isWeb = (url) => /^https?:\/\//i.test(url ?? '');
 
-const urlEl = document.getElementById('url');
-const titleEl = document.getElementById('title');
-const textEl = document.getElementById('text');
-const imageNoteEl = document.getElementById('imageNote');
-const targetEl = document.getElementById('target');
-const clipBtn = document.getElementById('clipBtn');
-const statusEl = document.getElementById('status');
+let tab = null;
+let page = null; // What readPage() found, or null when the page cannot be read.
+let kind = 'page';
+let busy = false;
+let tabSets = false;
 
-let selectedImageUrl = null;
-
-function setStatus(message, kind = '') {
-  statusEl.textContent = message;
-  statusEl.className = `status ${kind}`.trim();
+function say(message, look = '') {
+  $('status').textContent = message;
+  $('status').className = look;
 }
 
-function extractSelectionInPage() {
-  const selection = window.getSelection();
-  const text = selection ? selection.toString().trim() : '';
-  let imageUrl = null;
-  if (selection && selection.rangeCount > 0) {
-    const range = selection.getRangeAt(0);
-    const fragment = range.cloneContents();
-    const img = fragment.querySelector('img');
-    if (img?.src) {
-      imageUrl = img.currentSrc || img.src;
-    } else if (range.commonAncestorContainer?.nodeType === 1) {
-      const el = range.commonAncestorContainer;
-      if (el.tagName === 'IMG' && (el.currentSrc || el.src)) imageUrl = el.currentSrc || el.src;
-    }
+/** Runs inside the page. */
+function readPage() {
+  const clean = (node) => (node?.innerText ?? '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 100_000);
+  const selection = getSelection();
+  const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+  const part = range?.cloneContents();
+  const picture = part?.querySelector('img');
+  const links = [];
+  for (const anchor of [...(part?.querySelectorAll('a[href]') ?? []), ...document.links]) {
+    if (!/^https?:/i.test(anchor.href) || links.some((link) => link.url === anchor.href)) continue;
+    links.push({ url: anchor.href, title: (anchor.innerText || anchor.textContent || anchor.title).replace(/\s+/g, ' ').trim().slice(0, 300) || anchor.href });
+    if (links.length === 300) break;
   }
   return {
-    url: location.href,
-    title: document.title || '',
-    text,
-    imageUrl,
+    url: location.href, title: document.title, links, selection: (selection?.toString() ?? '').trim().slice(0, 100_000),
+    imageUrl: picture ? picture.currentSrc || picture.src : null,
+    text: clean(document.querySelector('main, article') ?? document.body),
   };
 }
 
-async function init() {
-  clipBtn.disabled = true;
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab?.id || !tab.url || !/^https?:\/\//i.test(tab.url)) {
-    urlEl.textContent = tab?.url || 'Unsupported page';
-    setStatus('Only http and https pages can be clipped.', 'error');
-    return;
-  }
+const NOTES = {
+  remembered: '',
+  'only-open': 'The project that is open now.',
+  ambiguous: 'Several projects could be meant. Choose one.',
+  choose: 'Phygineer is closed. Choose where this goes when it opens.',
+  gone: 'The project you used last is not there any more. Choose another one.',
+  none: 'No project yet. The clip waits, and Phygineer asks where to put it.',
+};
+let options = [];
 
-  urlEl.textContent = tab.url;
-  titleEl.value = tab.title || '';
-
-  try {
-    const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: extractSelectionInPage,
-    });
-    const extracted = results?.[0]?.result;
-    if (extracted) {
-      urlEl.textContent = extracted.url || tab.url;
-      titleEl.value = extracted.title || tab.title || '';
-      textEl.value = extracted.text || '';
-      selectedImageUrl = extracted.imageUrl || null;
-      if (selectedImageUrl) {
-        imageNoteEl.hidden = false;
-        imageNoteEl.textContent = 'Selected image detected (will be attached if <= 2 MiB).';
-      }
-    }
-  } catch {
-    setStatus('Permission denied on this page. Cannot read selection.', 'error');
-    return;
-  }
-
-  const response = await chrome.runtime.sendMessage({ popupAction: 'desktops.list' }).catch(() => null);
-  const desktops = response?.desktops || [];
-  targetEl.textContent = '';
-  if (desktops.length === 0) {
-    const opt = document.createElement('option');
-    opt.value = '';
-    opt.textContent = 'Offline Inbox (import when Phygineer opens)';
-    targetEl.append(opt);
-  } else {
-    for (const d of desktops) {
-      const opt = document.createElement('option');
-      opt.value = JSON.stringify({ tabId: d.tabId, desktopId: d.desktopId || null });
-      opt.textContent = d.label || d.title || `Phygineer Tab #${d.tabId}`;
-      targetEl.append(opt);
-    }
-  }
-  clipBtn.disabled = false;
+async function showDestinations({ keep = false } = {}) {
+  const before = $('target').value;
+  const answer = await ask('destinations');
+  options = answer.options;
+  tabSets = answer.tabSets;
+  $('target').replaceChildren(
+    ...(options.length ? [option('', 'Choose a project…')] : []),
+    ...options.map((item) => option(item.key, item.kind === 'tab' ? `The project open in “${item.name}”` : `${item.name}${item.tabIds.length ? ' (open)' : ''}`)),
+    option('later', 'Decide later in Phygineer'),
+  );
+  const selected = keep && [...$('target').options].some((item) => item.value === before) ? before : answer.selected ?? (options.length ? '' : 'later');
+  $('target').value = selected;
+  $('targetNote').textContent = keep && selected ? '' : NOTES[answer.reason] + (answer.silent && !options.length ? ' Reload the Phygineer tab to see its projects here.' : '');
+  $('where').classList.toggle('ask', !selected);
+  refresh();
 }
 
-clipBtn.addEventListener('click', async () => {
-  clipBtn.disabled = true;
-  setStatus('Saving clip locally…');
-  let target = {};
-  if (targetEl.value) {
-    try { target = JSON.parse(targetEl.value); } catch { target = {}; }
-  }
-  const reply = await chrome.runtime.sendMessage({
-    popupAction: 'clip.capture',
-    draft: {
-      url: urlEl.textContent,
-      title: titleEl.value,
-      text: textEl.value,
-      imageUrl: selectedImageUrl,
-    },
-    targetTabId: target.tabId || null,
-    targetDesktopId: target.desktopId || null,
-  }).catch((err) => ({ ok: false, error: err?.message || 'Failed to save clip.' }));
+function refresh() {
+  for (const part of document.querySelectorAll('[data-for]')) part.hidden = !part.dataset.for.split(' ').includes(kind);
+  $('titleRow').hidden = kind === 'download' || (kind === 'tabs' && !tabSets);
+  $('url').hidden = kind === 'download' || kind === 'tabs';
+  $('url').textContent = (kind === 'link' ? $('link').value : page?.url ?? tab?.url) || '';
+  $('textLabel').textContent = kind === 'selection' ? 'Selected text' : 'Text of the page';
+  $('imageNote').hidden = kind !== 'selection' || !page?.imageUrl;
+  $('imageNote').textContent = 'The first selected picture is saved too, up to 2 MB.';
+  $('tabsNote').textContent = tabSets
+    ? 'Saves the addresses and titles of the web pages in this window. You can open them again from App Library in Phygineer.'
+    : 'Save the tabs of a window to a project and open them again later. For this, Chrome lets the extension see the addresses and titles of your tabs.';
+  $('tabsToggle').textContent = tabSets ? 'Turn off tab sets' : 'Turn on tab sets';
+  const ready = kind === 'download' ? Boolean($('download').value) : kind === 'tabs' ? tabSets : Boolean(page) && (kind !== 'link' || Boolean($('link').value));
+  $('save').disabled = busy || !ready || !$('target').value;
+  const place = options.find((item) => item.key === $('target').value);
+  $('save').textContent = place?.kind === 'project' ? `Save to ${place.name}` : 'Save';
+}
 
-  if (!reply?.ok) {
-    setStatus(reply?.error || 'Failed to save clip.', 'error');
-    clipBtn.disabled = false;
-    return;
-  }
-  setStatus(target.tabId ? 'Clipped to desktop Inbox.' : 'Saved locally for offline Inbox import.', 'ok');
-  setTimeout(() => window.close(), 700);
+function setKind(next) {
+  kind = next;
+  kindInputs.find((input) => input.value === kind).checked = true;
+  if (kind === 'page' || kind === 'selection') $('text').value = page?.[kind === 'page' ? 'text' : 'selection'] ?? '';
+  $('title').value = kind === 'link' ? page?.links.find((link) => link.url === $('link').value)?.title ?? ''
+    : kind === 'tabs' ? `Tabs of ${new Date().toLocaleDateString(undefined, { dateStyle: 'medium' })}` : page?.title ?? '';
+  say('');
+  refresh();
+}
+
+async function showDownloads() {
+  const items = (await chrome.downloads.search({ orderBy: ['-startTime'], state: 'complete', limit: 50 }))
+    .filter((item) => isWeb(item.finalUrl || item.url) && !item.incognito).slice(0, 20);
+  $('download').replaceChildren(...items.map((item) => option(item.id, `${item.filename.split(/[\\/]/).pop()} (${new URL(item.finalUrl || item.url).hostname})`)));
+  $('downloadPick').hidden = !items.length;
+  $('allowDownloads').parentElement.hidden = items.length > 0;
+  if (!items.length) say('No finished downloads from a website.');
+  refresh();
+}
+
+for (const input of kindInputs) input.addEventListener('change', () => setKind(input.value));
+$('link').addEventListener('change', () => setKind('link'));
+$('download').addEventListener('change', refresh);
+$('target').addEventListener('change', async () => {
+  $('targetNote').textContent = $('target').value === 'later' ? 'Phygineer asks where to put it.' : '';
+  $('where').classList.toggle('ask', !$('target').value);
+  say('');
+  refresh();
+  if ($('target').value !== 'later') await ask('destination.choose', { key: $('target').value }).catch((err) => say(err.message, 'error'));
+});
+$('allowDownloads').addEventListener('click', async () => {
+  try {
+    if (await chrome.permissions.request({ permissions: ['downloads'] })) await showDownloads();
+    else say('Without that permission, drag files into Files in Phygineer.');
+  } catch (err) { say(err.message, 'error'); }
+});
+$('tabsToggle').addEventListener('click', async () => {
+  try {
+    const on = !tabSets && await chrome.permissions.request({ permissions: ['tabs'] });
+    if (tabSets) await chrome.permissions.remove({ permissions: ['tabs'] }).catch(() => {});
+    await ask('tabsets.set', { on });
+    tabSets = on;
+    refresh();
+  } catch (err) { say(err.message, 'error'); }
 });
 
-init();
+$('save').addEventListener('click', async () => {
+  busy = true;
+  refresh();
+  say(kind === 'download' ? 'Fetching the file…' : 'Saving…');
+  const from = page && { url: page.url, title: page.title };
+  try {
+    const { delivered, name } = await ask('clip.capture', {
+      kind,
+      destination: $('target').value,
+      downloadId: Number($('download').value) || undefined,
+      windowId: tab?.windowId,
+      draft: {
+        url: kind === 'link' ? $('link').value : page?.url,
+        title: $('title').value,
+        text: kind === 'page' || kind === 'selection' ? $('text').value : '',
+        imageUrl: page?.imageUrl,
+        ...(kind === 'link' ? { source: from } : {}),
+      },
+    });
+    say(!name ? 'Saved. Phygineer asks where to put it.' : delivered ? `Sent to ${name}.` : `Saved. It goes to ${name} when Phygineer opens.`, 'ok');
+    if (!document.body.classList.contains('is-page')) setTimeout(() => window.close(), 1200);
+  } catch (err) {
+    say(err.message, 'error');
+    if (err.code === 'EGONE') await showDestinations().catch(() => {});
+  }
+  busy = false;
+  refresh();
+});
+
+async function start() {
+  // The popup can also be opened as a page of its own, for a given tab: popup.html?tabId=12
+  const tabId = Number(new URLSearchParams(location.search).get('tabId'));
+  document.body.classList.toggle('is-page', Boolean(tabId));
+  tab = tabId ? await chrome.tabs.get(tabId) : (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+  let problem = '';
+  if (isWeb(tab?.url)) {
+    try {
+      [{ result: page }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: readPage });
+    } catch {
+      problem = 'Chrome does not let extensions read this page.';
+    }
+  } else problem = 'Only web pages can be saved. Files and tabs still work.';
+  $('link').replaceChildren(...(page?.links ?? []).map((link) => option(link.url, link.title)));
+  for (const input of kindInputs) input.disabled = !page ? ['page', 'selection', 'link'].includes(input.value) : input.value === 'selection' ? !page.selection && !page.imageUrl : input.value === 'link' && !page.links.length;
+  setKind(!page ? 'download' : page.selection || page.imageUrl ? 'selection' : 'page');
+  await showDestinations();
+  if (await chrome.permissions.contains({ permissions: ['downloads'] })) await showDownloads();
+  // Projects opened or closed in Phygineer while the popup is up.
+  chrome.storage.session.onChanged.addListener(() => { void showDestinations({ keep: true }).catch(() => {}); });
+  say(problem, problem ? 'error' : '');
+}
+start().catch((err) => say(err.message, 'error'));

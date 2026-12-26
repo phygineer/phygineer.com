@@ -96,7 +96,7 @@ test('download: the site hands out the extension as a ZIP that unzip accepts', a
     const file = path.join(folder, 'x.zip');
     writeFileSync(file, Buffer.from(await response.arrayBuffer()));
     execFileSync('unzip', ['-q', file, '-d', path.join(folder, 'out')]); // Fails on any damage.
-    for (const name of ['manifest.json', 'background.js', 'content.js', 'popup.html', 'popup.js', 'features/web-fetch.js', 'features/address.js', 'features/clip.js', 'icons/128.png']) {
+    for (const name of ['manifest.json', 'background.js', 'content.js', 'popup.html', 'popup.js', 'features/web-fetch.js', 'features/address.js', 'features/clip.js', 'features/desktops.js', 'features/destination.js', 'features/download.js', 'features/tab-sets.js', 'icons/128.png']) {
       assert.deepEqual(readFileSync(path.join(folder, 'out', name)), readFileSync(new URL(`../extension/${name}`, import.meta.url)), name);
     }
     assert.equal(existsSync(path.join(folder, 'out/README.md')), false);

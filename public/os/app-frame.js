@@ -13,6 +13,7 @@ import { createCapture } from './capture.js';
 import { createSpeech, SPEECH_APPS } from './speech.js';
 import { cleanNotice } from './notifications.js';
 import { isShortcutId } from './shortcuts.js';
+import { WEB_APPS, webFetch } from './web-fetch.js';
 import { APP_LOG_MAX, USER_APP_ALLOW, USER_APP_SANDBOX, normalizeLogEntry } from './user-apps.js';
 
 // Never include allow-same-origin: apps run in an opaque origin.
@@ -47,6 +48,7 @@ const HANDLED_MESSAGES = new Set([
   'shortcut',
   'notify',
   'job',
+  'web.fetch',
 ]);
 
 const BRAND_APPS = new Set(['image-studio', 'pdf-studio', 'video-studio', 'audio-studio']);
@@ -219,6 +221,7 @@ export function createAppMessageHandler({
   onJob = null,
   capture = null,
   speech = null,
+  web = null,
 } = {}) {
   const activeFs = fs || (store && typeof store.keys === 'function' ? createFs(store) : null);
 
@@ -369,6 +372,21 @@ export function createAppMessageHandler({
       return true;
     }
 
+    // Public web pages, for the Browser app and no other.
+    if (type === 'web.fetch') {
+      if (!web || !WEB_APPS.has(slug)) {
+        replyFsError(frameWindow, data.id, 'EACCES', 'This app cannot load web pages');
+        return true;
+      }
+      try {
+        const result = await web(data.request);
+        if (getFrameWindow() === frameWindow) frameWindow.postMessage({ phy: 'fs.result', id: data.id, ok: true, data: result }, '*', [result.body]);
+      } catch (err) {
+        replyFsError(frameWindow, data.id, err?.code || 'EIO', err?.message || 'The page could not be loaded');
+      }
+      return true;
+    }
+
     // Saved watermarks, shared by the studios that come with the desktop and by no other app.
     if (type === 'brand') {
       if (!activeFs || !BRAND_APPS.has(slug)) {
@@ -505,7 +523,6 @@ export function createAppFrameElement({ slug, title, loadUserApp = null, doc = g
   frame.title = `${String(title || slug)} app`;
   frame.setAttribute('sandbox', loadUserApp ? USER_APP_SANDBOX : APP_SANDBOX);
   frame.allow = loadUserApp ? USER_APP_ALLOW : APP_ALLOW;
-  frame.allowFullscreen = true;
   frame.addEventListener?.('load', () => sendAppAppearance(frame, doc.documentElement));
   if (loadUserApp) {
     void loadUserAppFrame(frame, loadUserApp);
@@ -595,6 +612,7 @@ export function openAppWindow({
     slug,
     capture,
     speech: loadUserApp ? null : createSpeech(),
+    web: loadUserApp ? null : webFetch,
     store,
     fs,
     fileGrants,

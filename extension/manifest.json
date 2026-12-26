@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Phygineer Browser",
+  "version": "1.0.0",
+  "description": "Loads web pages for the Browser app on phygineer.com, on your own computer and without your sign-ins.",
+  "minimum_chrome_version": "120",
+  "permissions": ["webRequest", "declarativeNetRequestWithHostAccess"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "content_scripts": [{ "matches": ["https://phygineer.com/*"], "js": ["content.js"], "run_at": "document_start" }]
+}

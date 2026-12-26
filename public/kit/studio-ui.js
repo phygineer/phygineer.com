@@ -246,6 +246,8 @@
     write: (path, content, opts = {}) => request('fs.write', { path, content, ...opts }),
     move: (path, to) => request('fs.move', { path, to }),
     mkdir: (path) => request('fs.mkdir', { path }),
+    /** Load a public web page through the desktop. Only the Browser app may. */
+    webFetch: (req) => request('web.fetch', { request: req }),
     /** Open a file from this app's own folder in another app. */
     openIn: (app, path) => request('fs.open-in', { app, path }),
     /** Small settings kept for this app on this device (text, at most 512 KB). */
@@ -395,7 +397,7 @@
   function tools(api) {
     addEventListener('message', (e) => {
       const d = e.data;
-      if (!d || d.sim_call == null || !e.source) return;
+      if (!d || d.sim_call == null || e.source !== parent) return; // Never a page shown inside the app.
       const reply = (msg) => e.source.postMessage({ sim_result: d.sim_call, ...msg }, '*');
       if (d.method === '__phygineer_ping') return reply({ result: true });
       const fn = api[d.method] || sharedTools[d.method];

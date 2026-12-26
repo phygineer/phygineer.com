@@ -574,8 +574,14 @@
     read_text: ({ tab, frame, ...args } = {}) => readPage(pickView({ tab, frame, ref: args.ref }), 'text', args),
     async find({ tab, frame, ...args } = {}) {
       if (frame) return readPage(pickView({ tab, frame }), 'find', args);
-      const target = pickTab(tab), [main, ...inside] = await everywhere(target, 'find', args);
-      return { tab: target.id, ...main, ...(inside.some((r) => r.total) ? { in_embedded_pages: inside.filter((r) => r.total) } : {}) };
+      const target = pickTab(tab);
+      await loaded(target);
+      // Embedded pages come after the page itself. Wait a little, and say which are still missing.
+      const loading = () => [...target.embeds.values()].filter((view) => view.load);
+      await Promise.race([Promise.all(loading().map((view) => view.load)), wait(5000)]);
+      const missing = loading().map((view) => view.id);
+      const [main, ...inside] = await everywhere(target, 'find', args);
+      return { tab: target.id, ...main, ...(missing.length ? { still_loading: missing } : {}), ...(inside.some((r) => r.total) ? { in_embedded_pages: inside.filter((r) => r.total) } : {}) };
     },
     async screenshot({ tab } = {}) { const target = pickTab(tab); if (target !== current) { selectTab(target); await wait(100); } 
       await loaded(target);

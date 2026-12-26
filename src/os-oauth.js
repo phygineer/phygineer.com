@@ -36,6 +36,9 @@ const MAX_SEALED_LENGTH = 8192;
 export const GRANT_ID_RE = /^[A-Za-z0-9_-]{22,64}$/;
 export const isGrantId = (value) => typeof value === 'string' && GRANT_ID_RE.test(value);
 
+export const WORKSPACE_ID_RE = /^[A-Za-z0-9._-]{1,64}$/;
+export const isWorkspaceId = (value) => typeof value === 'string' && WORKSPACE_ID_RE.test(value);
+
 /**
  * Seal and open typed records with AES-256-GCM. A record sealed as one type never opens as
  * another, and an expired record never opens.
@@ -172,7 +175,15 @@ export function createOsOAuth({
   };
 
   function issueTokens(grant) {
-    const record = { c: grant.c, g: grant.g, d: grant.d, n: grant.n, l: grant.l, rs: grant.rs };
+    const record = {
+      c: grant.c,
+      g: grant.g,
+      d: grant.d,
+      n: grant.n,
+      l: grant.l,
+      rs: grant.rs,
+      ...(grant.w ? { w: grant.w } : {}),
+    };
     return {
       access_token: sealer.seal('at', record, accessTokenTtlSeconds),
       token_type: 'Bearer',
@@ -232,7 +243,13 @@ export function createOsOAuth({
         scopes: [],
         expiresAt: body.exp,
         resource: body.rs ? new URL(body.rs) : undefined,
-        extra: { grantId: body.g, desktopId: body.d, agentName: body.n, accessLevel: body.l },
+        extra: {
+          grantId: body.g,
+          desktopId: body.d,
+          agentName: body.n,
+          accessLevel: body.l,
+          ...(body.w ? { workspaceId: body.w } : {}),
+        },
       };
     },
   };
@@ -261,13 +278,17 @@ export function createOsOAuth({
    * The user approved in the Web OS. The browser already saved `grantId` for `desktopId`; the
    * code it gets back carries both, and is useless unless that desktop announces the grant.
    */
-  function approve({ request, desktopId, grantId, accessLevel, isDesktopId }) {
+  function approve({ request, desktopId, grantId, accessLevel, workspaceId = null, isDesktopId }) {
     const body = sealer.open('req', request);
     if (!body) return { ok: false, status: 410, error: 'expired_request', message: 'This connection request expired. Connect the agent again.' };
     if (!isDesktopId(desktopId)) return { ok: false, status: 400, error: 'invalid_desktop', message: 'Invalid desktop id.' };
     if (!isGrantId(grantId)) return { ok: false, status: 400, error: 'invalid_grant', message: 'Invalid grant id.' };
     if (!isValidAccessLevel(accessLevel)) {
       return { ok: false, status: 400, error: 'invalid_access_level', message: 'Invalid access level.' };
+    }
+    const cleanWorkspace = workspaceId == null || workspaceId === '' ? null : String(workspaceId).trim();
+    if (cleanWorkspace !== null && !isWorkspaceId(cleanWorkspace)) {
+      return { ok: false, status: 400, error: 'invalid_workspace', message: 'Invalid workspace id.' };
     }
     const code = sealer.seal(
       'code',
@@ -280,6 +301,7 @@ export function createOsOAuth({
         d: desktopId.toLowerCase(),
         n: body.n,
         l: accessLevel,
+        ...(cleanWorkspace ? { w: cleanWorkspace } : {}),
         k: randomBytes(12).toString('base64url'),
       },
       codeTtlSeconds,
@@ -331,6 +353,7 @@ export function createOsOAuth({
         desktopId: String(b.desktop ?? ''),
         grantId: b.grant_id,
         accessLevel: b.access_level,
+        workspaceId: b.workspace_id ?? b.workspaceId ?? null,
         isDesktopId,
       });
       if (!result.ok) return res.status(result.status).json({ error: result.message, code: result.error });

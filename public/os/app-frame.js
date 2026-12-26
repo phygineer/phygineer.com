@@ -49,6 +49,11 @@ const HANDLED_MESSAGES = new Set([
   'notify',
   'job',
   'web.fetch',
+  'documents.open',
+  'documents.read',
+  'documents.save',
+  'documents.saveAs',
+  'documents.setDirty',
 ]);
 
 const BRAND_APPS = new Set(['image-studio', 'pdf-studio', 'video-studio', 'audio-studio']);
@@ -222,6 +227,12 @@ export function createAppMessageHandler({
   capture = null,
   speech = null,
   web = null,
+  documents = null,
+  appInstanceId = null,
+  onChooseOpen = null,
+  onChooseSaveAs = null,
+  onDocumentPath = null,
+  onDirty = null,
 } = {}) {
   const activeFs = fs || (store && typeof store.keys === 'function' ? createFs(store) : null);
 
@@ -411,6 +422,91 @@ export function createAppMessageHandler({
       return true;
     }
 
+    if (typeof type === 'string' && type.startsWith('documents.')) {
+      const instanceId = appInstanceId || slug;
+      function replyDoc(id, ok, payload) {
+        if (getFrameWindow() !== frameWindow) return;
+        if (ok) postToFrame(frameWindow, { phy: 'fs.result', id, ok: true, data: payload });
+        else {
+          postToFrame(frameWindow, {
+            phy: 'fs.result',
+            id,
+            ok: false,
+            error: {
+              code: payload?.code || 'unavailable',
+              message: payload?.message || 'Document error',
+              current: payload?.current,
+            },
+          });
+        }
+      }
+
+      if (!documents) {
+        replyDoc(data.id, false, { code: 'unavailable', message: 'Document services are unavailable' });
+        return true;
+      }
+
+      try {
+        if (type === 'documents.setDirty') {
+          const flag = documents.setDirty(instanceId, data.dirty);
+          onDirty?.(instanceId, flag);
+          return true;
+        }
+
+        if (type === 'documents.open') {
+          // Raw paths from app code confer no access. The host chooser decides.
+          const choice = typeof onChooseOpen === 'function' ? await onChooseOpen({ suggestedName: data.suggestedName }) : null;
+          if (!choice?.path) {
+            replyDoc(data.id, false, { code: 'denied', message: 'Open was cancelled' });
+            return true;
+          }
+          const mode = choice.mode === 'read' ? 'read' : 'readwrite';
+          const record = await documents.open(instanceId, choice.path, mode);
+          onDocumentPath?.(record.path);
+          replyDoc(data.id, true, record);
+          return true;
+        }
+
+        if (type === 'documents.read') {
+          const record = await documents.read(instanceId, data.handle);
+          replyDoc(data.id, true, record);
+          return true;
+        }
+
+        if (type === 'documents.save') {
+          const record = await documents.save(instanceId, data.handle, data.data);
+          onFilesChanged?.();
+          replyDoc(data.id, true, record);
+          return true;
+        }
+
+        if (type === 'documents.saveAs') {
+          const choice =
+            typeof onChooseSaveAs === 'function'
+              ? await onChooseSaveAs({
+                  suggestedName: data.suggestedName,
+                  mime: data.mime,
+                })
+              : null;
+          if (!choice?.path) {
+            replyDoc(data.id, false, { code: 'denied', message: 'Save As was cancelled' });
+            return true;
+          }
+          const record = await documents.saveAs(instanceId, data.data, {
+            path: choice.path,
+            mime: choice.mime || data.mime,
+          });
+          onDocumentPath?.(record.path);
+          onFilesChanged?.();
+          replyDoc(data.id, true, record);
+          return true;
+        }
+      } catch (err) {
+        replyDoc(data.id, false, err);
+      }
+      return true;
+    }
+
     if (type.startsWith('fs.')) {
       if (!activeFs) {
         replyFsError(frameWindow, data.id, 'ENOTSUP', 'File system is unavailable');
@@ -548,6 +644,7 @@ export function openAppWindow({
   fs = null,
   windowTarget = globalThis.window,
   startMaximized = true,
+  placement = null,
   width,
   height,
   onClose,
@@ -562,6 +659,11 @@ export function openAppWindow({
   onJob = null,
   confirmDiscard = null,
   disk = null,
+  documents = null,
+  appInstanceId = null,
+  onChooseOpen = null,
+  onChooseSaveAs = null,
+  onDirty = null,
 } = {}) {
   if (!wm || typeof wm.open !== 'function') {
     throw new TypeError('openAppWindow() requires a window manager');
@@ -578,9 +680,11 @@ export function openAppWindow({
   }
 
   const title = app.title || slug;
+  const instanceId = appInstanceId || globalThis.crypto?.randomUUID?.() || slug;
   const frame = createAppFrameElement({ slug, title, loadUserApp });
   const fileGrants = createAppFileGrants();
   const pendingOpenFiles = [];
+  const pendingOpenDocuments = [];
   const logs = [];
   let kitReady = false;
 
@@ -605,6 +709,24 @@ export function openAppWindow({
     }
   }
 
+  function sendOpenDocument(record) {
+    if (!record) return;
+    const payload = {
+      handle: record.handle,
+      name: record.name,
+      mime: record.mime,
+      size: record.size,
+      rev: record.rev,
+      mode: record.mode,
+    };
+    const target = getFrameWindow();
+    if (kitReady && target) {
+      postToFrame(target, { phy: 'document-open', document: payload });
+    } else {
+      pendingOpenDocuments.push(payload);
+    }
+  }
+
   // Never for apps people make themselves, nor for apps shown as widgets.
   const capture = loadUserApp || !globalThis.document?.body ? null : createCapture({ title, getFrameWindow });
 
@@ -621,6 +743,12 @@ export function openAppWindow({
     onShortcut,
     onNotice,
     onJob,
+    documents,
+    appInstanceId: instanceId,
+    onChooseOpen,
+    onChooseSaveAs,
+    onDocumentPath: (path) => handle?.setDocumentPath?.(path),
+    onDirty,
     getFrameWindow,
     isMaximized,
     isPaused,
@@ -664,6 +792,9 @@ export function openAppWindow({
         while (pendingOpenFiles.length > 0) {
           postToFrame(target, { phy: 'file-open', file: pendingOpenFiles.shift() });
         }
+        while (pendingOpenDocuments.length > 0) {
+          postToFrame(target, { phy: 'document-open', document: pendingOpenDocuments.shift() });
+        }
       }
     },
   });
@@ -697,7 +828,9 @@ export function openAppWindow({
     title,
     icon: app.icon,
     content: frame,
-    startMaximized,
+    startMaximized: placement ? undefined : startMaximized,
+    placement,
+    desktop: placement?.desktop,
     showShare: !loadUserApp, // The link would open nothing on another computer.
     frame,
     getFrameWindow: () => frame.contentWindow,
@@ -720,6 +853,12 @@ export function openAppWindow({
       titlebarView?.destroy();
       fileGrants.clear();
       pendingOpenFiles.length = 0;
+      pendingOpenDocuments.length = 0;
+      try {
+        documents?.revoke(instanceId);
+      } catch {
+        /* instance may already have been revoked */
+      }
       simCaller.dispose();
       if (typeof frame.removeEventListener === 'function') {
         frame.removeEventListener('load', onFrameLoad);
@@ -741,6 +880,12 @@ export function openAppWindow({
       kitReady = false;
       fileGrants.clear();
       pendingOpenFiles.length = 0;
+      pendingOpenDocuments.length = 0;
+      try {
+        documents?.revoke(instanceId);
+      } catch {
+        /* ignore */
+      }
       return loadUserAppFrame(frame, loadUserApp);
     };
     /** Resolve once the app has started and had a moment to report startup errors. */
@@ -751,6 +896,7 @@ export function openAppWindow({
       return kitReady;
     };
   }
+  handle.appInstanceId = instanceId;
   handle.notifyDisk = sendDisk;
   /** Tell the app that files changed elsewhere, so it can refresh its list. */
   handle.notifyFilesChanged = () => postToFrame(getFrameWindow(), { phy: 'fs.changed' });
@@ -758,7 +904,16 @@ export function openAppWindow({
   handle.openFile = (fileRecord, { writable = false } = {}) => {
     if (!fileRecord || typeof fileRecord.path !== 'string') return;
     fileGrants.grant(fileRecord.path, { read: true, write: Boolean(writable) });
+    wm.setDocumentPath?.(handle.id, fileRecord.path);
     sendOpenFile(fileRecord);
+    if (documents && typeof documents.open === 'function') {
+      void documents
+        .open(instanceId, fileRecord.path, writable ? 'readwrite' : 'read')
+        .then((record) => sendOpenDocument(record))
+        .catch(() => {
+          /* Legacy file-open still delivered; handle issuance is best-effort. */
+        });
+    }
   };
 
   return handle;

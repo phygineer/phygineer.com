@@ -61,6 +61,7 @@ export function keyCaps(keys) {
 /**
  * getItems(query) returns what is known at once; findFiles(query) resolves to more items.
  * An item is { id, group, title, subtitle, keywords, icon, keys, run }.
+ * File hits from the local index may put a content snippet on subtitle; ranking is unchanged.
  */
 export function createSearch({ getItems, findFiles = null, host = document.body } = {}) {
   let overlay = null;

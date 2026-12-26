@@ -30,6 +30,7 @@
       <div class="menu"><button class="btn icon" title="More ways to save"><i data-i="down"></i></button>
         <div class="pop" hidden>
           <button id="save-sel" data-save="files" disabled><i data-i="save"></i>Save selected pages</button>
+          <button id="md-brief" data-needs-doc><i data-i="note"></i>Markdown brief of selected pages</button>
           <button data-save="download" data-press="save"><i data-i="download"></i>Download PDF</button>
           <button id="print"><i data-i="print"></i>Print</button>
         </div></div>
@@ -151,6 +152,12 @@
         <summary>Make it smaller</summary>
         <div class="field"><label for="small-level">Photos</label><select class="input" id="small-level"><option value="medium">Good quality</option><option value="small">Smallest file</option></select></div>
         <button class="btn block" id="small"><i data-i="save"></i>Save a smaller copy</button>
+      </details>
+
+      <details class="sec">
+        <summary>Markdown brief</summary>
+        <p class="hint">Extract text from the selected pages (or the whole file) into a Notes document.</p>
+        <button class="btn block" id="md-brief-side"><i data-i="note"></i>Create Markdown brief</button>
       </details>
 
       <details class="sec">

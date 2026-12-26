@@ -1,4 +1,7 @@
 .app { height: 100dvh; } body { overflow: hidden; }
+.banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 14px; background: color-mix(in srgb, var(--err, #e0505c) 12%, var(--surface)); color: var(--text); border-bottom: 1px solid var(--border); font-size: 13.5px; }
+.banner[hidden] { display: none; }
+.banner .btn { flex: none; }
 .work { display: grid; grid-template-columns: 250px minmax(0, 1fr) 260px; min-height: 0; background: var(--surface); }
 .work.left-off { grid-template-columns: minmax(0, 1fr) 260px; } .work.right-off { grid-template-columns: 250px minmax(0, 1fr); } .work.left-off.right-off { grid-template-columns: minmax(0, 1fr); }
 .left-off .left, .right-off .right { display: none; }

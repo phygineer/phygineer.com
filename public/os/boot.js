@@ -2,6 +2,7 @@ import {
   createAgentBridge,
   createAgentCallRunner,
   createAgentIndicator,
+  getOrCreateDesktopId,
   parseConnectRequest,
   runConnectFlow,
   setWindowAgentBadge,
@@ -18,8 +19,21 @@ import { createState, initState } from './state.js';
 import { createWindowManager } from './wm.js';
 import { openAppWindow } from './app-frame.js';
 import { createDiskFolder } from './disk-fs.js';
-import { createFs, watchFs } from './fs.js';
-import { MADE_APP_LIMITS } from './agent-tools.js';
+import { createFs, isWithinPath, watchFs } from './fs.js';
+import { createDocStore } from './doc-store.js';
+import { openOpfsBlobStore, recoverBlobs } from './opfs-blobs.js';
+import { createDocuments, createFileHandlerRegistry } from './documents.js';
+import { captureLayout, createWorkspaces } from './workspaces.js';
+import { createIndex } from './search-index.js';
+import { extractPdfText } from './pdf-text.js';
+import { createDispatcher, createGrants } from './dispatch.js';
+import { registerWorkspaceTools, getWorkspaceTool } from './workspace-tools.js';
+import { createClipInbox } from './clips.js';
+import { openPackages, openProjects } from './project-window.js';
+import { mount as mountWorkbench } from './workbench.js';
+import { createFixtureProvider } from './provider-fixture.js';
+import { buildPackageSandboxDocument, createPackageRegistry } from './packages.js';
+import { hasAccessLevel, MADE_APP_LIMITS } from './agent-tools.js';
 import {
   buildSandboxDocument,
   createKitLoader,
@@ -28,7 +42,7 @@ import {
   serializeUserApp,
 } from './user-apps.js';
 import { exportBackup, getLastBackupInfo, importBackup } from './backup.js';
-import { FILES_WINDOW_ID, openFilesWindow } from './files.js';
+import { FILES_WINDOW_ID, openFilesWindow, showPromptDialog } from './files.js';
 import {
   SETTINGS_WINDOW_ID,
   applyThemeSetting,
@@ -213,15 +227,65 @@ async function boot() {
   await userApps.load().catch(() => {}); // The desktop still works without them.
   const loadKit = createKitLoader();
   // Opens the current source each time, so a reload picks up an update.
-  const getAppLoader = (slug) =>
-    userApps.has(slug)
+  const getAppLoader = (slug) => {
+    const app = catalog.apps.find((entry) => entry.slug === slug);
+    if (app?.packaged) {
+      return async () => buildPackageSandboxDocument(await packages.getBundle(app.packageId), await loadKit());
+    }
+    return userApps.has(slug)
       ? async () => buildSandboxDocument(userApps.require(slug).html, await loadKit())
       : null;
+  };
   let wmRef = null;
   let diskTimer = null;
-  const disk = store ? createDiskFolder({ store, base: createFs(store), onChange: onDiskChange }) : null;
+  const blobs = store && navigator.locks ? await openOpfsBlobStore().catch(() => null) : null;
+  if (blobs) await recoverBlobs({ store, blobs }).catch((err) => console.warn('Could not recover file storage', err));
+  const disk = store ? createDiskFolder({ store, base: createFs(store, { blobs }), onChange: onDiskChange }) : null;
   const fs = disk ? watchFs(disk.fs, notifyFilesChanged) : null;
   await disk?.load().catch((err) => console.warn('Could not open the folder on disk', err));
+  const docStore = fs ? createDocStore(fs, { blobs, store }) : null;
+  const documents = docStore ? createDocuments({ docStore }) : null;
+  const fileHandlers = createFileHandlerRegistry();
+  const workspaces = await createWorkspaces({ store }).catch(() => createWorkspaces());
+  const searchIndex = docStore ? createIndex({ docStore, storage: store, extractPdfText }) : null;
+  const grants = createGrants();
+  const dispatcher = createDispatcher({ grants });
+  const getGrantedRoots = (caller, ws) => grants.list({ callerId: caller.id, workspaceId: ws.id })
+    .map((grant) => grant.root)
+    .filter((root) => ws.roots.some((workspaceRoot) => isWithinPath(root, workspaceRoot)));
+  registerWorkspaceTools(dispatcher, { docStore, workspaces, searchIndex, extractPdfText, getGrantedRoots });
+
+  const packageHandlers = new Map();
+  const packages = createPackageRegistry({
+    store, catalog, dispatch: dispatcher,
+    documents: {
+      registerFileHandler({ appId, slug, title, mime, extensions, command }) {
+        const handlers = packageHandlers.get(appId) || [];
+        handlers.push({ appId: slug, title, mimeTypes: mime, extensions, command });
+        packageHandlers.set(appId, handlers);
+        fileHandlers.register(appId, handlers);
+      },
+      unregisterFileHandlers(appId) {
+        packageHandlers.delete(appId);
+        fileHandlers.unregister(appId);
+      },
+    },
+    onExecuteCommand({ slug, command, args, signal }) {
+      return openApp(slug)?.callSim(command, [args], { signal });
+    },
+  });
+  await packages.load().catch((err) => console.warn('Could not load installed packages', err));
+  let indexedRootsKey = null;
+  function refreshSearchIndex() {
+    const roots = [...new Set(workspaces.list().flatMap((workspace) => workspace.roots))].sort();
+    const key = JSON.stringify(roots);
+    if (!searchIndex || key === indexedRootsKey) return;
+    indexedRootsKey = key;
+    void searchIndex.ready().then(() => searchIndex.rebuild({ roots })).catch(() => { indexedRootsKey = null; });
+  }
+  workspaces.subscribe(refreshSearchIndex);
+  refreshSearchIndex();
+
   /** The folder on disk was connected, lost, or changed by another program. */
   function onDiskChange() {
     clearTimeout(diskTimer);
@@ -245,14 +309,51 @@ async function boot() {
   const agent = createAgentBridge({
     store,
     onPairRequest(req) {
+      const workspace = workspaces.getActive();
       tools?.askOutside(`${req.agent_name || 'An agent'} wants to connect`, 'Open Phygineer to answer.');
       showPairingDialog({
         agentName: req.agent_name,
-        onApprove: ({ code, accessLevel }) => agent.approvePairing({ code, accessLevel }),
+        workspaceName: workspace?.name,
+        onApprove: ({ code, accessLevel }) => agent.approvePairing({ code, accessLevel, workspace }),
         onDismiss: () => agent.dismissPairRequest(),
       });
     },
-    onToolCall(payload, meta) {
+    async onToolCall(payload, meta) {
+      const name = payload.tool || payload.method;
+      const workspaceId = payload.workspace_id;
+      const workspaceTool = getWorkspaceTool(name);
+      const session = agent.getState().pairedAgents.find((entry) => entry.session_id === payload.session_id);
+      if (workspaceTool || workspaceId || session?.workspace_id) {
+        const workspace = workspaces.get(workspaceId);
+        if (!workspaceTool || !workspace || session?.workspace_id !== workspaceId) {
+          throw new Error('Reconnect the agent from Projects to grant workspace access.');
+        }
+        if (!hasAccessLevel(session.access_level, workspaceTool.minAccess)) {
+          throw new Error('The agent does not have permission to run that workspace action.');
+        }
+        const caller = { id: session.session_id, kind: 'mcp', workspaceId };
+        const roots = (session.roots ?? []).filter((root) => workspace.roots.some((path) => isWithinPath(root, path)));
+        if (!roots.length) throw new Error('The agent has no authorized workspace folders.');
+        if (workspaceTool.access === 'write') {
+          const allowed = await showConfirmDialog({
+            title: 'Allow agent file write?',
+            message: String(payload.input?.path ?? ''),
+            confirmLabel: 'Allow write',
+            signal: meta.signal,
+          });
+          if (!allowed) throw new Error('The write was declined.');
+        }
+        const current = agent.getState().pairedAgents.find((entry) => entry.session_id === caller.id);
+        if (current?.workspace_id !== workspaceId || current.access_level !== session.access_level ||
+            JSON.stringify(current.roots) !== JSON.stringify(session.roots)) {
+          throw new Error('The agent permission changed before execution.');
+        }
+        grants.revoke(caller.id);
+        for (const root of roots) grants.grant({
+          callerId: caller.id, workspaceId, root, access: session.access_level === 'full' ? 'write' : 'read',
+        });
+        return dispatcher.dispatch({ tool: name, args: payload.input ?? {}, caller, signal: meta.signal });
+      }
       if (typeof runAgentCall !== 'function') {
         throw new Error('Desktop is still starting up.');
       }
@@ -265,11 +366,19 @@ async function boot() {
       }
     },
   });
+  let liveAgentScopes = new Map();
+  agent.subscribe(({ pairedAgents }) => {
+    const next = new Map(pairedAgents.map((entry) => [
+      entry.session_id, JSON.stringify([entry.workspace_id, entry.roots, entry.access_level]),
+    ]));
+    for (const [id, scope] of liveAgentScopes) if (next.get(id) !== scope) grants.revoke(id);
+    liveAgentScopes = next;
+  });
   // An agent signing in lands here with ?connect=<request>. Ask the user, then send the browser
   // back to the agent; this tab never starts a bridge of its own, so an open desktop tab keeps it.
   const connectRequest = parseConnectRequest(window.location.search);
   if (connectRequest) {
-    void runConnectFlow({ store, request: connectRequest, notify: setNote }).then((leaving) => {
+    void runConnectFlow({ store, request: connectRequest, workspace: workspaces.getActive(), notify: setNote }).then((leaving) => {
       if (leaving) return;
       const url = new URL(window.location.href);
       url.searchParams.delete('connect');
@@ -373,12 +482,34 @@ async function boot() {
     }
   }
 
+  let layoutTimer;
+  let restoringWorkspace = false;
+
+  function saveWorkspaceSoon() {
+    if (!booted || restoringWorkspace) return;
+    const workspace = workspaces.getActive();
+    if (!workspace) return;
+    clearTimeout(layoutTimer);
+    layoutTimer = setTimeout(() => {
+      if (workspaces.getActive()?.id === workspace.id && !restoringWorkspace) {
+        void workspaces.update(workspace.id, { layout: currentProjectLayout() }).catch(console.warn);
+      }
+    }, 120);
+  }
+
+  function currentProjectLayout() {
+    const layout = wm.captureLayout();
+    layout.windows = layout.windows.filter((win) => catalogBySlug.has(win.slug));
+    return captureLayout(layout);
+  }
+
   const wm = createWindowManager({
     root: desktopRoot,
     state,
     dockEl,
     getDockTarget: (id) => dock?.getTargetElement(id) ?? null,
     onChange: (windows) => {
+      saveWorkspaceSoon();
       dock?.render();
       phone?.syncWindows(windows);
       syncRouteFromWindows(windows);
@@ -407,7 +538,7 @@ async function boot() {
     }
   });
 
-  const openApp = (slug, { fromRoute = false } = {}) => {
+  const openApp = (slug, { fromRoute = false, placement = null } = {}) => {
     const app = catalogBySlug.get(slug);
     if (!app) return null;
     drawer?.close();
@@ -420,13 +551,27 @@ async function boot() {
     historyMode = booted && !handlingPopstate ? 'push' : 'replace';
     return openAppWindow({
       wm,
-      startMaximized: state.get().settings.appearance?.maximizeApps !== false,
+      startMaximized: placement ? undefined : state.get().settings.appearance?.maximizeApps !== false,
+      placement,
       onFilesChanged: () => wm.getWindow(FILES_WINDOW_ID)?.refresh?.(),
       onOpenIn: (slug, record) => openFileInApp(slug, record),
       onShortcut: (id) => tools?.run(id),
       onNotice: (notice) => tools?.appNotice(app.slug, notice),
       onJob: (value, info) => tools?.appJob(app.slug, value, info),
       disk,
+      documents,
+      onChooseOpen: async ({ suggestedName }) => {
+        const path = await showPromptDialog({ title: 'Open document', label: 'File path', initialValue: suggestedName || '' });
+        return path ? { path } : null;
+      },
+      onChooseSaveAs: async ({ suggestedName }) => {
+        const root = workspaces.getActive()?.roots[0] || '/';
+        const path = await showPromptDialog({
+          title: 'Save document as', label: 'File path',
+          initialValue: root.replace(/\/$/, '') + '/' + (suggestedName || 'Untitled.md'),
+        });
+        return path ? { path } : null;
+      },
       confirmDiscard: (title) => showConfirmDialog({
         title: `Close ${title}?`,
         message: 'You have changes that are not saved. They will be lost.',
@@ -452,8 +597,8 @@ async function boot() {
     });
   };
 
-  const openFileInApp = (appSlug, fileRecord, { writable = false } = {}) => {
-    const win = openApp(appSlug);
+  const openFileInApp = (appSlug, fileRecord, { writable = false, placement = null } = {}) => {
+    const win = openApp(appSlug, { placement });
     if (win && typeof win.openFile === 'function') {
       win.openFile(fileRecord, { writable });
     }
@@ -577,6 +722,7 @@ async function boot() {
       catalog,
       state,
       openFileInApp,
+      fileHandlers,
     });
   };
 
@@ -640,11 +786,14 @@ async function boot() {
       agent,
       pwa,
       disk,
+      blobs,
       replayIntro,
       initialSection: initialSection || 'general',
       persistencePromise,
       onAfterImport: () => {
         void reloadMadeApps();
+        void packages.load().then(refreshCatalogViews);
+        void workspaces.reload().then(() => restoreProject(workspaces.getActive()));
         applyThemeToDocument(state.get().settings.theme);
         void applyWallpaper(state.get().settings.wallpaper);
         const filesWin = wm.getWindow(FILES_WINDOW_ID);
@@ -712,12 +861,96 @@ async function boot() {
     applyThemeToDocument(next.settings.theme);
     return next.settings.theme;
   };
+  async function restoreProject(project) {
+    if (!project) return;
+    restoringWorkspace = true;
+    try {
+      wm.goToDesktop(project.layout.desktop);
+      let focused = null;
+      const windows = [...project.layout.windows].sort((left, right) => left.z - right.z);
+      for (const entry of windows) {
+        if (!catalogBySlug.has(entry.appId)) {
+          setNote('Missing app: ' + entry.appId);
+          continue;
+        }
+        const record = entry.path ? await fs?.stat(entry.path).catch(() => null) : null;
+        if (entry.path && !record) setNote('Reconnect or locate ' + entry.path);
+        const win = record
+          ? openFileInApp(entry.appId, record, { writable: true, placement: entry })
+          : openApp(entry.appId, { placement: entry });
+        if (!win) continue;
+        if (entry.minimized) win.minimize();
+        if (entry.focused) focused = win.id;
+      }
+      if (focused) wm.focus(focused);
+    } finally {
+      restoringWorkspace = false;
+    }
+  }
+
+  async function activateProject(project) {
+    const previous = workspaces.getActive();
+    if (previous?.id === project.id) {
+      saveWorkspaceSoon();
+      return;
+    }
+    clearTimeout(layoutTimer);
+    if (previous) await workspaces.update(previous.id, { layout: currentProjectLayout() });
+    restoringWorkspace = true;
+    try {
+      for (const win of wm.getWindows()) {
+        if ((catalogBySlug.has(win.slug) || win.id === 'agent-workbench') && !await wm.requestClose(win.id)) return;
+      }
+      await workspaces.setActive(project.id);
+      await restoreProject(project);
+    } finally {
+      restoringWorkspace = false;
+    }
+  }
+
+  function openWorkbench(project) {
+    const id = 'agent-workbench';
+    const existing = wm.getWindow(id);
+    if (existing) { existing.focus(); return existing; }
+    const content = document.createElement('div');
+    content.className = 'os-workbench-content';
+    const demoDispatcher = {
+      dispatch(request) {
+        if (workspaces.getActive()?.id !== project.id) {
+          return { ok: false, error: { code: 'denied', message: 'The project is not active.' } };
+        }
+        const caller = { id, kind: 'workbench', workspaceId: project.id };
+        for (const root of project.roots) grants.grant({ callerId: id, workspaceId: project.id, root, access: 'write' });
+        return dispatcher.dispatch({ ...request, caller });
+      },
+    };
+    const workbench = mountWorkbench({
+      container: content, workspace: project, storage: store, dispatcher: demoDispatcher, provider: createFixtureProvider(),
+    });
+    return wm.open({
+      id, title: 'Agent Workbench demo', icon: 'bolt', content, width: 1000, height: 650, showShare: false,
+      onClose() { grants.revoke(id); workbench.destroy(); },
+    });
+  }
+
+  function pairWorkspace(workspace) {
+    return showPairingDialog({
+      workspaceName: workspace.name,
+      onApprove: ({ code, accessLevel }) => agent.approvePairing({ code, accessLevel, workspace }),
+    });
+  }
+
   tools = createDesktopTools({
-    wm, state, store, fs, catalog, dockEl, phone,
+    wm, state, store, fs, catalog, dockEl, phone, searchIndex, workspaces,
     desktopActions: {
       openApp,
       openFileInApp,
       showFiles: () => show(FILES_WINDOW_ID, toggleFiles),
+      showProjects: docStore ? () => openProjects({
+        wm, workspaces, fs, activate: activateProject, openWorkbench, pair: pairWorkspace,
+        showFiles: () => show(FILES_WINDOW_ID, toggleFiles), note: setNote,
+      }) : null,
+      showPackages: store ? () => openPackages({ wm, registry: packages, onChange: refreshCatalogViews, note: setNote }) : null,
       showStore: () => show(STORE_WINDOW_ID, toggleStore),
       showSettings: (section) => (section ? toggleSettings(section) : show(SETTINGS_WINDOW_ID, toggleSettings)),
       setTheme,
@@ -763,6 +996,16 @@ async function boot() {
       apps: catalog.apps,
       pwa,
     });
+
+  if (!connectRequest) await restoreProject(workspaces.getActive()).catch(console.warn);
+  if (docStore && !connectRequest) {
+    const desktopId = await getOrCreateDesktopId(store);
+    const inbox = createClipInbox({ docStore, workspaces, desktopId, desktopLabel: 'Phygineer desktop', notify: ({ path }) => setNote('Saved clip to ' + path) });
+    void inbox.start().catch(console.warn);
+    workspaces.subscribe(({ reason }) => {
+      if (reason === 'create' || reason === 'setActive') void inbox.syncPending().catch(console.warn);
+    });
+  }
 
   let openedStoreFromRoute = false;
   if (initialRoute.name === 'app') {
@@ -1050,7 +1293,7 @@ async function boot() {
       'settings.set_theme': async ({ theme }) => ({ theme: await setTheme(theme) }),
 
       'backup.info': async () => getLastBackupInfo(requireStore()),
-      'backup.export': async () => exportBackup(requireStore()),
+      'backup.export': async () => exportBackup(requireStore(), { blobs }),
       'backup.import': async ({ backup }) => {
         const result = await importBackup(requireStore(), backup, {
           state,

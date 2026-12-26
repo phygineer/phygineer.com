@@ -135,7 +135,11 @@ describe('service worker pure logic and caching', () => {
 
     for (const asset of SHELL_ASSETS) {
       if (asset === '/') continue;
-      await access(path.join(publicDir, asset.slice(1)));
+      const simAsset = asset.match(/^\/experiments\/([a-z0-9-]+)\/sim\/(.+)$/);
+      const file = simAsset
+        ? path.join(publicDir, '..', 'builtin-sims', simAsset[1], simAsset[2])
+        : path.join(publicDir, asset.slice(1));
+      await access(file);
     }
   });
 

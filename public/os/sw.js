@@ -39,6 +39,29 @@ export const SHELL_ASSETS = Object.freeze([
   '/os/fonts/geist.woff2',
   '/os/manifest.webmanifest',
   '/os/boot.js',
+  '/os/storage-lock.js',
+  '/os/opfs-blobs.js',
+  '/os/doc-store.js',
+  '/os/documents.js',
+  '/os/workspaces.js',
+  '/os/search-core.js',
+  '/os/search-worker.js',
+  '/os/search-index-worker.js',
+  '/os/search-index.js',
+  '/os/pdf-text.js',
+  '/experiments/pdf-studio/sim/vendor/pdfjs.js',
+  '/experiments/pdf-studio/sim/assets/pdf.worker.js',
+  '/os/grants.js',
+  '/os/audit.js',
+  '/os/dispatch.js',
+  '/os/workspace-tools.js',
+  '/os/workbench-core.js',
+  '/os/workbench.js',
+  '/os/provider-fixture.js',
+  '/os/packages.js',
+  '/os/clips.js',
+  '/os/project-window.js',
+  '/os/workbench.css',
   '/os/cache.js',
   '/os/state.js',
   '/os/storage.js',
@@ -205,6 +228,9 @@ export function classifyRequest(
   }
 
   // Opened experiment apps are cached so they continue working offline.
+  if (SIM_PATH_RE.test(pathname) && SHELL_ASSETS.includes(pathname)) {
+    return { strategy: 'stale-while-revalidate', cacheName: SHELL_CACHE };
+  }
   if (SIM_PATH_RE.test(pathname)) {
     return { strategy: 'stale-while-revalidate', cacheName: APPS_CACHE };
   }

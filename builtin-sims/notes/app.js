@@ -40,6 +40,96 @@
     async mkdir(path) { if (useFiles) await host.mkdir(path); },
   };
 
+  // ---------- Shared document handles (A02 phy.documents, with vault fallback) ----------
+  const docs = () => (typeof NoteDocuments !== 'undefined' ? NoteDocuments.api() : null);
+  const shared = new Map(); // path -> session
+  let sharedPath = null;
+  const conflictBox = $('#doc-conflict');
+  function showConflict(session) {
+    if (!conflictBox) return;
+    const on = Boolean(session?.conflict);
+    conflictBox.hidden = !on;
+    if (on) {
+      $('#doc-conflict-text').textContent = session.conflict.message || 'This file changed in another window.';
+      document.documentElement.dataset.docConflict = '1';
+    } else delete document.documentElement.dataset.docConflict;
+  }
+  function setSharedDirty(path, on) {
+    const session = shared.get(path);
+    if (!session) { Studio.unsaved(dirty.size > 0); return; }
+    session.dirty = on;
+    docs()?.setDirty?.(on);
+    Studio.unsaved(on || dirty.size > 0);
+  }
+  function rememberShared(path, opened) {
+    const session = NoteDocuments.bind(shared.get(path) || NoteDocuments.emptySession(), opened);
+    shared.set(path, session);
+    sharedPath = path;
+    showConflict(session);
+    return session;
+  }
+  async function loadOpenedDocument(opened) {
+    let payload = opened;
+    const api = docs();
+    if (api && opened?.handle && !(await NoteDocuments.payloadText(opened))) {
+      try { payload = { ...opened, ...(await api.read(opened.handle)) }; } catch { /* keep metadata-only open */ }
+    }
+    const text = await NoteDocuments.payloadText(payload);
+    const rawName = opened?.name || 'Untitled.md';
+    const name = NOTE.test(rawName) ? rawName : `${Vault.fileName(rawName)}.md`;
+    const path = free(name);
+    put(path, text || '');
+    times.set(path, Date.now());
+    rememberShared(path, { ...opened, name });
+    setSharedDirty(path, false);
+    if (mode === 'read') { mode = 'live'; view.set('live'); }
+    open(path, { focus: true });
+    return path;
+  }
+  async function saveShared(path, asCopy = false, { quiet = false } = {}) {
+    const api = docs();
+    const session = shared.get(path);
+    const n = vault.notes.get(path);
+    if (!n) return false;
+    if (!api) return false;
+    if (asCopy || !session?.handle) {
+      const result = await api.saveAs(n.text, { suggestedName: session?.name || nameOf(path) });
+      rememberShared(path, result && typeof result === 'object' ? result : { handle: result, name: session?.name || nameOf(path) });
+      NoteDocuments.applySaved(shared.get(path), result);
+      setSharedDirty(path, false);
+      showConflict(shared.get(path));
+      if (!quiet) toast('Saved');
+      return true;
+    }
+    try {
+      await NoteDocuments.saveWith(api, session, n.text);
+      setSharedDirty(path, false);
+      showConflict(session);
+      if (!quiet) toast('Saved');
+      return true;
+    } catch (err) {
+      if (NoteDocuments.isConflict(err)) {
+        showConflict(session);
+        toast('Could not save: this file changed in another window', 'error');
+        return false;
+      }
+      throw err;
+    }
+  }
+  async function reloadShared() {
+    const api = docs();
+    const path = sharedPath;
+    const session = shared.get(path);
+    if (!api || !session?.handle) return;
+    const next = typeof api.read === 'function' ? await api.read(session.handle) : await api.open();
+    const text = await NoteDocuments.payloadText(next);
+    rememberShared(path, next && typeof next === 'object' ? next : session);
+    if (text != null && text !== '') { put(path, text); syncViews(path, text); dirty.delete(path); }
+    setSharedDirty(path, false);
+    showConflict(shared.get(path));
+    toast('Reloaded');
+  }
+
   // ---------- The vault ----------
   const vault = new Vault(), times = new Map(), dirty = new Set();
   let folders = new Set(), stamp = 0;
@@ -78,6 +168,7 @@
   function changed(path, text) {
     if (!before.has(path)) before.set(path, vault.notes.get(path)?.text ?? '');
     put(path, text); dirty.add(path);
+    setSharedDirty(path, true);
     clearTimeout(timer); timer = setTimeout(flush, 600);
     later();
   }
@@ -89,7 +180,16 @@
         const n = vault.notes.get(path);
         dirty.delete(path);
         if (!n) continue;
-        try { const old = before.get(path); before.delete(path); if (old) await keepVersion(path, old); await store.write(path, n.text); if (!dirty.has(path)) times.set(path, Date.now()); } catch (err) { if (vault.notes.has(path)) dirty.add(path); toast(`Could not save ${stem(path)}: ${err.message}`, 'error'); }
+        try {
+          const old = before.get(path); before.delete(path); if (old) await keepVersion(path, old);
+          if (shared.has(path) && docs()) {
+            const ok = await saveShared(path, false, { quiet: true });
+            if (!ok) { dirty.add(path); continue; }
+          } else {
+            await store.write(path, n.text);
+          }
+          if (!dirty.has(path)) times.set(path, Date.now());
+        } catch (err) { if (vault.notes.has(path)) dirty.add(path); toast(`Could not save ${stem(path)}: ${err.message}`, 'error'); }
       }
       status();
     });
@@ -215,7 +315,7 @@
         if (!u.docChanged) return;
         const text = u.state.doc.toString();
         for (const q of panes) if (q !== p) { if (q.path === p.path && !u.transactions.some((x) => x.annotation(Sync))) q.view.dispatch({ changes: u.changes, annotations: [Sync.of(true), Transaction.addToHistory.of(false)] }); else if (q.path !== p.path) q.states.delete(p.path); }
-        if (!u.transactions.some((x) => x.annotation(Sync))) { changed(p.path, text); drawProps(p); }
+        if (!u.transactions.some((x) => x.annotation(Sync))) { changed(p.path, text); setSharedDirty(p.path, true); drawProps(p); }
       }),
     ] }));
     return p.states.get(path);
@@ -259,6 +359,7 @@
       }
     }
     if (innerWidth <= 760) $('#work').classList.remove('left-on', 'right-on');
+    if (shared.has(path)) { sharedPath = path; showConflict(shared.get(path)); } else showConflict(null);
     drawTabs(p); drawTree(); drawFacts(); status(); remember();
   }
   function closeTab(p, path) {
@@ -501,7 +602,10 @@
   function later() { status(); clearTimeout(queued); queued = setTimeout(() => { drawTree(); drawFacts(); for (const p of panes) { if (mode === 'read') drawRead(p); else if (vault.notes.has(p.path) && /^(`{3,}|~{3,})\s*view/m.test(vault.notes.get(p.path).text)) p.view.dispatch({ annotations: Transaction.userEvent.of('vault') }); } }, 250); }
   function status() {
     const n = current(), text = n ? n.text.slice(n.bodyAt) : '', words = (text.match(/[\p{L}\p{N}’'-]+/gu) || []).length;
-    $('#where').textContent = !useFiles ? 'Open on the Phygineer desktop to keep notes' : n ? `${words.toLocaleString()} words · ${dirty.size ? 'saving…' : 'saved'}` : `${vault.notes.size} notes`;
+    const session = shared.get(active?.path);
+    const conflict = session?.conflict ? ' · conflict' : '';
+    const dirtyLabel = session?.dirty || dirty.size ? (session?.conflict ? 'unsaved' : 'saving…') : 'saved';
+    $('#where').textContent = !useFiles && !session ? 'Open on the Phygineer desktop to keep notes' : n ? `${words.toLocaleString()} words · ${dirtyLabel}${conflict}` : `${vault.notes.size} notes`;
   }
 
   // ---------- Map of notes ----------
@@ -591,6 +695,24 @@
   };
   onDrop((files) => task('Could not add the files', async () => { const paths = await addFiles(files), notes = paths.filter((p) => vault.notes.has(p)), rest = paths.filter((p) => !vault.notes.has(p)); if (notes.length) open(notes[0]); if (rest.length && current() && mode !== 'read') { const v = active.view; v.dispatch(v.state.replaceSelection(rest.map((p) => `![[${vault.linkTo(p)}]]`).join('\n'))); } }), { label: 'Drop notes, pictures or other files' });
   host.onOpen(async (file, path) => { await ready; if (path.startsWith(`${root}/`)) { await reload(); const p = rel(path); if (vault.notes.has(p)) return open(p); } const [p] = await addFiles([file], ''); if (vault.notes.has(p)) open(p); });
+  const wireDocuments = () => {
+    const api = docs();
+    if (!api) return;
+    api.onOpen?.(async (opened) => {
+      await ready;
+      try { await loadOpenedDocument(opened); } catch (err) { toast(`Could not open the document: ${err.message}`, 'error'); }
+    });
+  };
+  $('#open-doc').onclick = () => task('Could not open the document', async () => {
+    const api = docs();
+    if (!api) return $('#import').click();
+    const opened = await api.open();
+    if (opened) await loadOpenedDocument(opened);
+  });
+  $('#save-doc').onclick = () => task('Could not save', async () => { await flush(); if (current() && shared.has(active.path)) await saveShared(active.path); });
+  $('#save-doc-as').onclick = () => task('Could not save', async () => { if (current()) await saveShared(active.path, true); else toast('Open a note first'); });
+  $('#doc-conflict-reload').onclick = () => task('Could not reload', reloadShared);
+  $('#doc-conflict-as').onclick = () => $('#save-doc-as').click();
 
   // ---------- Buttons and keys ----------
   const view = Studio.seg($('#view'), setMode);
@@ -629,7 +751,7 @@
     const good = (x) => x === GRAPH || vault.notes.has(x) || (isCanvas(x) && vault.files.has(x)), left = (was?.panes || []).slice(0, 3).map((p) => ({ tabs: (p.tabs || []).filter(good), path: p.path })).filter((p) => p.tabs.length);
     if (left.length) left.forEach((w, i) => { const p = panes[i] || makePane(); p.tabs = w.tabs; show(p, good(w.path) ? w.path : w.tabs[0], { history: false }); });
     else show(panes[0], [...vault.notes.keys()].sort((a, b) => (times.get(b) || 0) - (times.get(a) || 0))[0], { history: false });
-    started = true; status();
+    started = true; status(); wireDocuments();
   })();
 
   // ---------- Agent tools (see mcp.json) ----------

@@ -88,7 +88,19 @@ function normalizeWindows(raw) {
     if (!isSafeKey(key)) continue;
     const entry = raw[key];
     if (!isPlainObject(entry)) continue;
-    out[key] = cloneValue(entry);
+    const cloned = cloneValue(entry);
+    if (typeof cloned.appId === 'string') cloned.appId = cloned.appId.trim();
+    if (typeof cloned.path === 'string') cloned.path = cloned.path.trim() || null;
+    if (typeof cloned.documentPath === 'string' && !cloned.path) {
+      cloned.path = cloned.documentPath.trim() || null;
+    }
+    const desktop = Number(cloned.desktop);
+    if (Number.isInteger(desktop) && desktop >= 1 && desktop <= 4) {
+      cloned.desktop = desktop;
+    } else if ('desktop' in cloned) {
+      delete cloned.desktop;
+    }
+    out[key] = cloned;
   }
   return out;
 }

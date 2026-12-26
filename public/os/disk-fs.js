@@ -1,8 +1,18 @@
+import { withStorageLock } from './storage-lock.js';
 /*
  * Keep the studios' folders on the real disk. The person picks one folder; each studio gets a
  * subfolder in it, and /apps/<studio> in the virtual file system reads and writes there directly.
  * Everything else stays in browser storage. Needs the File System Access API (Chrome and Edge on
  * a computer); elsewhere the base file system is used unchanged.
+ *
+ * External-change detection (best-effort, not a lock):
+ * - Revision is `disk:<lastModified>:<size>` from the File object after a successful read/stat.
+ * - Same-second, same-size edits by another program are not detected.
+ * - FileSystemObserver, when present, signals that *something* changed; it does not name the file
+ *   or guarantee a revision bump. Focus/visibility refresh is the fallback.
+ * - Mount loss is explicit: a saved folder without permission is `ELOCKED` and never falls back
+ *   to browser storage. A mid-operation permission denial is `EACCES` with the same reconnect
+ *   guidance. Disconnect (`off`) is not mount loss; studio paths then use browser storage.
  */
 import { SETTINGS } from './keys.js';
 import { FsError, baseName, bytesToBase64, guessMime, isWithinPath, joinPath, normalizePath, parentPath, validateName } from './fs.js';
@@ -10,6 +20,19 @@ import { FsError, baseName, bytesToBase64, guessMime, isWithinPath, joinPath, no
 export const DISK_FOLDER_KEY = 'disk-folder';
 export const DISK_TRASH_DIR = '.phygineer-trash';
 const DISK_TRASH_PREFIX = 'disk-';
+
+/** How strongly external disk edits are observed. Documented for A02/A04 consumers. */
+export const DISK_CHANGE_DETECTION = Object.freeze({
+  strength: 'best-effort',
+  revision: 'lastModified + size',
+  observer: 'FileSystemObserver when the browser provides it; otherwise refresh on window focus',
+  undetected: 'external writes that keep both lastModified and size unchanged',
+  mountLoss: 'ELOCKED (saved folder, permission not granted) or EACCES (denied mid-operation); no silent browser fallback while locked',
+});
+
+export function diskFileRev(file) {
+  return `disk:${Number(file?.lastModified) || 0}:${Number(file?.size) || 0}`;
+}
 // Text and base64 reads go through messages and agents, so they keep the browser-storage limit.
 const TEXT_READ_MAX = 16 * 1024 * 1024;
 
@@ -59,7 +82,7 @@ const folderMeta = (path, at = 0) => ({
 });
 const fileMeta = (path, file) => ({
   path, name: baseName(path), parent: parentPath(path), type: 'file', mime: file.type || guessMime(path),
-  size: file.size, encoding: null, createdAt: file.lastModified, updatedAt: file.lastModified,
+  size: file.size, encoding: null, rev: diskFileRev(file), createdAt: file.lastModified, updatedAt: file.lastModified,
 });
 
 /** The names a folder can show: no dot files, and nothing the virtual file system cannot name. */
@@ -106,6 +129,25 @@ async function copyInto(source, dir, name) {
  * `getRoot()` returns the folder handle, null when none is chosen, or throws when it is locked.
  */
 export function createDiskFs(base, { getRoot, apps = DISK_APPS, now = () => Date.now(), makeId = () => crypto.randomUUID() }) {
+  const listeners = new Set();
+  function emit(event, fromBase = false) {
+    if (fromBase && event?.path && locate(event.path)) return;
+    for (const listener of [...listeners]) {
+      try {
+        listener(event);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+  if (typeof base.subscribe === 'function') {
+    base.subscribe((event) => emit(event, true));
+  }
+  function subscribe(listener) {
+    if (typeof listener !== 'function') throw new FsError('EINVAL', 'Listener must be a function');
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }
   /** Where a path lives: null for the base file system, or its app folder and the names below it. */
   function locate(rawPath) {
     const path = normalizePath(rawPath);
@@ -157,8 +199,11 @@ export function createDiskFs(base, { getRoot, apps = DISK_APPS, now = () => Date
     if (!at) return base.mkdir(rawPath, options);
     return guard(at.path, async () => {
       if (options?.recursive === false && (await handleAt(at))) throw new FsError('EEXIST', `${at.path} already exists`);
+      const existed = Boolean(await handleAt(at));
       await dirAt(at.root, at.names, true);
-      return folderMeta(at.path, now());
+      const meta = folderMeta(at.path, now());
+      if (!existed) emit({ type: 'create', path: at.path, rev: null });
+      return meta;
     });
   }
 
@@ -220,18 +265,38 @@ export function createDiskFs(base, { getRoot, apps = DISK_APPS, now = () => Date
   async function writeFile(rawPath, content, options = {}) {
     const at = locate(rawPath);
     if (!at) return base.writeFile(rawPath, content, options);
-    return guard(at.path, async () => {
+    return withStorageLock("disk-files", () => guard(at.path, async () => {
       if (at.names.length < 2) throw new FsError('EISDIR', `Cannot overwrite folder with file: ${at.path}`);
       const existing = await handleAt(at);
       if (existing && existing.kind !== 'file') throw new FsError('EISDIR', `Cannot overwrite folder with file: ${at.path}`);
-      if (existing && options.overwrite === false) throw new FsError('EEXIST', `File already exists: ${at.path}`);
+      if (existing && options.overwrite === false && options.expectedRev === undefined) {
+        throw new FsError('EEXIST', `File already exists: ${at.path}`);
+      }
+      if (options.expectedRev !== undefined) {
+        if (options.expectedRev === null) {
+          if (existing) {
+            throw new FsError('ECONFLICT', `File already exists: ${at.path}`, { current: await metaOf(at.path, existing) });
+          }
+        } else if (typeof options.expectedRev !== 'string') {
+          throw new FsError('EINVAL', 'expectedRev must be a string, null, or omitted');
+        } else if (!existing) {
+          throw new FsError('ENOENT', `File not found: ${at.path}`);
+        } else {
+          const current = await metaOf(at.path, existing);
+          if (current.rev !== options.expectedRev) {
+            throw new FsError('ECONFLICT', `Revision conflict: ${at.path}`, { current });
+          }
+        }
+      }
       let data = content;
       if (options.encoding === 'base64' && typeof content === 'string') data = Uint8Array.from(atob(content), (c) => c.charCodeAt(0));
       else if (content == null) data = '';
       const dir = await dirAt(at.root, at.names.slice(0, -1), options.createParents !== false);
       const handle = await writeHandle(dir, at.names.at(-1), data);
-      return fileMeta(at.path, await handle.getFile());
-    });
+      const meta = fileMeta(at.path, await handle.getFile());
+      emit({ type: existing ? 'write' : 'create', path: at.path, rev: meta.rev });
+      return meta;
+    }));
   }
 
   /** Copy a file or folder between any two places, then return nothing. The target must be free. */
@@ -276,7 +341,9 @@ export function createDiskFs(base, { getRoot, apps = DISK_APPS, now = () => Date
       await erase(src);
       await copyOnDisk(middle, dest);
       await erase(middle);
-      return stat(dest);
+      const renamed = await stat(dest);
+      emit({ type: 'move', path: dest, fromPath: src, rev: renamed?.rev ?? null });
+      return renamed;
     }
     if (taken) await remove(dest); // Kept in Trash, never overwritten in place.
     if (from && to) {
@@ -286,7 +353,9 @@ export function createDiskFs(base, { getRoot, apps = DISK_APPS, now = () => Date
       await copyTree(src, dest);
       await remove(src); // To Trash: copyTree leaves out hidden files, so keep the original.
     }
-    return stat(dest);
+    const moved = await stat(dest);
+    emit({ type: 'move', path: dest, fromPath: src, rev: moved?.rev ?? null });
+    return moved;
   }
   /** Copy between two places on disk, hidden files included. */
   async function copyOnDisk(from, to) {
@@ -325,6 +394,7 @@ export function createDiskFs(base, { getRoot, apps = DISK_APPS, now = () => Date
       const record = { id, name: meta.name, type: meta.type, originalPath: at.path, trashedAt: now(), size: meta.size, mime: meta.mime, itemCount: 1 };
       await writeHandle(box, 'record.json', JSON.stringify(record));
       await erase(at.path); // Only after the copy is complete.
+      emit({ type: 'trash', path: at.path, rev: meta.rev ?? null });
       return record;
     });
   }
@@ -372,7 +442,9 @@ export function createDiskFs(base, { getRoot, apps = DISK_APPS, now = () => Date
       const item = await box.getFileHandle('item').catch(() => box.getDirectoryHandle('item'));
       await copyInto(item, await dirAt(at.root, at.names.slice(0, -1), true), at.names.at(-1));
       await bin.removeEntry(id, { recursive: true });
-      return { path, entry: await stat(path) };
+      const entry = await stat(path);
+      emit({ type: 'restore', path, rev: entry?.rev ?? null });
+      return { path, entry };
     });
   }
 
@@ -413,7 +485,7 @@ export function createDiskFs(base, { getRoot, apps = DISK_APPS, now = () => Date
     return sorted([...found.filter((e) => !locate(e.path)), ...hits]).slice(0, limit);
   }
 
-  return { stat, mkdir, list, readFile, writeFile, move, rename, search, remove, trash: remove, listTrash, restoreTrash, emptyTrash };
+  return { stat, mkdir, list, readFile, writeFile, move, rename, search, remove, trash: remove, listTrash, restoreTrash, emptyTrash, subscribe };
 }
 
 /**

@@ -1,3 +1,4 @@
+import { withStorageLock } from './storage-lock.js';
 /*
  * Agent bridge, pairing state, and pairing dialog for Phygineer Web OS.
  * Pure constants and helpers have no DOM or IndexedDB access at import time,
@@ -139,6 +140,10 @@ export function sanitizeGrantList(raw) {
       agent_name: typeof g.agent_name === 'string' && g.agent_name.trim() ? g.agent_name.trim().slice(0, 80) : 'MCP agent',
       access_level: g.access_level,
       granted_at: typeof g.granted_at === 'string' ? g.granted_at : null,
+      ...(typeof g.workspace_id === 'string' && g.workspace_id ? {
+        workspace_id: g.workspace_id,
+        roots: Array.isArray(g.roots) ? g.roots.filter((root) => typeof root === 'string') : [],
+      } : {}),
     });
     if (out.length >= MAX_GRANTS) break;
   }
@@ -178,7 +183,11 @@ function createTabId() {
  * Load this desktop's random UUID v4 from IndexedDB (desktop store),
  * or generate and save one on first run.
  */
-export async function getOrCreateDesktopId(store, { randomUuidFn = null } = {}) {
+export function getOrCreateDesktopId(store, options = {}) {
+  return withStorageLock('desktop-id', () => loadOrCreateDesktopId(store, options));
+}
+
+async function loadOrCreateDesktopId(store, { randomUuidFn = null } = {}) {
   if (store && typeof store.get === 'function') {
     try {
       const existing = await store.get(DESKTOP, DESKTOP_ID_KEY);
@@ -516,11 +525,7 @@ export function createAgentBridge({
     const res = await postJson('/mcp/bridge/grants', {
       desktop: desktopId,
       token,
-      grants: state.trustedAgents.map(({ grant_id, agent_name, access_level }) => ({
-        grant_id,
-        agent_name,
-        access_level,
-      })),
+      grants: state.trustedAgents,
     });
     if (res.ok && Array.isArray(res.data?.paired_agents)) {
       state.pairedAgents = res.data.paired_agents;
@@ -728,7 +733,7 @@ export function createAgentBridge({
     emit();
   }
 
-  async function approvePairing({ code, accessLevel = DEFAULT_ACCESS_LEVEL } = {}) {
+  async function approvePairing({ code, accessLevel = DEFAULT_ACCESS_LEVEL, workspace = null } = {}) {
     const check = validatePairingInput({ code, accessLevel });
     if (!check.ok) {
       return { ok: false, error: check.error };
@@ -741,6 +746,7 @@ export function createAgentBridge({
       token,
       code: check.code,
       access_level: check.accessLevel,
+      ...(workspace ? { workspace_id: workspace.id, roots: workspace.roots } : {}),
     });
     if (!res.ok) {
       return {
@@ -823,6 +829,7 @@ let activePairDialog = null;
  */
 export function showPairingDialog({
   agentName = 'MCP agent',
+  workspaceName = null,
   onApprove,
   onDismiss = null,
 } = {}) {
@@ -860,7 +867,7 @@ export function showPairingDialog({
 
   function setDesc(name) {
     const label = typeof name === 'string' && name.trim() ? name.trim() : 'An agent';
-    desc.textContent = `${label} is requesting access to this desktop. Enter the pairing code it gave you and choose an access level.`;
+    desc.textContent = `${label} is requesting access to ${workspaceName ? 'workspace “' + workspaceName + '”' : 'this desktop'}. Enter the pairing code it gave you and choose an access level.`;
   }
   setDesc(agentName);
 
@@ -1058,7 +1065,7 @@ export function parseConnectRequest(search) {
  * Show the "Connect an agent" dialog. Resolves with { accessLevel } on approve, { declined: true }
  * on decline, or null when closed without a choice.
  */
-export function showConnectDialog({ agentName = 'An agent', redirectHost = '', linkToCopy = '' } = {}) {
+export function showConnectDialog({ agentName = 'An agent', redirectHost = '', linkToCopy = '', workspace = null } = {}) {
   if (typeof document === 'undefined') return Promise.resolve(null);
   return new Promise((resolve) => {
     const prevFocus = document.activeElement;
@@ -1156,6 +1163,15 @@ export function showConnectDialog({ agentName = 'An agent', redirectHost = '', l
     approveBtn.textContent = 'Connect';
     actions.append(declineBtn, approveBtn);
 
+    const scope = document.createElement('input');
+    scope.type = 'checkbox';
+    scope.checked = Boolean(workspace);
+    if (workspace) {
+      const label = document.createElement('label');
+      label.className = 'os-pair-level-option';
+      label.append(scope, document.createTextNode('Limit access to ' + workspace.name + ' (' + workspace.roots.join(', ') + ')'));
+      form.append(label);
+    }
     form.append(levelGroup, elsewhere, errorEl, actions);
     dialog.append(heading, desc, form);
     backdrop.append(dialog);
@@ -1185,7 +1201,7 @@ export function showConnectDialog({ agentName = 'An agent', redirectHost = '', l
     declineBtn.addEventListener('click', () => finish({ declined: true }));
     form.addEventListener('submit', (event) => {
       event.preventDefault();
-      finish({ accessLevel: selectedLevel });
+      finish({ accessLevel: selectedLevel, ...(scope.checked && workspace ? { workspace } : {}) });
     });
     approveBtn.focus();
   });
@@ -1199,6 +1215,7 @@ export function showConnectDialog({ agentName = 'An agent', redirectHost = '', l
 export async function runConnectFlow({
   store,
   request,
+  workspace = null,
   fetchImpl = (...args) => fetch(...args),
   navigate = (url) => window.location.assign(url),
   notify = () => {},
@@ -1228,6 +1245,7 @@ export async function runConnectFlow({
   const choice = await showConnectDialog({
     agentName: info.agent_name || 'An agent',
     redirectHost: info.redirect_host,
+    workspace,
     linkToCopy: typeof window !== 'undefined' ? window.location.href : '',
   });
   if (!choice) return false;
@@ -1248,6 +1266,7 @@ export async function runConnectFlow({
     agent_name: info.agent_name || 'MCP agent',
     access_level: choice.accessLevel,
     granted_at: new Date().toISOString(),
+    ...(choice.workspace ? { workspace_id: choice.workspace.id, roots: choice.workspace.roots } : {}),
   };
   const before = await loadGrants(store);
   try {
@@ -1262,6 +1281,7 @@ export async function runConnectFlow({
     desktop: desktopId,
     grant_id: grant.grant_id,
     access_level: grant.access_level,
+    ...(grant.workspace_id ? { workspace_id: grant.workspace_id } : {}),
   }).catch(() => ({ ok: false, data: {} }));
   if (!res.ok || !res.data.redirect) {
     await saveGrants(store, before).catch(() => {});
@@ -1297,6 +1317,9 @@ export function createAgentCallRunner({
   callAppTool = null,
   // (toolName, input) => true when the action would change nothing, so asking is pointless.
   skipConfirmation = null,
+  dispatcher = null,
+  resolveCaller = null,
+  recheckAuth = null,
 } = {}) {
   // An agent that retries while a dialog is open joins that dialog instead of opening another.
   const openPrompts = new Map();
@@ -1354,6 +1377,7 @@ export function createAgentCallRunner({
       const settings = typeof getSettings === 'function' ? getSettings() : {};
       const pointless =
         typeof skipConfirmation === 'function' && skipConfirmation(staticTool.name, input) === true;
+      let didConfirm = false;
       if (!pointless && needsConfirmation(staticTool, settings)) {
         if (typeof confirmFn !== 'function') {
           throw cancelledError('Confirmation required to run this action.');
@@ -1364,6 +1388,39 @@ export function createAgentCallRunner({
         if (!approved) {
           throw cancelledError(`User declined "${staticTool.title || staticTool.name}".`);
         }
+        didConfirm = true;
+      }
+
+      if (didConfirm && typeof recheckAuth === 'function') {
+        const recheck = await recheckAuth(payload, meta);
+        if (recheck === false || recheck?.ok === false) {
+          const err = new Error(recheck?.message || 'Authorization was revoked before execution.');
+          err.code = recheck?.code || 'denied';
+          throw err;
+        }
+      }
+
+      if (dispatcher && typeof dispatcher.getTool === 'function' && dispatcher.getTool(staticTool.name)) {
+        const caller =
+          typeof resolveCaller === 'function'
+            ? resolveCaller(payload, meta)
+            : meta.caller || null;
+        const outcome = await dispatcher.dispatch({
+          tool: staticTool.name,
+          args: input,
+          caller,
+          signal: meta.signal || null,
+        });
+        if (!outcome.ok) {
+          if (outcome.error.code === 'cancelled') {
+            throw cancelledError(outcome.error.message);
+          }
+          const err = new Error(outcome.error.message);
+          err.code = outcome.error.code;
+          err.details = outcome.error.details;
+          throw err;
+        }
+        return outcome.result;
       }
 
       const handler = Object.hasOwn(handlers, staticTool.name) ? handlers[staticTool.name] : null;

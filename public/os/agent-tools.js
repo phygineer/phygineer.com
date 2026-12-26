@@ -849,6 +849,25 @@ export function hasAccessLevel(grantedLevel, requiredLevel) {
   return ACCESS_LEVEL_RANK[grantedLevel] >= ACCESS_LEVEL_RANK[requiredLevel];
 }
 
+/**
+ * Map a legacy session access level ('view' | 'use_apps' | 'full') to a per-root
+ * grant access mode ('read' | 'write').
+ */
+export function accessLevelToGrantAccess(accessLevel) {
+  if (accessLevel === 'view') return 'read';
+  if (accessLevel === 'use_apps' || accessLevel === 'full') return 'write';
+  return null;
+}
+
+/**
+ * Map an OS tool definition to the grant access mode ('read' | 'write') required
+ * by the action dispatcher.
+ */
+export function toolAccessToGrantAccess(tool) {
+  if (!tool || typeof tool !== 'object') return 'write';
+  return tool.readOnly === true || tool.minAccess === 'view' ? 'read' : 'write';
+}
+
 export function getToolByName(name) {
   if (typeof name !== 'string') return null;
   return OS_TOOL_MAP.get(name) || null;
@@ -1109,8 +1128,26 @@ function truncateText(text, maxLen) {
   return `${text.slice(0, Math.max(0, maxLen - 1))}…`;
 }
 
+const REDACTED_SUMMARY_KEYS = new Set([
+  'content',
+  'text',
+  'body',
+  'bytes',
+  'data',
+  'html',
+  'patch',
+  'diff',
+  'token',
+  'secret',
+  'password',
+  'authorization',
+]);
+
 function sanitizeForSummary(value, depth = 0) {
   if (value === null || value === undefined) return value;
+  if (value instanceof Uint8Array || ArrayBuffer.isView(value) || value instanceof ArrayBuffer) {
+    return `[${value.byteLength} bytes]`;
+  }
   if (typeof value === 'string') {
     if (IMAGE_DATA_URL_RE.test(value)) return '[image]';
     if (value.length > 80) return `${value.slice(0, 77)}…`;
@@ -1126,8 +1163,11 @@ function sanitizeForSummary(value, depth = 0) {
     const keys = Object.keys(value);
     const out = {};
     for (const key of keys.slice(0, 6)) {
+      const lower = key.toLowerCase();
       if (key === 'backup' && value[key] && typeof value[key] === 'object') {
         out.backup = '[backup payload]';
+      } else if (REDACTED_SUMMARY_KEYS.has(lower)) {
+        out[key] = '[redacted]';
       } else {
         out[key] = sanitizeForSummary(value[key], depth + 1);
       }

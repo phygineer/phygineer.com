@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { rankItems, scoreItem } from '../public/os/search.js';
 import { switchOrder } from '../public/os/switcher.js';
 import { describePath } from '../public/os/desktop-tools.js';
+import { resolveSearchRoots } from '../public/os/search-index.js';
 
 const items = [
   { id: 'a', group: 'Apps', title: 'PDF Studio', keywords: 'sign merge document' },
@@ -32,6 +33,11 @@ test('search: groups follow their best match, and matches found inside a file st
 test('switcher: newest first, minimized last', () => {
   const windows = [{ id: 'old' }, { id: 'away', minimized: true }, { id: 'front', focused: true }].map((w) => ({ minimized: false, ...w }));
   assert.deepEqual(switchOrder(windows).map((w) => w.id), ['front', 'old', 'away']);
+});
+
+test('search: palette file scope follows workspace roots', () => {
+  assert.deepEqual(resolveSearchRoots(undefined, { getActive: () => ({ id: 'p', roots: ['/apps/notes'] }) }), ['/apps/notes']);
+  assert.deepEqual(resolveSearchRoots([]), []);
 });
 
 test('search: a file says which app and folder it is in', () => {

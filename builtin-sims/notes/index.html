@@ -33,6 +33,9 @@
         <button id="new-canvas"><i data-i="square"></i>New canvas</button>
         <button id="template"><i data-i="file"></i>Insert template…</button>
         <button id="history"><i data-i="undo"></i>Earlier versions…</button>
+        <button id="open-doc"><i data-i="upload"></i>Open a document…</button>
+        <button id="save-doc"><i data-i="save"></i>Save document</button>
+        <button id="save-doc-as"><i data-i="file"></i>Save document as…</button>
         <button id="export-md"><i data-i="download"></i>Download Markdown</button>
         <button id="export-html"><i data-i="download"></i>Download web page</button>
         <button id="export-all"><i data-i="download"></i>Download all notes (ZIP)</button>
@@ -42,7 +45,12 @@
         <button id="delete" class="danger"><i data-i="trash"></i>Move note to Trash</button>
       </div>
     </div>
-  </header>
+    </header>
+  <div class="banner" id="doc-conflict" hidden role="status">
+    <span id="doc-conflict-text">This file changed in another window. Saving would overwrite it.</span>
+    <button class="btn sm" id="doc-conflict-reload">Reload</button>
+    <button class="btn sm" id="doc-conflict-as">Save as…</button>
+  </div>
   <div class="work" id="work">
     <nav class="left" id="left" aria-label="Files">
       <div class="find"><i data-i="search"></i><input id="search" placeholder="Search notes" autocomplete="off" aria-label="Search notes"></div>
@@ -66,6 +74,7 @@
 <script src="/kit/studio-library.js"></script>
 <script src="vendor/editor.js"></script>
 <script src="vault.js"></script>
+<script src="documents.js"></script>
 <script src="views.js"></script>
 <script src="canvas.js"></script>
 <script src="render.js"></script>

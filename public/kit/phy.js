@@ -14,6 +14,9 @@
  * - window.Phy.fs: read(path), write(path, content, opts), list(path), delete(path).
  *   Inside the Web OS each app sees only its own folder unless the user opens a file into it.
  * - window.Phy.onOpenFile(fn): optional hook called when the user opens a file from Files into the app.
+ * - window.Phy.documents: host-issued handles. open() and saveAs() go through a host chooser;
+ *   save(handle, data) writes the authorized file; raw paths grant nothing. onOpen(fn) receives
+ *   { handle, name, mime, size, rev, mode }. setDirty(boolean) tells the desktop about unsaved work.
  * - window.Phy.notify(title, { body }): leave a message in the desktop's notifications.
  */
 (function () {
@@ -179,6 +182,7 @@
   const pendingFs = new Map();
   let fsSeq = 0;
   const openFileListeners = new Set();
+  const openDocumentListeners = new Set();
 
   window.addEventListener('message', (event) => {
     if (event.source !== window.parent || !event.data || typeof event.data !== 'object') return;
@@ -193,6 +197,7 @@
         const errInfo = event.data.error || {};
         const err = new Error(errInfo.message || 'File system error');
         if (errInfo.code) err.code = errInfo.code;
+        if (errInfo.current) err.current = errInfo.current;
         pending.reject(err);
       }
       return;
@@ -206,9 +211,18 @@
         }
       }
     }
+    if (event.data.phy === 'document-open' && event.data.document) {
+      for (const fn of openDocumentListeners) {
+        try {
+          fn(event.data.document);
+        } catch {
+          /* A listener error should not break other hooks or the app itself. */
+        }
+      }
+    }
   });
 
-  function sendFsRequest(type, payload) {
+  function sendFsRequest(type, payload, timeoutMs = 5000) {
     if (!embedded) {
       return Promise.reject(new Error('File system is only available inside Phygineer Web OS'));
     }
@@ -218,11 +232,38 @@
         if (pendingFs.delete(id)) {
           reject(new Error('File system request timed out'));
         }
-      }, 5000);
+      }, timeoutMs);
       pendingFs.set(id, { resolve, reject, timer });
       window.parent.postMessage({ ...payload, phy: type, id }, '*');
     });
   }
+
+  const documents = {
+    open() {
+      return sendFsRequest('documents.open', {}, 120000);
+    },
+    read(handle) {
+      return sendFsRequest('documents.read', { handle });
+    },
+    save(handle, data) {
+      return sendFsRequest('documents.save', { handle, data }, 15000);
+    },
+    saveAs(data, options = {}) {
+      const payload = { data };
+      if (options && typeof options.suggestedName === 'string') payload.suggestedName = options.suggestedName;
+      if (options && typeof options.mime === 'string') payload.mime = options.mime;
+      return sendFsRequest('documents.saveAs', payload, 120000);
+    },
+    onOpen(fn) {
+      if (typeof fn !== 'function') return () => {};
+      openDocumentListeners.add(fn);
+      return () => openDocumentListeners.delete(fn);
+    },
+    setDirty(value) {
+      if (!embedded) return;
+      window.parent.postMessage({ phy: 'documents.setDirty', dirty: Boolean(value) }, '*');
+    },
+  };
 
   const fs = {
     read(path) {
@@ -393,6 +434,7 @@
     },
     store,
     fs,
+    documents,
     notify(title, { body = '' } = {}) {
       if (embedded) window.parent.postMessage({ phy: 'notify', title: String(title), body: String(body) }, '*');
     },

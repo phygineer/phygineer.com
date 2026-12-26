@@ -279,6 +279,27 @@ Read-only JSON under `/rest`:
 
 Hidden categories and experiments are never returned.
 
+## Projects, apps, and workspace agents
+
+Open the desktop search and choose **Projects** to create or reopen a project folder.
+The desktop remembers its app windows and open documents across reloads. Files can
+open a document in an installed app with **Open with…**. Use the search palette to
+find filenames and indexed text in the active workspace.
+
+Choose **Pair workspace agent** in Projects for code pairing, or keep the workspace
+limit selected on the OAuth consent screen. A scoped client gets workspace
+resources and tools for listing, searching, reading, and proposing direct file
+writes. The desktop asks before executing a scoped MCP write. **Workbench demo**
+runs a deterministic local research workflow with reviewable file changes.
+
+Open **App packages** from search to install, update, or roll back a local
+`phygineer-package@1` ZIP. Packages run in the same sandbox as user-created apps.
+The optional browser companion can clip into the active project's Inbox.
+Settings can download or restore a `.phybackup` file that includes large browser
+files. Existing JSON backups remain importable.
+
+See [the Web OS plan](webos_next_plan.md) for the remaining release work.
+
 ## Agent Control over MCP (`/mcp`)
 
 Phygineer Web OS exposes a Streamable HTTP MCP endpoint at `/mcp`. Add `https://phygineer.com/mcp`

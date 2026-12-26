@@ -51,6 +51,13 @@
   }
   const openPdf = async (bytes) => { await ensureWorker(); return pdfjsLib.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise; };
 
+  let pdfTextApi;
+  async function loadPdfText() {
+    if (pdfTextApi) return pdfTextApi;
+    pdfTextApi = await import('/os/pdf-text.js');
+    return pdfTextApi;
+  }
+
   async function addFiles(files) {
     if (!files.length) return;
     await task('Could not open', async (progress) => {
@@ -1108,6 +1115,38 @@
   el.name.addEventListener('input', () => { el.name.dataset.touched = '1'; });
   $('#save').onclick = () => save();
   $('#save-sel').onclick = () => save(doc.pages.filter((p) => selected.has(p.key)), '-selection');
+  async function markdownBrief({ fromPage, toPage, maxChars = 20000, signal } = {}) {
+    need();
+    const list = fromPage != null
+      ? pageList(Array.from({ length: (toPage ?? fromPage) - fromPage + 1 }, (_, i) => fromPage + i))
+      : (selected.size ? doc.pages.filter((p) => selected.has(p.key)) : doc.pages);
+    if (!list.length) throw new Error('Select at least one page');
+    const src = sources.get(list[0].src);
+    const nums = list.map((p) => p.index + 1);
+    const start = fromPage ?? Math.min(...nums);
+    const end = toPage ?? Math.max(...nums);
+    const { extractPdfText, formatPdfBrief } = await loadPdfText();
+    let extracted;
+    if (src?.kind === 'pdf' && src.bytes) {
+      extracted = await extractPdfText(src.bytes, { fromPage: start, toPage: end, maxChars, signal, onProgress: () => {} });
+    } else {
+      const parts = [];
+      for (const p of list) parts.push(await textOf(p));
+      extracted = { text: parts.join('\n\n'), pages: doc.pages.length, truncated: false };
+    }
+    const title = `${fileName()} brief`;
+    const md = formatPdfBrief({
+      title, sourceName: src?.name || `${fileName()}.pdf`, fromPage: start, toPage: end,
+      pages: extracted.pages, text: extracted.text, truncated: extracted.truncated,
+    });
+    const name = `${fileName()}-brief.md`;
+    const saved = await Studio.output(new Blob([md], { type: 'text/markdown' }), name, { document: false });
+    if (saved?.path) await host.openIn('notes', saved.path).catch(() => {});
+    return { name, path: saved?.path, fromPage: start, toPage: end, truncated: extracted.truncated, text: extracted.text };
+  }
+  const runBrief = () => task('Could not make a brief', () => markdownBrief());
+  $('#md-brief').onclick = runBrief;
+  $('#md-brief-side').onclick = runBrief;
   $('#small').onclick = () => task('Could not save', async (progress) => {
     const before = (await buildPdf(doc.pages)).size, blob = await buildPdf(doc.pages, progress, { small: $('#small-level').value });
     if (blob.size > before * 0.97) return toast('This PDF is already about as small as it gets');
@@ -1257,6 +1296,12 @@
         if (total >= max_chars) break;
       }
       return { pages: out, truncated: total > max_chars };
+    },
+    async extract_brief({ pages: nums, max_chars = 20000 } = {}) {
+      const list = pageList(nums);
+      const first = numberOf(list[0]);
+      const last = numberOf(list.at(-1));
+      return markdownBrief({ fromPage: first, toPage: last, maxChars: max_chars });
     },
     async find_text({ query, pages: nums }) {
       const hits = await search(String(query ?? ''), pageList(nums));

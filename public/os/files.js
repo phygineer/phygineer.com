@@ -4,6 +4,7 @@
  * without a DOM or IndexedDB.
  */
 import { bytesToBase64, guessMime, joinPath, normalizePath, parentPath } from './fs.js';
+import { matchFileHandlers } from './documents.js';
 import { showConfirmDialog } from './store.js';
 
 export const FILES_WINDOW_ID = 'os-files';
@@ -120,6 +121,50 @@ export function suggestAppForFile(record) {
   return null;
 }
 
+/**
+ * Rank Open With candidates: registered handlers that match, then the built-in
+ * suggestion, then remaining catalog apps. Packaged apps register through
+ * createFileHandlerRegistry() (see documents.js).
+ */
+export function listOpenWithCandidates(record, { catalogApps = [], extraHandlers = [] } = {}) {
+  const matched = matchFileHandlers(record, extraHandlers);
+  const suggested = suggestAppForFile(record);
+  const catalog = Array.isArray(catalogApps) ? catalogApps : [];
+  const bySlug = new Map();
+
+  function remember(app, { handler = false, suggestedApp = false } = {}) {
+    const slug = app?.slug || app?.appId;
+    if (!slug) return;
+    const prev = bySlug.get(slug);
+    const next = {
+      slug,
+      title: app.title || prev?.title || slug,
+      categoryName: app.categoryName || prev?.categoryName || '',
+      handler: Boolean(handler || prev?.handler),
+      suggested: Boolean(suggestedApp || prev?.suggested || slug === suggested),
+    };
+    bySlug.set(slug, next);
+  }
+
+  for (const handler of matched) {
+    remember(
+      { slug: handler.appId, title: handler.title, categoryName: 'Handler' },
+      { handler: true, suggestedApp: handler.appId === suggested },
+    );
+  }
+  if (suggested) {
+    const fromCatalog = catalog.find((app) => app.slug === suggested);
+    remember(fromCatalog || { slug: suggested, title: suggested }, { suggestedApp: true });
+  }
+  for (const app of catalog) remember(app);
+
+  return [...bySlug.values()].sort((a, b) => {
+    if (a.suggested !== b.suggested) return a.suggested ? -1 : 1;
+    if (a.handler !== b.handler) return a.handler ? -1 : 1;
+    return String(a.title || a.slug).localeCompare(String(b.title || b.slug));
+  });
+}
+
 /* -------------------------------------------------------------------------- */
 /*                                 Icon helper                                */
 /* -------------------------------------------------------------------------- */
@@ -227,7 +272,7 @@ function createFilesIcon(kind) {
 /*                               Modal helpers                                */
 /* -------------------------------------------------------------------------- */
 
-function showPromptDialog({
+export function showPromptDialog({
   title,
   label,
   initialValue = '',
@@ -407,7 +452,7 @@ function showAppPickerDialog({ file, apps, suggestedSlug = null, host = document
         btn.type = 'button';
         btn.className = 'os-files-picker-item';
         btn.setAttribute('role', 'option');
-        if (app.slug === suggestedSlug) btn.classList.add('is-suggested');
+        if (app.slug === suggestedSlug || app.suggested) btn.classList.add('is-suggested');
 
         const titleSpan = document.createElement('span');
         titleSpan.className = 'os-files-picker-name';
@@ -415,7 +460,14 @@ function showAppPickerDialog({ file, apps, suggestedSlug = null, host = document
 
         const metaSpan = document.createElement('span');
         metaSpan.className = 'os-files-picker-meta';
-        metaSpan.textContent = app.slug === suggestedSlug ? 'Folder owner' : app.categoryName || app.slug;
+        metaSpan.textContent =
+          app.slug === suggestedSlug
+            ? detectAppOwnerSlug(file?.path) === app.slug
+              ? 'Folder owner'
+              : 'Suggested'
+            : app.handler
+              ? 'File handler'
+              : app.categoryName || app.slug;
 
         btn.append(titleSpan, metaSpan);
         btn.addEventListener('click', () => finish(app.slug));
@@ -479,6 +531,7 @@ export function createFilesView({
   catalog = null,
   state = null,
   openFileInApp = null,
+  fileHandlers = null,
   initialPath = '/',
 } = {}) {
   if (!fs) {
@@ -690,7 +743,8 @@ export function createFilesView({
       saveBtn.textContent = 'Save';
       saveBtn.addEventListener('click', async () => {
         try {
-          const updated = await fs.writeFile(record.path, editor.value, { mime: record.mime });
+          const updated = await fs.writeFile(record.path, editor.value, { mime: record.mime, expectedRev: record.rev });
+          record.rev = updated.rev;
           record.size = updated.size;
           record.content = editor.value;
           meta.textContent = `${record.mime || 'file'} · ${formatFileSize(record.size)}`;
@@ -703,7 +757,12 @@ export function createFilesView({
       actions.append(saveBtn);
     }
 
-    if (typeof openFileInApp === 'function' && catalog?.apps?.length) {
+    const extraHandlers = typeof fileHandlers?.list === 'function' ? fileHandlers.list() : [];
+    const openWithApps = listOpenWithCandidates(record, {
+      catalogApps: catalog?.apps || [],
+      extraHandlers,
+    });
+    if (typeof openFileInApp === 'function' && openWithApps.length) {
       const openWithBtn = document.createElement('button');
       openWithBtn.type = 'button';
       openWithBtn.className = 'os-btn os-btn-sm os-btn-soft';
@@ -711,12 +770,15 @@ export function createFilesView({
       openWithBtn.addEventListener('click', async () => {
         const chosen = await showAppPickerDialog({
           file: record,
-          apps: catalog.apps,
-          suggestedSlug: detectAppOwnerSlug(record.path) || suggestAppForFile(record),
+          apps: openWithApps,
+          suggestedSlug:
+            detectAppOwnerSlug(record.path) ||
+            openWithApps.find((app) => app.suggested)?.slug ||
+            suggestAppForFile(record),
         });
         if (!chosen) return;
         try {
-          openFileInApp(chosen, record);
+          openFileInApp(chosen, record, { writable: true });
           setStatus(`Opened ${record.name} in ${chosen}`);
         } catch (err) {
           setStatus(err?.message || 'Could not open file in app', { isError: true });
@@ -1326,6 +1388,7 @@ export function openFilesWindow({
   catalog = null,
   state = null,
   openFileInApp = null,
+  fileHandlers = null,
   initialPath = '/',
   onClose = null,
 } = {}) {
@@ -1344,6 +1407,7 @@ export function openFilesWindow({
     catalog,
     state,
     openFileInApp,
+    fileHandlers,
     initialPath,
   });
 

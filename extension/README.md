@@ -6,6 +6,7 @@ Edge on a computer. The desktop works without it, apart from the features listed
 | Feature | Used by | What it does |
 |---|---|---|
 | `web.fetch` | Browser | Loads a public web page on your own computer |
+| Clip to Inbox | Projects | Saves a selected page, text, or image in the active project when you use the extension popup |
 
 ## Add it
 
@@ -13,6 +14,8 @@ Edge on a computer. The desktop works without it, apart from the features listed
 2. Open `chrome://extensions` (in Edge, `edge://extensions`) and turn on **Developer mode**.
 3. Press **Load unpacked** and choose the unzipped folder. Keep that folder: Chrome reads the extension from it.
 4. Reload phygineer.com.
+
+To clip a page, open a project in Web OS, then use the Phygineer toolbar popup in the source tab. Clips wait locally if your desktop is closed.
 
 It does not update by itself. **Settings → General** says when there is a new version: replace the files in the folder with
 the new ones and press the reload button on its card in `chrome://extensions`.
@@ -23,9 +26,9 @@ Chrome warns that it can "read and change all your data on all websites", becaus
 
 - answers only the desktop at `https://phygineer.com`, in the page's own window, not apps or other sites
 - never uses your cookies or sign-ins, so it sees sites as a stranger would
-- does not read or change the tabs you have open
+- reads the selected tab for clipping only when you use the extension popup
 - hands back nothing from your own computer or home network, such as a router's page
-- sends nothing anywhere except the request for the page itself, and keeps nothing
+- stores pending clips locally until the desktop imports them
 
 A site can point its public name at a private address. The extension only learns the address once the request is out,
 so such a request can arrive there, but its answer is thrown away.

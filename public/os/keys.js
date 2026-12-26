@@ -7,8 +7,12 @@
 export const APP_KEY_RE = /^[\w.:-]{1,80}$/;
 export const APP_VALUE_MAX = 512 * 1024;
 
-// Files in the Web OS file system get a larger per-file limit (16 MB).
+// Files in the Web OS file system get a larger per-file limit (16 MB) when stored inline in IndexedDB.
 export const FILE_SIZE_MAX = 16 * 1024 * 1024;
+// Larger binaries live in OPFS; metadata in IndexedDB becomes visible only after the blob commits.
+export const FILE_BLOB_MAX = 256 * 1024 * 1024;
+export const BLOB_ENCODING = 'opfs';
+export const BLOB_MIGRATION_KEY = 'fs:blob-migration';
 export const FS_PREFIX = 'fs:';
 
 // Lowercase letters, digits, and hyphens; 1 to 80 characters.

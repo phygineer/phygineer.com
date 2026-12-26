@@ -253,6 +253,20 @@ export function createWindowManager({
     return { x: window.innerWidth / 2, y: window.innerHeight - 24 };
   }
 
+  function sessionFields(win, overrides = {}) {
+    const minimized = overrides.minimized ?? win.minimized;
+    const focused =
+      overrides.focused ??
+      (win.id === focusedId && !minimized && !isAway(win) && !win.closing);
+    return {
+      desktop: isDesktopNumber(win.desktop) ? win.desktop : 1,
+      appId: win.slug,
+      path: win.documentPath || null,
+      z: zOrder.indexOf(win.id),
+      focused,
+    };
+  }
+
   function savePlacement(win, overrides = {}) {
     if (!state || typeof state.update !== 'function') return;
     const serialized = serializeWindowPlacement({
@@ -263,8 +277,32 @@ export function createWindowManager({
       ...overrides,
     });
     state.update((draft) => {
-      draft.windows[win.id] = serialized;
+      draft.windows[win.id] = {
+        ...serialized,
+        ...sessionFields(win, overrides),
+      };
     });
+  }
+
+  function saveSession() {
+    if (!state || typeof state.update !== 'function') return;
+    state.update((draft) => {
+      for (const win of windows.values()) {
+        if (win.closing) continue;
+        const prev = isPlainWindow(draft.windows[win.id]) ? draft.windows[win.id] : {};
+        const serialized = serializeWindowPlacement({
+          rect: win.rect,
+          snap: win.snap,
+          restoreRect: win.restoreRect,
+          minimized: win.minimized,
+        });
+        draft.windows[win.id] = { ...prev, ...serialized, ...sessionFields(win) };
+      }
+    });
+  }
+
+  function isPlainWindow(value) {
+    return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
   }
 
   function emitChange() {
@@ -389,6 +427,7 @@ export function createWindowManager({
     switchDesktop(n);
     focusTopAvailable();
     announce(`Desktop ${n}`);
+    saveSession();
     emitChange();
     return true;
   }
@@ -402,6 +441,8 @@ export function createWindowManager({
     applyDesktop();
     focusTopAvailable();
     announce(`${win.title} is on desktop ${n}`);
+    savePlacement(win);
+    saveSession();
     emitChange();
     return true;
   }
@@ -454,6 +495,7 @@ export function createWindowManager({
     focusedId = id;
     applyFocusState();
     if (typeof win.onFocus === 'function') win.onFocus(win.handle);
+    saveSession();
     emitChange();
     return true;
   }
@@ -858,7 +900,13 @@ export function createWindowManager({
     const workArea = getWorkArea();
 
     const saved = state?.get?.()?.windows?.[id];
-    const restored = launchPlacement(saved, workArea, spec);
+    const restored = launchPlacement(spec.placement ?? saved, workArea, spec);
+    const savedDesktop = isDesktopNumber(spec.desktop)
+      ? spec.desktop
+      : isDesktopNumber(saved?.desktop)
+        ? saved.desktop
+        : desktop;
+    const documentPath = readDocumentPath(spec.documentPath ?? spec.path ?? saved?.path);
 
     const el = document.createElement('section');
     el.className = 'os-window';
@@ -959,8 +1007,9 @@ export function createWindowManager({
       rect: restored.rect,
       snap: restored?.snap || null,
       restoreRect: restored?.restoreRect || null,
-      desktop,
-      minimized: false,
+      desktop: savedDesktop,
+      documentPath,
+      minimized: Boolean(spec.minimized),
       closing: false,
       paused: null,
       animTimer: null,
@@ -998,6 +1047,9 @@ export function createWindowManager({
       },
       getRect: () => ({ ...win.rect }),
       getSnap: () => win.snap,
+      getDesktop: () => win.desktop,
+      getDocumentPath: () => win.documentPath || null,
+      setDocumentPath: (path) => setDocumentPath(id, path),
       isMinimized: () => win.minimized,
     };
     win.handle = handle;
@@ -1044,8 +1096,16 @@ export function createWindowManager({
 
     windows.set(id, win);
     zOrder.push(id);
-    focusedId = id;
+    if (win.minimized) {
+      win.el.classList.add('is-minimized');
+      win.el.hidden = true;
+      win.el.setAttribute('aria-hidden', 'true');
+      focusedId = focusTopAvailable();
+    } else {
+      focusedId = id;
+    }
     layer.append(el);
+    applyDesktop();
     applyFocusState();
 
     if (isPhoneLayout()) {
@@ -1156,13 +1216,23 @@ export function createWindowManager({
     return win && !win.closing ? win.handle : null;
   }
 
+  function setDocumentPath(id, path) {
+    const win = windows.get(id);
+    if (!win || win.closing) return false;
+    win.documentPath = readDocumentPath(path);
+    savePlacement(win);
+    emitChange();
+    return true;
+  }
+
   function getWindows() {
     return zOrder
       .map((id) => windows.get(id))
       .filter((win) => win && !win.closing)
-      .map((win) => ({
+      .map((win, index) => ({
         id: win.id,
         slug: win.slug,
+        appId: win.slug,
         title: win.title,
         icon: win.icon,
         minimized: win.minimized,
@@ -1170,6 +1240,14 @@ export function createWindowManager({
         away: isAway(win),
         focused: win.id === focusedId && !win.minimized && !isAway(win),
         snap: win.snap,
+        restoreRect: win.restoreRect ? { ...win.restoreRect } : null,
+        x: win.rect.x,
+        y: win.rect.y,
+        width: win.rect.width,
+        height: win.rect.height,
+        z: index,
+        path: win.documentPath || null,
+        documentPath: win.documentPath || null,
       }));
   }
 
@@ -1211,6 +1289,18 @@ export function createWindowManager({
     moveToDesktop,
     getWorkArea,
     syncLayout,
+    setDocumentPath,
+    captureLayout: () => ({
+      desktop,
+      focusedId,
+      windows: getWindows(),
+    }),
     destroy,
   };
+}
+
+function readDocumentPath(value) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.startsWith('/') ? trimmed : null;
 }

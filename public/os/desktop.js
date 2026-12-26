@@ -421,6 +421,27 @@ export function renameFolder(state, folderId, name) {
 }
 
 /**
+ * Work area for icon layout. Phone and desktop share the same state; only the
+ * rectangle changes. Workspace project pins are file paths and are not dock pins.
+ */
+export function desktopWorkAreaForLayout(layoutMode, viewport = {}) {
+  const phone = layoutMode === 'phone';
+  return {
+    x: Number.isFinite(viewport.x) ? viewport.x : 0,
+    y: Number.isFinite(viewport.y) ? viewport.y : 0,
+    width: Number.isFinite(viewport.width) ? viewport.width : phone ? 390 : 1280,
+    height: Number.isFinite(viewport.height) ? viewport.height : phone ? 700 : 720,
+  };
+}
+
+/**
+ * Build desktop icon entries for phone or desktop from the same persisted state.
+ */
+export function getDesktopEntriesForLayout(state, catalogApps = [], { layoutMode = 'desktop', viewport = null } = {}) {
+  return getDesktopEntries(state, catalogApps, desktopWorkAreaForLayout(layoutMode, viewport || {}));
+}
+
+/**
  * Build the list of visible desktop entries (standalone subscribed apps and non-empty folders)
  * with guaranteed non-overlapping positions.
  */

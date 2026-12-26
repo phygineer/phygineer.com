@@ -16,10 +16,9 @@ import {
   downloadBackupFile,
   getBackupDirHandle,
   getLastBackupInfo,
-  importBackup,
+  importBackupStream,
   isFolderBackupSupported,
   pickBackupFolder,
-  readBackupFile,
   shouldConfirmOverwritingImports,
 } from './backup.js';
 import { extension as browserExtension } from './extension.js';
@@ -360,6 +359,7 @@ export function createSettingsView({
   agent = null,
   pwa = null,
   disk = null,
+  blobs = null,
   replayIntro = null,
   initialSection = 'general',
   persistencePromise = null,
@@ -792,7 +792,7 @@ export function createSettingsView({
 
   const importInput = document.createElement('input');
   importInput.type = 'file';
-  importInput.accept = 'application/json,.json';
+  importInput.accept = 'application/json,.json,.phybackup';
   importInput.hidden = true;
   importInput.setAttribute('aria-hidden', 'true');
 
@@ -817,11 +817,12 @@ export function createSettingsView({
     busy = true;
     setStatus('Preparing backup…');
     try {
-      const result = await downloadBackupFile({ store });
+      const result = await downloadBackupFile({ store, blobs });
       if (result.ok) {
         lastBackupInfo = { lastAt: result.lastAt, lastTarget: 'file' };
         renderBackupMeta();
-        setStatus(`Exported ${result.filename} (${result.summary.totalEntries} items).`);
+        const itemCount = result.summary ? ` (${result.summary.totalEntries} items)` : '';
+        setStatus(`Exported ${result.filename}${itemCount}.`);
       } else {
         setStatus('Could not start backup download.', { isError: true });
       }
@@ -847,9 +848,9 @@ export function createSettingsView({
     busy = true;
     setStatus(`Reading ${file.name}…`);
     try {
-      const text = await readBackupFile(file);
       const settings = state.get().settings;
-      const result = await importBackup(store, text, {
+      const result = await importBackupStream(store, new Uint8Array(await file.arrayBuffer()), {
+        blobs,
         state,
         settings,
         confirmFn: ({ message }) =>
@@ -935,7 +936,7 @@ export function createSettingsView({
     }
     busy = true;
     try {
-      const result = await backupToFolder({ store });
+      const result = await backupToFolder({ store, blobs });
       if (!result.ok) {
         setStatus(result.error || 'Folder backup failed.', { isError: true });
         return;
@@ -1586,6 +1587,7 @@ export function openSettingsWindow({
   agent = null,
   pwa = null,
   disk = null,
+  blobs = null,
   replayIntro = null,
   initialSection = 'general',
   persistencePromise = null,
@@ -1608,6 +1610,7 @@ export function openSettingsWindow({
     agent,
     pwa,
     disk,
+    blobs,
     replayIntro,
     initialSection,
     persistencePromise,

@@ -1,7 +1,7 @@
 {
   "format": "phygineer-session-mcp@1",
   "enabled": true,
-  "instructions": "PDF Studio edits PDFs in the person's browser. To work on a file from Files, call files.open_in_app with slug \"pdf-studio\" (or the open tool with a path in this app's folder). describe lists the pages in their current order; page numbers in every tool refer to that order. render_page shows a page so you can check it; extract_text reads its words. Add things with add_marks, mark_text, fill_form and page_setup, then look with render_page, which shows exactly what is saved. save, split and export_images write results into Files under /apps/pdf-studio and return their paths.",
+  "instructions": "PDF Studio edits PDFs in the person's browser. To work on a file from Files, call files.open_in_app with slug \"pdf-studio\" (or the open tool with a path in this app's folder). describe lists the pages in their current order; page numbers in every tool refer to that order. render_page shows a page so you can check it; extract_text reads its words; extract_brief writes a Markdown summary of a page range and opens it in Notes when possible. Add things with add_marks, mark_text, fill_form and page_setup, then look with render_page, which shows exactly what is saved. save, split and export_images write results into Files under /apps/pdf-studio and return their paths.",
   "tools": [
     {
       "name": "describe",
@@ -189,6 +189,38 @@
         }
       },
       "readOnly": true
+    },
+    {
+      "name": "extract_brief",
+      "title": "Markdown brief",
+      "description": "Extract a page range to a Markdown brief, save it, and open it in Notes when the desktop allows.",
+      "method": "extract_brief",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pages": {
+            "description": "Page numbers in the current order, e.g. [1,3] or \"2-5\". Omit for the selected pages or the whole document.",
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              { "type": "string" }
+            ]
+          },
+          "max_chars": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 200000
+          }
+        }
+      }
     },
     {
       "name": "add_blank_page",

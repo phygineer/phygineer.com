@@ -88,8 +88,8 @@ function createIndexedDBBackend(db) {
       const tx = db.transaction(store, mode);
       const objectStore = tx.objectStore(store);
       const request = operation(objectStore);
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
+      tx.oncomplete = () => resolve(request.result);
+      tx.onabort = () => reject(tx.error ?? request.error ?? new Error('IndexedDB transaction aborted'));
     });
   }
 

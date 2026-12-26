@@ -4,7 +4,10 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {
   CallToolRequestSchema,
+  ListResourceTemplatesRequestSchema,
+  ListResourcesRequestSchema,
   ListToolsRequestSchema,
+  ReadResourceRequestSchema,
   isInitializeRequest,
 } from '@modelcontextprotocol/sdk/types.js';
 import { SessionError, toToolContent } from './session-mcp.js';
@@ -14,8 +17,9 @@ import {
   hasAccessLevel,
   listToolsForSession,
 } from '../public/os/agent-tools.js';
+import { WORKSPACE_TOOLS, getWorkspaceTool } from '../public/os/workspace-tools.js';
 import { isValidSlug } from '../public/os/keys.js';
-import { isGrantId } from './os-oauth.js';
+import { isGrantId, isWorkspaceId } from './os-oauth.js';
 
 /**
  * Phygineer Web OS MCP endpoint (/mcp).
@@ -105,10 +109,24 @@ function publicAgent(binding) {
     access_level: binding.accessLevel,
     paired_at: new Date(binding.pairedAt).toISOString(),
     ...(binding.grantId ? { grant_id: binding.grantId } : {}),
+    ...(binding.workspaceId ? { workspace_id: binding.workspaceId, roots: binding.roots ?? [] } : {}),
   };
 }
 
-/** Grants a desktop announces: [{ grant_id, agent_name, access_level }]. */
+function sanitizeRoots(raw) {
+  if (!Array.isArray(raw)) return null;
+  const out = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim().replace(/\/+$/, '') || '/';
+    if (!trimmed.startsWith('/')) continue;
+    if (trimmed.split('/').includes('..')) continue;
+    out.push(trimmed);
+  }
+  return out;
+}
+
+/** Grants a desktop announces: [{ grant_id, agent_name, access_level, workspace_id?, roots? }]. */
 function sanitizeGrants(raw) {
   const out = new Map();
   if (!Array.isArray(raw)) return out;
@@ -116,7 +134,15 @@ function sanitizeGrants(raw) {
     if (out.size >= MAX_GRANTS) break;
     if (!item || typeof item !== 'object' || !isGrantId(item.grant_id)) continue;
     if (!isValidAccessLevel(item.access_level)) continue;
-    out.set(item.grant_id, { agentName: sanitizeAgentName(item.agent_name), accessLevel: item.access_level });
+    const rawWs = item.workspace_id ?? item.workspaceId;
+    const workspaceId = typeof rawWs === 'string' && isWorkspaceId(rawWs.trim()) ? rawWs.trim() : null;
+    const roots = sanitizeRoots(item.roots);
+    out.set(item.grant_id, {
+      agentName: sanitizeAgentName(item.agent_name),
+      accessLevel: item.access_level,
+      ...(workspaceId ? { workspaceId } : {}),
+      ...(roots ? { roots } : {}),
+    });
   }
   return out;
 }
@@ -153,6 +179,12 @@ function callEvent(id, waiting) {
     input: waiting.input,
     session_id: waiting.sessionId,
     access_level: waiting.accessLevel,
+    caller: {
+      id: waiting.sessionId,
+      kind: 'mcp',
+      workspaceId: waiting.workspaceId ?? null,
+    },
+    ...(waiting.workspaceId ? { workspace_id: waiting.workspaceId } : {}),
     ...(waiting.appSlug ? { app_slug: waiting.appSlug } : {}),
     ...(waiting.confirmation ? { confirmation: waiting.confirmation } : {}),
   };
@@ -162,6 +194,94 @@ const text = (value) => ({
   content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }],
 });
 const fail = (message) => ({ ...text(message), isError: true });
+
+const WORKSPACE_URI_PREFIX = 'phygineer://workspace/';
+
+function buildWorkspaceUri(workspaceId) {
+  return `${WORKSPACE_URI_PREFIX}${encodeURIComponent(workspaceId)}`;
+}
+
+function buildWorkspaceFileUri(workspaceId, filePath) {
+  return `${WORKSPACE_URI_PREFIX}${encodeURIComponent(workspaceId)}/file/${encodeURIComponent(filePath)}`;
+}
+
+function parseWorkspaceUri(uri) {
+  if (typeof uri !== 'string' || !uri.startsWith(WORKSPACE_URI_PREFIX)) return null;
+  const rest = uri.slice(WORKSPACE_URI_PREFIX.length);
+  const slash = rest.indexOf('/');
+  if (slash < 0) {
+    try {
+      const workspaceId = decodeURIComponent(rest);
+      return isWorkspaceId(workspaceId) ? { kind: 'workspace', workspaceId } : null;
+    } catch {
+      return null;
+    }
+  }
+  const rawWs = rest.slice(0, slash);
+  const tail = rest.slice(slash + 1);
+  if (!tail.startsWith('file/')) return null;
+  try {
+    const workspaceId = decodeURIComponent(rawWs);
+    const filePath = decodeURIComponent(tail.slice('file/'.length));
+    if (!isWorkspaceId(workspaceId) || !filePath || filePath.split('/').includes('..')) return null;
+    return { kind: 'file', workspaceId, filePath };
+  } catch {
+    return null;
+  }
+}
+
+function isWithinRoots(candidatePath, roots) {
+  if (!Array.isArray(roots) || roots.length === 0) return true;
+  const clean = String(candidatePath ?? '').trim().replace(/\/+$/, '') || '/';
+  if (clean.split('/').includes('..')) return false;
+  return roots.some((root) => clean === root || clean.startsWith(root === '/' ? '/' : `${root}/`));
+}
+
+function checkWorkspaceScope(binding, { workspaceId = null, path = null } = {}) {
+  if (workspaceId && binding?.workspaceId && workspaceId !== binding.workspaceId) {
+    return {
+      ok: false,
+      error: `Scope denied: agent is scoped to workspace "${binding.workspaceId}", cannot access "${workspaceId}".`,
+    };
+  }
+  if (path && Array.isArray(binding?.roots) && binding.roots.length > 0 && !isWithinRoots(path, binding.roots)) {
+    return {
+      ok: false,
+      error: `Scope denied: path "${path}" is outside the authorized workspace roots.`,
+    };
+  }
+  return { ok: true };
+}
+
+function unwrapDispatchResult(raw) {
+  if (raw && typeof raw === 'object' && typeof raw.ok === 'boolean') {
+    if (raw.ok === false && raw.error && typeof raw.error === 'object' && typeof raw.error.message === 'string') {
+      const code = raw.error.code || 'error';
+      throw new SessionError(code, `[${code}] ${raw.error.message}`);
+    }
+    if (raw.ok === true && Object.hasOwn(raw, 'result')) {
+      return raw.result ?? null;
+    }
+  }
+  return raw;
+}
+
+function encodeResourceCursor(wsIndex, fileCursor) {
+  return Buffer.from(JSON.stringify({ w: wsIndex, c: fileCursor ?? null }), 'utf8').toString('base64url');
+}
+
+function decodeResourceCursor(cursor) {
+  if (!cursor || typeof cursor !== 'string') return { w: 0, c: null };
+  try {
+    const parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    if (parsed && Number.isInteger(parsed.w) && parsed.w >= 0) {
+      return { w: parsed.w, c: typeof parsed.c === 'string' ? parsed.c : null };
+    }
+  } catch {
+    /* Invalid cursor falls back to start. */
+  }
+  return null;
+}
 
 /**
  * In-memory registry of open desktops, pending pairing codes, and MCP-session bindings.
@@ -228,7 +348,14 @@ export function createOsMcpHub({
     if (!binding?.grantId) return binding;
     const grant = desktops.get(binding.desktopId)?.grants.get(binding.grantId);
     return grant
-      ? { ...binding, accessLevel: grant.accessLevel, agentName: grant.agentName, granted: true }
+      ? {
+          ...binding,
+          accessLevel: grant.accessLevel,
+          agentName: grant.agentName,
+          workspaceId: grant.workspaceId ?? binding.workspaceId ?? null,
+          roots: grant.roots ?? binding.roots ?? null,
+          granted: true,
+        }
       : { ...binding, granted: false };
   }
 
@@ -557,7 +684,7 @@ export function createOsMcpHub({
   /**
    * Approve a pairing code from an authenticated desktop connection.
    */
-  function approvePairing(desktopId, token, { code, accessLevel } = {}) {
+  function approvePairing(desktopId, token, { code, accessLevel, workspaceId = null, roots = null } = {}) {
     const desktop = verifyDesktop(desktopId, token);
     if (!desktop) {
       return {
@@ -578,6 +705,17 @@ export function createOsMcpHub({
         message: `Access level must be one of: ${ACCESS_LEVELS.join(', ')}.`,
       };
     }
+
+    const cleanWorkspace = workspaceId == null || workspaceId === '' ? null : String(workspaceId).trim();
+    if (cleanWorkspace !== null && !isWorkspaceId(cleanWorkspace)) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'invalid_workspace',
+        message: 'Invalid workspace id.',
+      };
+    }
+    const cleanRoots = sanitizeRoots(roots);
 
     const current = now();
     desktop.pairAttempts = desktop.pairAttempts.filter((t) => current - t < 60_000);
@@ -653,6 +791,8 @@ export function createOsMcpHub({
       desktopId,
       agentName: entry.agentName,
       accessLevel,
+      ...(cleanWorkspace ? { workspaceId: cleanWorkspace } : {}),
+      ...(cleanRoots ? { roots: cleanRoots } : {}),
       pairedAt: current,
     };
     bindings.set(entry.sessionId, binding);
@@ -735,6 +875,14 @@ export function createOsMcpHub({
         ),
       );
     }
+    if (meta.workspaceId && binding.workspaceId && meta.workspaceId !== binding.workspaceId) {
+      return Promise.reject(
+        new SessionError(
+          'denied',
+          `Scope denied: agent is scoped to workspace "${binding.workspaceId}", cannot access "${meta.workspaceId}".`,
+        ),
+      );
+    }
 
     const current = now();
     desktop.recent = desktop.recent.filter((t) => current - t < 60_000);
@@ -783,6 +931,7 @@ export function createOsMcpHub({
         confirmation: meta.confirmation || null,
         sessionId,
         accessLevel: binding.accessLevel,
+        workspaceId: binding.workspaceId ?? null,
       };
       desktop.pending.set(id, waiting);
       write(desktop.conn, 'call', callEvent(id, waiting));
@@ -808,16 +957,18 @@ export function createOsMcpHub({
   }
 
   /** Bind an MCP session that presented a valid access token to the token's desktop and grant. */
-  function bindGrant(sessionId, { desktopId, grantId, agentName, accessLevel } = {}) {
+  function bindGrant(sessionId, { desktopId, grantId, agentName, accessLevel, workspaceId = null } = {}) {
     if (!isDesktopId(desktopId) || !isGrantId(grantId) || !isValidAccessLevel(accessLevel)) {
       throw new TypeError('bindGrant() needs a desktop id, a grant id and an access level');
     }
+    const cleanWorkspace = typeof workspaceId === 'string' && isWorkspaceId(workspaceId.trim()) ? workspaceId.trim() : null;
     bindings.set(sessionId, {
       sessionId,
       desktopId: desktopId.toLowerCase(),
       grantId,
       agentName: sanitizeAgentName(agentName),
       accessLevel,
+      ...(cleanWorkspace ? { workspaceId: cleanWorkspace } : {}),
       pairedAt: now(),
     });
     const live = effective(bindings.get(sessionId));
@@ -842,10 +993,13 @@ export function createOsMcpHub({
       if (binding.desktopId !== desktopId || !binding.grantId) continue;
       const before = previous.get(binding.grantId);
       const after = next.get(binding.grantId);
-      if (!after) rejectPendingForSession(desktop, binding.sessionId, new SessionError('revoked', reason));
-      if (before?.accessLevel !== after?.accessLevel) {
-        sessionHooks.get(binding.sessionId)?.onRevoked?.(after ? 'Access level changed.' : reason);
+      const changed = before?.accessLevel !== after?.accessLevel || before?.workspaceId !== after?.workspaceId ||
+        JSON.stringify(before?.roots) !== JSON.stringify(after?.roots);
+      const message = after ? 'Access level or scope changed.' : reason;
+      if (!after || (before && changed)) {
+        rejectPendingForSession(desktop, binding.sessionId, new SessionError('revoked', message));
       }
+      if (changed) sessionHooks.get(binding.sessionId)?.onRevoked?.(message);
     }
     return { ok: true, status: 200, grants: next.size, pairedAgents: listAgents(desktopId) };
   }
@@ -864,6 +1018,7 @@ export function createOsMcpHub({
       paired: true,
       ...(binding.grantId ? { durable: true, confirmed_by_desktop: Boolean(binding.granted) } : {}),
       access_level: binding.accessLevel,
+      ...(binding.workspaceId ? { workspace_id: binding.workspaceId } : {}),
       paired_at: new Date(binding.pairedAt).toISOString(),
       desktop_online: Boolean(desktop?.conn && desktop.claimed),
       ...(desktop && !desktop.conn ? { waiting_for_desktop: true } : {}),
@@ -1051,7 +1206,24 @@ export function createOsMcpRouter({
     }
 
     const openApps = resolveOpenApps(binding.desktopId);
-    const appDoors = hasAccessLevel(binding.accessLevel, 'use_apps') ? [APP_TOOLS_TOOL, APP_CALL_TOOL] : [];
+    const scoped = Boolean(binding.workspaceId || binding.roots?.length);
+    const appDoors = hasAccessLevel(binding.accessLevel, 'use_apps')
+      ? (scoped ? [APP_TOOLS_TOOL] : [APP_TOOLS_TOOL, APP_CALL_TOOL])
+      : [];
+    const workspaceTools = WORKSPACE_TOOLS.filter((t) => binding.workspaceId && hasAccessLevel(binding.accessLevel, t.minAccess)).map((t) => ({
+      name: t.name,
+      title: t.title,
+      description: t.description,
+      inputSchema: t.inputSchema,
+      outputSchema: t.outputSchema,
+      annotations: {
+        readOnlyHint: Boolean(t.readOnly),
+        destructiveHint: false,
+        openWorldHint: false,
+      },
+      method: t.name,
+      workspaceTool: true,
+    }));
     const allowed = listToolsForSession({ accessLevel: binding.accessLevel, openApps }).map((t) => ({
       name: t.name,
       ...(t.title ? { title: t.title } : {}),
@@ -1067,7 +1239,7 @@ export function createOsMcpRouter({
       appSlug: t.appSlug || null,
       confirmation: t.confirmation || null,
     }));
-    return [STATUS_TOOL, ...appDoors, ...allowed];
+    return [STATUS_TOOL, ...appDoors, ...workspaceTools, ...(scoped ? [] : allowed)];
   }
 
   function describeOpenAppTools(desktopId, slug) {
@@ -1096,10 +1268,14 @@ export function createOsMcpRouter({
     const server = new Server(
       { name: 'phygineer-os', title: 'Phygineer Web OS', version: '1.0.0' },
       {
-        capabilities: { tools: { listChanged: true } },
+        capabilities: {
+          tools: { listChanged: true },
+          resources: { listChanged: true },
+        },
         instructions:
           'This MCP server controls the user’s Phygineer Web OS desktop, which runs in their browser and must be open to answer. ' +
           'If you signed in, you are already paired; call `status` to check. ' +
+          'Use workspace.* tools (or workspace resources) to list, search, read, and write files inside your authorized workspace. ' +
           'To use an app, open it with apps.open, list its tools with apps.tools, and run them with apps.call ' +
           '(they may also appear directly as apps.<slug>.<tool>). Never guess tool names. ' +
           'With full control you can also make new apps for the user with apps.create and fix them with apps.update. ' +
@@ -1112,9 +1288,153 @@ export function createOsMcpRouter({
       const sessionId = getSessionId();
       // Remove internal dispatch fields from ListTools output.
       const tools = buildToolsForSession(sessionId).map(
-        ({ method: _m, args: _a, appSlug: _s, confirmation: _c, ...toolDef }) => toolDef,
+        ({ method: _m, args: _a, appSlug: _s, confirmation: _c, workspaceTool: _w, ...toolDef }) => toolDef,
       );
       return { tools };
+    });
+
+    server.setRequestHandler(ListResourcesRequestSchema, async ({ params }) => {
+      const sessionId = getSessionId();
+      const binding = hub.getBinding(sessionId);
+      if (!binding?.workspaceId) return { resources: [] };
+
+      const cursorState = params?.cursor ? decodeResourceCursor(params.cursor) : { w: 0, c: null };
+      if (!cursorState) {
+        throw new Error('Invalid pagination cursor.');
+      }
+
+      const rawList = await hub.call(sessionId, 'workspace.list', [{}], {
+        tool: 'workspace.list',
+        input: {},
+        workspaceId: binding.workspaceId ?? null,
+      });
+      const listResult = unwrapDispatchResult(rawList);
+      const allWorkspaces = Array.isArray(listResult?.workspaces) ? listResult.workspaces : [];
+      const scopedWorkspaces = binding.workspaceId
+        ? allWorkspaces.filter((ws) => ws && ws.id === binding.workspaceId)
+        : allWorkspaces;
+
+      if (scopedWorkspaces.length === 0 || cursorState.w >= scopedWorkspaces.length) {
+        return { resources: [] };
+      }
+
+      const resources = [];
+      const ws = scopedWorkspaces[cursorState.w];
+      if (!params?.cursor && cursorState.w === 0) {
+        for (const item of scopedWorkspaces) {
+          resources.push({
+            uri: buildWorkspaceUri(item.id),
+            name: item.name || item.id,
+            title: `Workspace: ${item.name || item.id}`,
+            mimeType: 'application/json',
+          });
+        }
+      }
+
+      const listInput = {
+        ...(cursorState.c ? { cursor: cursorState.c } : {}),
+        limit: 50,
+      };
+      const rawFiles = await hub.call(sessionId, 'workspace.list_files', [listInput], {
+        tool: 'workspace.list_files',
+        input: listInput,
+        workspaceId: ws.id,
+      });
+      const filesResult = unwrapDispatchResult(rawFiles);
+      const items = Array.isArray(filesResult?.items) ? filesResult.items : [];
+      for (const item of items) {
+        if (!item?.path || item.type === 'dir' || item.kind === 'dir') continue;
+        resources.push({
+          uri: buildWorkspaceFileUri(ws.id, item.path),
+          name: item.name || item.path,
+          title: item.path,
+          mimeType: item.mimeType || 'text/plain',
+          ...(typeof item.size === 'number' ? { size: item.size } : {}),
+        });
+      }
+
+      let nextCursor;
+      if (filesResult?.nextCursor) {
+        nextCursor = encodeResourceCursor(cursorState.w, filesResult.nextCursor);
+      } else if (cursorState.w + 1 < scopedWorkspaces.length) {
+        nextCursor = encodeResourceCursor(cursorState.w + 1, null);
+      }
+
+      return { resources, ...(nextCursor ? { nextCursor } : {}) };
+    });
+
+    server.setRequestHandler(ListResourceTemplatesRequestSchema, () => ({
+      resourceTemplates: [
+        {
+          uriTemplate: 'phygineer://workspace/{workspaceId}',
+          name: 'Workspace metadata',
+          description: 'Metadata and roots for an authorized Phygineer workspace.',
+          mimeType: 'application/json',
+        },
+        {
+          uriTemplate: 'phygineer://workspace/{workspaceId}/file/{+path}',
+          name: 'Workspace file',
+          description: 'Read a file inside an authorized Phygineer workspace.',
+        },
+      ],
+    }));
+
+    server.setRequestHandler(ReadResourceRequestSchema, async ({ params }) => {
+      const sessionId = getSessionId();
+      const binding = hub.getBinding(sessionId);
+      if (!binding) {
+        throw new Error('Not paired with any desktop. Call `pair` first.');
+      }
+      if (!binding.workspaceId) throw new Error('Pair this agent from Projects to access workspace resources.');
+      const parsed = parseWorkspaceUri(params?.uri);
+      if (!parsed) {
+        throw new Error(`Unsupported or invalid resource URI: ${String(params?.uri ?? '')}`);
+      }
+      const scope = checkWorkspaceScope(binding, {
+        workspaceId: parsed.workspaceId,
+        path: parsed.filePath ?? null,
+      });
+      if (!scope.ok) {
+        throw new Error(scope.error);
+      }
+
+      if (parsed.kind === 'workspace') {
+        const rawList = await hub.call(sessionId, 'workspace.list', [{}], {
+          tool: 'workspace.list',
+          input: {},
+          workspaceId: parsed.workspaceId,
+        });
+        const listResult = unwrapDispatchResult(rawList);
+        const ws = (listResult?.workspaces || []).find((w) => w?.id === parsed.workspaceId);
+        if (!ws) {
+          throw new Error(`Workspace "${parsed.workspaceId}" not found.`);
+        }
+        return {
+          contents: [
+            {
+              uri: params.uri,
+              mimeType: 'application/json',
+              text: JSON.stringify(ws, null, 2),
+            },
+          ],
+        };
+      }
+
+      const rawRead = await hub.call(sessionId, 'workspace.read_file', [{ path: parsed.filePath }], {
+        tool: 'workspace.read_file',
+        input: { path: parsed.filePath },
+        workspaceId: parsed.workspaceId,
+      });
+      const fileResult = unwrapDispatchResult(rawRead);
+      return {
+        contents: [
+          {
+            uri: params.uri,
+            mimeType: fileResult?.mimeType || 'text/plain',
+            text: String(fileResult?.text ?? ''),
+          },
+        ],
+      };
     });
 
     server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
@@ -1143,6 +1463,11 @@ export function createOsMcpRouter({
 
       if (params.name === STATUS_TOOL.name) {
         return text(hub.statusForSession(sessionId));
+      }
+
+      if ((binding.workspaceId || binding.roots?.length) &&
+          params.name !== APP_TOOLS_TOOL.name && !getWorkspaceTool(params.name)) {
+        return fail('This pairing is restricted to workspace tools.');
       }
 
       let toolName = params.name;
@@ -1179,12 +1504,26 @@ export function createOsMcpRouter({
       }
 
       let tool = null;
+      const wsTool = typeof toolProvider !== 'function' ? getWorkspaceTool(toolName) : null;
       if (typeof toolProvider === 'function') {
         const tools = buildToolsForSession(sessionId);
         tool = tools.find((t) => t.name === toolName);
         if (!tool) {
           return fail(`Unknown tool "${toolName}".`);
         }
+      } else if (wsTool) {
+        if (!binding.workspaceId) return fail('Pair this agent from Projects to use workspace tools.');
+        if (!hasAccessLevel(binding.accessLevel, wsTool.minAccess)) {
+          return fail(`Tool "${toolName}" requires "${wsTool.minAccess}" access.`);
+        }
+        const scope = checkWorkspaceScope(binding, {
+          workspaceId: rawInput.workspaceId ?? rawInput.workspace_id ?? null,
+          path: typeof rawInput.path === 'string' ? rawInput.path : null,
+        });
+        if (!scope.ok) {
+          return fail(scope.error);
+        }
+        tool = { name: wsTool.name, method: wsTool.name, workspaceTool: true };
       } else {
         const auth = authorizeToolCall({
           toolName,
@@ -1201,13 +1540,19 @@ export function createOsMcpRouter({
         const callArgs = Array.isArray(tool.args)
           ? tool.args.map((name) => (name === '$' ? input : input[name]))
           : [input];
-        const result = await hub.call(sessionId, tool.method || tool.name, callArgs, {
+        const rawResult = await hub.call(sessionId, tool.method || tool.name, callArgs, {
           tool: tool.name,
           input,
           appSlug: tool.appSlug || null,
           confirmation: tool.confirmation || null,
+          workspaceId: binding.workspaceId ?? null,
         });
-        return { content: toToolContent(result) };
+        const result = unwrapDispatchResult(rawResult);
+        const structured =
+          tool.workspaceTool && result && typeof result === 'object' && !Array.isArray(result)
+            ? { structuredContent: result }
+            : {};
+        return { content: toToolContent(result), ...structured };
       } catch (err) {
         return fail(err?.message || 'Tool call failed.');
       }
@@ -1219,6 +1564,15 @@ export function createOsMcpRouter({
   function notifyToolsChanged(server) {
     try {
       const p = server.sendToolListChanged();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {
+      /* Client may not have an open GET SSE stream. */
+    }
+  }
+
+  function notifyResourcesChanged(server) {
+    try {
+      const p = server.sendResourceListChanged();
       if (p && typeof p.catch === 'function') p.catch(() => {});
     } catch {
       /* Client may not have an open GET SSE stream. */
@@ -1274,8 +1628,14 @@ export function createOsMcpRouter({
             sessionId = sid;
             mcpSessions.set(sid, { transport, server, sessionId: sid, kind, grantId: grant?.grantId ?? null });
             hub.registerSession(sid, {
-              onPaired: () => notifyToolsChanged(server),
-              onRevoked: () => notifyToolsChanged(server),
+              onPaired: () => {
+                notifyToolsChanged(server);
+                notifyResourcesChanged(server);
+              },
+              onRevoked: () => {
+                notifyToolsChanged(server);
+                notifyResourcesChanged(server);
+              },
             });
             if (grant) hub.bindGrant(sid, grant);
           },
@@ -1443,6 +1803,8 @@ export function createOsMcpRouter({
     const result = hub.approvePairing(rawDesktop.toLowerCase(), body.token, {
       code: body.code,
       accessLevel: body.access_level,
+      workspaceId: body.workspace_id ?? body.workspaceId ?? null,
+      roots: body.roots ?? null,
     });
     if (!result.ok) {
       return res.status(result.status).json({ error: result.message, code: result.error });

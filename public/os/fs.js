@@ -1,3 +1,4 @@
+import { withStorageLock } from './storage-lock.js';
 /*
  * Virtual file system for Phygineer Web OS, layered over the IndexedDB `files` store interface.
  * Pure module: no DOM or IndexedDB access at import time, safe to import in Node tests.
@@ -9,7 +10,7 @@
  *
  * Deleting moves entries to Trash. emptyTrash() is the only permanent delete.
  */
-import { FILE_SIZE_MAX, FILES, FS_PREFIX, isValidSlug } from './keys.js';
+import { BLOB_ENCODING, FILE_BLOB_MAX, FILE_SIZE_MAX, FILES, FS_PREFIX, isValidSlug } from './keys.js';
 
 export const LIVE_PREFIX = `${FS_PREFIX}/`;
 export const TRASH_PREFIX = `${FS_PREFIX}trash:`;
@@ -50,10 +51,11 @@ const MIME_BY_EXT = Object.freeze({
 const textEncoder = new TextEncoder();
 
 export class FsError extends Error {
-  constructor(code, message) {
+  constructor(code, message, extra = {}) {
     super(message);
     this.name = 'FsError';
     this.code = code;
+    if (extra.current) this.current = extra.current;
   }
 }
 
@@ -371,7 +373,12 @@ function estimateBase64Size(base64) {
   return Math.max(0, Math.floor((clean.length * 3) / 4) - padding);
 }
 
+export function legacyFileRev(entry) {
+  return `idb:${Number(entry?.updatedAt) || 0}:${Number(entry?.size) || 0}`;
+}
+
 function toMeta(entry) {
+  const encoding = entry.type === 'file' ? entry.encoding || 'utf8' : null;
   return {
     path: entry.path,
     name: entry.name,
@@ -379,7 +386,8 @@ function toMeta(entry) {
     type: entry.type,
     mime: entry.mime || (entry.type === 'folder' ? 'inode/directory' : 'application/octet-stream'),
     size: Number.isFinite(entry.size) ? entry.size : 0,
-    encoding: entry.type === 'file' ? entry.encoding || 'utf8' : null,
+    encoding,
+    rev: entry.type === 'file' ? entry.rev || legacyFileRev(entry) : null,
     createdAt: entry.createdAt,
     updatedAt: entry.updatedAt,
   };
@@ -412,12 +420,50 @@ function splitNameExt(name) {
   return { stem: name.slice(0, dot), ext: name.slice(dot) };
 }
 
+function sliceRange(bytes, start, end) {
+  const length = bytes.byteLength;
+  const from = start === undefined || start === null ? 0 : start;
+  const to = end === undefined || end === null ? length : end;
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 || from > length || to > length || to < from) {
+    throw new FsError('EINVAL', 'Invalid read range');
+  }
+  return bytes.subarray(from, to);
+}
+
 /**
  * Create the pure virtual file system bound to a Web OS storage object.
+ * Optional `blobs` is a staged OPFS (or memory) backend for payloads above FILE_SIZE_MAX.
  */
-export function createFs(store, { now = () => Date.now(), makeId = randomId, maxFileSize = FILE_SIZE_MAX } = {}) {
+export function createFs(
+  store,
+  {
+    now = () => Date.now(),
+    makeId = randomId,
+    maxFileSize = FILE_SIZE_MAX,
+    maxBlobSize = FILE_BLOB_MAX,
+    blobs = null,
+  } = {},
+) {
   if (!store || typeof store.get !== 'function' || typeof store.set !== 'function') {
     throw new TypeError('createFs() requires a store with get/set/delete/keys');
+  }
+
+  const listeners = new Set();
+  function subscribe(listener) {
+    if (typeof listener !== 'function') {
+      throw new FsError('EINVAL', 'Listener must be a function');
+    }
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }
+  function emit(event) {
+    for (const listener of [...listeners]) {
+      try {
+        listener(event);
+      } catch {
+        /* Subscriber errors must not roll back a committed write. */
+      }
+    }
   }
 
   async function getRaw(norm) {
@@ -504,7 +550,9 @@ export function createFs(store, { now = () => Date.now(), makeId = randomId, max
       updatedAt: timestamp,
     };
     await store.set(FILES, liveKey(norm), entry);
-    return toMeta(entry);
+    const meta = toMeta(entry);
+    emit({ type: 'create', path: norm, rev: null });
+    return meta;
   }
 
   async function list(rawPath = '/') {
@@ -529,8 +577,25 @@ export function createFs(store, { now = () => Date.now(), makeId = randomId, max
     return sortEntries(entries.filter(Boolean).map(toMeta));
   }
 
+  async function bytesFromEntry(entry, range) {
+    if (entry.encoding === BLOB_ENCODING) {
+      if (!blobs) {
+        throw new FsError('EIO', 'Binary storage is unavailable');
+      }
+      return blobs.read(entry.content, range);
+    }
+    const all =
+      entry.encoding === 'base64'
+        ? base64ToBytes(entry.content)
+        : textEncoder.encode(entry.content ?? '');
+    if (range && (range.start !== undefined || range.end !== undefined)) {
+      return sliceRange(all, range.start, range.end);
+    }
+    return all;
+  }
+
   /** Read a file. `as: 'blob'` returns the content as a Blob instead of text or base64. */
-  async function readFile(rawPath, { as } = {}) {
+  async function readFile(rawPath, { as, start, end } = {}) {
     const norm = normalizePath(rawPath);
     if (norm === '/') {
       throw new FsError('EISDIR', 'Cannot read root folder as a file');
@@ -542,9 +607,21 @@ export function createFs(store, { now = () => Date.now(), makeId = randomId, max
     if (entry.type === 'folder') {
       throw new FsError('EISDIR', `Cannot read folder as a file: ${norm}`);
     }
-    if (as === 'blob') {
-      const bytes = entry.encoding === 'base64' ? base64ToBytes(entry.content) : textEncoder.encode(entry.content ?? '');
+    const ranged = start !== undefined || end !== undefined;
+    if (as === 'blob' || as === 'bytes' || ranged) {
+      const bytes = await bytesFromEntry(entry, ranged ? { start, end } : undefined);
+      if (as === 'bytes' || (ranged && as !== 'blob')) {
+        return { ...toMeta(entry), encoding: 'bytes', content: bytes };
+      }
       return { ...toMeta(entry), encoding: 'blob', content: new Blob([bytes], { type: entry.mime || '' }) };
+    }
+    if (entry.encoding === BLOB_ENCODING) {
+      const bytes = await bytesFromEntry(entry);
+      return {
+        ...toMeta(entry),
+        encoding: 'base64',
+        content: bytesToBase64(bytes),
+      };
     }
     return {
       ...toMeta(entry),
@@ -552,39 +629,63 @@ export function createFs(store, { now = () => Date.now(), makeId = randomId, max
     };
   }
 
-  async function writeFile(rawPath, content, options = {}) {
+  function assertExpectedRev(existing, expectedRev, path) {
+    if (expectedRev === undefined) return;
+    if (expectedRev === null) {
+      if (existing) {
+        throw new FsError('ECONFLICT', `File already exists: ${path}`, { current: toMeta(existing) });
+      }
+      return;
+    }
+    if (typeof expectedRev !== 'string') {
+      throw new FsError('EINVAL', 'expectedRev must be a string, null, or omitted');
+    }
+    if (!existing) {
+      throw new FsError('ENOENT', `File not found: ${path}`);
+    }
+    const currentRev = existing.rev || legacyFileRev(existing);
+    if (currentRev !== expectedRev) {
+      throw new FsError('ECONFLICT', `Revision conflict: ${path}`, { current: toMeta(existing) });
+    }
+  }
+
+  function writeFile(rawPath, content, options = {}) {
+    return withStorageLock("files", () => commitFile(rawPath, content, options));
+  }
+
+  async function commitFile(rawPath, content, options) {
     const norm = normalizePath(rawPath);
     if (norm === '/') {
       throw new FsError('EISDIR', 'Cannot write to root folder');
     }
 
-    const { createParents = true, overwrite = true } = options;
+    const { createParents = true, overwrite = true, expectedRev } = options;
     if (content instanceof Blob) {
-      if (content.size > maxFileSize) {
-        throw new FsError('EFBIG', `File exceeds maximum size of ${maxFileSize} bytes`);
-      }
       content = await content.arrayBuffer();
     }
     let encodedContent;
     let encoding;
     let size;
+    let blobBytes = null;
 
     if (content instanceof Uint8Array || content instanceof ArrayBuffer) {
-      const bytes = content instanceof Uint8Array ? content : new Uint8Array(content);
-      size = bytes.byteLength;
-      if (size > maxFileSize) {
-        throw new FsError('EFBIG', `File exceeds maximum size of ${maxFileSize} bytes`);
-      }
+      blobBytes = content instanceof Uint8Array ? content : new Uint8Array(content);
+      size = blobBytes.byteLength;
       encoding = 'base64';
-      encodedContent = bytesToBase64(bytes);
+      encodedContent = null;
     } else {
       const str = typeof content === 'string' ? content : String(content ?? '');
       encoding = options.encoding === 'base64' ? 'base64' : 'utf8';
       size = encoding === 'base64' ? estimateBase64Size(str) : textEncoder.encode(str).byteLength;
-      if (size > maxFileSize) {
-        throw new FsError('EFBIG', `File exceeds maximum size of ${maxFileSize} bytes`);
-      }
       encodedContent = str;
+    }
+
+    const useBlob =
+      Boolean(blobs) &&
+      (options.blob === true || encoding === BLOB_ENCODING || (blobBytes && size > maxFileSize));
+    const limit = useBlob ? maxBlobSize : maxFileSize;
+    if (size > limit) {
+      throw new FsError('EFBIG', `File exceeds maximum size of ${limit} bytes`);
     }
 
     const existing = await getRaw(norm);
@@ -592,10 +693,11 @@ export function createFs(store, { now = () => Date.now(), makeId = randomId, max
       if (existing.type === 'folder') {
         throw new FsError('EISDIR', `Cannot overwrite folder with file: ${norm}`);
       }
-      if (!overwrite) {
+      if (!overwrite && expectedRev === undefined) {
         throw new FsError('EEXIST', `File already exists: ${norm}`);
       }
     }
+    assertExpectedRev(existing, expectedRev, norm);
 
     const timestamp = now();
     const parent = parentPath(norm);
@@ -619,6 +721,26 @@ export function createFs(store, { now = () => Date.now(), makeId = randomId, max
         ? options.mime.trim()
         : existing?.mime || guessMime(name);
 
+    if (blobBytes && !useBlob) {
+      encoding = 'base64';
+      encodedContent = bytesToBase64(blobBytes);
+      blobBytes = null;
+    }
+
+    let previousBlobId = existing?.encoding === BLOB_ENCODING ? existing.content : null;
+    let stagedId = null;
+    if (useBlob) {
+      const payload =
+        blobBytes ||
+        (encoding === 'base64' ? base64ToBytes(encodedContent) : textEncoder.encode(encodedContent ?? ''));
+      encoding = BLOB_ENCODING;
+      stagedId = await blobs.stage(payload);
+      await blobs.commit(stagedId);
+      encodedContent = stagedId;
+      previousBlobId = previousBlobId && previousBlobId !== stagedId ? previousBlobId : null;
+    }
+
+    const rev = `r:${makeId()}`;
     const entry = {
       path: norm,
       name,
@@ -628,12 +750,23 @@ export function createFs(store, { now = () => Date.now(), makeId = randomId, max
       size,
       encoding,
       content: encodedContent,
+      rev,
       createdAt: existing?.createdAt ?? timestamp,
       updatedAt: timestamp,
     };
 
-    await store.set(FILES, liveKey(norm), entry);
-    return toMeta(entry);
+    try {
+      await store.set(FILES, liveKey(norm), entry);
+    } catch (err) {
+      if (stagedId && blobs) await blobs.remove(stagedId).catch(() => {});
+      throw err;
+    }
+
+    if (previousBlobId && blobs) await blobs.remove(previousBlobId).catch(() => {});
+
+    const meta = toMeta(entry);
+    emit({ type: existing ? 'write' : 'create', path: norm, rev: meta.rev });
+    return meta;
   }
 
   async function move(rawSrc, rawDest, { overwrite = false, createParents = false } = {}) {
@@ -694,7 +827,9 @@ export function createFs(store, { now = () => Date.now(), makeId = randomId, max
     if (srcEntry.type === 'file') {
       await store.set(FILES, liveKey(dest), movedRoot);
       await store.delete(FILES, liveKey(src));
-      return toMeta(movedRoot);
+      const meta = toMeta(movedRoot);
+      emit({ type: 'move', path: dest, fromPath: src, rev: meta.rev });
+      return meta;
     }
 
     // Folder move: rewrite folder and all descendant entries.
@@ -725,7 +860,9 @@ export function createFs(store, { now = () => Date.now(), makeId = randomId, max
 
     await Promise.all(writes);
     await Promise.all(deletes);
-    return toMeta(movedRoot);
+    const meta = toMeta(movedRoot);
+    emit({ type: 'move', path: dest, fromPath: src, rev: meta.rev });
+    return meta;
   }
 
   async function rename(rawPath, newName, options = {}) {
@@ -754,7 +891,13 @@ export function createFs(store, { now = () => Date.now(), makeId = randomId, max
     for (const entry of all) {
       if (!isWithinPath(entry.path, scope) || entry.path === scope) continue;
       let haystack = `${entry.name}\n${entry.path}`.toLowerCase();
-      if (includeContent && entry.type === 'file' && entry.encoding !== 'base64' && typeof entry.content === 'string') {
+      if (
+        includeContent &&
+        entry.type === 'file' &&
+        entry.encoding !== 'base64' &&
+        entry.encoding !== BLOB_ENCODING &&
+        typeof entry.content === 'string'
+      ) {
         haystack += `\n${entry.content.toLowerCase()}`;
       }
       if (terms.every((term) => haystack.includes(term))) {
@@ -812,6 +955,7 @@ export function createFs(store, { now = () => Date.now(), makeId = randomId, max
     await store.set(FILES, trashKey(id), trashRecord);
     await Promise.all(items.map((item) => store.delete(FILES, liveKey(item.path))));
 
+    emit({ type: 'trash', path: norm, rev: entry.type === 'file' ? (entry.rev || legacyFileRev(entry)) : null });
     return trashRecord;
   }
 
@@ -887,9 +1031,11 @@ export function createFs(store, { now = () => Date.now(), makeId = randomId, max
     await Promise.all(itemKeys.map((key) => store.delete(FILES, key)));
     await store.delete(FILES, trashKey(id));
 
+    const restored = toMeta(await getRaw(targetPath));
+    emit({ type: 'restore', path: targetPath, rev: restored?.rev ?? null });
     return {
       path: targetPath,
-      entry: toMeta(await getRaw(targetPath)),
+      entry: restored,
     };
   }
 
@@ -901,24 +1047,34 @@ export function createFs(store, { now = () => Date.now(), makeId = randomId, max
       store.keys(FILES, TRASH_PREFIX),
       store.keys(FILES, TRASH_ITEM_PREFIX),
     ]);
+    if (blobs) {
+      const trashEntries = await Promise.all(itemKeys.map((key) => store.get(FILES, key)));
+      await Promise.all(
+        trashEntries
+          .filter((item) => item && item.encoding === BLOB_ENCODING && item.content)
+          .map((item) => blobs.remove(item.content).catch(() => {})),
+      );
+    }
     await Promise.all([...itemKeys, ...indexKeys].map((key) => store.delete(FILES, key)));
     return { deleted: indexKeys.length };
   }
 
+  const locked = (operation) => (...args) => withStorageLock('files', () => operation(...args));
   return {
     stat,
-    mkdir,
+    mkdir: locked(mkdir),
     list,
-    readFile,
+    readFile: blobs ? locked(readFile) : readFile,
     writeFile,
-    move,
-    rename,
+    move: locked(move),
+    rename: locked(rename),
     search,
-    remove,
-    trash: remove,
+    remove: locked(remove),
+    trash: locked(remove),
     listTrash,
-    restoreTrash,
-    emptyTrash,
+    restoreTrash: locked(restoreTrash),
+    emptyTrash: locked(emptyTrash),
+    subscribe,
   };
 }
 

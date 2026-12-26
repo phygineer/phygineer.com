@@ -6,6 +6,7 @@ import { FILES_WINDOW_ID, suggestAppForFile } from './files.js';
 import { STORE_WINDOW_ID } from './store.js';
 import { SETTINGS_WINDOW_ID } from './settings.js';
 import { createSearch, keyCaps } from './search.js';
+import { resolveSearchRoots } from './search-index.js';
 import { createSwitcher } from './switcher.js';
 import { createNotificationCenter } from './notification-center.js';
 import { LONG_JOB_MS, alertPlan, createNotifications } from './notifications.js';
@@ -30,8 +31,8 @@ export function describePath(path, titleOf = () => null) {
   return [title, ...dir.split('/').slice(3)].join(' › ');
 }
 
-export function createDesktopTools({ wm, state, store, fs, catalog, desktopActions, dockEl, phone }) {
-  const { openApp, openFileInApp, showFiles, showStore, showSettings, setTheme, addWidget, goToDesktop, note } = desktopActions;
+export function createDesktopTools({ wm, state, store, fs, catalog, desktopActions, dockEl, phone, searchIndex = null, workspaces = null } = {}) {
+  const { openApp, openFileInApp, showFiles, showStore, showSettings, setTheme, addWidget, goToDesktop, note, showProjects, showPackages } = desktopActions;
   const notices = createNotifications({ store });
   void notices.load();
   const appOf = (slug) => catalog.apps.find((app) => app.slug === slug) ?? null;
@@ -45,7 +46,7 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
     if (!record) return say('That file is no longer there.');
     const slug = record.type === 'folder' ? null : suggestAppForFile(record);
     if (!slug || !appOf(slug)) return showPath(path);
-    openFileInApp(slug, record);
+    openFileInApp(slug, record, { writable: true });
   }
   let noteTimer = null;
   function say(text) {
@@ -225,6 +226,8 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
       ['store', STORE_WINDOW_ID, 'Store', 'Add apps', 'apps install get more', 'compass', showStore],
       ['settings', SETTINGS_WINDOW_ID, 'Settings', 'Theme, storage, backup and agents', 'preferences options', 'gear', () => showSettings()],
     ];
+    if (showProjects) system.push(['projects', 'projects', 'Projects', 'Open and restore local workspaces', 'workspace folder agent', 'database', showProjects]);
+    if (showPackages) system.push(['app-packages', 'app-packages', 'App packages', 'Install and update local apps', 'zip import rollback', 'puzzle', showPackages]);
     const apps = [...catalog.apps].sort((a, b) => recent.indexOf(b.slug) - recent.indexOf(a.slug) || a.title.localeCompare(b.title));
     for (const app of apps) {
       const running = openIds.has(app.slug);
@@ -266,12 +269,30 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
     }
     return items;
   }
+  function hideDot(path) {
+    return !String(path).split('/').some((part) => part.startsWith('.'));
+  }
   async function findFiles(query) {
+    const roots = resolveSearchRoots(undefined, workspaces);
+    if (searchIndex && workspaces?.getActive() && roots.length) {
+      await searchIndex.ready();
+      const { items } = await searchIndex.query(query, { roots, limit: 60 });
+      return items.filter((hit) => hideDot(hit.path)).map((hit) => {
+        const title = hit.path.slice(hit.path.lastIndexOf('/') + 1) || hit.path;
+        const place = describePath(hit.path, (slug) => appOf(slug)?.title);
+        return {
+          id: `file:${hit.path}`, group: 'Files', title, found: true,
+          subtitle: hit.snippet ? `${place} · ${hit.snippet}` : place,
+          icon: appOf(suggestAppForFile({ name: title, path: hit.path }))?.icon || 'document',
+          run: () => void openPath(hit.path),
+        };
+      });
+    }
     if (!fs) return [];
     const found = await fs.search(query, { includeContent: true, limit: 60 });
     const words = query.toLowerCase().split(/\s+/);
     return found
-      .filter((file) => !file.path.split('/').some((part) => part.startsWith('.')))
+      .filter((file) => hideDot(file.path))
       .map((file) => {
         const inside = !words.every((word) => file.path.toLowerCase().includes(word));
         const place = describePath(file.path, (slug) => appOf(slug)?.title);
@@ -331,6 +352,13 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
         return { id: item.id, shown: !setting('doNotDisturb') };
       },
       'notifications.clear': () => { notices.clear(); return { cleared: true }; },
+      'search.query': async ({ query, text, roots, limit, cursor } = {}) => {
+        const q = text ?? query ?? '';
+        const scope = resolveSearchRoots(roots, workspaces);
+        if (!searchIndex || !scope.length) return { items: [], nextCursor: null };
+        await searchIndex.ready();
+        return searchIndex.query(q, { roots: scope, limit, cursor });
+      },
     },
   };
 }

@@ -7,25 +7,39 @@ const failed = (message, code = 'EIO') => Object.assign(new Error(message), { co
 
 export function createExtension(view = globalThis.window) {
   const waiting = new Map();
+  const eventListeners = new Map();
   let seq = 0, about = null;
   view?.addEventListener('message', (event) => {
-    if (event.source !== view || event.data?.phyExt !== 'answer') return;
-    waiting.get(event.data.id)?.(event.data);
+    if (event.source !== view) return;
+    if (event.data?.phyExt === 'answer') {
+      waiting.get(event.data.id)?.(event.data);
+      return;
+    }
+    if (event.data?.phyExt === 'event' && typeof event.data.event === 'string') {
+      const set = eventListeners.get(event.data.event);
+      if (set) for (const fn of set) fn(event.data.payload, event.data);
+    }
   });
   const ask = (method, params, ms) => new Promise((resolve) => {
     const id = `ext-${++seq}`;
     const finish = (answer) => { clearTimeout(timer); waiting.delete(id); resolve(answer); };
     const timer = setTimeout(finish, ms, null);
     waiting.set(id, finish);
-    view.postMessage({ phyExt: 'ask', id, method, params }, view.location.origin);
+    view.postMessage({ phyExt: 'ask', v: 1, id, method, params }, view.location.origin);
   });
   /** { version, methods }, or null without the extension. */
   async function info() {
     about ||= (await ask('hello', null, 1500))?.result || null;
     return about;
   }
+  function on(eventName, handler) {
+    if (!eventListeners.has(eventName)) eventListeners.set(eventName, new Set());
+    eventListeners.get(eventName).add(handler);
+    return () => eventListeners.get(eventName)?.delete(handler);
+  }
   return {
     info,
+    on,
     async call(method, params, { timeoutMs = 45_000 } = {}) {
       const known = await info();
       if (!known) throw failed('The Phygineer extension is not installed.', 'ENOEXT');

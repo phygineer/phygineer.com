@@ -6,6 +6,13 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { checkTarget, isPublicAddress } from '../extension/features/address.js';
+import {
+  MAX_TEXT_LENGTH,
+  ackPendingClips,
+  enqueuePendingClip,
+  filterPendingClips,
+  normalizeClip,
+} from '../extension/features/clip.js';
 import { createApp } from '../src/app.js';
 import { EXTENSION_VERSION, OS_VERSION, isOlder } from '../public/os/version.js';
 import { createExtension } from '../public/os/extension.js';
@@ -26,7 +33,9 @@ test('extension: refuses addresses that are not ordinary public web pages', () =
 test('extension: is asked by this site only and claims no more than it needs', () => {
   const manifest = JSON.parse(readFileSync(new URL('../extension/manifest.json', import.meta.url), 'utf8'));
   assert.deepEqual(manifest.content_scripts.map((s) => [s.matches, Boolean(s.all_frames)]), [[['https://phygineer.com/*'], false]]);
-  assert.deepEqual(manifest.permissions, ['webRequest', 'declarativeNetRequestWithHostAccess']);
+  assert.deepEqual(manifest.permissions, ['webRequest', 'declarativeNetRequestWithHostAccess', 'activeTab', 'scripting', 'storage']);
+  assert.deepEqual(manifest.host_permissions, ['http://*/*', 'https://*/*']);
+  assert.equal(manifest.action?.default_popup, 'popup.html');
   assert.equal(manifest.externally_connectable, undefined);
 });
 
@@ -87,7 +96,7 @@ test('download: the site hands out the extension as a ZIP that unzip accepts', a
     const file = path.join(folder, 'x.zip');
     writeFileSync(file, Buffer.from(await response.arrayBuffer()));
     execFileSync('unzip', ['-q', file, '-d', path.join(folder, 'out')]); // Fails on any damage.
-    for (const name of ['manifest.json', 'background.js', 'content.js', 'features/web-fetch.js', 'features/address.js', 'icons/128.png']) {
+    for (const name of ['manifest.json', 'background.js', 'content.js', 'popup.html', 'popup.js', 'features/web-fetch.js', 'features/address.js', 'features/clip.js', 'icons/128.png']) {
       assert.deepEqual(readFileSync(path.join(folder, 'out', name)), readFileSync(new URL(`../extension/${name}`, import.meta.url)), name);
     }
     assert.equal(existsSync(path.join(folder, 'out/README.md')), false);
@@ -95,4 +104,60 @@ test('download: the site hands out the extension as a ZIP that unzip accepts', a
     rmSync(folder, { recursive: true, force: true });
     server.close();
   }
+});
+
+test('extension clip: validates untrusted input, bounds sizes, and manages pending queue', () => {
+  assert.throws(() => normalizeClip({ url: 'javascript:alert(1)', title: 'x', text: 'y' }), { code: 'EINVAL' });
+  assert.throws(() => normalizeClip({ url: 'file:///etc/passwd', title: 'x', text: 'y' }), { code: 'EINVAL' });
+  assert.throws(() => normalizeClip({
+    url: 'https://example.com',
+    image: { mime: 'image/svg+xml', base64: btoa('<svg/>') },
+  }), { code: 'EINVAL' });
+
+  const huge = 'a'.repeat(MAX_TEXT_LENGTH + 500);
+  const clip = normalizeClip({
+    id: 'clip_12345678',
+    url: 'https://example.com/article',
+    title: 'Hello\n\x00World',
+    text: `line1\r\n\x07${huge}`,
+    image: { mime: 'image/png', base64: btoa('pngbytes') },
+    capturedAt: '2026-12-26T10:00:00.000Z',
+  });
+  assert.equal(clip.v, 1);
+  assert.equal(clip.title, 'Hello World');
+  assert.equal(clip.text.length, MAX_TEXT_LENGTH);
+  assert.equal(clip.image.mime, 'image/png');
+
+  let queue = enqueuePendingClip([], { clip, targetDesktopId: 'desk-1' });
+  queue = enqueuePendingClip(queue, { clip, targetDesktopId: 'desk-1' }); // dedup by id
+  assert.equal(queue.length, 1);
+  assert.equal(filterPendingClips(queue, { desktopId: 'desk-1' }).length, 1);
+  assert.equal(filterPendingClips(queue, { desktopId: 'desk-2' }).length, 0);
+  assert.equal(ackPendingClips(queue, ['clip_12345678']).length, 0);
+});
+
+test('desktop extension bridge: sends versioned ask and receives events from self only', async () => {
+  const listeners = [];
+  let posted = null;
+  const view = {
+    location: { origin: 'https://phygineer.com' },
+    addEventListener: (_type, fn) => listeners.push(fn),
+    postMessage(data) {
+      posted = data;
+      queueMicrotask(() => {
+        for (const fn of listeners) {
+          fn({ source: view, data: { phyExt: 'answer', id: data.id, ok: true, result: { version: '1.0.0', methods: ['hello'] } } });
+        }
+      });
+    },
+  };
+  const ext = createExtension(view);
+  await ext.info();
+  assert.equal(posted.v, 1);
+
+  const seen = [];
+  ext.on('clip.added', (payload) => seen.push(payload));
+  for (const fn of listeners) fn({ source: {}, data: { phyExt: 'event', v: 1, event: 'clip.added', payload: { id: 'spoof' } } });
+  for (const fn of listeners) fn({ source: view, data: { phyExt: 'event', v: 1, event: 'clip.added', payload: { id: 'real' } } });
+  assert.deepEqual(seen, [{ id: 'real' }]);
 });

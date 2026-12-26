@@ -19,7 +19,7 @@
     { id: 'greenland', name: 'Greenland', short: 'Grn', continent: NA, type: ART, pts: [[330, 20], [410, 18], [450, 50], [430, 110], [350, 125], [310, 80]] },
     { id: 'alberta', name: 'Alberta', short: 'Alb', continent: NA, type: INF, pts: [[70, 140], [130, 120], [210, 120], [200, 185], [95, 200], [45, 165]] },
     { id: 'ontario', name: 'Ontario', short: 'Ont', continent: NA, type: CAV, pts: [[210, 120], [300, 105], [310, 80], [330, 150], [270, 200], [200, 185]] },
-    { id: 'quebec', name: 'Quebec', short: 'Que', continent: NA, type: ART, pts: [[310, 80], [350, 125], [430, 110], [440, 165], [360, 205], [270, 200], [330, 150]] },
+    { id: 'quebec', name: 'Quebec', short: 'Que', continent: NA, type: ART, pts: [[310, 80], [350, 125], [415, 113], [410, 160], [360, 205], [270, 200], [330, 150]] },
     { id: 'western-us', name: 'Western States', short: 'WSt', continent: NA, type: INF, pts: [[45, 165], [95, 200], [200, 185], [190, 255], [85, 270], [30, 220]] },
     { id: 'eastern-us', name: 'Eastern States', short: 'ESt', continent: NA, type: CAV, pts: [[200, 185], [270, 200], [360, 205], [340, 265], [220, 275], [190, 255]] },
     { id: 'central-america', name: 'Central America', short: 'CAm', continent: NA, type: ART, pts: [[85, 270], [190, 255], [220, 275], [200, 330], [120, 345], [70, 310]] },
@@ -42,23 +42,23 @@
     { id: 'e-africa', name: 'East Africa', short: 'EAf', continent: AF, type: CAV, pts: [[595, 335], [658, 310], [695, 345], [682, 435], [605, 448], [555, 395]] },
     { id: 'congo', name: 'Congo', short: 'Con', continent: AF, type: ART, pts: [[455, 355], [555, 335], [595, 335], [555, 395], [508, 438], [430, 418]] },
     { id: 's-africa', name: 'South Africa', short: 'SAf', continent: AF, type: INF, pts: [[430, 418], [508, 438], [555, 395], [605, 448], [575, 525], [475, 538], [415, 485]] },
-    { id: 'madagascar', name: 'Madagascar', short: 'Mad', continent: AF, type: CAV, pts: [[700, 445], [745, 435], [765, 490], [730, 535], [685, 525]] },
+    { id: 'madagascar', name: 'Madagascar', short: 'Mad', continent: AF, type: CAV, pts: [[638, 468], [680, 458], [694, 505], [664, 562], [626, 545]] },
 
-    { id: 'middle-east', name: 'Middle East', short: 'M.E', continent: AS, type: ART, pts: [[625, 225], [685, 188], [740, 215], [728, 280], [670, 310], [658, 310], [625, 255]] },
-    { id: 'afghanistan', name: 'Afghanistan', short: 'Afg', continent: AS, type: INF, pts: [[685, 188], [750, 145], [800, 165], [788, 220], [740, 215]] },
+    { id: 'middle-east', name: 'Middle East', short: 'M.E', continent: AS, type: ART, pts: [[625, 225], [685, 188], [740, 215], [728, 280], [670, 310], [658, 310], [670, 255]] },
+    { id: 'afghanistan', name: 'Afghanistan', short: 'Afg', continent: AS, type: INF, pts: [[685, 188], [750, 145], [800, 145], [788, 220], [740, 215]] },
     { id: 'ural', name: 'Ural', short: 'Ura', continent: AS, type: CAV, pts: [[730, 55], [810, 35], [840, 95], [800, 145], [750, 145]] },
     { id: 'siberia', name: 'Siberia', short: 'Sib', continent: AS, type: ART, pts: [[810, 35], [910, 18], [940, 70], [880, 115], [840, 95]] },
     { id: 'yakutsk', name: 'Yakutsk', short: 'Yak', continent: AS, type: INF, pts: [[910, 18], [995, 28], [1010, 80], [950, 105], [940, 70]] },
     { id: 'kamchatka', name: 'Kamchatka', short: 'Kam', continent: AS, type: CAV, pts: [[995, 28], [1075, 50], [1085, 125], [1020, 155], [960, 125], [1010, 80]] },
-    { id: 'irkutsk', name: 'Irkutsk', short: 'Irk', continent: AS, type: ART, pts: [[880, 115], [950, 105], [960, 125], [920, 168], [850, 168]] },
-    { id: 'mongolia', name: 'Mongolia', short: 'Mon', continent: AS, type: INF, pts: [[850, 168], [920, 168], [960, 125], [1020, 155], [980, 205], [870, 215]] },
+    { id: 'irkutsk', at: [903, 128], name: 'Irkutsk', short: 'Irk', continent: AS, type: ART, pts: [[880, 115], [950, 105], [960, 125], [920, 168], [850, 168]] },
+    { id: 'mongolia', at: [955, 177], name: 'Mongolia', short: 'Mon', continent: AS, type: INF, pts: [[850, 168], [920, 168], [960, 125], [1020, 155], [980, 205], [870, 215]] },
     { id: 'japan', name: 'Japan', short: 'Jap', continent: AS, type: CAV, pts: [[1035, 165], [1078, 155], [1092, 215], [1055, 245], [1015, 225]] },
-    { id: 'china', name: 'China', short: 'Chi', continent: AS, type: ART, pts: [[800, 145], [840, 95], [850, 168], [870, 215], [845, 265], [765, 275], [740, 215], [788, 220]] },
+    { id: 'china', name: 'China', short: 'Chi', continent: AS, type: ART, pts: [[800, 145], [840, 95], [850, 168], [870, 215], [845, 265], [765, 275], [788, 220]] },
     { id: 'india', name: 'India', short: 'Ind', continent: AS, type: INF, pts: [[740, 215], [788, 220], [765, 275], [735, 335], [675, 325], [670, 310], [728, 280]] },
     { id: 'siam', name: 'Siam', short: 'Sia', continent: AS, type: CAV, pts: [[765, 275], [845, 265], [868, 318], [815, 355], [735, 335]] },
 
-    { id: 'indonesia', name: 'Indonesia', short: 'Ido', continent: AU, type: ART, pts: [[775, 370], [868, 358], [890, 408], [820, 435], [745, 420]] },
-    { id: 'new-guinea', name: 'New Guinea', short: 'NGu', continent: AU, type: INF, pts: [[890, 348], [980, 338], [1000, 388], [940, 418], [868, 408]] },
+    { id: 'indonesia', name: 'Indonesia', short: 'Ido', continent: AU, type: ART, pts: [[775, 370], [868, 358], [878, 398], [820, 435], [745, 420]] },
+    { id: 'new-guinea', name: 'New Guinea', short: 'NGu', continent: AU, type: INF, pts: [[900, 348], [980, 338], [1000, 388], [940, 416], [896, 406]] },
     { id: 'w-australia', name: 'Western Australia', short: 'WAu', continent: AU, type: CAV, pts: [[745, 435], [820, 435], [870, 465], [840, 545], [748, 558], [708, 495]] },
     { id: 'e-australia', name: 'Eastern Australia', short: 'EAu', continent: AU, type: ART, pts: [[868, 408], [940, 418], [980, 455], [958, 538], [855, 550], [840, 545], [870, 465]] },
   ];
@@ -133,8 +133,7 @@
   const byId = {};
   for (const t of TERRITORIES) {
     const c = centroid(t.pts);
-    t.cx = Math.round(c.x);
-    t.cy = Math.round(c.y);
+    [t.cx, t.cy] = t.at || [Math.round(c.x), Math.round(c.y)]; // `at` keeps two close labels apart.
     t.path = pathFromPts(t.pts);
     byId[t.id] = t;
   }

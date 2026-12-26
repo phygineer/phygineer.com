@@ -145,7 +145,7 @@
     }, g);
     el('rect', {
       x: 0.06, y: 0.04, width: 0.88, height: 0.86, rx: 0.14,
-      fill: 'url(#tile-grad)',
+      fill: `url(#${parent.ownerSVGElement.id}-tile-grad)`,
       stroke: isDraft ? '#195c47' : '#b48a48',
       'stroke-width': isDraft ? 0.07 : 0.04
     }, g);
@@ -170,7 +170,8 @@
   function drawBoardGrid(svg, sampleTiles) {
     svg.replaceChildren();
     const defs = el('defs', {}, svg);
-    const tg = el('linearGradient', { id: 'tile-grad', x1: 0, y1: 0, x2: 1, y2: 1 }, defs);
+    // Named per board: a gradient inside the hidden setup board would leave these tiles unpainted.
+    const tg = el('linearGradient', { id: `${svg.id}-tile-grad`, x1: 0, y1: 0, x2: 1, y2: 1 }, defs);
     el('stop', { offset: 0, 'stop-color': '#f9ebd0' }, tg);
     el('stop', { offset: 1, 'stop-color': '#e1bf84' }, tg);
 

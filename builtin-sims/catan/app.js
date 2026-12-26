@@ -72,11 +72,11 @@ function drawBoard(svg, board, opts = {}) {
   const sh = el('filter', { id: `${svg.id}-sh` }, defs);
   el('feDropShadow', { dx: 0, dy: 0.08, stdDeviation: 0.08, 'flood-opacity': 0.35 }, sh);
 
-  el('circle', { cx: 0, cy: 0.2, r: 6.35, fill: `url(#${svg.id}-water)` }, svg);
+  el('rect', { x: -5.75, y: -5.05, width: 11.5, height: 10.1, rx: 0.9, fill: `url(#${svg.id}-water)` }, svg);
   const sea = el('g', { 'aria-hidden': 'true' }, svg);
   for (let i = 0; i < 18; i++) {
     const a = (i / 18) * Math.PI * 2;
-    el('ellipse', { cx: Math.cos(a) * 5.9, cy: Math.sin(a) * 5.15, rx: 0.55, ry: 0.22, fill: '#ffffff22', transform: `rotate(${a * 50} ${Math.cos(a) * 5.9} ${Math.sin(a) * 5.15})` }, sea);
+    el('ellipse', { cx: Math.cos(a) * 5.05, cy: Math.sin(a) * 4.45, rx: 0.4, ry: 0.14, fill: '#ffffff1c' }, sea);
   }
 
   const hexG = el('g', { id: `${svg.id}-hexes` }, svg);
@@ -85,16 +85,15 @@ function drawBoard(svg, board, opts = {}) {
     const g = el('g', { class: 'hex', 'data-hid': h.id }, hexG);
     el('polygon', { points: pts, fill: `url(#${svg.id}-${h.terrain})`, stroke: '#1c2e2855', 'stroke-width': 0.04, filter: `url(#${svg.id}-sh)` }, g);
     if (h.number) {
-      el('circle', { cx: h.x, cy: h.y, r: 0.32, fill: '#f7f1df', stroke: '#20393233', 'stroke-width': 0.03 }, g);
+      el('circle', { cx: h.x, cy: h.y, r: 0.4, fill: '#f7f1df', stroke: '#20393233', 'stroke-width': 0.03 }, g);
       const red = h.number === 6 || h.number === 8;
-      el('text', { x: h.x, y: h.y + 0.08, 'text-anchor': 'middle', 'font-size': 0.28, 'font-weight': 800, fill: red ? '#c44536' : '#203932', 'font-family': 'Georgia, serif' }, g).textContent = h.number;
+      el('text', { x: h.x, y: h.y + 0.1, 'text-anchor': 'middle', 'font-size': 0.4, 'font-weight': 800, fill: red ? '#c44536' : '#203932', 'font-family': 'Georgia, serif' }, g).textContent = h.number;
       const pips = Rules.PIPS[h.number];
       for (let i = 0; i < pips; i++) {
         const dx = (i - (pips - 1) / 2) * 0.09;
-        el('circle', { cx: h.x + dx, cy: h.y + 0.2, r: 0.028, fill: red ? '#c44536' : '#203932' }, g);
+        el('circle', { cx: h.x + dx, cy: h.y + 0.24, r: 0.035, fill: red ? '#c44536' : '#203932' }, g);
       }
     }
-    el('polygon', { class: 'hex-hit', points: pts, fill: 'transparent', 'data-hid': h.id, style: 'cursor:pointer' }, g);
   }
 
   const portG = el('g', {}, svg);
@@ -106,27 +105,23 @@ function drawBoard(svg, board, opts = {}) {
     const ox = mx * 1.22;
     const oy = my * 1.22;
     el('line', { x1: mx, y1: my, x2: ox, y2: oy, stroke: '#f7f1df', 'stroke-width': 0.08, 'stroke-linecap': 'round' }, portG);
-    el('circle', { cx: ox, cy: oy, r: 0.22, fill: p.resource ? RES_C[p.resource] : '#f7f1df', stroke: '#20393255', 'stroke-width': 0.03 }, portG);
-    el('text', { x: ox, y: oy + 0.07, 'text-anchor': 'middle', 'font-size': 0.16, 'font-weight': 800, fill: p.resource ? '#fff' : '#203932' }, portG).textContent = p.ratio === 3 ? '3:1' : '2:1';
+    el('circle', { cx: ox, cy: oy, r: 0.3, fill: p.resource ? RES_C[p.resource] : '#f7f1df', stroke: '#20393255', 'stroke-width': 0.03 }, portG);
+    el('text', { x: ox, y: oy + 0.08, 'text-anchor': 'middle', 'font-size': 0.24, 'font-weight': 800, fill: p.resource ? '#fff' : '#203932' }, portG).textContent = p.ratio === 3 ? '3:1' : '2:1';
   }
 
   const roadG = el('g', { id: `${svg.id}-roads` }, svg);
-  const edgeHit = el('g', { id: `${svg.id}-edgehit` }, svg);
   for (const e of board.edges) {
     const a = board.vertices[e.v1];
     const b = board.vertices[e.v2];
-    el('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: 'transparent', 'stroke-width': 0.28, 'stroke-linecap': 'round', class: 'edge-hit', 'data-eid': e.id, style: 'cursor:pointer' }, edgeHit);
     el('line', { id: `${svg.id}-e${e.id}`, x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: 'transparent', 'stroke-width': 0.1, 'stroke-linecap': 'round' }, roadG);
   }
+  const hl = el('g', { id: `${svg.id}-hl` }, svg); // Under the pieces, so a settlement is never hidden by its own glow.
   const pieceG = el('g', { id: `${svg.id}-pieces` }, svg);
-  const vertHit = el('g', { id: `${svg.id}-verthit` }, svg);
   for (const v of board.vertices) {
-    el('circle', { cx: v.x, cy: v.y, r: 0.22, fill: 'transparent', class: 'vert-hit', 'data-vid': v.id, style: 'cursor:pointer' }, vertHit);
     el('g', { id: `${svg.id}-v${v.id}`, transform: `translate(${v.x} ${v.y})` }, pieceG);
   }
-  const hl = el('g', { id: `${svg.id}-hl` }, svg);
   const rob = el('g', { id: `${svg.id}-robber` }, svg);
-  return { svg, hexG, roadG, pieceG, hl, rob, edgeHit, vertHit };
+  return { svg, hexG, roadG, pieceG, hl, rob };
 }
 
 function paintPieces(L, state) {
@@ -139,7 +134,7 @@ function paintPieces(L, state) {
       line.setAttribute('stroke-width', '0.1');
     } else {
       line.setAttribute('stroke', Rules.COLOR_HEX[state.players[own].color]);
-      line.setAttribute('stroke-width', '0.12');
+      line.setAttribute('stroke-width', '0.17');
     }
   }
   for (const v of state.board.vertices) {
@@ -150,9 +145,9 @@ function paintPieces(L, state) {
     if (!b) continue;
     const c = Rules.COLOR_HEX[state.players[b.player].color];
     if (b.kind === 'settlement') {
-      el('path', { d: 'M-0.14 0.08 L0 -0.16 L0.14 0.08 V0.16 H-0.14Z', fill: c, stroke: '#fff', 'stroke-width': 0.03 }, g);
+      el('path', { d: 'M-0.23 -0.03 L0 -0.29 L0.23 -0.03 V0.23 H-0.23Z', fill: c, stroke: '#fff', 'stroke-width': 0.05 }, g);
     } else {
-      el('path', { d: 'M-0.16 0.16 V-0.02 H-0.02 V-0.16 H0.08 V-0.02 H0.16 V0.16Z', fill: c, stroke: '#fff', 'stroke-width': 0.03 }, g);
+      el('path', { d: 'M-0.32 0.26 V-0.04 H-0.04 V-0.2 L0.14 -0.36 L0.32 -0.2 V0.26Z', fill: c, stroke: '#fff', 'stroke-width': 0.05 }, g);
     }
   }
   const rob = L.rob;
@@ -170,8 +165,8 @@ function highlight(L, state, maps) {
     const set = new Set(maps.vertex);
     for (const v of state.board.vertices) {
       if (!set.has(v.id)) continue;
-      el('circle', { cx: v.x, cy: v.y, r: 0.2, fill: 'none', stroke: '#ffca80', 'stroke-width': 0.05, class: 'pulse' }, L.hl);
-      el('circle', { cx: v.x, cy: v.y, r: 0.08, fill: '#fffdf7' }, L.hl);
+      el('circle', { cx: v.x, cy: v.y, r: 0.24, fill: '#ffca8055', stroke: '#ffca80', 'stroke-width': 0.06, class: 'pulse' }, L.hl);
+      el('circle', { cx: v.x, cy: v.y, r: 0.1, fill: '#fffdf7' }, L.hl);
     }
   }
   if (maps.edge) {
@@ -180,7 +175,7 @@ function highlight(L, state, maps) {
       if (!set.has(e.id)) continue;
       const a = state.board.vertices[e.v1];
       const b = state.board.vertices[e.v2];
-      el('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: '#ffca80', 'stroke-width': 0.16, 'stroke-linecap': 'round', opacity: 0.85 }, L.hl);
+      el('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: '#ffca80', 'stroke-width': 0.22, 'stroke-linecap': 'round', class: 'pulse' }, L.hl);
     }
   }
   if (maps.hex) {
@@ -292,14 +287,9 @@ function renderBoard() {
   const acts = Rules.legalActions(st);
   const maps = {};
   if (S.players[st.actor].computer) {
-    if (L.edgeHit) L.edgeHit.style.pointerEvents = 'none';
-    if (L.vertHit) L.vertHit.style.pointerEvents = 'none';
     highlight(L, st, maps);
     return;
   }
-  const hex = st.phase === 'robber';
-  if (L.edgeHit) L.edgeHit.style.pointerEvents = !hex && (st.phase === 'setupRoad' || st.phase === 'roadBuilding' || st.phase === 'main') ? 'auto' : 'none';
-  if (L.vertHit) L.vertHit.style.pointerEvents = !hex && (st.phase === 'setupSettlement' || st.phase === 'main') ? 'auto' : 'none';
   const verts = acts.filter((a) => a.vertex != null).map((a) => a.vertex);
   const edges = acts.filter((a) => a.edge != null).map((a) => a.edge);
   const hexes = acts.filter((a) => a.hex != null).map((a) => a.hex);
@@ -738,30 +728,46 @@ $('#speed-btn').addEventListener('click', () => {
   $('#speed-btn').textContent = SPEED_LABEL[SETUP.speed];
   $$('#seg-speed button').forEach((b) => b.classList.toggle('on', b.dataset.speed === SETUP.speed));
 });
-$('#board').addEventListener('click', (e) => {
-  if (!S || !wait) return;
-  if (S.players[S.state.actor].computer) return;
-  const v = e.target.closest('[data-vid]');
-  const ed = e.target.closest('[data-eid]');
-  const hx = e.target.closest('[data-hid]');
-  const st = S.state;
-  if (v) {
-    const id = +v.getAttribute('data-vid');
-    if (st.phase === 'setupSettlement') return resolveWait({ type: 'setupSettlement', vertex: id });
-    if (st.phase === 'main') {
-      const p = st.players[st.actor];
-      if (p.settlements.includes(id)) return resolveWait({ type: 'buildCity', vertex: id });
-      return resolveWait({ type: 'buildSettlement', vertex: id });
+// Where a person can build now is worked out from the click itself, so nothing drawn on the board can be in the way.
+function spotAt(e) {
+  if (!S || !wait || S.players[S.state.actor].computer) return null;
+  const m = L.svg.getScreenCTM();
+  if (!m) return null;
+  const { x, y } = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+  const { vertices, edges, hexes } = S.state.board;
+  const main = S.state.phase === 'main'; // Building costs cards there, so the click must be closer.
+  let best = null;
+  let near = Infinity;
+  for (const act of Rules.legalActions(S.state)) {
+    let d = Infinity;
+    if (act.vertex != null) {
+      const v = vertices[act.vertex];
+      const r = Math.hypot(v.x - x, v.y - y);
+      if (r < (main ? 0.28 : 0.55)) d = main ? r - 1 : r; // A corner wins over the roads that meet there.
+    } else if (act.edge != null) {
+      const a = vertices[edges[act.edge].v1];
+      const b = vertices[edges[act.edge].v2];
+      const t = Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / ((b.x - a.x) ** 2 + (b.y - a.y) ** 2)));
+      const r = Math.hypot(a.x + t * (b.x - a.x) - x, a.y + t * (b.y - a.y) - y);
+      if (r < (main ? 0.25 : 0.45)) d = r;
+    } else if (act.hex != null) {
+      const r = Math.hypot(hexes[act.hex].x - x, hexes[act.hex].y - y);
+      if (r < 0.95) d = r;
     }
+    if (d < near) { near = d; best = act; }
   }
-  if (ed) {
-    const id = +ed.getAttribute('data-eid');
-    if (st.phase === 'setupRoad') return resolveWait({ type: 'setupRoad', edge: id });
-    if (st.phase === 'roadBuilding') return resolveWait({ type: 'freeRoad', edge: id });
-    if (st.phase === 'main') return resolveWait({ type: 'buildRoad', edge: id });
-  }
-  if (hx && st.phase === 'robber') resolveWait({ type: 'moveRobber', hex: +hx.getAttribute('data-hid') });
+  return best;
+}
+const TAP_HINT = {
+  setupSettlement: 'Tap one of the glowing corners.', setupRoad: 'Tap a glowing road next to your settlement.',
+  roadBuilding: 'Tap one of the glowing roads.', robber: 'Tap one of the outlined hexes.', main: 'You can only build on a glowing spot.',
+};
+$('#board').addEventListener('click', (e) => {
+  const act = spotAt(e);
+  if (act) resolveWait(act);
+  else if (S && wait && !S.players[S.state.actor].computer && TAP_HINT[S.state.phase]) toast(TAP_HINT[S.state.phase]);
 });
+$('#board').addEventListener('pointermove', (e) => { L.svg.style.cursor = spotAt(e) ? 'pointer' : ''; });
 
 document.addEventListener('keydown', (e) => {
   if (!S || S.ended) return;

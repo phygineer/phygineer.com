@@ -1706,6 +1706,7 @@ async function boot() {
   });
 
   booted = true;
+  document.documentElement.dataset.started = 'true';
   releaseDockClicks();
   if (storageProblems.length) setNote(`${storageProblems[0].title}. Open Storage and recovery from search.`, { stay: true });
   const intro = await maybePlayIntro({

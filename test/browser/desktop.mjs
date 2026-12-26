@@ -82,6 +82,8 @@ export function driver(page, desktopChrome) {
         }
         return null;
       }, `${slug} to open`);
+      // Its scripts have run by then, so what they define is there.
+      await until(() => frame.evaluate(`document.readyState === 'complete'`).catch(() => false), `${slug} to load`);
       const inside = (fn, ...args) => frame.evaluate(`(${fn})(...${JSON.stringify(args)})`);
       return {
         run: inside,
@@ -208,7 +210,7 @@ export async function openDesktop(chromePath, { url = '/', width = 1440, height 
       /** Load an address of the desktop from the start, as a link or bookmark does. */
       async goto(path) {
         await page.send('Page.navigate', { url: server.origin + path });
-        await until(() => page.evaluate(`document.readyState === 'complete' && location.pathname.startsWith(${JSON.stringify(path.split('?')[0])}) && Boolean(document.querySelector('.os-dock'))`).catch(() => false), `the desktop at ${path}`);
+        await until(() => page.evaluate(`document.readyState === 'complete' && location.pathname.startsWith(${JSON.stringify(path.split('?')[0])}) && document.documentElement.dataset.started === 'true'`).catch(() => false), `the desktop at ${path}`);
       },
       /** Take the site away for good, which is stricter than Chrome's own offline switch. */
       stopServer: () => server.close(),

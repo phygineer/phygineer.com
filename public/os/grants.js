@@ -6,6 +6,8 @@ import { isWithinPath, normalizePath } from './fs.js';
 
 export const GRANT_ACCESS_LEVELS = Object.freeze(['read', 'write']);
 
+const MAX_REVOKED = 1000;
+
 function accessSatisfies(granted, required) {
   if (required === 'read') return granted === 'read' || granted === 'write';
   if (required === 'write') return granted === 'write';
@@ -34,7 +36,37 @@ function cloneGrant(grant) {
  */
 export function createGrants({ now = () => Date.now(), initialGrants = [] } = {}) {
   const grants = new Map();
+  const listeners = new Set();
+  // Callers whose access was taken away, so a later refusal can say "revoked" and not just "denied".
+  const revokedCallers = new Set();
   let seq = 0;
+
+  const callerKey = (callerId, workspaceId) => `${callerId}\u0000${workspaceId}`;
+
+  /** Listeners run synchronously, so a revocation reaches running work before revoke() returns. */
+  function changed(event) {
+    for (const fn of [...listeners]) {
+      try {
+        fn(event);
+      } catch {
+        /* One listener must not stop the others from seeing a revocation. */
+      }
+    }
+  }
+
+  function subscribe(fn) {
+    if (typeof fn !== 'function') throw new TypeError('subscribe() expects a listener function');
+    listeners.add(fn);
+    return () => listeners.delete(fn);
+  }
+
+  function drop(key, g) {
+    grants.delete(key);
+    const tomb = callerKey(g.callerId, g.workspaceId);
+    revokedCallers.delete(tomb);
+    revokedCallers.add(tomb);
+    if (revokedCallers.size > MAX_REVOKED) revokedCallers.delete(revokedCallers.values().next().value);
+  }
 
   function makeKey(callerId, workspaceId, root) {
     return `${callerId}\u0000${workspaceId}\u0000${root}`;
@@ -84,6 +116,8 @@ export function createGrants({ now = () => Date.now(), initialGrants = [] } = {}
       grantedAt: now(),
     };
     grants.set(key, record);
+    revokedCallers.delete(callerKey(record.callerId, record.workspaceId));
+    changed({ type: 'grant', callerId: record.callerId, workspaceId: record.workspaceId });
     return cloneGrant(record);
   }
 
@@ -94,10 +128,11 @@ export function createGrants({ now = () => Date.now(), initialGrants = [] } = {}
       let revoked = 0;
       for (const [key, g] of grants.entries()) {
         if (g.id === target || g.callerId === target) {
-          grants.delete(key);
+          drop(key, g);
           revoked += 1;
         }
       }
+      if (revoked) changed({ type: 'revoke' });
       return { revoked };
     }
 
@@ -107,7 +142,8 @@ export function createGrants({ now = () => Date.now(), initialGrants = [] } = {}
 
     if (filter.all === true) {
       const revoked = grants.size;
-      grants.clear();
+      for (const [key, g] of [...grants]) drop(key, g);
+      if (revoked) changed({ type: 'revoke' });
       return { revoked };
     }
 
@@ -129,9 +165,10 @@ export function createGrants({ now = () => Date.now(), initialGrants = [] } = {}
       if (hasWorkspace && g.workspaceId !== filter.workspaceId.trim()) continue;
       if (hasRoot && g.root !== normalizedRoot) continue;
       if (hasAccess && g.access !== filter.access) continue;
-      grants.delete(key);
+      drop(key, g);
       revoked += 1;
     }
+    if (revoked) changed({ type: 'revoke' });
     return { revoked };
   }
 
@@ -180,6 +217,7 @@ export function createGrants({ now = () => Date.now(), initialGrants = [] } = {}
     }
 
     const nowMs = now();
+    const wasRevoked = revokedCallers.has(callerKey(caller.id, caller.workspaceId));
     const matchedGrants = [];
 
     for (const rawPath of paths) {
@@ -242,11 +280,53 @@ export function createGrants({ now = () => Date.now(), initialGrants = [] } = {}
         details: {
           path: normPath,
           requiredAccess: access,
+          ...(wasRevoked && candidates.length === 0 ? { revoked: true } : {}),
         },
       };
     }
 
     return { ok: true, matchedGrants };
+  }
+
+  /**
+   * For actions that name no path: does the caller hold any live grant in its workspace?
+   * check() passes an empty path list, so callers other than the user must also pass this.
+   */
+  function checkAny({ caller, access = 'read' } = {}) {
+    const nowMs = now();
+    let expired = false;
+    for (const g of grants.values()) {
+      if (g.callerId !== caller?.id || g.workspaceId !== caller?.workspaceId) continue;
+      if (!accessSatisfies(g.access, access)) continue;
+      if (!isGrantExpired(g, nowMs)) return { ok: true };
+      expired = true;
+    }
+    const revoked = revokedCallers.has(callerKey(caller?.id, caller?.workspaceId));
+    return {
+      ok: false,
+      code: expired ? 'expired' : 'denied',
+      message: expired ? 'Access to this project has expired.' : `No ${access} access to this project.`,
+      details: { requiredAccess: access, ...(revoked && !expired ? { revoked: true } : {}) },
+    };
+  }
+
+  /**
+   * Make a caller's grants in one workspace exactly `roots` at `access`. Unchanged grants are left
+   * alone, so re-announcing the same access never interrupts work that is already running.
+   */
+  function sync({ callerId, workspaceId, roots = [], access = 'read', expiresAt = null }) {
+    const want = new Set(roots.map((root) => normalizePath(root)));
+    let dropped = false;
+    for (const [key, g] of [...grants]) {
+      if (g.callerId !== callerId || g.workspaceId !== workspaceId) continue;
+      if (want.has(g.root) && g.access === access && g.expiresAt === expiresAt) want.delete(g.root);
+      else if (!want.has(g.root)) {
+        drop(key, g);
+        dropped = true;
+      }
+    }
+    if (dropped) changed({ type: 'revoke', callerId, workspaceId });
+    for (const root of want) grant({ callerId, workspaceId, root, access, expiresAt });
   }
 
   for (const item of initialGrants) {
@@ -258,5 +338,8 @@ export function createGrants({ now = () => Date.now(), initialGrants = [] } = {}
     revoke,
     list,
     check,
+    checkAny,
+    sync,
+    subscribe,
   };
 }

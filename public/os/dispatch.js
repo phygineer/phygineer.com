@@ -7,11 +7,13 @@
 import { normalizePath } from './fs.js';
 import { createGrants } from './grants.js';
 import { createAuditLog } from './audit.js';
+import { validateAgainstSchema } from './agent-tools.js';
 
 export { createGrants } from './grants.js';
 export { createAuditLog, redactArgsForAudit } from './audit.js';
 
-export const CALLER_KINDS = Object.freeze(['ui', 'mcp', 'workbench', 'app']);
+// 'ui' is the person at the desktop. 'agent' is a model run on this desktop, 'mcp' an outside one.
+export const CALLER_KINDS = Object.freeze(['ui', 'mcp', 'workbench', 'app', 'agent']);
 
 export const DISPATCH_ERROR_CODES = Object.freeze([
   'invalid_args',
@@ -51,6 +53,8 @@ function validateCaller(caller) {
       id: caller.id.trim(),
       kind: caller.kind,
       workspaceId: caller.workspaceId.trim(),
+      // For display only: nothing is decided by a name.
+      ...(typeof caller.name === 'string' && caller.name ? { name: caller.name.slice(0, 80) } : {}),
     },
   };
 }
@@ -94,6 +98,40 @@ function estimateOutputBytes(value) {
   return textEncoder.encode(String(value)).byteLength;
 }
 
+// The names the review UI and MCP clients use for the same failures.
+const FAILURE_CODES = Object.freeze({
+  invalid_args: 'invalid',
+  not_found: 'not-found',
+  too_large: 'too-large',
+  expired: 'revoked',
+});
+
+/** Translate a dispatcher error to the shared failure codes: denied, revoked, not-found, ... */
+export function toFailureCode(error) {
+  const code = error?.code || 'unavailable';
+  if (code === 'denied' && error?.details?.revoked) return 'revoked';
+  return FAILURE_CODES[code] ?? code;
+}
+
+const COMMAND_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const PATH_PARAM_NAMES = new Set(['path', 'paths', 'toPath', 'fromPath']);
+
+/**
+ * Collect the file paths in a command's params: string values (or arrays of them) whose schema
+ * says format: 'path', or whose name is path, paths, toPath or fromPath.
+ */
+export function collectCommandPaths(schema, value, name = '') {
+  if (typeof value === 'string') {
+    return schema?.format === 'path' || PATH_PARAM_NAMES.has(name) ? [value] : [];
+  }
+  if (Array.isArray(value)) return value.flatMap((item) => collectCommandPaths(schema?.items, item, name));
+  if (!isPlainObject(value)) return [];
+  return Object.entries(value).flatMap(([key, item]) => {
+    const child = schema?.properties && Object.hasOwn(schema.properties, key) ? schema.properties[key] : null;
+    return collectCommandPaths(child, item, key);
+  });
+}
+
 function mapRunError(err, signal) {
   if (signal?.aborted) {
     return {
@@ -107,14 +145,14 @@ function mapRunError(err, signal) {
     return {
       code: 'conflict',
       message: err?.message || 'Write conflict: revision mismatch.',
-      details: { current: err?.current ?? null },
+      details: { ...(isPlainObject(err?.details) ? err.details : {}), current: err?.current ?? null },
     };
   }
   if (rawCode === 'USER_CANCELLED' || rawCode === 'AbortError' || err?.name === 'AbortError' || rawCode === 'cancelled') {
     return {
       code: 'cancelled',
       message: err?.message || 'Action was cancelled.',
-      details: {},
+      details: isPlainObject(err?.details) ? err.details : {},
     };
   }
   if (rawCode === 'ENOENT' || rawCode === 'not_found') {
@@ -135,14 +173,14 @@ function mapRunError(err, signal) {
     return {
       code: 'denied',
       message: err?.message || 'Permission denied.',
-      details: {},
+      details: isPlainObject(err?.details) ? err.details : {},
     };
   }
   if (rawCode === 'expired') {
     return {
       code: 'expired',
       message: err?.message || 'Grant expired.',
-      details: {},
+      details: isPlainObject(err?.details) ? err.details : {},
     };
   }
   if (rawCode === 'EFBIG' || rawCode === 'ENOSPC' || rawCode === 'too_large') {
@@ -218,7 +256,26 @@ export function createDispatcher({
   confirm = null,
 } = {}) {
   const tools = new Map();
+  const commands = new Map();
+  const running = new Set();
   let stageSeq = 0;
+
+  // Taking access away stops what is already running, not only the next call.
+  grants.subscribe?.(() => {
+    for (const entry of [...running]) {
+      const auth = checkGrant(entry);
+      if (auth.ok) continue;
+      entry.lost = auth;
+      entry.controller.abort();
+    }
+  });
+
+  function checkGrant({ caller, toolDef, targets }) {
+    if (targets.length === 0 && toolDef.needsGrant && caller.kind !== 'ui') {
+      return grants.checkAny ? grants.checkAny({ caller, access: toolDef.access }) : { ok: true };
+    }
+    return grants.check({ caller, paths: targets, access: toolDef.access });
+  }
 
   function registerTool(name, definition) {
     if (typeof name !== 'string' || !name.trim()) {
@@ -234,6 +291,8 @@ export function createDispatcher({
       validate = null,
       maxOutputBytes: toolMaxOutputBytes = null,
       requiresConfirmation = false,
+      needsGrant = false,
+      mayWrite = false,
     } = definition;
 
     if (access !== 'read' && access !== 'write') {
@@ -260,7 +319,60 @@ export function createDispatcher({
         ? toolMaxOutputBytes
         : null,
       requiresConfirmation: Boolean(requiresConfirmation),
+      // A tool that names no path still needs a live grant when an agent calls it.
+      needsGrant: Boolean(needsGrant),
+      // A read-level door to something that can write, such as running an app command.
+      mayWrite: Boolean(mayWrite),
     }));
+  }
+
+  /**
+   * Register an app command: { id, title, params, effect: 'read' | 'write' }, params being a JSON
+   * Schema. `run(params, ctx)` gets ctx.authorize(path, access) for files it finds out about later.
+   * A write asked for by anyone but the user is confirmed first, then authorized again.
+   */
+  function registerCommand(definition, run) {
+    if (!isPlainObject(definition) || !COMMAND_ID_RE.test(definition.id ?? '')) {
+      throw new TypeError('registerCommand() requires a definition with an id.');
+    }
+    const { id, title = id, params = { type: 'object', properties: {} }, effect } = definition;
+    if (effect !== 'read' && effect !== 'write') {
+      throw new TypeError(`Command "${id}" effect must be "read" or "write".`);
+    }
+    if (!isPlainObject(params)) throw new TypeError(`Command "${id}" params must be a JSON Schema object.`);
+    if (typeof run !== 'function') throw new TypeError(`Command "${id}" needs a run function.`);
+    commands.set(id, Object.freeze({
+      id,
+      title: String(title),
+      params: structuredClone(params),
+      effect,
+      tool: Object.freeze({
+        name: `command:${id}`,
+        access: effect,
+        paths: (args) => collectCommandPaths(params, args),
+        run,
+        validate: (args) => validateAgainstSchema(params, args),
+        maxOutputBytes: null,
+        requiresConfirmation: effect === 'write',
+        userActs: true,
+        needsGrant: true,
+      }),
+    }));
+    return () => unregisterCommand(id);
+  }
+
+  function unregisterCommand(id) {
+    return commands.delete(id);
+  }
+
+  function listCommands() {
+    return [...commands.values()].map(({ id, title, params, effect }) => ({
+      id, title, params: structuredClone(params), effect,
+    }));
+  }
+
+  function dispatchCommand({ id, params = {}, caller, signal = null } = {}) {
+    return dispatch({ tool: `command:${String(id ?? '')}`, args: params, caller, signal });
   }
 
   function getTool(name) {
@@ -295,7 +407,7 @@ export function createDispatcher({
   }
 
   async function authorizeAndCheckMounts({ caller, toolDef, targets }) {
-    const auth = grants.check({ caller, paths: targets, access: toolDef.access });
+    const auth = checkGrant({ caller, toolDef, targets });
     if (!auth.ok) {
       return {
         ok: false,
@@ -316,6 +428,11 @@ export function createDispatcher({
             details: { path: target },
           };
         }
+      }
+      // Checking the folders took time; access may have been taken away meanwhile.
+      const again = checkGrant({ caller, toolDef, targets });
+      if (!again.ok) {
+        return { ok: false, code: again.code, message: again.message, details: again.details || {} };
       }
     }
 
@@ -367,7 +484,7 @@ export function createDispatcher({
       });
     }
 
-    const toolDef = tools.get(toolName);
+    const toolDef = toolName.startsWith('command:') ? commands.get(toolName.slice(8))?.tool : tools.get(toolName);
     if (!toolDef) {
       return fail({
         startedAt,
@@ -462,7 +579,21 @@ export function createDispatcher({
     }
 
     // Optional confirmation step, followed by mandatory reauthorization before side effects.
-    if (toolDef.requiresConfirmation && typeof confirm === 'function') {
+    const mustConfirm = toolDef.requiresConfirmation && !(toolDef.userActs && trustedCaller.kind === 'ui');
+    if (mustConfirm && typeof confirm !== 'function') {
+      // No way to ask means no: never treat a missing dialog as a yes.
+      return fail({
+        startedAt,
+        caller: trustedCaller,
+        toolName,
+        access: toolDef.access,
+        targets,
+        args,
+        code: 'denied',
+        message: `"${toolName}" needs the user's confirmation, which is not available here.`,
+      });
+    }
+    if (mustConfirm) {
       const approved = await confirm({
         tool: toolName,
         args,
@@ -515,15 +646,34 @@ export function createDispatcher({
       }
     }
 
+    const entry = { caller: trustedCaller, toolDef, targets, controller: new AbortController(), lost: null };
+    const stop = () => entry.controller.abort();
+    signal?.addEventListener('abort', stop, { once: true });
+    if (signal?.aborted) stop();
+    running.add(entry);
+
     let result;
     try {
       result = await runWithSignal(toolDef.run, args, {
         caller: trustedCaller,
-        signal,
+        signal: entry.controller.signal,
         paths: targets,
+        /** Check one more path against the live grant; throws when it is not allowed. */
+        authorize(path, access = toolDef.access) {
+          const auth = grants.check({ caller: trustedCaller, paths: [normalizePath(path)], access });
+          if (!auth.ok) throw Object.assign(new Error(auth.message), { code: auth.code, details: auth.details });
+        },
       });
     } catch (err) {
-      const mapped = mapRunError(err, signal);
+      const lost = entry.lost;
+      const mapped = lost
+        ? { code: lost.code, message: lost.message, details: { ...lost.details } }
+        : mapRunError(err, entry.controller.signal);
+      // The caller stops waiting at once, but a write that had started may still have landed.
+      if (entry.controller.signal.aborted && (toolDef.access === 'write' || toolDef.mayWrite)) {
+        mapped.message += ' It had already started, so check whether the change was made.';
+        mapped.details = { ...mapped.details, uncertain: true };
+      }
       return fail({
         startedAt,
         caller: trustedCaller,
@@ -535,9 +685,30 @@ export function createDispatcher({
         message: mapped.message,
         details: mapped.details,
       });
+    } finally {
+      running.delete(entry);
+      signal?.removeEventListener('abort', stop);
     }
 
-    if (signal?.aborted) {
+    // Nothing read under a grant leaves once that grant is gone or has expired.
+    if (toolDef.access === 'read') {
+      const still = checkGrant(entry);
+      if (!still.ok) {
+        return fail({
+          startedAt,
+          caller: trustedCaller,
+          toolName,
+          access: toolDef.access,
+          targets,
+          args,
+          code: still.code,
+          message: still.message,
+          details: still.details,
+        });
+      }
+    }
+
+    if (signal?.aborted && toolDef.access === 'read') {
       return fail({
         startedAt,
         caller: trustedCaller,
@@ -673,7 +844,12 @@ export function createDispatcher({
     unregisterTool: (name) => tools.delete(name),
     getTool,
     listTools,
+    registerCommand,
+    unregisterCommand,
+    listCommands,
+    dispatchCommand,
     dispatch,
     stage,
+    audit,
   };
 }

@@ -7,6 +7,7 @@ import { sendAppAppearance } from './personalization.js';
 import { APPS_CACHE, openCache, packageUrl } from './cache.js';
 import { APP_VALUE_MAX, isValidAppKey, isValidSlug } from './keys.js';
 import { createAppFileGrants, createFs, resolveAppAccess } from './fs.js';
+import { createFolderGrantState, mapFolderWriteConflict } from './project-folder.js';
 import { DISK_APPS } from './disk-fs.js';
 import { createTitlebarView } from './titlebar.js';
 import { createCapture } from './capture.js';
@@ -59,6 +60,13 @@ const HANDLED_MESSAGES = new Set([
   'os.insertText',
   'os.sources',
   'os.fileSource',
+  'folder.request',
+  'folder.list',
+  'folder.read',
+  'folder.write',
+  'folder.create',
+  'folder.rename',
+  'folder.delete',
 ]);
 
 const BRAND_APPS = new Set(['image-studio', 'pdf-studio', 'video-studio', 'audio-studio']);
@@ -236,19 +244,21 @@ export function createAppMessageHandler({
   appInstanceId = null,
   onChooseOpen = null,
   onChooseSaveAs = null,
+  onChooseFolder = null,
   onDocumentPath = null,
   onDirty = null,
   onHostRequest = null,
 } = {}) {
   const activeFs = fs || (store && typeof store.keys === 'function' ? createFs(store) : null);
+  const folderGrant = createFolderGrantState();
 
-  function replyFsError(frameWindow, id, code, message) {
+  function replyFsError(frameWindow, id, code, message, extra = {}) {
     if (getFrameWindow() === frameWindow) {
       postToFrame(frameWindow, {
         phy: 'fs.result',
         id,
         ok: false,
-        error: { code, message },
+        error: { code, message, ...extra },
       });
     }
   }
@@ -482,7 +492,7 @@ export function createAppMessageHandler({
           }
           const mode = choice.mode === 'read' ? 'read' : 'readwrite';
           const record = await documents.open(instanceId, choice.path, mode);
-          onDocumentPath?.(record.path);
+          onDocumentPath?.(documents.inspect(instanceId, record.handle).path); // apps are not told where a file is
           replyDoc(data.id, true, record);
           return true;
         }
@@ -518,13 +528,114 @@ export function createAppMessageHandler({
             path: choice.path,
             mime: choice.mime || data.mime,
           });
-          onDocumentPath?.(record.path);
+          onDocumentPath?.(documents.inspect(instanceId, record.handle).path); // apps are not told where a file is
           onFilesChanged?.();
           replyDoc(data.id, true, record);
           return true;
         }
       } catch (err) {
         replyDoc(data.id, false, err);
+      }
+      return true;
+    }
+
+    if (typeof type === 'string' && type.startsWith('folder.')) {
+      if (!activeFs) {
+        replyFsError(frameWindow, data.id, 'unavailable', 'File system is unavailable');
+        return true;
+      }
+      try {
+        if (type === 'folder.request') {
+          const choice = typeof onChooseFolder === 'function' ? await onChooseFolder({ suggestedName: data.suggestedName }) : null;
+          if (!choice?.path) {
+            replyFsError(frameWindow, data.id, 'denied', 'Folder access was cancelled');
+            return true;
+          }
+          const root = folderGrant.grant(choice.path);
+          if (getFrameWindow() === frameWindow) {
+            postToFrame(frameWindow, { phy: 'fs.result', id: data.id, ok: true, data: { path: root, title: choice.title || root.split('/').pop(), workspaceId: choice.workspaceId ?? null } });
+          }
+          return true;
+        }
+
+        const op = type.slice('folder.'.length);
+        if (op === 'list') {
+          const access = folderGrant.resolve(data.path, 'list');
+          let result;
+          try {
+            result = await activeFs.list(access.path);
+          } catch (err) {
+            if (err?.code === 'ENOENT') result = [];
+            else throw err;
+          }
+          if (getFrameWindow() === frameWindow) postToFrame(frameWindow, { phy: 'fs.result', id: data.id, ok: true, data: result });
+          return true;
+        }
+        if (op === 'read') {
+          const access = folderGrant.resolve(data.path, 'read');
+          const result = await activeFs.readFile(access.path);
+          if (getFrameWindow() === frameWindow) postToFrame(frameWindow, { phy: 'fs.result', id: data.id, ok: true, data: result });
+          return true;
+        }
+        if (op === 'write') {
+          const access = folderGrant.resolve(data.path, 'write');
+          const options = { createParents: true };
+          if (typeof data.mime === 'string') options.mime = data.mime;
+          if (typeof data.encoding === 'string') options.encoding = data.encoding;
+          if (typeof data.overwrite === 'boolean') options.overwrite = data.overwrite;
+          if (data.expectedRev !== undefined) options.expectedRev = data.expectedRev;
+          try {
+            const result = await activeFs.writeFile(access.path, data.content, options);
+            onFilesChanged?.();
+            if (getFrameWindow() === frameWindow) postToFrame(frameWindow, { phy: 'fs.result', id: data.id, ok: true, data: result });
+          } catch (err) {
+            const mapped = mapFolderWriteConflict(err, { path: access.path, expected: data.expectedRev });
+            replyFsError(frameWindow, data.id, mapped.code || 'EIO', mapped.message, {
+              path: mapped.path || access.path,
+              expected: mapped.expected,
+              actual: mapped.actual,
+            });
+          }
+          return true;
+        }
+        if (op === 'create') {
+          const access = folderGrant.resolve(data.path, 'create');
+          let result;
+          if (data.type === 'folder') result = await activeFs.mkdir(access.path);
+          else {
+            result = await activeFs.writeFile(access.path, data.content ?? '', {
+              createParents: true,
+              mime: data.mime,
+              expectedRev: null,
+            });
+          }
+          onFilesChanged?.();
+          if (getFrameWindow() === frameWindow) postToFrame(frameWindow, { phy: 'fs.result', id: data.id, ok: true, data: result });
+          return true;
+        }
+        if (op === 'rename') {
+          const from = folderGrant.resolve(data.path, 'rename');
+          const to = folderGrant.resolve(data.to, 'create');
+          const result = await activeFs.move(from.path, to.path, { createParents: true });
+          onFilesChanged?.();
+          if (getFrameWindow() === frameWindow) postToFrame(frameWindow, { phy: 'fs.result', id: data.id, ok: true, data: result });
+          return true;
+        }
+        if (op === 'delete') {
+          const access = folderGrant.resolve(data.path, 'delete');
+          const result = await activeFs.remove(access.path);
+          onFilesChanged?.();
+          if (getFrameWindow() === frameWindow) postToFrame(frameWindow, { phy: 'fs.result', id: data.id, ok: true, data: result });
+          return true;
+        }
+        replyFsError(frameWindow, data.id, 'invalid_args', `Unknown folder operation ${op}`);
+      } catch (err) {
+        const mapped = mapFolderWriteConflict(err, { path: data.path, expected: data.expectedRev });
+        replyFsError(frameWindow, data.id, mapped.code || err?.code || 'EIO', mapped.message || err?.message, {
+          path: mapped.path || data.path,
+          expected: mapped.expected,
+          actual: mapped.actual,
+        });
       }
       return true;
     }
@@ -550,7 +661,20 @@ export function createAppMessageHandler({
           if (typeof data.mime === 'string') options.mime = data.mime;
           if (typeof data.encoding === 'string') options.encoding = data.encoding;
           if (typeof data.overwrite === 'boolean') options.overwrite = data.overwrite;
-          result = await activeFs.writeFile(access.path, data.content, options);
+          if (data.expectedRev !== undefined) options.expectedRev = data.expectedRev;
+          try {
+            result = await activeFs.writeFile(access.path, data.content, options);
+          } catch (err) {
+            if (err?.code === 'ECONFLICT' || err?.code === 'conflict') {
+              throw Object.assign(err, {
+                code: 'conflict',
+                path: access.path,
+                expected: data.expectedRev,
+                actual: err.current?.rev ?? err.actual ?? null,
+              });
+            }
+            throw err;
+          }
         } else if (type === 'fs.list') {
           const access = resolveAppAccess(slug, data.path, fileGrants, { operation: 'list' });
           try {
@@ -597,6 +721,7 @@ export function createAppMessageHandler({
           data.id,
           err?.code || 'EIO',
           err?.message || 'File system error',
+          { path: err?.path, expected: err?.expected, actual: err?.actual, current: err?.current },
         );
       }
       return true;
@@ -685,6 +810,7 @@ export function openAppWindow({
   appInstanceId = null,
   onChooseOpen = null,
   onChooseSaveAs = null,
+  onChooseFolder = null,
   onDirty = null,
   onHostRequest = null,
 } = {}) {
@@ -775,6 +901,7 @@ export function openAppWindow({
     onChooseOpen,
     onChooseSaveAs,
     onHostRequest,
+    onChooseFolder,
     onDocumentPath: (path) => handle?.setDocumentPath?.(path),
     onDirty,
     getFrameWindow,

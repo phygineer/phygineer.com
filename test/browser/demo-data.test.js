@@ -68,6 +68,10 @@ describe('Data demo', { skip: chromePath ? false : 'set CHROME_PATH to run brows
     assert.equal(workbook.sheets[0].cells['3:5'].v, 55.75);
     assert.equal(await text('sites.csv'), saved);
     assert.equal(root.startsWith('/'), true);
+    await until(() => desktop.has('sites.physheet', { scope: '[role="tablist"]' }), 'the tab to follow the file it now saves to');
+    await enter('D2', '13');
+    await until(async () => /"v":\s*13\b/.test(await text('sites.physheet')), 'autosave into the workbook');
+    assert.equal(await text('sites.csv'), saved);
     await shot(desktop, 'data-workbook.png');
   }));
 

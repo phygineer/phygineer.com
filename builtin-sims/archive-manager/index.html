@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en" data-app="archive-manager" data-group="tools">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Archive Manager</title>
+<link rel="stylesheet" href="/kit/app.css">
+<link rel="stylesheet" href="/kit/studio-ui.css">
+<link rel="stylesheet" href="style.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header class="bar" data-titlebar>
+    <div class="name">Archive Manager</div>
+    <button class="btn sm" id="open-zip">Open ZIP</button>
+    <button class="btn ghost sm" id="choose-folder">Extract folder</button>
+    <div class="grow"></div>
+    <button class="btn ghost sm" id="create-zip">Create ZIP</button>
+  </header>
+  <div class="work">
+    <section class="pane">
+      <div class="toolbar">
+        <button class="btn sm" id="extract-all">Extract all</button>
+        <button class="btn ghost sm" id="extract-selected">Extract selected</button>
+        <button class="btn ghost sm" id="cancel">Cancel</button>
+      </div>
+      <div class="list" id="zip-list"></div>
+    </section>
+    <section class="pane">
+      <div class="toolbar"><span>Project files</span><button class="btn ghost sm" id="refresh">Refresh</button></div>
+      <div class="list" id="file-list"></div>
+    </section>
+  </div>
+  <div class="status" id="status" role="status">Open a ZIP to preview its contents.</div>
+</div>
+<input id="zip-input" type="file" accept=".zip,application/zip" hidden>
+<script src="/kit/titlebar.js"></script>
+<script src="/kit/studio-ui.js"></script>
+<script src="/kit/phy.js"></script>
+<script src="vendor/fflate.js"></script>
+<script src="vendor/runtime.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

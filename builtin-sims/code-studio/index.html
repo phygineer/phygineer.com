@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en" data-app="code-studio" data-group="tools">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Code Studio</title>
+<link rel="stylesheet" href="/kit/app.css">
+<link rel="stylesheet" href="/kit/studio-ui.css">
+<link rel="stylesheet" href="style.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header class="bar" data-titlebar>
+    <button class="btn ghost icon" id="toggle-left" title="Files">Files</button>
+    <div class="name">Code Studio</div>
+    <button class="btn sm" id="new-site">New site</button>
+    <button class="btn ghost sm" id="open-folder">Open folder</button>
+    <div class="grow"></div>
+    <button class="btn sm" id="save-files">Save</button>
+    <button class="btn sm" id="run-preview" aria-pressed="false">Preview</button>
+    <button class="btn ghost sm" id="export-zip">Export ZIP</button>
+    <button class="btn ghost sm" id="author-pkg">Package…</button>
+  </header>
+  <div class="banner" id="conflict" hidden role="status">
+    <span id="conflict-text">This file changed elsewhere. Saving would overwrite it.</span>
+    <button class="btn sm" id="conflict-mine">Keep mine</button>
+    <button class="btn sm" id="conflict-reload">Load the other version</button>
+    <button class="btn sm" id="conflict-copy">Save mine as a copy</button>
+  </div>
+  <div class="work" id="work">
+    <nav class="left" id="left" aria-label="Project files">
+      <div class="find"><input id="search" placeholder="Search project" autocomplete="off" aria-label="Search project"></div>
+      <div class="tree" id="tree" role="tree"></div>
+      <div class="foot">
+        <button class="btn ghost sm" id="new-file">New file</button>
+        <button class="btn ghost sm" id="new-folder">New folder</button>
+        <button class="btn ghost sm" id="rename-node">Rename</button>
+        <button class="btn ghost sm" id="delete-node">Delete</button>
+      </div>
+    </nav>
+    <section class="center">
+      <div class="tab-bar" id="tabs" role="tablist"></div>
+      <div class="editor" id="editor"></div>
+    </section>
+    <section class="preview-col" id="preview-col" hidden>
+      <div class="preview-toolbar">
+        <span>Preview</span>
+        <button class="btn ghost sm" id="reload-preview">Reload</button>
+      </div>
+      <iframe id="preview" class="preview-frame" title="Isolated preview" sandbox="allow-scripts"></iframe>
+      <div class="console-toolbar">
+        <span>Console</span>
+        <button class="btn ghost sm" id="clear-console">Clear</button>
+      </div>
+      <div class="console" id="console" aria-live="polite"></div>
+    </section>
+  </div>
+</div>
+<dialog class="pkg" id="pkg-dialog" aria-labelledby="pkg-title">
+  <h2 id="pkg-title">Author app package</h2>
+  <label class="field">Name<input id="pkg-title-input" value="Starter site" autocomplete="off"></label>
+  <p class="err" id="err-title"></p>
+  <label class="field">Package id<input id="pkg-id" value="org.example.site" placeholder="org.example.site" autocomplete="off"></label>
+  <p class="err" id="err-id"></p>
+  <label class="field">Version<input id="pkg-version" value="1.0.0" autocomplete="off"></label>
+  <p class="err" id="err-version"></p>
+  <label class="field">Icon<input id="pkg-icon" value="code" autocomplete="off"></label>
+  <label class="field">Summary<input id="pkg-summary" autocomplete="off"></label>
+  <label class="field">Entry HTML<input id="pkg-entry" value="index.html" autocomplete="off"></label>
+  <p class="err" id="err-entry"></p>
+  <label class="field">File handler MIME<input id="pkg-mime" value="text/html" autocomplete="off"></label>
+  <label class="field">Extensions<input id="pkg-ext" value=".html,.htm" autocomplete="off"></label>
+  <p class="err" id="err-fileHandlers"></p>
+  <label class="field">Command id<input id="pkg-cmd-id" value="openPreview" autocomplete="off"></label>
+  <label class="field">Command title<input id="pkg-cmd-title" value="Open preview" autocomplete="off"></label>
+  <label class="field">Command effect
+    <select id="pkg-cmd-effect">
+      <option value="read">read</option>
+      <option value="write">write</option>
+    </select>
+  </label>
+  <p class="err" id="err-commands"></p>
+  <p id="pkg-files"></p>
+  <p class="err" id="err-form"></p>
+  <div class="actions">
+    <button class="btn ghost" id="pkg-bump" type="button">Bump version</button>
+    <button class="btn ghost" id="pkg-cancel" type="button">Cancel</button>
+    <button class="btn ghost" id="pkg-save" type="button">Download package</button>
+    <button class="btn" id="pkg-files-save" type="button">Save package in Files</button>
+  </div>
+</dialog>
+<script src="/kit/titlebar.js"></script>
+<script src="/kit/studio-ui.js"></script>
+<script src="/kit/phy.js"></script>
+<script src="vendor/editor.js"></script>
+<script src="vendor/fflate.js"></script>
+<script src="vendor/runtime.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

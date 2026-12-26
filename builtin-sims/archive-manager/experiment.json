@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "archive-manager",
+  "name": "TOO-10",
+  "title": "Archive Manager",
+  "category": "tools",
+  "summary": "Preview ZIP archives, extract selected files into a project folder, and create a ZIP from files you choose. Unsafe paths are rejected.",
+  "icon": "cube",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 10,
+  "enabled": true
+}

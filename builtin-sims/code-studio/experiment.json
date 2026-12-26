@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "code-studio",
+  "name": "TOO-08",
+  "title": "Code Studio",
+  "category": "tools",
+  "summary": "Edit a static HTML, CSS and JavaScript project, preview it in an isolated frame, inspect the console, and export a ZIP or installable app package.",
+  "icon": "code",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 8,
+  "enabled": true
+}

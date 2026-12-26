@@ -143,6 +143,11 @@ export async function openDesktop(chromePath, { url = '/', width = 1440, height 
     return Object.assign(desktop, {
       chrome,
       origin: server.origin,
+      /** Load an address of the desktop from the start, as a link or bookmark does. */
+      async goto(path) {
+        await page.send('Page.navigate', { url: server.origin + path });
+        await until(() => page.evaluate(`document.readyState === 'complete' && location.pathname.startsWith(${JSON.stringify(path.split('?')[0])}) && Boolean(document.querySelector('.os-dock'))`).catch(() => false), `the desktop at ${path}`);
+      },
       async close() { await chrome.close(); await server.close(); },
     });
   } catch (err) {

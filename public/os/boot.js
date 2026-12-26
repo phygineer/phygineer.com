@@ -635,6 +635,26 @@ async function boot() {
         }))) return null;
         return { path };
       },
+      /** A built-in app opened in a project works on that project's folder. Any other app has to be allowed to. */
+      onChooseFolder: async () => {
+        const workspace = workspaceId ? workspaces.get(workspaceId) : null;
+        if (workspace) {
+          const folder = { path: workspace.roots[0], title: workspace.name, workspaceId: workspace.id };
+          if (!getAppLoader(app.slug)) return folder;
+          return (await showConfirmDialog({
+            title: `Let ${app.title} use the files in ${workspace.name}?`,
+            message: `It can read, change and delete everything in ${folder.path}.`,
+            confirmLabel: 'Allow',
+          })) ? folder : null;
+        }
+        const path = await showPromptDialog({
+          title: `Let ${app.title} use a folder`, label: 'Folder path', initialValue: workspaces.getActive()?.roots[0] || '/Projects',
+        });
+        if (!path) return null;
+        const record = await fs.stat(path).catch(() => null);
+        if (record?.type !== 'folder') throw Object.assign(new Error(`There is no folder at ${path}.`), { code: 'not_found' });
+        return { path: record.path };
+      },
       onHostRequest: (type, data) => appRequests(type, data, workspaceId),
       confirmDiscard: (title) => showConfirmDialog({
         title: `Close ${title}?`,

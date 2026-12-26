@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "backgammon",
+  "name": "GAM-30",
+  "title": "Backgammon",
+  "category": "games",
+  "summary": "The ancient race game for two. Play a single game, a match to 3, 5 or 7 points, or money play against a friend or a computer opponent at three levels, with the doubling cube, the Crawford and Jacoby rules, undo, hints and standard move notation.",
+  "icon": "gamepad",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": null,
+  "sort_order": 30,
+  "enabled": true
+}

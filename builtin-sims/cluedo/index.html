@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="en" data-app="cluedo" data-group="games">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cluedo</title>
+<style>
+:root {
+  --bg: #eeeae0;
+  --pane: #fffdf7;
+  --ink: #203932;
+  --mut: #586762;
+  --line: #20393220;
+  --line2: #20393245;
+  --accent: #195c47;
+  --contrast: #ffffff;
+  --turn: #d63348;
+  --wood: #3b2f26;
+  --wood2: #261e18;
+  --corridor: #e7dfd0;
+  --corridor-alt: #dfd6c5;
+  --room-floor: #f5efe2;
+  --danger: #c82838;
+  --ok: #1d8f5a;
+  --warn: #d49b1a;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #181d1b;
+    --pane: #262c29;
+    --ink: #fff9ea;
+    --mut: #b9c5bf;
+    --line: #fff9ea1f;
+    --line2: #fff9ea40;
+    --accent: #ffca80;
+    --contrast: #231908;
+    --corridor: #353b37;
+    --corridor-alt: #2e3430;
+    --room-floor: #272d2a;
+  }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow-x: hidden; }
+body {
+  font: 15px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--ink);
+  background: radial-gradient(var(--line) .7px, transparent 1px) 0 0 / 18px 18px, var(--bg);
+  overflow: hidden;
+  user-select: none; -webkit-user-select: none;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { cursor: default; opacity: 0.45; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.screen { display: none; height: 100%; }
+.screen.active { display: grid; }
+.btn {
+  min-height: 40px; border: 1px solid var(--line2); background: rgba(255,255,255,0.06);
+  border-radius: 11px; padding: 8px 13px; white-space: nowrap;
+  transition: border-color 0.15s, background 0.15s;
+}
+.btn:hover:not(:disabled) { border-color: var(--accent); }
+.icon-btn { width: 40px; height: 40px; padding: 0; display: grid; place-items: center; }
+.cta {
+  min-height: 44px; border: 0; border-radius: 12px; padding: 12px 16px;
+  font-weight: 750; font-size: 16px; color: var(--contrast); background: var(--accent);
+  transition: transform .15s, filter .15s;
+}
+.cta:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.06); }
+
+/* ---------- Setup ---------- */
+#screen-setup { overflow-y: auto; padding: clamp(12px, 3vw, 36px); }
+.setup {
+  margin: auto; width: min(100%, 1060px);
+  display: grid; grid-template-columns: 1fr minmax(380px, 48%); gap: 5%; align-items: center;
+}
+.hero svg {
+  display: block; width: 94%; margin: auto; transform: rotate(-5deg);
+  filter: drop-shadow(0 18px 18px #231d1638);
+}
+.setup h1 {
+  margin: 0; font: bold clamp(46px, 6vw, 72px)/1 Georgia, serif; letter-spacing: -.04em;
+}
+.sub { color: var(--mut); margin: 8px 0 18px; }
+.card {
+  background: var(--pane); border: 1px solid var(--line); border-radius: 22px;
+  padding: clamp(14px, 2vw, 22px); box-shadow: 0 12px 32px #271e1112;
+}
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.label { font-size: 13px; font-weight: 700; margin: 0 0 6px; }
+.seg { display: flex; padding: 3px; border-radius: 11px; background: var(--bg); gap: 2px; }
+.seg button {
+  flex: 1; min-height: 36px; border: 0; background: none; padding: 6px 4px;
+  border-radius: 8px; color: var(--mut); font-size: 12.5px; font-weight: 650;
+}
+.seg button:hover { color: var(--ink); }
+.seg button.on { background: var(--pane); color: var(--ink); box-shadow: 0 1px 5px #0002; }
+.seats { margin: 14px 0; border-bottom: 1px solid var(--line); }
+.seat {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center;
+  gap: 10px; border-top: 1px solid var(--line); padding: 8px 0;
+}
+.seat-badge {
+  width: 30px; height: 30px; border-radius: 50%; background: var(--c); color: #fff;
+  display: grid; place-items: center; font-size: 11px; font-weight: 800;
+  border: 2px solid color-mix(in srgb, var(--c) 70%, #000);
+  box-shadow: inset 0 2px 0 #ffffff55, 0 2px 4px #0002;
+}
+.seat-name { font-size: 13.5px; font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seat .seg { min-width: 196px; }
+.start-row { display: flex; gap: 10px; align-items: center; }
+.start-row .cta { flex: 1; }
+.start-row .icon-btn { width: 46px; height: 46px; }
+details.house { margin: 14px 4px 0; font-size: 14px; color: var(--mut); }
+summary { cursor: pointer; font-weight: 700; color: var(--ink); padding: 4px 0; }
+.house label { display: flex; align-items: center; gap: 9px; padding: 6px 0; cursor: pointer; color: var(--ink); }
+.house input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
+
+@media (max-width: 820px) {
+  .setup { display: block; max-width: 480px; position: relative; }
+  .hero { position: absolute; right: 4px; top: 0; width: 68px; }
+  .sub { max-width: calc(100% - 74px); font-size: 14px; }
+}
+@media (max-width: 440px) {
+  .row2 { grid-template-columns: 1fr; }
+  .seat { grid-template-columns: auto 1fr; }
+  .seat .seg { grid-column: 1 / -1; min-width: 0; }
+}
+
+/* ---------- Game ---------- */
+#screen-game { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
+.bar {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+  border-bottom: 1px solid var(--line); background: var(--pane);
+}
+.bar .title { font: 700 18px/1 Georgia, serif; }
+.turn-pill {
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px;
+  border-radius: 99px; border: 1px solid color-mix(in srgb, var(--turn) 60%, transparent);
+  background: color-mix(in srgb, var(--turn) 14%, transparent);
+  font-size: 13px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+}
+.turn-pill i {
+  width: 9px; height: 9px; border-radius: 50%; background: var(--turn);
+  box-shadow: 0 0 8px var(--turn); flex: none;
+}
+.turn-pill > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.grow { flex: 1; }
+
+.mobile-tabs {
+  display: none; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--line); background: var(--pane);
+}
+.mobile-tabs button {
+  flex: 1; min-height: 40px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--bg); font-size: 13px; font-weight: 700; color: var(--mut);
+}
+.mobile-tabs button.on { background: var(--accent); color: var(--contrast); border-color: var(--accent); }
+
+.game {
+  display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 16px;
+  padding: 12px; min-height: 0; width: min(100%, 1520px); margin: 0 auto;
+}
+.stage {
+  position: relative; min-width: 0; min-height: 0; display: grid; place-items: center;
+  container-type: size;
+}
+#board-wrap {
+  width: min(100cqw, calc(100cqh * 24.6 / 25.6));
+  aspect-ratio: 24.6 / 25.6;
+  position: relative;
+}
+#board {
+  width: 100%; height: 100%; display: block;
+  filter: drop-shadow(0 10px 18px #231d1638); touch-action: manipulation;
+}
+.reach-cell { cursor: pointer; }
+.reach-cell:hover { fill-opacity: 0.75; }
+.reach-room { cursor: pointer; }
+.toast {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.85);
+  padding: 12px 20px; border-radius: 14px; font-weight: 800; font-size: clamp(14px, 2vw, 19px);
+  background: var(--pane); border: 1px solid var(--line2); box-shadow: 0 18px 44px rgba(0,0,0,0.45);
+  opacity: 0; pointer-events: none; transition: 0.25s cubic-bezier(0.2, 1.4, 0.4, 1);
+  max-width: 90%; text-align: center; z-index: 6;
+}
+.toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+/* Side panel */
+.side { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 10px; min-height: 0; }
+.players { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; }
+.player {
+  display: flex; align-items: center; gap: 7px; padding: 7px 9px;
+  border-radius: 12px; background: var(--pane); border: 1px solid var(--line);
+  font-size: 12px; position: relative; transition: border-color 0.2s, transform 0.2s;
+}
+.player.on { border-color: var(--c); box-shadow: 0 0 0 1px var(--c), 0 4px 10px #0001; }
+.player.elim { opacity: 0.5; text-decoration: line-through; }
+.player .dot {
+  width: 22px; height: 22px; border-radius: 50%; background: var(--c); color: #fff;
+  display: grid; place-items: center; font-size: 9.5px; font-weight: 800; flex: none;
+}
+.player .pinfo { min-width: 0; flex: 1; }
+.player b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player small { color: var(--mut); font-size: 10.5px; }
+
+/* Action tray */
+.tray {
+  padding: 12px; border-radius: 16px; background: var(--pane);
+  border: 1px solid color-mix(in srgb, var(--turn) 45%, var(--line));
+  display: grid; gap: 10px;
+}
+.tray-top { display: flex; align-items: center; gap: 12px; }
+.dice-pair { display: flex; gap: 6px; flex: none; }
+.die-chip {
+  width: 38px; height: 38px; border-radius: 9px; background: #fff; color: #203932;
+  border: 1px solid #0002; box-shadow: inset 0 -2px 4px #0001, 0 2px 5px #0001;
+  display: grid; place-items: center; font-weight: 800; font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.die-chip.rolling { animation: shake 0.35s linear infinite; }
+@keyframes shake { 0%,100%{transform:rotate(0)} 25%{transform:rotate(-8deg)} 75%{transform:rotate(8deg)} }
+.tray-text { min-width: 0; flex: 1; }
+.tray-text b { display: block; font-size: 14.5px; }
+.tray-text small { color: var(--mut); font-size: 12px; display: block; }
+.tray-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.tray-actions button { flex: 1 1 auto; min-height: 40px; font-size: 13px; font-weight: 700; padding: 8px 10px; }
+
+/* Side Tabs (Notebook, Cards, Log) */
+.panel-box {
+  background: var(--pane); border: 1px solid var(--line); border-radius: 16px;
+  display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; overflow: hidden;
+}
+.panel-tabs {
+  display: flex; border-bottom: 1px solid var(--line); background: var(--bg); padding: 4px; gap: 4px;
+}
+.panel-tabs button {
+  flex: 1; min-height: 36px; border: 0; background: none; border-radius: 9px;
+  font-size: 12.5px; font-weight: 700; color: var(--mut);
+}
+.panel-tabs button.on { background: var(--pane); color: var(--ink); box-shadow: 0 1px 4px #0002; }
+.panel-body { overflow-y: auto; padding: 10px; min-height: 0; }
+.panel-pane { display: none; }
+.panel-pane.on { display: block; }
+
+/* Notebook */
+.nb-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px; font-size: 12px; }
+.nb-head label { display: flex; align-items: center; gap: 5px; cursor: pointer; font-weight: 650; }
+.nb-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.nb-table th, .nb-table td { border-bottom: 1px solid var(--line); padding: 4px 3px; text-align: center; }
+.nb-table th:first-child, .nb-table td:first-child { text-align: left; padding-left: 4px; font-weight: 600; }
+.nb-cat td { background: var(--bg); font-weight: 800; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--mut); padding: 5px 4px; text-align: left !important; }
+.nb-cell {
+  width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--line);
+  background: transparent; font-weight: 800; font-size: 13px; display: inline-grid; place-items: center;
+}
+.nb-cell[data-mark="yes"] { background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); border-color: var(--ok); }
+.nb-cell[data-mark="no"] { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+.nb-cell[data-mark="maybe"] { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); border-color: var(--warn); }
+.nb-row-crossed td:first-child { text-decoration: line-through; color: var(--mut); }
+
+/* Cards hand */
+.hand-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 8px; }
+.clue-card {
+  border-radius: 12px; border: 1px solid var(--line2); background: var(--bg);
+  padding: 10px 8px; text-align: center; display: grid; gap: 6px; place-items: center;
+}
+.clue-card svg { width: 42px; height: 42px; }
+.clue-card b { font-size: 12.5px; line-height: 1.2; }
+.clue-card small { font-size: 10.5px; color: var(--mut); text-transform: uppercase; letter-spacing: 0.04em; }
+
+/* Log */
+.log-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.log-list li {
+  display: grid; grid-template-columns: 8px 1fr; gap: 8px; align-items: start;
+  font-size: 12.5px; padding: 6px 8px; border-radius: 8px; background: var(--bg);
+}
+.log-list li i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); margin-top: 5px; }
+
+/* Overlays & Modals */
+.overlay {
+  position: fixed; inset: 0; z-index: 40; display: none; place-items: center;
+  background: rgba(8, 12, 10, 0.65); backdrop-filter: blur(6px); padding: 16px;
+}
+.overlay.open { display: grid; }
+.modal {
+  width: min(480px, 100%); max-height: 90vh; overflow-y: auto;
+  background: var(--pane); border: 1px solid var(--line2); border-radius: 22px;
+  padding: 22px; box-shadow: 0 28px 70px rgba(0,0,0,0.5); display: grid; gap: 14px;
+}
+.modal h2 { margin: 0; font: 700 22px/1.2 Georgia, serif; }
+.modal p { margin: 0; color: var(--mut); font-size: 14px; }
+.pick-group { display: grid; gap: 6px; }
+.pick-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.pick-btn {
+  min-height: 44px; padding: 8px 6px; border-radius: 10px; border: 1px solid var(--line2);
+  background: var(--bg); font-size: 12.5px; font-weight: 650; display: grid; gap: 3px; place-items: center;
+}
+.pick-btn.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); box-shadow: 0 0 0 1px var(--accent); }
+
+/* Card reveal flip */
+.flip-stage { perspective: 700px; display: grid; place-items: center; padding: 10px 0; }
+.flip-card {
+  width: 150px; height: 200px; position: relative; transform-style: preserve-3d;
+  transition: transform 0.65s cubic-bezier(0.2, 0.85, 0.3, 1.05);
+}
+.flip-card.flipped { transform: rotateY(180deg); }
+.flip-face {
+  position: absolute; inset: 0; backface-visibility: hidden; border-radius: 16px;
+  border: 2px solid var(--accent); display: grid; place-items: center; padding: 14px; text-align: center;
+}
+.flip-back { background: var(--accent); color: var(--contrast); font: 700 18px/1.2 Georgia, serif; }
+.flip-front { background: var(--bg); transform: rotateY(180deg); }
+
+/* Case file results */
+.case-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.case-cards .clue-card { animation: popIn 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) backwards; }
+.case-cards .clue-card:nth-child(2) { animation-delay: 0.12s; }
+.case-cards .clue-card:nth-child(3) { animation-delay: 0.24s; }
+@keyframes popIn { from { opacity: 0; transform: translateY(14px) scale(0.85); } }
+.row-btns { display: flex; gap: 8px; }
+.row-btns > * { flex: 1; }
+#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 50; }
+
+/* Mobile / Tablet */
+@media (max-width: 980px), (orientation: portrait) {
+  .mobile-tabs { display: flex; }
+  .game { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; padding: 8px; gap: 8px; }
+  .side { grid-template-rows: auto auto; }
+  .panel-box { display: none; }
+  .game[data-mobile-view="notebook"] .stage,
+  .game[data-mobile-view="cards"] .stage,
+  .game[data-mobile-view="notebook"] .players,
+  .game[data-mobile-view="cards"] .players,
+  .game[data-mobile-view="notebook"] .tray,
+  .game[data-mobile-view="cards"] .tray { display: none; }
+  .game[data-mobile-view="notebook"] .side,
+  .game[data-mobile-view="cards"] .side { grid-template-rows: minmax(0, 1fr); height: 100%; }
+  .game[data-mobile-view="notebook"] .panel-box,
+  .game[data-mobile-view="cards"] .panel-box { display: grid; height: 100%; }
+  .panel-tabs { display: none; }
+}
+@media (max-width: 520px) {
+  .bar .title { display: none; }
+  #speed-btn { display: none; }
+  .pick-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+<link rel="stylesheet" href="/kit/app.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<main id="app" style="height:100%">
+  <!-- SETUP SCREEN -->
+  <section id="screen-setup" class="screen active" aria-label="Cluedo setup">
+    <div class="setup">
+      <div class="hero"><svg id="hero-board" viewBox="-0.3 -0.3 24.6 25.6" aria-hidden="true"></svg></div>
+      <div>
+        <h1>Cluedo</h1>
+        <p class="sub">Uncover who committed the crime, with which weapon, and in which room.</p>
+        <div class="card">
+          <div class="row2">
+            <div>
+              <p class="label">Players</p>
+              <div class="seg" id="seg-count" role="group" aria-label="Number of players">
+                <button type="button" data-count="3">3</button>
+                <button type="button" data-count="4" class="on">4</button>
+                <button type="button" data-count="5">5</button>
+                <button type="button" data-count="6">6</button>
+              </div>
+            </div>
+            <div>
+              <p class="label">Computer speed</p>
+              <div class="seg" id="seg-speed" role="group" aria-label="Computer speed">
+                <button type="button" data-speed="slow">Calm</button>
+                <button type="button" data-speed="normal" class="on">Normal</button>
+                <button type="button" data-speed="fast">Fast</button>
+              </div>
+            </div>
+          </div>
+          <div class="seats" id="seats"></div>
+          <div class="start-row">
+            <button id="btn-start" class="cta" type="button">Start mystery</button>
+            <button class="btn icon-btn" type="button" data-help aria-label="How to play">?</button>
+            <button id="btn-sound-setup" class="btn icon-btn" type="button" aria-label="Sound" aria-pressed="true">🔊</button>
+          </div>
+        </div>
+        <details class="house">
+          <summary>House rules</summary>
+          <label><input type="checkbox" data-rule="cpuAccuseCertain" checked> Computer opponents accuse only when certain</label>
+          <label><input type="checkbox" data-rule="quickMove"> Quick mode: fixed movement of 8 instead of dice</label>
+          <label><input type="checkbox" data-rule="autoNotes" checked> Auto-fill detective notebook with seen cards</label>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- GAME SCREEN -->
+  <section id="screen-game" class="screen" aria-label="Cluedo game">
+    <header class="bar">
+      <button id="btn-menu" class="btn" type="button">← Menu</button>
+      <span class="title">Cluedo</span>
+      <span id="turn-pill" class="turn-pill"><i></i><span id="status" aria-live="polite">Ready</span></span>
+      <span class="grow"></span>
+      <button id="speed-btn" class="btn" type="button" title="Computer speed">Normal</button>
+      <button id="btn-sound-game" class="btn icon-btn" type="button" aria-label="Sound" aria-pressed="true">🔊</button>
+      <button class="btn icon-btn" type="button" data-help aria-label="How to play">?</button>
+      <button id="btn-fs" data-phy-fullscreen class="btn icon-btn" type="button" aria-label="Full screen" title="Full screen">⛶</button>
+    </header>
+
+    <div class="mobile-tabs" id="mobile-tabs" role="tablist" aria-label="Game views">
+      <button type="button" role="tab" data-mview="board" class="on" aria-selected="true">Board</button>
+      <button type="button" role="tab" data-mview="notebook" aria-selected="false">Notebook</button>
+      <button type="button" role="tab" data-mview="cards" aria-selected="false">Cards</button>
+    </div>
+
+    <div class="game" id="game-layout" data-mobile-view="board">
+      <div class="stage">
+        <div id="board-wrap">
+          <svg id="board" viewBox="-0.3 -0.3 24.6 25.6" role="img" aria-label="Mansion board"></svg>
+          <div id="toast" class="toast" aria-hidden="true"></div>
+        </div>
+      </div>
+
+      <aside class="side">
+        <div class="players" id="players"></div>
+
+        <div class="tray" id="tray">
+          <div class="tray-top">
+            <div class="dice-pair" id="dice-pair">
+              <div class="die-chip" id="die1">•</div>
+              <div class="die-chip" id="die2">•</div>
+            </div>
+            <div class="tray-text">
+              <b id="tray-title">Turn</b>
+              <small id="tray-sub">Choose an action</small>
+            </div>
+          </div>
+          <div class="tray-actions" id="tray-actions"></div>
+        </div>
+
+        <div class="panel-box">
+          <div class="panel-tabs" id="side-tabs" role="tablist">
+            <button type="button" role="tab" data-stab="notebook" class="on" aria-selected="true">Notebook</button>
+            <button type="button" role="tab" data-stab="cards" aria-selected="false">Cards</button>
+            <button type="button" role="tab" data-stab="log" aria-selected="false">Log</button>
+          </div>
+          <div class="panel-body">
+            <div class="panel-pane on" id="pane-notebook">
+              <div class="nb-head">
+                <span id="nb-owner" style="font-weight:700">Detective Notebook</span>
+                <label><input type="checkbox" id="chk-autonotes" checked> Auto-fill</label>
+              </div>
+              <div id="nb-wrap"></div>
+            </div>
+            <div class="panel-pane" id="pane-cards">
+              <div id="cards-wrap"></div>
+            </div>
+            <div class="panel-pane" id="pane-log">
+              <ol class="log-list" id="log"></ol>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- PRIVACY COVER -->
+  <div id="privacy-overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="priv-title">
+    <div class="modal" style="text-align:center;">
+      <h2 id="priv-title">Pass the device</h2>
+      <p id="priv-desc">Hand the device to the next detective before revealing private cards.</p>
+      <button id="btn-priv-reveal" class="cta" type="button">I am ready — Reveal</button>
+    </div>
+  </div>
+
+  <!-- SUGGESTION / ACCUSATION PICKER -->
+  <div id="picker-overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="pick-title">
+    <div class="modal">
+      <h2 id="pick-title">Make a Suggestion</h2>
+      <p id="pick-desc"></p>
+      <div class="pick-group">
+        <span class="label">Suspect</span>
+        <div class="pick-grid" id="pick-suspects"></div>
+      </div>
+      <div class="pick-group">
+        <span class="label">Weapon</span>
+        <div class="pick-grid" id="pick-weapons"></div>
+      </div>
+      <div class="pick-group" id="pick-room-group">
+        <span class="label">Room</span>
+        <div class="pick-grid" id="pick-rooms"></div>
+      </div>
+      <div class="row-btns">
+        <button id="btn-pick-cancel" class="btn" type="button">Cancel</button>
+        <button id="btn-pick-confirm" class="cta" type="button">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHOW CARD PICKER -->
+  <div id="show-overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="show-title">
+    <div class="modal">
+      <h2 id="show-title">Show a Card</h2>
+      <p id="show-desc"></p>
+      <div class="hand-grid" id="show-choices"></div>
+    </div>
+  </div>
+
+  <!-- CARD REVEAL FLIP -->
+  <div id="reveal-overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="rev-title">
+    <div class="modal" style="text-align:center;">
+      <h2 id="rev-title">Card Revealed</h2>
+      <p id="rev-desc"></p>
+      <div class="flip-stage">
+        <div class="flip-card" id="flip-card">
+          <div class="flip-face flip-back">CLUEDO</div>
+          <div class="flip-face flip-front" id="flip-front"></div>
+        </div>
+      </div>
+      <button id="btn-rev-ok" class="cta" type="button">Got it</button>
+    </div>
+  </div>
+
+  <!-- RESULTS / CASE FILE -->
+  <div id="result" class="overlay" role="dialog" aria-modal="true" aria-labelledby="result-title">
+    <div class="modal" style="text-align:center;">
+      <div style="font-size:44px;line-height:1;">📁</div>
+      <h2 id="result-title">Case Closed</h2>
+      <p id="result-sub"></p>
+      <div class="case-cards" id="case-cards"></div>
+      <div class="row-btns">
+        <button id="btn-again" class="cta" type="button">Play again</button>
+        <button id="btn-setup2" class="btn" type="button">New setup</button>
+      </div>
+    </div>
+  </div>
+  <canvas id="confetti"></canvas>
+</main>
+
+<script src="/kit/phy.js"></script>
+<script src="/kit/game-help.js"></script>
+<script src="rules.js"></script>
+<script src="ai.js"></script>
+<script src="help.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

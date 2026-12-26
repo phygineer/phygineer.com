@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "go",
+  "name": "GAM-29",
+  "title": "Go",
+  "category": "games",
+  "summary": "The ancient game of surrounding territory on a 9×9, 13×13 or 19×19 board. Play a friend on one device or a Monte Carlo computer opponent at three strengths, with handicap stones, adjustable komi, area or territory scoring, move review and SGF export.",
+  "icon": "gamepad",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": null,
+  "sort_order": 29,
+  "enabled": true
+}

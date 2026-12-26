@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "catan",
+  "name": "GAM-27",
+  "title": "Catan",
+  "category": "games",
+  "summary": "Settle the island, trade resources and raise cities. A complete tabletop simulator of the base game for 3 or 4 players, with computer seats, house rules and a pass-the-device mode.",
+  "icon": "gamepad",
+  "status": "active",
+  "difficulty": "advanced",
+  "equation": null,
+  "sort_order": 27,
+  "enabled": true
+}

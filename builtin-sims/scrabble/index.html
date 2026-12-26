@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="en" data-app="scrabble" data-group="games">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Scrabble</title>
+<style>
+:root {
+  --bg: #eeeae0;
+  --pane: #fffdf7;
+  --ink: #203932;
+  --mut: #586762;
+  --line: #20393220;
+  --line2: #20393245;
+  --accent: #195c47;
+  --contrast: #ffffff;
+  --p0: #195c47;
+  --p1: #b8442a;
+  --p2: #2a5d9e;
+  --p3: #8c5a18;
+  --turn: #195c47;
+  --wood1: #f7e6c4;
+  --wood2: #e3c48e;
+  --wood-edge: #b48a48;
+  --wood-ink: #271a09;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #181d1b;
+    --pane: #262c29;
+    --ink: #fff9ea;
+    --mut: #b9c5bf;
+    --line: #fff9ea1f;
+    --line2: #fff9ea40;
+    --accent: #ffca80;
+    --contrast: #231908;
+    --p0: #ffca80;
+    --p1: #ff8a73;
+    --p2: #7db4ff;
+    --p3: #6be0a8;
+  }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow-x: hidden; }
+body {
+  font: 15px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--ink);
+  background: radial-gradient(var(--line) .7px, transparent 1px) 0 0 / 18px 18px, var(--bg);
+  overflow: hidden;
+  user-select: none; -webkit-user-select: none;
+}
+button, select { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { cursor: default; opacity: 0.42; }
+button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.screen { display: none; height: 100%; }
+.screen.active { display: grid; }
+.btn {
+  border: 1px solid var(--line2); background: rgba(255, 255, 255, 0.05);
+  border-radius: 11px; padding: 8px 12px; min-height: 40px;
+  white-space: nowrap; transition: border-color 0.15s, background 0.15s;
+}
+.btn:hover:not(:disabled) { border-color: var(--accent); }
+.icon-btn { width: 40px; height: 40px; padding: 0; display: grid; place-items: center; }
+.cta {
+  border: 0; border-radius: 12px; padding: 12px 16px; min-height: 44px;
+  font-weight: 750; font-size: 15px;
+  color: var(--contrast); background: var(--accent); transition: transform .15s, filter .15s;
+}
+.cta:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.06); }
+
+/* ---------- setup ---------- */
+#screen-setup { overflow: auto; padding: clamp(12px, 3vw, 40px); }
+.setup { margin: auto; width: min(100%, 1040px); display: grid; grid-template-columns: 1fr minmax(390px, 47%); gap: 6%; align-items: center; }
+.hero svg { display: block; width: 96%; transform: rotate(-5deg); filter: drop-shadow(0 18px 18px #231d1638); border-radius: 14px; }
+.setup h1 { margin: 0; font: bold clamp(46px, 6vw, 72px)/1 Georgia, serif; letter-spacing: -.04em; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.title-badge {
+  display: inline-grid; place-items: center; width: 36px; height: 36px;
+  font: 800 20px/1 ui-sans-serif, sans-serif; border-radius: 8px;
+  background: linear-gradient(155deg, var(--wood1), var(--wood2)); color: var(--wood-ink);
+  border: 1.5px solid var(--wood-edge); box-shadow: 0 3px 0 var(--wood-edge);
+  position: relative;
+}
+.title-badge sub { position: absolute; right: 3px; bottom: 2px; font-size: 9px; font-weight: 800; }
+.sub { color: var(--mut); margin: 8px 0 18px; }
+.card { background: var(--pane); border: 1px solid var(--line); border-radius: 22px; padding: clamp(14px, 2vw, 24px); box-shadow: 0 12px 32px #271e1112; }
+.row2 { display: grid; grid-template-columns: 2fr 3fr; gap: 14px; }
+.label { font-size: 13px; font-weight: 650; margin: 0 0 7px; }
+.seg { display: flex; padding: 3px; border-radius: 11px; background: var(--bg); }
+.seg button { flex: 1; border: 0; background: none; padding: 8px 4px; min-height: 36px; border-radius: 8px; color: var(--mut); font-size: 13px; font-weight: 650; }
+.seg button:hover { color: var(--ink); }
+.seg button.on { background: var(--pane); color: var(--ink); box-shadow: 0 1px 5px #0002; }
+.seats { margin: 16px 0; border-bottom: 1px solid var(--line); }
+.seat { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding: 9px 0; }
+.seat-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--c); }
+.seat-name { font-weight: 650; font-size: 14px; }
+.seat-ctrl { display: flex; gap: 6px; align-items: center; }
+.seat-level { border: 1px solid var(--line2); background: var(--bg); border-radius: 9px; padding: 6px 8px; font-size: 12.5px; min-height: 36px; }
+.start-row { display: flex; gap: 10px; align-items: center; }
+.start-row .cta { flex: 1; min-height: 48px; }
+.start-row .icon-btn { width: 48px; height: 48px; }
+details.house { margin: 14px 4px 0; font-size: 14px; color: var(--mut); }
+details.house summary { cursor: pointer; font-weight: 650; color: var(--ink); padding: 4px 0; }
+.house-grid { display: grid; gap: 10px; padding: 8px 0 4px; }
+.house-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; color: var(--ink); font-size: 13.5px; }
+.house-row select { border: 1px solid var(--line2); background: var(--pane); border-radius: 9px; padding: 6px 10px; min-height: 36px; }
+@media (max-width: 760px) {
+  .setup { display: block; max-width: 460px; position: relative; }
+  .hero { position: absolute; right: 4px; top: 0; width: 64px; }
+  .sub { max-width: calc(100% - 72px); font-size: 14px; }
+}
+@media (max-width: 400px) {
+  .row2 { grid-template-columns: 1fr; gap: 10px; }
+  .seat { grid-template-columns: auto 1fr; }
+  .seat-ctrl { grid-column: 1 / -1; justify-content: flex-end; }
+}
+
+/* ---------- game ---------- */
+#screen-game { grid-template-rows: auto minmax(0, 1fr); }
+.bar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--line); background: var(--pane); min-width: 0; }
+.turn-pill {
+  display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 99px;
+  border: 1px solid color-mix(in srgb, var(--turn) 60%, transparent);
+  background: color-mix(in srgb, var(--turn) 14%, transparent);
+  font-size: 13px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+}
+.turn-pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--turn); flex: none; }
+.timer-pill { font-variant-numeric: tabular-nums; font-weight: 750; font-size: 13px; padding: 6px 10px; border-radius: 99px; border: 1px solid var(--line2); }
+.timer-pill.low { color: #c62828; border-color: #c62828; }
+.grow { flex: 1; }
+
+.game {
+  display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px;
+  padding: 12px; min-height: 0; width: min(100%, 1460px); margin: 0 auto;
+}
+.stage { position: relative; min-width: 0; min-height: 0; display: grid; place-items: center; container-type: size; overflow: hidden; }
+#board-wrap {
+  width: min(100cqw, 100cqh); aspect-ratio: 1; position: relative;
+  transition: transform 0.2s ease; transform-origin: center center;
+}
+#board { width: 100%; height: 100%; display: block; filter: drop-shadow(0 10px 18px #231d1630); touch-action: manipulation; border-radius: 10px; }
+#zoom-btn { position: absolute; right: 8px; bottom: 8px; z-index: 4; display: none; background: var(--pane); box-shadow: 0 4px 12px #0003; font-size: 12px; padding: 6px 10px; min-height: 36px; }
+.toast {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.85);
+  padding: 11px 18px; border-radius: 14px; font-weight: 800; font-size: clamp(15px, 2.2vw, 20px);
+  background: var(--pane); border: 1px solid var(--line2); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+  opacity: 0; pointer-events: none; transition: 0.22s cubic-bezier(0.2, 1.4, 0.4, 1); white-space: nowrap; z-index: 8;
+}
+.toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+.side { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 10px; min-height: 0; }
+.players { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.player {
+  display: grid; grid-template-columns: 10px 1fr auto; gap: 2px 8px; align-items: center;
+  padding: 8px 10px; border-radius: 13px; background: var(--pane); border: 1px solid var(--line);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.player.on { border-color: var(--c); box-shadow: 0 0 0 1px var(--c), 0 4px 12px #0001; }
+.player-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.player-name { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player-score { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.player-meta { grid-column: 2 / -1; font-size: 11.5px; color: var(--mut); display: flex; justify-content: space-between; }
+
+.tray {
+  display: grid; gap: 9px; padding: 11px; border-radius: 16px;
+  background: var(--pane); border: 1px solid color-mix(in srgb, var(--turn) 45%, var(--line));
+}
+.rack {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px;
+  padding: 6px; border-radius: 12px; background: var(--bg); min-height: 54px;
+}
+.rack-slot {
+  aspect-ratio: 1; border-radius: 8px; border: 1px dashed var(--line2);
+  display: grid; place-items: center; position: relative;
+}
+.tile-btn {
+  width: 100%; height: 100%; border-radius: 8px;
+  border: 1.5px solid var(--wood-edge);
+  background: linear-gradient(160deg, var(--wood1), var(--wood2));
+  color: var(--wood-ink); box-shadow: 0 3px 0 var(--wood-edge), 0 4px 8px #0002;
+  display: grid; place-items: center; position: relative; padding: 0;
+  font-weight: 800; font-size: clamp(16px, 2.2vw, 20px); line-height: 1;
+  touch-action: none;
+}
+.tile-btn.sel { outline: 2.5px solid var(--accent); transform: translateY(-3px); }
+.tile-btn.blank-tile { color: var(--accent); }
+.tile-btn sub { position: absolute; right: 4px; bottom: 3px; font-size: 9.5px; font-weight: 800; opacity: 0.8; }
+
+.preview-box {
+  font-size: 12.5px; padding: 7px 10px; border-radius: 10px;
+  background: var(--bg); border: 1px solid var(--line); min-height: 34px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.preview-box.ok { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+.preview-box.err { border-color: #c6282866; color: #b71c1c; }
+@media (prefers-color-scheme: dark) {
+  .preview-box.err { color: #ff8a80; }
+}
+.actions-main { display: flex; gap: 7px; }
+.actions-main .cta { flex: 1; }
+.actions-sub { display: flex; gap: 6px; flex-wrap: wrap; }
+.actions-sub .btn { flex: 1; font-size: 12.5px; padding: 6px 8px; }
+.challenge-bar { display: none; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 11px; background: color-mix(in srgb, #c62828 14%, var(--pane)); border: 1px solid #c6282855; font-size: 12.5px; }
+.challenge-bar.show { display: flex; }
+
+.log { background: var(--pane); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; overflow: auto; min-height: 0; }
+.log ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.log li { display: grid; grid-template-columns: 8px 1fr auto; gap: 8px; align-items: start; font-size: 12.5px; padding: 5px 6px; border-radius: 8px; }
+.log li:first-child { background: rgba(128, 128, 128, 0.08); }
+.log li i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); margin-top: 5px; }
+.log li em { font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums; }
+.log li small { display: block; color: var(--mut); font-size: 11px; }
+
+/* modals & overlays */
+.overlay {
+  position: fixed; inset: 0; z-index: 30; display: grid; place-items: center;
+  background: rgba(8, 12, 10, 0.62); backdrop-filter: blur(5px);
+  opacity: 0; pointer-events: none; transition: opacity 0.22s; padding: 16px;
+}
+.overlay.open { opacity: 1; pointer-events: auto; }
+.modal-card {
+  width: min(420px, 100%); background: var(--pane); border: 1px solid var(--line2);
+  border-radius: 20px; padding: 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  display: grid; gap: 14px; max-height: 90vh; overflow: auto;
+}
+.modal-card h2, .modal-card h3 { margin: 0; font-family: Georgia, serif; }
+.letter-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.letter-grid button {
+  aspect-ratio: 1; border-radius: 9px; border: 1px solid var(--wood-edge);
+  background: linear-gradient(160deg, var(--wood1), var(--wood2)); color: var(--wood-ink);
+  font-weight: 800; font-size: 16px; min-height: 40px;
+}
+.exchange-rack { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.exchange-rack button.picked { outline: 3px solid var(--accent); transform: translateY(-4px); }
+.unseen-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; font-size: 13px; }
+.unseen-item { display: flex; justify-content: space-between; padding: 5px 8px; border-radius: 8px; background: var(--bg); font-variant-numeric: tabular-nums; }
+.unseen-item.zero { opacity: 0.4; }
+
+.result { text-align: center; }
+.trophy { font-size: 48px; line-height: 1; }
+.result ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; text-align: left; }
+.result li { display: grid; grid-template-columns: 24px 12px 1fr auto; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--bg); }
+.row-btns { display: flex; gap: 8px; }
+.row-btns > * { flex: 1; }
+#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 35; }
+
+/* ---------- tablet / phone ---------- */
+@media (max-width: 960px), (orientation: portrait) {
+  .game { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; padding: 8px; gap: 8px; }
+  .side { grid-template-rows: auto auto; gap: 7px; }
+  .log { display: none; }
+  .players { grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr)); gap: 5px; }
+  .player { padding: 6px 7px; }
+  .player-score { font-size: 15px; }
+  .tray { padding: 8px; gap: 7px; }
+  .rack { min-height: 46px; padding: 4px; gap: 4px; }
+  #zoom-btn { display: inline-flex; align-items: center; gap: 4px; }
+}
+@media (max-width: 520px) {
+  .bar { padding: 6px 8px; gap: 5px; }
+  #speed-btn { display: none; }
+  .turn-pill { max-width: 135px; font-size: 12px; padding: 5px 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+<link rel="stylesheet" href="/kit/app.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<main id="app" style="height:100%">
+  <section id="screen-setup" class="screen active" aria-label="Scrabble setup">
+    <div class="setup">
+      <div class="hero"><svg id="hero-board" viewBox="0 0 15 15" aria-hidden="true"></svg></div>
+      <div>
+        <h1>Scrabble <span class="title-badge" aria-hidden="true">S<sub>1</sub></span></h1>
+        <p class="sub">Build interlocking words, score premium squares, and outwit the table.</p>
+        <div class="card">
+          <div class="row2">
+            <div>
+              <p class="label">Players</p>
+              <div class="seg" id="seg-count" role="group" aria-label="Number of players">
+                <button type="button" data-count="2" class="on">2</button>
+                <button type="button" data-count="3">3</button>
+                <button type="button" data-count="4">4</button>
+              </div>
+            </div>
+            <div>
+              <p class="label">Computer speed</p>
+              <div class="seg" id="seg-speed" role="group" aria-label="Computer speed">
+                <button type="button" data-speed="slow">Calm</button>
+                <button type="button" data-speed="normal" class="on">Normal</button>
+                <button type="button" data-speed="fast">Fast</button>
+              </div>
+            </div>
+          </div>
+          <div class="seats" id="seats"></div>
+          <div class="start-row">
+            <button id="btn-start" class="cta" type="button">Start game</button>
+            <button class="btn icon-btn" type="button" data-help aria-label="How to play" title="How to play">?</button>
+            <button id="btn-sound-setup" class="btn icon-btn" type="button" aria-label="Sound" aria-pressed="true">🔊</button>
+          </div>
+        </div>
+        <details class="house">
+          <summary>House rules</summary>
+          <div class="house-grid">
+            <div class="house-row">
+              <span>Word checking</span>
+              <select id="rule-autocheck" aria-label="Word checking mode">
+                <option value="auto" selected>Automatic (dictionary)</option>
+                <option value="challenge">Challenge mode</option>
+              </select>
+            </div>
+            <div class="house-row">
+              <span>Turn timer</span>
+              <select id="rule-timer" aria-label="Turn timer">
+                <option value="0" selected>Off</option>
+                <option value="60">60 seconds</option>
+                <option value="90">90 seconds</option>
+                <option value="120">120 seconds</option>
+              </select>
+            </div>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-game" class="screen" aria-label="Scrabble game">
+    <header class="bar">
+      <button id="btn-menu" class="btn" type="button">← Menu</button>
+      <span id="turn-pill" class="turn-pill"><i></i><span id="status" aria-live="polite">Player 1’s turn</span></span>
+      <span id="timer-pill" class="timer-pill" hidden>01:00</span>
+      <span class="grow"></span>
+      <button id="bag-btn" class="btn" type="button" title="View unseen tiles">Bag · 86</button>
+      <button id="speed-btn" class="btn" type="button" title="Computer speed">Normal</button>
+      <button id="btn-sound-game" class="btn icon-btn" type="button" aria-label="Sound" aria-pressed="true">🔊</button>
+      <button class="btn icon-btn" type="button" data-help aria-label="How to play" title="How to play">?</button>
+      <button id="btn-fs" data-phy-fullscreen type="button" class="btn icon-btn" aria-label="Full screen" title="Full screen">⛶</button>
+    </header>
+
+    <div class="game">
+      <div class="stage">
+        <div id="board-wrap">
+          <svg id="board" viewBox="0 0 15 15" role="img" aria-label="Scrabble 15 by 15 board"></svg>
+          <div id="toast" class="toast" aria-hidden="true"></div>
+        </div>
+        <button id="zoom-btn" class="btn" type="button" aria-pressed="false">🔍 Zoom</button>
+      </div>
+
+      <aside class="side">
+        <div class="players" id="players"></div>
+        <div class="tray">
+          <div id="challenge-bar" class="challenge-bar">
+            <span id="challenge-text">Last play can be challenged</span>
+            <button id="btn-challenge" class="btn" type="button">Challenge!</button>
+          </div>
+          <div class="rack" id="rack" aria-label="Your tile rack"></div>
+          <div id="preview-box" class="preview-box" aria-live="polite">Place tiles on the board, or type a word</div>
+          <div class="actions-main">
+            <button id="btn-submit" class="cta" type="button" disabled>Play word</button>
+          </div>
+          <div class="actions-sub">
+            <button id="btn-recall" class="btn" type="button" title="Recall placed tiles">Recall</button>
+            <button id="btn-shuffle" class="btn" type="button" title="Shuffle rack">Shuffle</button>
+            <button id="btn-exchange" class="btn" type="button" title="Exchange tiles">Swap</button>
+            <button id="btn-pass" class="btn" type="button" title="Pass turn">Pass</button>
+            <button id="btn-hint" class="btn" type="button" title="Suggest a word">Hint</button>
+          </div>
+        </div>
+        <div class="log">
+          <p class="label">Move log</p>
+          <ol id="log"></ol>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Blank tile picker -->
+    <div id="blank-modal" class="overlay" role="dialog" aria-modal="true" aria-labelledby="blank-title">
+      <div class="modal-card">
+        <h3 id="blank-title">Choose a letter for the blank tile</h3>
+        <div class="letter-grid" id="blank-letters"></div>
+        <button id="blank-cancel" class="btn" type="button">Cancel</button>
+      </div>
+    </div>
+
+    <!-- Exchange modal -->
+    <div id="exchange-modal" class="overlay" role="dialog" aria-modal="true" aria-labelledby="exchange-title">
+      <div class="modal-card">
+        <h3 id="exchange-title">Select tiles to exchange</h3>
+        <p style="margin:0;font-size:13px;color:var(--mut)">Tap the tiles you want to swap with the bag.</p>
+        <div class="exchange-rack" id="exchange-rack"></div>
+        <div class="row-btns">
+          <button id="exchange-confirm" class="cta" type="button" disabled>Exchange</button>
+          <button id="exchange-cancel" class="btn" type="button">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Unseen tiles modal -->
+    <div id="unseen-modal" class="overlay" role="dialog" aria-modal="true" aria-labelledby="unseen-title">
+      <div class="modal-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h3 id="unseen-title">Unseen tiles (<span id="unseen-bag-count">0</span> in bag)</h3>
+          <button id="unseen-close" class="btn icon-btn" type="button" aria-label="Close">✕</button>
+        </div>
+        <div class="unseen-grid" id="unseen-grid"></div>
+      </div>
+    </div>
+
+    <!-- Pass-the-device handoff overlay -->
+    <div id="handoff-modal" class="overlay" role="dialog" aria-modal="true" aria-labelledby="handoff-title">
+      <div class="modal-card result">
+        <h2 id="handoff-title">Pass the device</h2>
+        <p id="handoff-sub" style="margin:0;color:var(--mut)"></p>
+        <button id="handoff-ready" class="cta" type="button">Ready — Show my rack</button>
+      </div>
+    </div>
+
+    <!-- Results overlay -->
+    <div id="result" class="overlay" role="dialog" aria-modal="true" aria-labelledby="result-title">
+      <div class="modal-card result">
+        <div class="trophy">🏆</div>
+        <h2 id="result-title">Game Over</h2>
+        <p id="result-reason" style="margin:0;font-size:13px;color:var(--mut)"></p>
+        <ol id="result-list"></ol>
+        <div class="row-btns">
+          <button id="btn-again" class="cta" type="button">Play again</button>
+          <button id="btn-setup2" class="btn" type="button">New setup</button>
+        </div>
+      </div>
+    </div>
+    <canvas id="confetti"></canvas>
+  </section>
+</main>
+
+<script src="/kit/phy.js"></script>
+<script src="/kit/game-help.js"></script>
+<script src="words.js"></script>
+<script src="rules.js"></script>
+<script src="ai.js"></script>
+<script src="help.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

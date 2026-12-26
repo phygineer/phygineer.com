@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "battleship",
+  "name": "GAM-26",
+  "title": "Battleship",
+  "category": "games",
+  "summary": "Classic 2-player naval strategy game. Place your five-ship fleet on a 10x10 grid, hunt hidden enemy vessels on your radar, and sink the entire fleet first.",
+  "icon": "gamepad",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 26,
+  "enabled": true
+}

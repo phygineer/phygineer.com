@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en" data-app="monopoly" data-group="games">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Monopoly</title>
+<style>
+:root {
+  --bg: #eeeae0;
+  --pane: #fffdf7;
+  --ink: #203932;
+  --mut: #586762;
+  --line: #20393220;
+  --line2: #20393245;
+  --accent: #195c47;
+  --contrast: white;
+  --turn: #c45c26;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #181d1b;
+    --pane: #262c29;
+    --ink: #fff9ea;
+    --mut: #b9c5bf;
+    --line: #fff9ea1f;
+    --line2: #fff9ea40;
+    --accent: #ffca80;
+    --contrast: #231908;
+  }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; }
+body {
+  font: 15px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--ink);
+  background: radial-gradient(var(--line) .7px, transparent 1px) 0 0 / 18px 18px, var(--bg);
+  overflow: hidden;
+  user-select: none; -webkit-user-select: none;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { cursor: default; opacity: .45; }
+button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.screen { display: none; height: 100%; }
+.screen.active { display: grid; }
+.btn { border: 1px solid var(--line2); background: rgba(255,255,255,.05); border-radius: 11px; padding: 8px 13px; white-space: nowrap; min-height: 40px; }
+.btn:hover { border-color: var(--accent); }
+.icon-btn { width: 40px; height: 40px; padding: 0; display: grid; place-items: center; }
+.cta {
+  border: 0; border-radius: 12px; padding: 14px; font-weight: 750; font-size: 16px;
+  color: var(--contrast); background: var(--accent); min-height: 44px;
+}
+.cta:hover { filter: brightness(1.06); }
+
+#screen-setup { overflow: auto; padding: clamp(12px, 3vw, 40px); }
+.setup { margin: auto; width: min(100%, 1080px); display: grid; grid-template-columns: 1fr minmax(400px, 46%); gap: 5%; align-items: center; }
+.hero svg { display: block; width: 96%; transform: rotate(-6deg); filter: drop-shadow(0 18px 16px #231d1638); }
+.setup h1 { margin: 0; font: bold clamp(40px, 5.5vw, 68px)/1 Georgia, serif; letter-spacing: -.05em; }
+.sub { color: var(--mut); margin: 8px 0 20px; }
+.card { background: var(--pane); border: 1px solid var(--line); border-radius: 22px; padding: clamp(14px, 2vw, 24px); box-shadow: 0 12px 32px #271e1110; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.label { font-size: 13px; font-weight: 650; margin: 0 0 7px; }
+.seg { display: flex; flex-wrap: wrap; padding: 3px; border-radius: 11px; background: var(--bg); }
+.seg button { flex: 1; min-width: 36px; border: 0; background: none; padding: 9px 4px; border-radius: 8px; color: var(--mut); font-size: 13px; font-weight: 650; min-height: 40px; }
+.seg button.on { background: var(--pane); color: var(--ink); box-shadow: 0 1px 5px #0002; }
+.seats { margin: 14px 0 0; max-height: 280px; overflow: auto; }
+.seat { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 8px 0; }
+.seat .seg { flex-wrap: nowrap; }
+.seat .seg button { flex: 1 0 auto; padding: 9px 10px; }
+.seat .pawn { width: 24px; height: 24px; border-radius: 50%; background: var(--c); box-shadow: inset 0 2px 0 #ffffff65, 0 2px 0 #0002; }
+.start-row { display: flex; gap: 10px; align-items: center; margin-top: 14px; }
+.start-row .cta { flex: 1; }
+.house label { display: flex; align-items: center; gap: 9px; padding: 6px 0; font-size: 14px; cursor: pointer; min-height: 40px; }
+details { margin: 14px 4px; font-size: 14px; color: var(--mut); }
+summary { cursor: pointer; font-weight: 650; color: var(--ink); }
+select { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+
+#screen-game { grid-template-rows: auto minmax(0, 1fr); }
+.bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--pane); }
+.turn-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--turn) 60%, transparent); background: color-mix(in srgb, var(--turn) 14%, transparent); font-size: 13px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.turn-pill i { width: 9px; height: 9px; border-radius: 50%; background: var(--turn); flex: none; animation: blink 1.4s infinite; }
+@keyframes blink { 50% { opacity: .35; } }
+.grow { flex: 1; }
+.game { display: grid; grid-template-columns: minmax(0, 1fr) min(340px, 36vw); gap: 16px; padding: 12px; min-height: 0; width: min(100%, 1500px); margin: 0 auto; }
+.stage { position: relative; min-width: 0; min-height: 0; display: grid; place-items: center; container-type: size; }
+#board-wrap { width: min(100cqw, 100cqh); aspect-ratio: 1; position: relative; }
+#board { width: 100%; height: 100%; display: block; filter: drop-shadow(0 10px 16px #231d1638); touch-action: manipulation; }
+.toast {
+  position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%) scale(.8); padding: 12px 20px; border-radius: 16px;
+  font-weight: 800; font-size: clamp(14px, 2vw, 20px); background: var(--pane); border: 1px solid var(--line2);
+  box-shadow: 0 20px 50px #0006; opacity: 0; pointer-events: none; transition: .25s cubic-bezier(.2, 1.4, .4, 1); z-index: 5; text-align: center; max-width: 90%;
+}
+.toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+.side { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 10px; min-height: 0; }
+.players { display: grid; gap: 6px; grid-template-columns: 1fr 1fr; }
+.player { display: grid; grid-template-columns: 28px 1fr auto; gap: 2px 8px; align-items: center; padding: 8px 10px; border-radius: 12px; background: var(--pane); border: 1px solid var(--line); position: relative; overflow: hidden; }
+.player.on { border-color: var(--c); box-shadow: 0 0 0 1px var(--c); }
+.player.out { opacity: .45; }
+.player .pawn { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0 8%, var(--c) 32%, color-mix(in srgb, var(--c) 50%, #000) 100%); grid-row: span 2; }
+.player b { font-size: 12.5px; }
+.player small { color: var(--mut); font-size: 10.5px; }
+.player .cash { font-variant-numeric: tabular-nums; font-weight: 750; font-size: 12px; }
+
+.tray { padding: 12px; border-radius: 18px; background: var(--pane); border: 1px solid var(--line); display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; }
+.dice-row { display: flex; gap: 8px; }
+.die-box { width: 56px; height: 56px; perspective: 320px; cursor: pointer; }
+.die { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; transition: transform .8s cubic-bezier(.2, .9, .25, 1.05); }
+.face { position: absolute; inset: 0; border-radius: 10px; background: radial-gradient(circle at 30% 25%, #fff, #e4e8ef 70%); box-shadow: inset 0 -3px 8px #0002; display: grid; grid-template: repeat(3,1fr)/repeat(3,1fr); padding: 8px; backface-visibility: hidden; }
+.face i { width: 8px; height: 8px; border-radius: 50%; background: #0b0e14; place-self: center; }
+.f1 { transform: translateZ(28px); } .f6 { transform: rotateY(180deg) translateZ(28px); }
+.f2 { transform: rotateY(90deg) translateZ(28px); } .f5 { transform: rotateY(-90deg) translateZ(28px); }
+.f3 { transform: rotateX(90deg) translateZ(28px); } .f4 { transform: rotateX(-90deg) translateZ(28px); }
+.tray-text b { display: block; }
+.tray-text small { color: var(--mut); font-size: 12px; }
+.roll-btn { width: 100%; margin-top: 8px; border: 0; border-radius: 12px; padding: 10px; font-weight: 800; color: #0b0e14; background: var(--turn); min-height: 40px; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.actions .btn { padding: 8px 10px; font-size: 13px; }
+.log { background: var(--pane); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; overflow: auto; min-height: 0; }
+.log ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.log li { font-size: 12px; padding: 4px 6px; border-radius: 8px; color: var(--mut); }
+.log li:first-child { color: var(--ink); background: #00000008; }
+
+.overlay { position: fixed; inset: 0; z-index: 30; display: none; place-items: center; background: rgba(2,4,8,.55); padding: 16px; }
+.overlay.open { display: grid; }
+.sheet { width: min(440px, 100%); background: var(--pane); border-radius: 22px; padding: 18px; border: 1px solid var(--line2); max-height: min(86vh, 720px); overflow: auto; box-shadow: 0 30px 80px #0006; }
+.sheet h2 { margin: 0 0 10px; font: 700 22px/1.15 Georgia, serif; }
+.sheet .row-btns { display: flex; gap: 8px; margin-top: 14px; }
+.sheet .row-btns > * { flex: 1; }
+.deed-bar { height: 14px; border-radius: 6px; margin-bottom: 10px; }
+.deed dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0; font-size: 13px; }
+.deed dt { color: var(--mut); }
+.result { text-align: center; }
+.result ol { list-style: none; padding: 0; margin: 0 0 16px; text-align: left; display: grid; gap: 6px; }
+.result li { display: grid; grid-template-columns: 26px 12px 1fr auto; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 12px; background: #00000008; }
+.trophy { font-size: 48px; }
+#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 31; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+
+@media (max-width: 980px), (orientation: portrait) {
+  .game { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; padding: 8px; gap: 8px; }
+  .log { display: none; }
+  .side { grid-template-rows: auto auto; }
+  .players { order: 2; }
+  .stage { justify-items: center; }
+  .sheet { width: 100%; border-radius: 18px 18px 0 0; align-self: end; }
+  .overlay.open { align-items: end; }
+}
+@media (max-width: 760px) {
+  .setup { display: block; max-width: 480px; position: relative; }
+  .hero { position: absolute; right: 4px; top: 0; width: 72px; }
+  .hero svg { transform: rotate(-8deg); }
+  .setup h1 { font-size: clamp(28px, 9vw, 40px); max-width: calc(100% - 84px); }
+  .sub { max-width: calc(100% - 84px); }
+}
+@media (max-width: 520px) {
+  .bar { padding: 6px; gap: 4px; }
+  .turn-pill { max-width: 42vw; }
+  #speed-btn { display: none; }
+  .players { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .player { grid-template-columns: 1fr; text-align: center; padding: 6px 4px; }
+  .player .pawn { display: none; }
+  .row2 { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+<link rel="stylesheet" href="/kit/app.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<main id="app" style="height:100%">
+  <section id="screen-setup" class="screen active" aria-label="Setup">
+    <div class="setup">
+      <div class="hero"><svg id="hero-board" viewBox="0 0 13 13" aria-hidden="true"></svg></div>
+      <div>
+        <h1>Monopoly</h1>
+        <p class="sub">Buy streets around the world, raise houses, and outlast every other merchant.</p>
+        <div class="card">
+          <div class="row2">
+            <div>
+              <p class="label">Players</p>
+              <div class="seg" id="seg-count" role="group" aria-label="Number of players">
+                <button type="button" data-count="2" class="on">2</button>
+                <button type="button" data-count="3">3</button>
+                <button type="button" data-count="4">4</button>
+                <button type="button" data-count="5">5</button>
+                <button type="button" data-count="6">6</button>
+                <button type="button" data-count="7">7</button>
+                <button type="button" data-count="8">8</button>
+              </div>
+            </div>
+            <div>
+              <p class="label">Computer speed</p>
+              <div class="seg" id="seg-speed" role="group" aria-label="Computer speed">
+                <button type="button" data-speed="slow">Calm</button>
+                <button type="button" data-speed="normal" class="on">Normal</button>
+                <button type="button" data-speed="fast">Fast</button>
+              </div>
+            </div>
+          </div>
+          <div class="seats" id="seats"></div>
+          <div class="start-row">
+            <button id="btn-start" class="cta" type="button">Start game</button>
+            <button class="btn icon-btn" type="button" data-help aria-label="How to play">?</button>
+            <button id="btn-sound-setup" class="btn icon-btn" type="button" aria-label="Sound" aria-pressed="true">🔊</button>
+          </div>
+        </div>
+        <details class="house">
+          <summary>House rules</summary>
+          <label><input type="checkbox" data-rule="auctions" checked> Auction unowned titles nobody buys</label>
+          <label><input type="checkbox" data-rule="freeParkingJackpot"> Plaza jackpot (taxes and fines)</label>
+          <label><input type="checkbox" data-rule="doubleGo"> Double salary when landing on Open Wharf</label>
+          <label><input type="checkbox" data-rule="noRentInJail"> No rent collected while in Lockup</label>
+          <label>Round limit
+            <select id="round-limit" aria-label="Round limit">
+              <option value="0" selected>None — last merchant standing</option>
+              <option value="20">20 rounds, richest wins</option>
+              <option value="30">30 rounds, richest wins</option>
+              <option value="50">50 rounds, richest wins</option>
+            </select>
+          </label>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-game" class="screen" aria-label="Game">
+    <header class="bar">
+      <button id="btn-menu" class="btn" type="button">Menu</button>
+      <span id="turn-pill" class="turn-pill"><i></i><span id="status">To roll</span></span>
+      <span class="grow"></span>
+      <button id="speed-btn" class="btn" type="button">Speed · Normal</button>
+      <button id="btn-sound-game" class="btn icon-btn" type="button" aria-label="Sound" aria-pressed="true">🔊</button>
+      <button class="btn icon-btn" type="button" data-help aria-label="How to play">?</button>
+      <button type="button" class="btn icon-btn" id="btn-fs" data-phy-fullscreen aria-label="Full screen">⛶</button>
+    </header>
+    <div class="game">
+      <div class="stage">
+        <div id="board-wrap">
+          <svg id="board" viewBox="0 0 13 13" role="img" aria-label="Monopoly board"></svg>
+          <div id="toast" class="toast" aria-hidden="true"></div>
+        </div>
+      </div>
+      <aside class="side">
+        <div class="players" id="players"></div>
+        <div class="tray">
+          <div class="dice-row">
+            <div class="die-box" id="die-box-0" title="Roll (Space)" aria-hidden="true"></div>
+            <div class="die-box" id="die-box-1" aria-hidden="true"></div>
+          </div>
+          <div class="tray-text">
+            <b id="tray-title">Your turn</b>
+            <small id="tray-sub">Roll the dice</small>
+            <button id="btn-dice" class="roll-btn" type="button" disabled>Roll <kbd>Space</kbd></button>
+            <div class="actions" id="tray-actions"></div>
+          </div>
+        </div>
+        <div class="log"><p class="label">Moves</p><ol id="log"></ol></div>
+      </aside>
+    </div>
+    <div id="dialog" class="overlay" role="dialog" aria-modal="true" aria-labelledby="dialog-title"></div>
+    <div id="result" class="overlay" role="dialog" aria-modal="true" aria-labelledby="result-title">
+      <div class="sheet result">
+        <div class="trophy">🏆</div>
+        <h2 id="result-title"></h2>
+        <p id="result-reason" class="sub"></p>
+        <ol id="result-list"></ol>
+        <div class="row-btns">
+          <button id="btn-again" class="cta" type="button">Play again</button>
+          <button id="btn-setup2" class="btn" type="button">New setup</button>
+        </div>
+      </div>
+    </div>
+    <canvas id="confetti"></canvas>
+    <div id="live" class="sr" aria-live="polite"></div>
+  </section>
+</main>
+<script src="/kit/phy.js"></script>
+<script src="/kit/game-help.js"></script>
+<script src="rules.js"></script>
+<script src="ai.js"></script>
+<script src="help.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

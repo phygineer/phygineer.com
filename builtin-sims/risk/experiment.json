@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "risk",
+  "name": "GAM-28",
+  "title": "Risk",
+  "category": "games",
+  "summary": "Command armies across a stylized world of 42 lands. Hold continents, trade supply cards, roll the dice in battle, and last until the map is yours — or until the house clock runs out.",
+  "icon": "gamepad",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": null,
+  "sort_order": 28,
+  "enabled": true
+}

@@ -3,7 +3,7 @@
 A personal browser desktop with offline tools, games and MCP-enabled simulators.
 
 [Phygineer Web OS](https://phygineer.com) ships with six tools (PDF, Image, QR, Notes, Audio and Video Studio),
-four games and two simulators.
+14 games and two simulators.
 This repository is the whole site: a small Node.js/Express server that serves the Web OS shell,
 a catalog kept as JSON files in the repo, built-in simulations in sandboxed iframes, and a paired
 MCP endpoint at `/mcp` that lets AI agents control an open desktop.

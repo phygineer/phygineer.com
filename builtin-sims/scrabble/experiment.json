@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "scrabble",
+  "name": "GAM-23",
+  "title": "Scrabble",
+  "category": "games",
+  "summary": "The classic crossword board game for 2 to 4 players. Build interlocking words on a 15x15 premium grid, manage your seven-tile rack, use blanks and bonuses wisely, and outscore your rivals.",
+  "icon": "gamepad",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": null,
+  "sort_order": 23,
+  "enabled": true
+}

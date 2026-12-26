@@ -1,0 +1,2 @@
+# CSV fixtures keep the CRLF line ends that real exports have.
+test/fixtures/**/*.csv -whitespace

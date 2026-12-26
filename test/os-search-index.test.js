@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { cpus, platform, totalmem } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createIndex, resolveSearchRoots, STORAGE_KEY } from '../public/os/search-index.js';
 import { createInProcessSearchAdapter, createSearchAdapter } from '../public/os/search-worker.js';
 import { makeSnippet, pathUnderAnyRoot } from '../public/os/search-core.js';
@@ -217,4 +221,48 @@ test('search worker adapter: in-process is used when workers are off', () => {
   assert.equal(adapter.kind, 'in-process');
   assert.equal(createInProcessSearchAdapter().kind, 'in-process');
   assert.ok(makeSnippet('Pack the blue umbrella today', 'umbrella').includes('umbrella'));
+});
+
+test('search index: 1,000-file synthetic project timings', async () => {
+  const files = [];
+  for (let i = 0; i < 1000; i += 1) {
+    const kind = i % 5;
+    const ext = ['.md', '.txt', '.js', '.csv', '.css'][kind];
+    const mime = ['text/markdown', 'text/plain', 'application/javascript', 'text/csv', 'text/css'][kind];
+    files.push({
+      path: `/bench/folder${Math.floor(i / 50)}/file-${i}${ext}`,
+      mime,
+      text: `Token lantern-${i % 17} in document ${i} with extra words for ranking.`,
+      rev: `v${i}`,
+    });
+  }
+  const docStore = createFixtureDocStore(files);
+  const index = createIndex({
+    docStore,
+    worker: false,
+    workspaces: { get: () => ({ id: 'bench', roots: ['/bench'] }) },
+  });
+  const t0 = performance.now();
+  const built = await index.rebuild({ roots: ['/bench'] });
+  const indexMs = performance.now() - t0;
+  const t1 = performance.now();
+  const hits = await index.searchContent({ query: 'lantern-3', workspaceId: 'bench', limit: 20 });
+  const queryMs = performance.now() - t1;
+  assert.equal(built.indexed, 1000);
+  assert.ok(hits.length > 0);
+  assert.ok(hits.every((hit) => hit.path.startsWith('/bench/')));
+  const hardware = {
+    platform: platform(),
+    cpu: cpus()[0]?.model || 'unknown',
+    cores: cpus().length,
+    ramGiB: Math.round(totalmem() / (1024 ** 3) * 10) / 10,
+    indexMs: Math.round(indexMs),
+    queryMs: Math.round(queryMs * 100) / 100,
+    indexed: built.indexed,
+    hits: hits.length,
+  };
+  const outDir = join(dirname(fileURLToPath(import.meta.url)), '../docs/webos/lanes');
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(join(outDir, 'w02-search-bench.json'), JSON.stringify(hardware, null, 2));
+  index.dispose();
 });

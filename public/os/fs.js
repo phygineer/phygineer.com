@@ -56,6 +56,9 @@ export class FsError extends Error {
     this.name = 'FsError';
     this.code = code;
     if (extra.current) this.current = extra.current;
+    if (extra.path) this.path = extra.path;
+    if (extra.expected !== undefined) this.expected = extra.expected;
+    if (extra.actual !== undefined) this.actual = extra.actual;
   }
 }
 
@@ -645,7 +648,12 @@ export function createFs(
     }
     const currentRev = existing.rev || legacyFileRev(existing);
     if (currentRev !== expectedRev) {
-      throw new FsError('ECONFLICT', `Revision conflict: ${path}`, { current: toMeta(existing) });
+      throw new FsError('ECONFLICT', `Revision conflict: ${path}`, {
+        current: toMeta(existing),
+        path,
+        expected: expectedRev,
+        actual: currentRev,
+      });
     }
   }
 
@@ -1067,6 +1075,10 @@ export function createFs(
     readFile: blobs ? locked(readFile) : readFile,
     writeFile,
     move: locked(move),
+    bulkMove: locked(async (sources, destFolder, options) => {
+      const { bulkMove: runBulk } = await import('./files-ops.js');
+      return runBulk({ move, list, stat }, sources, destFolder, options);
+    }),
     rename: locked(rename),
     search,
     remove: locked(remove),
@@ -1078,7 +1090,7 @@ export function createFs(
   };
 }
 
-const MUTATORS = ['mkdir', 'writeFile', 'move', 'rename', 'remove', 'trash', 'restoreTrash', 'emptyTrash'];
+const MUTATORS = ['mkdir', 'writeFile', 'move', 'bulkMove', 'rename', 'remove', 'trash', 'restoreTrash', 'emptyTrash'];
 
 /** Wrap a file system so onChange runs shortly after changes, once for a burst of them. */
 export function watchFs(fs, onChange, { delay = 120 } = {}) {

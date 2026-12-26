@@ -41,7 +41,22 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
 
   /* Files */
   const showPath = (path) => showFiles()?.reveal(path);
-  async function openPath(path) {
+  async function openPath(path, extra = {}) {
+    if (typeof desktopActions.openDocument === 'function' && extra.folder !== true) {
+      try {
+        await desktopActions.openDocument({
+          path,
+          mode: 'readwrite',
+          placement: extra.placement || 'tab',
+          page: extra.page,
+          line: extra.line,
+          workspaceId: workspaces?.getActive?.()?.id,
+        });
+        return;
+      } catch {
+        /* Fall through to Files or a suggested app. */
+      }
+    }
     const record = await fs?.stat(path).catch(() => null);
     if (!record) return say('That file is no longer there.');
     const slug = record.type === 'folder' ? null : suggestAppForFile(record);
@@ -272,8 +287,33 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
   function hideDot(path) {
     return !String(path).split('/').some((part) => part.startsWith('.'));
   }
-  async function findFiles(query) {
-    const roots = resolveSearchRoots(undefined, workspaces);
+  function fileHit(hit, extra = {}) {
+    const title = hit.title || hit.name || hit.path.slice(hit.path.lastIndexOf('/') + 1) || hit.path;
+    const place = describePath(hit.path, (slug) => appOf(slug)?.title);
+    return {
+      id: `file:${hit.path}`, group: 'Files', title, found: true,
+      subtitle: hit.snippet ? `${place} · ${hit.snippet}` : extra.inside ? `${place} · has these words inside` : place,
+      icon: hit.type === 'folder' ? 'database' : appOf(suggestAppForFile({ name: title, path: hit.path }))?.icon || 'document',
+      run: () => void openPath(hit.path, { page: hit.page, line: hit.line }),
+    };
+  }
+  async function findFiles(query, { scope = 'project', types } = {}) {
+    const active = workspaces?.getActive?.();
+    const useGlobal = scope === 'global' || !active;
+    const roots = useGlobal ? ['/'] : resolveSearchRoots(undefined, workspaces);
+    if (searchIndex && typeof searchIndex.searchContent === 'function') {
+      await searchIndex.ready();
+      const hits = await searchIndex.searchContent({
+        query,
+        workspaceId: useGlobal ? undefined : active?.id,
+        roots: useGlobal ? ['/'] : undefined,
+        types,
+        limit: 60,
+      });
+      const rows = (hits || []).filter((hit) => hideDot(hit.path));
+      const filtered = types?.length ? rows.filter((hit) => !hit.type || types.includes(hit.type)) : rows;
+      if (filtered.length) return filtered.map((hit) => fileHit(hit));
+    }
     if (searchIndex && workspaces?.getActive() && roots.length) {
       await searchIndex.ready();
       const { items } = await searchIndex.query(query, { roots, limit: 60 });
@@ -284,7 +324,7 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
           id: `file:${hit.path}`, group: 'Files', title, found: true,
           subtitle: hit.snippet ? `${place} · ${hit.snippet}` : place,
           icon: appOf(suggestAppForFile({ name: title, path: hit.path }))?.icon || 'document',
-          run: () => void openPath(hit.path),
+          run: () => void openPath(hit.path, { page: hit.page, line: hit.line }),
         };
       });
     }

@@ -41,6 +41,9 @@ export function createDocError(code, message, extra = {}) {
   err.name = 'DocError';
   err.code = code;
   if (extra.current) err.current = extra.current;
+  if (extra.path) err.path = extra.path;
+  if (extra.expected !== undefined) err.expected = extra.expected;
+  if (extra.actual !== undefined) err.actual = extra.actual;
   return err;
 }
 
@@ -187,13 +190,26 @@ function publicRecord(entry, extras = {}) {
   };
 }
 
+function attachConflict(mapped, err) {
+  if (err?.current) mapped.current = err.current;
+  if (err?.path) mapped.path = err.path;
+  if (err?.expected !== undefined) mapped.expected = err.expected;
+  if (err?.actual !== undefined) mapped.actual = err.actual;
+  if (mapped.code === 'conflict' && mapped.current?.rev != null && mapped.actual === undefined) {
+    mapped.actual = mapped.current.rev;
+  }
+  if (mapped.code === 'conflict' && mapped.current?.path && !mapped.path) {
+    mapped.path = mapped.current.path;
+  }
+  return mapped;
+}
+
 function mapStoreError(err) {
   if (err?.code && ['invalid_args', 'not_found', 'conflict', 'denied', 'too_large', 'unavailable'].includes(err.code)) {
-    return err;
+    return attachConflict(err, err);
   }
   const mapped = createDocError(err?.code || 'unavailable', err?.message || 'Document store error');
-  if (err?.current) mapped.current = err.current;
-  return mapped;
+  return attachConflict(mapped, err);
 }
 
 /**
@@ -219,6 +235,32 @@ export function createDocuments({
   const dirty = new Map();
   const recents = [];
   const dirtyListeners = new Set();
+  let unsubscribeStore = null;
+
+  function rewritePath(fromPath, toPath, value) {
+    if (value === fromPath) return toPath;
+    if (typeof value === 'string' && value.startsWith(`${fromPath}/`)) {
+      return toPath + value.slice(fromPath.length);
+    }
+    return value;
+  }
+
+  if (typeof docStore.subscribe === 'function') {
+    unsubscribeStore = docStore.subscribe((event) => {
+      if (event?.type !== 'move' || !event.fromPath || !event.path) return;
+      for (const entry of handles.values()) {
+        const next = rewritePath(event.fromPath, event.path, entry.path);
+        if (next !== entry.path) {
+          entry.path = next;
+          entry.name = baseName(next);
+          if (event.rev) entry.rev = event.rev;
+        }
+      }
+      for (const item of recents) {
+        item.path = rewritePath(event.fromPath, event.path, item.path);
+      }
+    });
+  }
 
   function rememberRecent(meta, appInstanceId) {
     const path = meta.path;
@@ -304,17 +346,24 @@ export function createDocuments({
     };
   }
 
-  async function save(appInstanceId, handle, data) {
+  async function save(appInstanceId, handle, data, { expectedRev } = {}) {
     const entry = lookup(appInstanceId, handle);
     if (entry.mode !== 'readwrite') {
       throw createDocError('denied', 'This document is open as read-only');
     }
     const bytes = toBytes(data);
+    const expected = expectedRev !== undefined ? expectedRev : entry.rev;
     let meta;
     try {
-      meta = await docStore.write(entry.path, bytes, { expectedRev: entry.rev, mime: entry.mime });
+      meta = await docStore.write(entry.path, bytes, { expectedRev: expected, mime: entry.mime });
     } catch (err) {
-      throw mapStoreError(err);
+      const mapped = mapStoreError(err);
+      if (mapped.code === 'conflict') {
+        mapped.path = mapped.path || entry.path;
+        mapped.expected = mapped.expected ?? expected;
+        mapped.actual = mapped.actual ?? mapped.current?.rev;
+      }
+      throw mapped;
     }
     entry.rev = meta.rev;
     entry.size = meta.size ?? bytes.byteLength;
@@ -405,6 +454,12 @@ export function createDocuments({
     return { ...entry };
   }
 
+  function dispose() {
+    unsubscribeStore?.();
+    unsubscribeStore = null;
+    handles.clear();
+  }
+
   return {
     open,
     read,
@@ -417,5 +472,6 @@ export function createDocuments({
     listRecent,
     clearRecent,
     inspect,
+    dispose,
   };
 }

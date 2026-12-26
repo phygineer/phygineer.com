@@ -26,6 +26,7 @@ import { createDocuments, createFileHandlerRegistry } from './documents.js';
 import { captureLayout, createWorkspaces } from './workspaces.js';
 import { createIndex } from './search-index.js';
 import { extractPdfText } from './pdf-text.js';
+import { createDocumentOpener } from './document-opener.js';
 import { createDispatcher, createGrants } from './dispatch.js';
 import { registerWorkspaceTools, getWorkspaceTool } from './workspace-tools.js';
 import { createClipInbox } from './clips.js';
@@ -43,7 +44,7 @@ import {
   serializeUserApp,
 } from './user-apps.js';
 import { exportBackup, getLastBackupInfo, importBackup } from './backup.js';
-import { FILES_WINDOW_ID, openFilesWindow, showPromptDialog } from './files.js';
+import { FILES_WINDOW_ID, createFilesPane, openFilesWindow, showPromptDialog } from './files.js';
 import {
   SETTINGS_WINDOW_ID,
   applyThemeSetting,
@@ -248,7 +249,37 @@ async function boot() {
   const documents = docStore ? createDocuments({ docStore }) : null;
   const fileHandlers = createFileHandlerRegistry();
   const workspaces = await createWorkspaces({ store }).catch(() => createWorkspaces());
-  const searchIndex = docStore ? createIndex({ docStore, storage: store, extractPdfText }) : null;
+  const searchIndex = docStore ? createIndex({ docStore, storage: store, extractPdfText, workspaces }) : null;
+  const documentOpener = documents
+    ? createDocumentOpener({
+        documents,
+        docStore,
+        fs,
+        fileHandlers,
+        workspaces,
+        openInApp: async ({ appId, path, mode, placement, page, line }) => {
+          const record = await fs.stat(path);
+          const win = openApp(appId, { placement: placement === 'window' ? null : placement });
+          if (win && typeof win.openFile === 'function') {
+            win.openFile(record, { writable: mode !== 'read', page, line });
+          }
+          return win;
+        },
+      })
+    : null;
+  if (fs && typeof fs.subscribe === 'function' && documentOpener) {
+    fs.subscribe((event) => {
+      if (event?.type === 'move' && event.fromPath && event.path) documentOpener.followMove(event.fromPath, event.path);
+    });
+  }
+  const openDocument = (input) => {
+    if (!documentOpener) throw Object.assign(new Error('Document opener is unavailable'), { code: 'unavailable' });
+    return documentOpener.openDocument(input);
+  };
+  const filesPane = fs ? createFilesPane({ fs, catalog, state, fileHandlers, workspaces, searchContent: searchIndex?.searchContent?.bind(searchIndex), openDocument }) : null;
+  if (filesPane && typeof globalThis.registerPane === 'function') {
+    globalThis.registerPane(filesPane);
+  }
   const grants = createGrants();
   const dispatcher = createDispatcher({ grants });
   const getGrantedRoots = (caller, ws) => grants.list({ callerId: caller.id, workspaceId: ws.id })
@@ -278,7 +309,8 @@ async function boot() {
   await packages.load().catch((err) => console.warn('Could not load installed packages', err));
   let indexedRootsKey = null;
   function refreshSearchIndex() {
-    const roots = [...new Set(workspaces.list().flatMap((workspace) => workspace.roots))].sort();
+    const listed = [...new Set(workspaces.list().flatMap((workspace) => workspace.roots))].sort();
+    const roots = listed.length ? listed : ['/'];
     const key = JSON.stringify(roots);
     if (!searchIndex || key === indexedRootsKey) return;
     indexedRootsKey = key;
@@ -599,7 +631,22 @@ async function boot() {
     });
   };
 
-  const openFileInApp = (appSlug, fileRecord, { writable = false, placement = null } = {}) => {
+  const openFileInApp = (appSlug, fileRecord, { writable = false, placement = null, page, line } = {}) => {
+    if (documentOpener && fileRecord?.path) {
+      return documentOpener.openDocument({
+        path: fileRecord.path,
+        appId: appSlug,
+        mode: writable ? 'readwrite' : 'read',
+        placement: placement || 'window',
+        page,
+        line,
+        workspaceId: workspaces.getActive()?.id,
+      }).then(() => wm.getWindow(appSlug) || openApp(appSlug, { placement })).catch(() => {
+        const win = openApp(appSlug, { placement });
+        if (win && typeof win.openFile === 'function') win.openFile(fileRecord, { writable });
+        return win;
+      });
+    }
     const win = openApp(appSlug, { placement });
     if (win && typeof win.openFile === 'function') {
       win.openFile(fileRecord, { writable });
@@ -724,7 +771,11 @@ async function boot() {
       catalog,
       state,
       openFileInApp,
+      openDocument,
       fileHandlers,
+      searchContent: searchIndex?.searchContent?.bind(searchIndex),
+      workspaces,
+      onFileHistory: (path) => setNote(`History for ${path} is available from Backup once that lane is wired.`),
     });
   };
 
@@ -951,6 +1002,7 @@ async function boot() {
     desktopActions: {
       openApp,
       openFileInApp,
+      openDocument,
       showFiles: () => show(FILES_WINDOW_ID, toggleFiles),
       showProjects: docStore ? () => openProjects({
         wm, workspaces, fs, activate: activateProject, openWorkbench, pair: pairWorkspace,
@@ -1295,6 +1347,10 @@ async function boot() {
       'files.open_in_app': async ({ path, slug }) => {
         const record = await requireFs().stat(path);
         if (record.type === 'folder') throw new Error(`"${path}" is a folder.`);
+        if (documentOpener) {
+          const opened = await openDocument({ path, appId: slug, mode: 'readwrite', placement: 'window' });
+          return { opened: record.path, app: opened.appId, sessionId: opened.sessionId };
+        }
         const win = openFileInApp(slug, record);
         if (!win) throw new Error(`Unknown app "${slug}".`);
         return { opened: record.path, app: slug };

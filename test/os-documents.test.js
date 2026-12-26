@@ -388,6 +388,8 @@ test('phy.js SDK exposes documents.open/save/saveAs/onOpen/setDirty', () => {
   assert.match(src, /sendFsRequest\('documents\.save'/);
   assert.match(src, /sendFsRequest\('documents\.saveAs'/);
   assert.match(src, /phy: 'documents\.setDirty'/);
+  assert.match(src, /expectedRev/);
   assert.match(src, /onOpen\(fn\)/);
   assert.match(src, /document-open/);
+  assert.match(src, /isDirty\(\)/);
 });

@@ -1,0 +1,10 @@
+{
+  "platform": "darwin",
+  "cpu": "Apple M4 Pro",
+  "cores": 12,
+  "ramGiB": 24,
+  "indexMs": 42,
+  "queryMs": 3.99,
+  "indexed": 1000,
+  "hits": 20
+}

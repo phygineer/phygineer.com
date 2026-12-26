@@ -14,6 +14,9 @@ export class DocStoreError extends Error {
     this.name = 'DocStoreError';
     this.code = DOC_CODES.has(code) ? code : 'unavailable';
     if (extra.current) this.current = extra.current;
+    if (extra.path) this.path = extra.path;
+    if (extra.expected !== undefined) this.expected = extra.expected;
+    if (extra.actual !== undefined) this.actual = extra.actual;
   }
 }
 
@@ -32,6 +35,9 @@ function mapCode(err) {
 function wrap(err) {
   if (err instanceof DocStoreError) return err;
   const extra = err?.current ? { current: toPublicMeta(err.current) } : {};
+  if (err?.path) extra.path = err.path;
+  if (err?.expected !== undefined) extra.expected = err.expected;
+  if (err?.actual !== undefined) extra.actual = err.actual;
   const message =
     mapCode(err) === 'unavailable' && (err?.code === 'ELOCKED' || err?.code === 'EACCES')
       ? err.message || 'The disk folder is unavailable. Reconnect it to use these files.'

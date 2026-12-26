@@ -6,6 +6,12 @@
 import { bytesToBase64, guessMime, joinPath, normalizePath, parentPath } from './fs.js';
 import { matchFileHandlers } from './documents.js';
 import { showConfirmDialog } from './store.js';
+import {
+  bulkMove,
+  createOpenWithMemory,
+  defaultAppForFile,
+  summarizeBulkResult,
+} from './files-ops.js';
 
 export const FILES_WINDOW_ID = 'os-files';
 
@@ -109,16 +115,7 @@ export function detectAppOwnerSlug(filePath) {
 
 /** Built-in app that usually opens a file of this type, for "Open with…". */
 export function suggestAppForFile(record) {
-  const name = String(record?.name || record?.path || '').toLowerCase();
-  const mime = String(record?.mime || '').toLowerCase();
-  if (name.endsWith('.videoproject')) return 'video-studio';
-  if (name.endsWith('.audioproject')) return 'audio-studio';
-  if (mime === 'application/pdf' || name.endsWith('.pdf')) return 'pdf-studio';
-  if (mime.startsWith('image/') || /\.(jpe?g|png|webp|gif|avif|bmp|heic)$/.test(name)) return 'image-studio';
-  if (mime.startsWith('audio/') || /\.(mp3|m4a|aac|wav|flac|ogg|opus)$/.test(name)) return 'audio-studio';
-  if (mime.startsWith('video/') || /\.(mp4|mov|m4v|webm|mkv)$/.test(name)) return 'video-studio';
-  if (mime === 'text/markdown' || /\.(md|markdown|txt)$/.test(name)) return 'notes';
-  return null;
+  return defaultAppForFile(record);
 }
 
 /**
@@ -159,8 +156,8 @@ export function listOpenWithCandidates(record, { catalogApps = [], extraHandlers
   for (const app of catalog) remember(app);
 
   return [...bySlug.values()].sort((a, b) => {
-    if (a.suggested !== b.suggested) return a.suggested ? -1 : 1;
     if (a.handler !== b.handler) return a.handler ? -1 : 1;
+    if (a.suggested !== b.suggested) return a.suggested ? -1 : 1;
     return String(a.title || a.slug).localeCompare(String(b.title || b.slug));
   });
 }
@@ -531,7 +528,13 @@ export function createFilesView({
   catalog = null,
   state = null,
   openFileInApp = null,
+  openDocument = null,
   fileHandlers = null,
+  searchContent = null,
+  workspaces = null,
+  onFileHistory = null,
+  onProjectDrop = null,
+  openWithMemory = null,
   initialPath = '/',
 } = {}) {
   if (!fs) {
@@ -540,12 +543,17 @@ export function createFilesView({
 
   let currentPath = normalizePath(initialPath || '/');
   let viewMode = 'browse'; // 'browse' | 'trash'
+  let layoutMode = 'list'; // 'list' | 'tree'
   let searchQuery = '';
   let selectedPath = null;
+  const selectedPaths = new Set();
+  let lastClickedPath = null;
   let previewRecord = null;
   let dragDepth = 0;
   let draggingInternalPath = null;
+  let draggingPaths = [];
   let destroyed = false;
+  const remembered = openWithMemory || createOpenWithMemory();
 
   const root = document.createElement('div');
   root.className = 'os-files';
@@ -590,7 +598,40 @@ export function createFilesView({
   emptyTrashBtn.append(createFilesIcon('trash'), document.createTextNode('Empty Trash'));
   emptyTrashBtn.hidden = true;
 
-  toolbarActions.append(newFolderBtn, uploadBtn, emptyTrashBtn, fileInput);
+  const listViewBtn = document.createElement('button');
+  listViewBtn.type = 'button';
+  listViewBtn.className = 'os-btn os-btn-sm os-btn-ghost';
+  listViewBtn.textContent = 'List';
+  listViewBtn.setAttribute('aria-pressed', 'true');
+
+  const treeViewBtn = document.createElement('button');
+  treeViewBtn.type = 'button';
+  treeViewBtn.className = 'os-btn os-btn-sm os-btn-ghost';
+  treeViewBtn.textContent = 'Tree';
+  treeViewBtn.setAttribute('aria-pressed', 'false');
+
+  const bulkMoveBtn = document.createElement('button');
+  bulkMoveBtn.type = 'button';
+  bulkMoveBtn.className = 'os-btn os-btn-sm os-btn-secondary';
+  bulkMoveBtn.textContent = 'Move';
+  bulkMoveBtn.hidden = true;
+
+  const bulkTrashBtn = document.createElement('button');
+  bulkTrashBtn.type = 'button';
+  bulkTrashBtn.className = 'os-btn os-btn-sm os-btn-danger';
+  bulkTrashBtn.textContent = 'Trash selected';
+  bulkTrashBtn.hidden = true;
+
+  toolbarActions.append(
+    listViewBtn,
+    treeViewBtn,
+    newFolderBtn,
+    uploadBtn,
+    bulkMoveBtn,
+    bulkTrashBtn,
+    emptyTrashBtn,
+    fileInput,
+  );
   toolbar.append(searchWrap, toolbarActions);
 
   /* Body layout */
@@ -622,7 +663,11 @@ export function createFilesView({
   trashCount.hidden = true;
   navTrash.append(createFilesIcon('trash'), trashLabel, trashCount);
 
-  sidebar.append(navAll, navApps, navTrash);
+  const treeEl = document.createElement('div');
+  treeEl.className = 'os-files-tree';
+  treeEl.setAttribute('aria-label', 'Folder tree');
+  treeEl.hidden = true;
+  sidebar.append(navAll, navApps, navTrash, treeEl);
 
   /* Main content pane */
   const main = document.createElement('div');
@@ -762,7 +807,7 @@ export function createFilesView({
       catalogApps: catalog?.apps || [],
       extraHandlers,
     });
-    if (typeof openFileInApp === 'function' && openWithApps.length) {
+    if ((typeof openFileInApp === 'function' || typeof openDocument === 'function') && openWithApps.length) {
       const openWithBtn = document.createElement('button');
       openWithBtn.type = 'button';
       openWithBtn.className = 'os-btn os-btn-sm os-btn-soft';
@@ -772,19 +817,40 @@ export function createFilesView({
           file: record,
           apps: openWithApps,
           suggestedSlug:
+            remembered.recall(record) ||
             detectAppOwnerSlug(record.path) ||
             openWithApps.find((app) => app.suggested)?.slug ||
             suggestAppForFile(record),
         });
         if (!chosen) return;
         try {
-          openFileInApp(chosen, record, { writable: true });
+          remembered.remember(record, chosen);
+          if (typeof openDocument === 'function') {
+            await openDocument({
+              path: record.path,
+              appId: chosen,
+              mode: 'readwrite',
+              placement: 'tab',
+              workspaceId: workspaces?.getActive?.()?.id,
+            });
+          } else {
+            openFileInApp(chosen, record, { writable: true });
+          }
           setStatus(`Opened ${record.name} in ${chosen}`);
         } catch (err) {
           setStatus(err?.message || 'Could not open file in app', { isError: true });
         }
       });
       actions.append(openWithBtn);
+    }
+
+    if (typeof onFileHistory === 'function') {
+      const historyBtn = document.createElement('button');
+      historyBtn.type = 'button';
+      historyBtn.className = 'os-btn os-btn-sm os-btn-ghost';
+      historyBtn.textContent = 'History';
+      historyBtn.addEventListener('click', () => onFileHistory(record.path));
+      actions.append(historyBtn);
     }
 
     const downloadBtn = document.createElement('button');
@@ -862,17 +928,33 @@ export function createFilesView({
   }
 
   async function handleMoveInto(srcPath, targetFolderPath) {
+    const paths = draggingPaths.length ? draggingPaths : [srcPath];
+    draggingPaths = [];
     try {
-      const name = srcPath.slice(srcPath.lastIndexOf('/') + 1);
-      const dest = joinPath(targetFolderPath, name);
-      if (srcPath === dest) return;
-      await fs.move(srcPath, dest);
-      if (previewRecord?.path === srcPath) closePreview();
-      setStatus(`Moved ${name} to ${targetFolderPath}`);
+      const result = await bulkMove(fs, paths, targetFolderPath, { onCollision: 'rename' });
+      if (previewRecord && paths.includes(previewRecord.path)) closePreview();
+      selectedPaths.clear();
+      setStatus(summarizeBulkResult(result), { isError: Boolean(result.failed.length) });
       await refresh();
     } catch (err) {
       setStatus(err?.message || 'Could not move item', { isError: true });
     }
+  }
+
+  async function handleOpenDocument(record, { appId, placement = 'tab' } = {}) {
+    if (typeof openDocument === 'function') {
+      return openDocument({
+        path: record.path,
+        appId,
+        mode: 'readwrite',
+        placement,
+        workspaceId: workspaces?.getActive?.()?.id,
+      });
+    }
+    if (typeof openFileInApp === 'function' && appId) {
+      return openFileInApp(appId, record, { writable: true, placement });
+    }
+    return null;
   }
 
   async function handleOpenEntry(entry) {
@@ -969,12 +1051,47 @@ export function createFilesView({
     await refresh();
   }
 
-  function renderBrowseRow(entry) {
+  function syncBulkButtons() {
+    const count = selectedPaths.size;
+    bulkMoveBtn.hidden = count === 0 || viewMode === 'trash';
+    bulkTrashBtn.hidden = count === 0 || viewMode === 'trash';
+    bulkMoveBtn.textContent = count > 1 ? `Move ${count}` : 'Move';
+    bulkTrashBtn.textContent = count > 1 ? `Trash ${count}` : 'Trash selected';
+  }
+
+  function selectRange(entries, fromPath, toPath) {
+    const paths = entries.map((item) => item.path);
+    const a = paths.indexOf(fromPath);
+    const b = paths.indexOf(toPath);
+    if (a === -1 || b === -1) {
+      selectedPaths.add(toPath);
+      return;
+    }
+    const [start, end] = a < b ? [a, b] : [b, a];
+    for (let i = start; i <= end; i += 1) selectedPaths.add(paths[i]);
+  }
+
+  function renderBrowseRow(entry, entries) {
     const row = document.createElement('div');
     row.className = 'os-files-row';
     row.setAttribute('role', 'listitem');
     row.draggable = true;
     if (selectedPath === entry.path) row.classList.add('is-selected');
+    if (selectedPaths.has(entry.path)) row.classList.add('is-multi-selected');
+
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.className = 'os-files-row-check';
+    check.checked = selectedPaths.has(entry.path);
+    check.setAttribute('aria-label', `Select ${entry.name}`);
+    check.addEventListener('click', (event) => event.stopPropagation());
+    check.addEventListener('change', () => {
+      if (check.checked) selectedPaths.add(entry.path);
+      else selectedPaths.delete(entry.path);
+      lastClickedPath = entry.path;
+      syncBulkButtons();
+      row.classList.toggle('is-multi-selected', check.checked);
+    });
 
     const mainBtn = document.createElement('button');
     mainBtn.type = 'button';
@@ -999,9 +1116,42 @@ export function createFilesView({
       mainBtn.append(loc);
     }
 
-    mainBtn.addEventListener('click', () => {
+    mainBtn.addEventListener('click', (event) => {
+      if (event.metaKey || event.ctrlKey) {
+        if (selectedPaths.has(entry.path)) selectedPaths.delete(entry.path);
+        else selectedPaths.add(entry.path);
+        lastClickedPath = entry.path;
+        selectedPath = entry.path;
+        syncBulkButtons();
+        void refresh();
+        return;
+      }
+      if (event.shiftKey && lastClickedPath) {
+        selectRange(entries, lastClickedPath, entry.path);
+        selectedPath = entry.path;
+        syncBulkButtons();
+        void refresh();
+        return;
+      }
       selectedPath = entry.path;
+      lastClickedPath = entry.path;
+      if (!event.shiftKey && !event.metaKey && !event.ctrlKey) {
+        selectedPaths.clear();
+        selectedPaths.add(entry.path);
+      }
+      syncBulkButtons();
       void handleOpenEntry(entry);
+    });
+    mainBtn.addEventListener('dblclick', async (event) => {
+      event.preventDefault();
+      if (entry.type !== 'file') return;
+      try {
+        const record = await fs.readFile(entry.path);
+        const appId = remembered.recall(record) || suggestAppForFile(record);
+        await handleOpenDocument(record, { appId, placement: 'tab' });
+      } catch (err) {
+        setStatus(err?.message || 'Could not open file', { isError: true });
+      }
     });
 
     const sizeSpan = document.createElement('span');
@@ -1048,13 +1198,15 @@ export function createFilesView({
 
     actions.append(renameBtn, trashBtn);
 
-    row.append(mainBtn, sizeSpan, dateSpan, actions);
+    row.append(check, mainBtn, sizeSpan, dateSpan, actions);
 
     // Drag out to computer or internally into a folder.
     row.addEventListener('dragstart', (event) => {
       draggingInternalPath = entry.path;
+      draggingPaths = selectedPaths.has(entry.path) && selectedPaths.size ? [...selectedPaths] : [entry.path];
       event.dataTransfer.effectAllowed = 'copyMove';
-      event.dataTransfer.setData('text/plain', entry.path);
+      event.dataTransfer.setData('text/plain', draggingPaths.join('\n'));
+      event.dataTransfer.setData('application/x-phygineer-paths', JSON.stringify(draggingPaths));
       if (entry.type === 'file') {
         void fs
           .readFile(entry.path)
@@ -1077,6 +1229,7 @@ export function createFilesView({
 
     row.addEventListener('dragend', () => {
       draggingInternalPath = null;
+      draggingPaths = [];
     });
 
     if (entry.type === 'folder') {
@@ -1236,8 +1389,59 @@ export function createFilesView({
     }
 
     for (const entry of entries) {
-      listEl.append(renderBrowseRow(entry));
+      listEl.append(renderBrowseRow(entry, entries));
     }
+    syncBulkButtons();
+    await renderTree();
+  }
+
+  async function renderTree() {
+    treeEl.hidden = layoutMode !== 'tree';
+    layout.classList.toggle('is-tree', layoutMode === 'tree');
+    listViewBtn.setAttribute('aria-pressed', String(layoutMode === 'list'));
+    treeViewBtn.setAttribute('aria-pressed', String(layoutMode === 'tree'));
+    if (layoutMode !== 'tree') return;
+    treeEl.replaceChildren();
+    async function walk(dir, depth) {
+      let items = [];
+      try {
+        items = await fs.list(dir);
+      } catch {
+        return;
+      }
+      for (const item of items.filter((entry) => entry.type === 'folder')) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'os-files-tree-item';
+        btn.style.paddingLeft = `${8 + depth * 12}px`;
+        if (item.path === currentPath) btn.classList.add('is-active');
+        btn.append(createFilesIcon('folder'));
+        const label = document.createElement('span');
+        label.textContent = item.name;
+        btn.append(label);
+        btn.addEventListener('click', () => {
+          viewMode = 'browse';
+          currentPath = item.path;
+          void refresh();
+        });
+        btn.addEventListener('dragover', (event) => {
+          if (!draggingInternalPath) return;
+          event.preventDefault();
+          btn.classList.add('is-drop-target');
+        });
+        btn.addEventListener('drop', async (event) => {
+          event.preventDefault();
+          const src = draggingInternalPath;
+          if (!src) return;
+          await handleMoveInto(src, item.path);
+        });
+        treeEl.append(btn);
+        if (currentPath === item.path || currentPath.startsWith(`${item.path}/`)) {
+          await walk(item.path, depth + 1);
+        }
+      }
+    }
+    await walk('/', 0);
   }
 
   /* Event wiring */
@@ -1272,6 +1476,29 @@ export function createFilesView({
     if (searchQuery && viewMode === 'trash') viewMode = 'browse';
     void refresh();
   });
+  searchInput.addEventListener('keydown', async (event) => {
+    if (event.key !== 'Enter' || !searchQuery || typeof searchContent !== 'function') return;
+    const workspaceId = workspaces?.getActive?.()?.id;
+    const hits = await searchContent({ query: searchQuery, workspaceId, limit: 40 }).catch(() => []);
+    if (!hits.length) return;
+    listEl.replaceChildren();
+    for (const hit of hits) {
+      listEl.append(
+        renderBrowseRow(
+          {
+            path: hit.path,
+            name: hit.title,
+            type: 'file',
+            parent: hit.path.slice(0, hit.path.lastIndexOf('/') || 1),
+            mime: hit.type,
+            size: 0,
+          },
+          hits,
+        ),
+      );
+    }
+    setStatus(`${hits.length} indexed matches`);
+  });
 
   newFolderBtn.addEventListener('click', async () => {
     const name = await showPromptDialog({
@@ -1288,6 +1515,52 @@ export function createFilesView({
     } catch (err) {
       setStatus(err?.message || 'Could not create folder', { isError: true });
     }
+  });
+
+  listViewBtn.addEventListener('click', () => {
+    layoutMode = 'list';
+    void refresh();
+  });
+  treeViewBtn.addEventListener('click', () => {
+    layoutMode = 'tree';
+    void refresh();
+  });
+
+  bulkMoveBtn.addEventListener('click', async () => {
+    const dest = await showPromptDialog({
+      title: 'Move selected items',
+      label: 'Destination folder',
+      initialValue: currentPath,
+      confirmLabel: 'Move',
+    });
+    if (!dest) return;
+    const result = await bulkMove(fs, [...selectedPaths], dest, { onCollision: 'rename' });
+    selectedPaths.clear();
+    setStatus(summarizeBulkResult(result), { isError: Boolean(result.failed.length) });
+    await refresh();
+  });
+
+  bulkTrashBtn.addEventListener('click', async () => {
+    const paths = [...selectedPaths];
+    let moved = 0;
+    let lastError = null;
+    for (const path of paths) {
+      try {
+        await fs.remove(path);
+        moved += 1;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    selectedPaths.clear();
+    closePreview();
+    setStatus(
+      lastError
+        ? `Moved ${moved} to Trash; one failed: ${lastError.message}`
+        : `Moved ${moved} ${moved === 1 ? 'item' : 'items'} to Trash`,
+      { isError: Boolean(lastError) },
+    );
+    await refresh();
   });
 
   uploadBtn.addEventListener('click', () => fileInput.click());
@@ -1353,6 +1626,10 @@ export function createFilesView({
       viewMode = 'browse';
       currentPath = '/';
     }
+    const projectId = event.dataTransfer.getData('application/x-phygineer-project');
+    if (projectId && typeof onProjectDrop === 'function') {
+      onProjectDrop({ projectId, files: [...event.dataTransfer.files] });
+    }
     void handleImportFiles(event.dataTransfer.files);
   });
 
@@ -1373,8 +1650,29 @@ export function createFilesView({
     element: root,
     refresh,
     reveal,
+    selectedPaths,
     destroy() {
       destroyed = true;
+    },
+  };
+}
+
+export const FILES_PANE = Object.freeze({
+  id: 'files',
+  title: 'Files',
+  icon: 'database',
+});
+
+export function createFilesPane(deps = {}) {
+  return {
+    ...FILES_PANE,
+    mount(el, ctx = {}) {
+      const view = createFilesView({ ...deps, initialPath: ctx.path || deps.initialPath || '/' });
+      el.append(view.element);
+      return () => {
+        view.destroy();
+        view.element.remove();
+      };
     },
   };
 }
@@ -1388,7 +1686,12 @@ export function openFilesWindow({
   catalog = null,
   state = null,
   openFileInApp = null,
+  openDocument = null,
   fileHandlers = null,
+  searchContent = null,
+  workspaces = null,
+  onFileHistory = null,
+  onProjectDrop = null,
   initialPath = '/',
   onClose = null,
 } = {}) {
@@ -1407,7 +1710,12 @@ export function openFilesWindow({
     catalog,
     state,
     openFileInApp,
+    openDocument,
     fileHandlers,
+    searchContent,
+    workspaces,
+    onFileHistory,
+    onProjectDrop,
     initialPath,
   });
 

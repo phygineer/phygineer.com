@@ -70,7 +70,61 @@ export function isPdfMime(mime) {
 export function isTextMime(mime, path = '') {
   if (TEXT_MIME.test(mime || '')) return true;
   const name = fileNameOf(path).toLowerCase();
-  return /\.(md|markdown|txt|csv|tsv|json|js|mjs|css|html|htm|xml|svg)$/.test(name);
+  return /\.(md|markdown|txt|csv|tsv|json|js|mjs|cjs|ts|tsx|jsx|css|html|htm|xml|svg|py|rs|go)$/.test(name);
+}
+
+const SEARCH_TYPES = new Set(['markdown', 'text', 'pdf', 'code', 'csv']);
+
+export function classifySearchType(mime, path = '') {
+  const name = fileNameOf(path).toLowerCase();
+  if (isPdfMime(mime) || name.endsWith('.pdf')) return 'pdf';
+  if (/\.(md|markdown)$/.test(name) || mime === 'text/markdown') return 'markdown';
+  if (/\.(csv|tsv)$/.test(name) || mime === 'text/csv' || mime === 'text/tab-separated-values') return 'csv';
+  if (
+    /\.(js|mjs|cjs|ts|tsx|jsx|css|html|htm|json|xml|svg|py|rs|go|java|c|h|cpp)$/.test(name) ||
+    /javascript|json|xml/.test(mime || '')
+  ) {
+    return 'code';
+  }
+  if (isTextMime(mime, path)) return 'text';
+  return 'other';
+}
+
+export function normalizeSearchTypes(types) {
+  if (!Array.isArray(types) || types.length === 0) return null;
+  const wanted = types.map((item) => String(item || '').toLowerCase()).filter((item) => SEARCH_TYPES.has(item));
+  return wanted.length ? wanted : null;
+}
+
+export function lineOfMatch(text, query) {
+  const terms = tokenize(query);
+  if (!terms.length) return undefined;
+  const lines = String(text ?? '').split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const folded = fold(lines[i]);
+    if (terms.some((term) => folded.includes(term))) return i + 1;
+  }
+  return undefined;
+}
+
+export function locateContentHit(doc, query) {
+  const terms = tokenize(query);
+  if (Array.isArray(doc?.pages) && doc.pages.length) {
+    for (const page of doc.pages) {
+      const folded = fold(page.text);
+      if (terms.length && terms.every((term) => folded.includes(term))) {
+        return { page: page.page, line: lineOfMatch(page.text, query) };
+      }
+    }
+    for (const page of doc.pages) {
+      const folded = fold(page.text);
+      if (terms.some((term) => folded.includes(term))) {
+        return { page: page.page, line: lineOfMatch(page.text, query) };
+      }
+    }
+  }
+  const line = lineOfMatch(doc?.text, query);
+  return line ? { line } : {};
 }
 
 export function bytesToText(bytes) {
@@ -129,7 +183,14 @@ export function createSearchEngine() {
     const path = normalizeSearchPath(record.path);
     const name = record.name || fileNameOf(path);
     const text = String(record.text ?? '');
-    docs.set(path, { path, name, mime: record.mime || '', rev: record.rev ?? null, text });
+    docs.set(path, {
+      path,
+      name,
+      mime: record.mime || '',
+      rev: record.rev ?? null,
+      text,
+      pages: Array.isArray(record.pages) ? record.pages.map((page) => ({ page: page.page, text: page.text })) : undefined,
+    });
     for (const token of tokenize(name)) addPosting(postings, token, path, 8);
     const nameFold = fold(name);
     if (nameFold) addPosting(postings, nameFold, path, 4);
@@ -202,10 +263,16 @@ export function createSearchEngine() {
     const page = ranked.slice(offset, offset + size);
     const items = page.map(([path, score]) => {
       const doc = docs.get(path);
+      const hit = locateContentHit(doc, q);
+      const type = classifySearchType(doc.mime, path);
       return {
         path,
+        title: doc.name,
         snippet: makeSnippet(`${doc.name} ${doc.text}`, q),
+        type,
         score,
+        ...(hit.page ? { page: hit.page } : {}),
+        ...(hit.line ? { line: hit.line } : {}),
       };
     });
     const next = offset + page.length;

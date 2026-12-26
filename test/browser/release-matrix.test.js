@@ -1,0 +1,144 @@
+/* Every entry point of the release, on a desktop and a phone: controls have names, nothing overflows, keys work. */
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, it } from 'node:test';
+import { findChrome, sleep, until } from './chrome.mjs';
+import { openDesktop } from './desktop.mjs';
+
+const chromePath = findChrome();
+const fixture = (name) => fileURLToPath(new URL(`../fixtures/demo/${name}`, import.meta.url));
+const shot = (desktop, name) => process.env.WEBOS_SHOTS && desktop.screenshot(path.join(process.env.WEBOS_SHOTS, `matrix-${name}.png`));
+
+async function withProject(options, use) {
+  const desktop = await openDesktop(chromePath, options);
+  try {
+    await desktop.skipIntro();
+    await desktop.click('New document');
+    await (await desktop.app('notes')).sees('New research note');
+    await use(desktop);
+  } catch (error) {
+    await shot(desktop, 'failed');
+    throw error;
+  } finally {
+    await desktop.close();
+  }
+}
+
+/** Problems a person would meet on the current screen. */
+const problems = (desktop, where) => desktop.run((place) => {
+  const label = (el) => el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') || [...(el.labels ?? [])].map((l) => l.textContent).join('') || el.textContent.trim() || el.title || el.placeholder;
+  const found = [...document.querySelectorAll('button, a[href], input, select, textarea, iframe, [role=button], [role=tab]')]
+    .filter((el) => el.checkVisibility({ visibilityProperty: true }) && !el.closest('[inert], [aria-hidden=true]') && !label(el))
+    .map((el) => `${place}: no name: ${el.outerHTML.slice(0, 140)}`);
+  const wide = document.documentElement.scrollWidth - innerWidth;
+  if (wide > 0) found.push(`${place}: ${wide}px wider than the screen`);
+  for (const el of document.querySelectorAll('.os-shell-pane, .os-pane-window')) {
+    if (el.checkVisibility() && el.scrollWidth - el.clientWidth > 1) found.push(`${place}: ${el.className} scrolls sideways by ${el.scrollWidth - el.clientWidth}px`);
+  }
+  return found;
+}, where);
+
+async function openFromHome(desktop, title, bar) {
+  await desktop.click('Home', { scope: bar });
+  await desktop.click(title, { scope: '.os-home' });
+  await sleep(400);
+}
+
+describe('Release matrix', { skip: chromePath ? false : 'set CHROME_PATH to run browser tests', concurrency: 2 }, () => {
+  it('names every control and fits, on a desktop', () => withProject({}, async (desktop) => {
+    await desktop.chooseFiles('Add files to this project', [fixture('sites.csv'), fixture('survey.pdf')]);
+    const found = await problems(desktop, 'project');
+    await desktop.click('Agent', { scope: ':has(> .os-ws-agent-btn)' });
+    await until(() => desktop.has('Check and save'), 'the agent drawer');
+    found.push(...await problems(desktop, 'project with agent'));
+    for (const name of ['Home', 'Agent', 'Files', 'Library']) {
+      await desktop.click(name, { scope: '.os-dock' });
+      await sleep(400);
+      found.push(...await problems(desktop, name));
+      await shot(desktop, name.toLowerCase());
+    }
+    for (const name of ['Jobs', 'Storage and recovery', 'Settings']) {
+      await openFromHome(desktop, name, '.os-dock');
+      found.push(...await problems(desktop, name));
+      await shot(desktop, name.toLowerCase().replaceAll(' ', '-'));
+    }
+    assert.deepEqual(found, []);
+  }));
+
+  it('names every control and fits, on a phone', () => withProject({ width: 390, height: 844, mobile: true }, async (desktop) => {
+    await until(() => desktop.run(() => document.documentElement.dataset.layout === 'phone'), 'the phone layout');
+    const found = await problems(desktop, 'project');
+    for (const name of ['Home', 'Files', 'Agent', 'Project']) {
+      await desktop.click(name, { scope: '.os-shell-nav' });
+      await sleep(400);
+      found.push(...await problems(desktop, name));
+      await shot(desktop, `phone-${name.toLowerCase()}`);
+    }
+    for (const name of ['Jobs', 'App Library', 'Storage and recovery', 'Settings', 'Search everything']) {
+      await openFromHome(desktop, name, null); // Over a window the bar is another one, with Home in it too.
+      found.push(...await problems(desktop, name));
+      await shot(desktop, `phone-${name.toLowerCase().replaceAll(' ', '-')}`);
+    }
+    assert.deepEqual(found, []);
+  }));
+
+  it('goes everywhere with the keyboard alone', () => withProject({}, async (desktop) => {
+    /** Press Tab until the control with this name has the focus. */
+    const tabTo = async (name) => {
+      const seen = [];
+      for (let i = 0; i < 80; i += 1) {
+        await desktop.key('Tab');
+        const at = await desktop.run(() => { const el = document.activeElement; return { name: (el.getAttribute('aria-label') || el.textContent).replace(/\s+/g, ' ').trim(), ring: el.matches(':focus-visible') }; });
+        seen.push(at.name.slice(0, 30));
+        if (at.name === name) { assert.ok(at.ring, `${name} shows its focus`); return; }
+      }
+      throw new Error(`Tab never reached ${name}, only: ${seen.join(' | ')}`);
+    };
+    // The new document is in a frame and uses Tab itself. One shortcut leads out of it.
+    const notes = await desktop.app('notes');
+    await notes.type('.cm-content', ' typed');
+    await notes.run(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', key: 'g', ctrlKey: true, altKey: true, bubbles: true })));
+    await until(() => desktop.run(() => document.activeElement?.closest('.os-dock') && document.activeElement.matches(':focus-visible')), 'the focus to come to the dock');
+    await tabTo('Library');
+    await desktop.key('Enter');
+    await until(() => desktop.run(() => document.querySelector('.os-lib')?.checkVisibility()), 'the App Library');
+    await tabTo('Install from file…').catch(async () => tabTo('Install from file'));
+    await desktop.key('g', { code: 'KeyG', modifiers: 3 }); // Past the many apps of the library.
+    await tabTo('Agent');
+    await desktop.key('Enter');
+    await until(() => desktop.has('Check and save'), 'the Agent');
+    await desktop.key('g', { code: 'KeyG', modifiers: 3 });
+    await tabTo('Home');
+    await desktop.key('Enter');
+    await until(() => desktop.has('New document'), 'Home');
+    await desktop.key('k', { code: 'KeyK', modifiers: 4 });
+    await until(() => desktop.run(() => document.activeElement?.matches('input')), 'search from its shortcut');
+    await desktop.page.send('Input.insertText', { text: 'Jobs' });
+    await until(() => desktop.run(() => document.querySelector('.os-search-row')?.textContent.includes('Jobs')), 'the result');
+    await desktop.key('Enter');
+    await desktop.sees('Start a workflow');
+    await desktop.key('k', { code: 'KeyK', modifiers: 4 });
+    await until(() => desktop.run(() => document.activeElement?.matches('input')), 'search again');
+    await desktop.key('Escape');
+    await until(() => desktop.run(() => !document.querySelector('.os-search-row')?.checkVisibility()), 'Escape to close it');
+  }));
+
+  it('plays built-in games from their links without a network', async () => {
+    const desktop = await openDesktop(chromePath);
+    try {
+      await desktop.skipIntro();
+      await desktop.offlineReady();
+      await desktop.offline(true);
+      for (const slug of ['chess', 'ludo', 'jigsaw-studio']) {
+        await desktop.goto(`/apps/${slug}`);
+        await until(() => desktop.run((s) => {
+          const frame = document.querySelector(`.os-window[data-slug="${s}"] iframe`);
+          return Boolean(frame?.checkVisibility() && frame.dataset.phyKit === 'true');
+        }, slug), `${slug}, offline`, 15_000);
+      }
+    } finally {
+      await desktop.close();
+    }
+  });
+});

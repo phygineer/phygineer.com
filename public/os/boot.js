@@ -1352,6 +1352,11 @@ async function boot() {
         },
       },
     },
+    more: [
+      ...(showStorage ? [{ id: 'storage', label: 'Storage and recovery', open: showStorage }] : []),
+      { id: 'settings', label: 'Settings', open: () => toggleSettings() },
+      { id: 'search', label: 'Search everything', open: () => tools.run('search') },
+    ],
     initialRouteName: initialStoreCategory ? 'app' : initialRoute.name,
   }).catch((error) => {
     console.warn('Could not start Home shell', error);

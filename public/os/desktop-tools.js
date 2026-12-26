@@ -350,6 +350,13 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
 
   /* Shortcuts */
   const waiting = () => Boolean(document.querySelector('.os-modal-backdrop, .os-intro-overlay'));
+  /** The way out of an app for someone without a mouse: Tab belongs to the app while it has the keyboard. */
+  function focusDock() {
+    const bars = [dockEl, ...document.querySelectorAll('.os-shell-nav')].filter((bar) => bar?.checkVisibility());
+    const buttons = bars.flatMap((bar) => [...bar.querySelectorAll('button')]).filter((item) => !item.disabled && item.checkVisibility());
+    window.focus(); // From the app's frame back to this page.
+    (buttons.find((item) => item.matches('[aria-current], [aria-pressed="true"], .is-active')) ?? buttons[0])?.focus({ focusVisible: true });
+  }
   function run(id) {
     if (waiting()) return;
     if (id === 'switch-end') return void switcher.commit();
@@ -359,6 +366,7 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
     if (id === 'search') search.open();
     else if (id === 'switch') switcher.step(1);
     else if (id === 'alerts') center.open();
+    else if (id === 'dock') focusDock();
     else if (id === 'help') showShortcuts();
     else if (id === 'desktop') showDesktop();
     else if (id.startsWith('go-')) changeDesktop(Number(id.at(-1)));

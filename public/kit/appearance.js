@@ -13,7 +13,7 @@ window.addEventListener('message', event => {
 if (window.parent !== window) {
   const mac = /Mac|iPhone|iPad/.test(navigator.platform || '');
   const codes = {
-    KeyF: 'search', Backquote: 'switch', IntlBackslash: 'switch', KeyB: 'alerts', Slash: 'help',
+    KeyF: 'search', Backquote: 'switch', IntlBackslash: 'switch', KeyB: 'alerts', KeyG: 'dock', Slash: 'help',
     ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
     KeyM: 'minimize', KeyW: 'close', KeyD: 'desktop',
     Digit1: 'go-1', Digit2: 'go-2', Digit3: 'go-3', Digit4: 'go-4',

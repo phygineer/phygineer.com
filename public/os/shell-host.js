@@ -27,6 +27,7 @@ export async function startShell({
   inspectPath,
   getApps = () => [],
   panes = {},
+  more = [],
   initialRouteName = 'home',
 } = {}) {
   const nav = createShellNav();
@@ -58,6 +59,11 @@ export async function startShell({
   }
 
   const ctx = {
+    more: [
+      ...(panes.jobs ? [{ id: 'jobs', label: 'Jobs', open: () => nav.navigate('jobs') }] : []),
+      ...(panes.library ? [{ id: 'library', label: 'App Library', open: () => nav.navigate('library') }] : []),
+      ...more,
+    ],
     workspaces, fs, wm, note, getApps, openDocument, openTabApp, openSettings, openProject, inspectPath, createDocument,
     getInboxCount: () => (fs ? countInboxItems(fs, workspaces) : 0),
     mountAgent: (el, workspaceId) => panes.agent?.mount(el, { ...ctx, workspaceId, navigate: nav.navigate, params: { workspaceId }, compact: true }),

@@ -112,7 +112,9 @@ export async function reviewChanges({ proposals, id, readText, authorize = () =>
     }, 'primary']] : [['Close', null, 'primary']],
   });
   // Show how each one ended, with Undo, right after applying.
-  if (answer && after?.ops.some((op) => ['applied', 'conflict', 'failed'].includes(op.status)) && !after.ops.some((op) => op.status === 'pending')) {
+  // An outside agent may send many, so there only when something went wrong.
+  const show = proposal.origin?.kind === 'mcp' ? ['conflict', 'failed'] : ['applied', 'conflict', 'failed'];
+  if (answer && after?.ops.some((op) => show.includes(op.status)) && !after.ops.some((op) => op.status === 'pending')) {
     return reviewChanges({ proposals, id, readText, authorize });
   }
   return after;

@@ -123,12 +123,12 @@ test('Outside agents read and propose writes on the real desktop, by code and by
       const asked = await until(() => evaluate(() => document.querySelector('.os-modal')?.textContent), 'the review');
       assert.match(asked, new RegExp(`${name}.*${target}`));
       assert.equal(await read(target), null, 'nothing is written before the answer');
-      await click('Allow');
+      await click('Apply');
       await until(async () => (await call('workspace.get_proposal', { proposalId: made.structuredContent.proposalId })).structuredContent?.status === 'applied', 'the change');
       assert.equal(await read(target), `by ${name}`);
 
       const write = call('workspace.write_file', { path: `/Research/${name}-no.md`, content: 'x', expectedRev: null });
-      await click('Cancel');
+      await click('Decline all');
       assert.equal((await write)._meta['phygineer/error'].code, 'cancelled');
       assert.equal(await read(`/Research/${name}-no.md`), null);
     }

@@ -13,6 +13,7 @@ export const SHORTCUTS = Object.freeze([
   { id: 'search', keys: ['KeyF'], label: 'Search everything', group: 'Find' },
   { id: 'switch', keys: ['Backquote', 'IntlBackslash'], label: 'Switch windows (keep holding, press again for the next)', group: 'Find' },
   { id: 'alerts', keys: ['KeyB'], label: 'Notifications', group: 'Find' },
+  { id: 'dock', keys: ['KeyG'], label: 'Go to the dock, also from inside an app', group: 'Find' },
   { id: 'help', keys: ['Slash'], label: 'Show these shortcuts', group: 'Find' },
   { id: 'left', keys: ['ArrowLeft'], label: 'Window to the left half', group: 'Windows' },
   { id: 'right', keys: ['ArrowRight'], label: 'Window to the right half', group: 'Windows' },
@@ -32,7 +33,7 @@ const BY_CODE = table(false);
 const BY_SHIFT_CODE = table(true);
 const IDS = new Set([...BY_CODE.values(), ...BY_SHIFT_CODE.values()]);
 /** Holding these down would open and shut things over and over. */
-const NO_REPEAT = new Set(['search', 'alerts', 'help', 'down', 'minimize', 'close', 'desktop']);
+const NO_REPEAT = new Set(['search', 'alerts', 'dock', 'help', 'down', 'minimize', 'close', 'desktop']);
 
 /** switch-end only comes from apps: the keys were let go before the switcher took the focus. */
 export const isShortcutId = (id) => IDS.has(id) || id === 'switch-end';

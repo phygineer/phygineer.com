@@ -49,8 +49,9 @@ export function mountHome(root, ctx = {}) {
   const docsHost = el('section', 'os-home-section');
   const templatesHost = el('section', 'os-home-section');
   const demoHost = el('section', 'os-home-section os-home-demo');
+  const moreHost = el('section', 'os-home-section');
 
-  wrap.append(header, actions, inbox, projectsHost, docsHost, templatesHost, demoHost);
+  wrap.append(header, actions, inbox, projectsHost, docsHost, templatesHost, moreHost, demoHost);
   root.replaceChildren(wrap);
 
   async function run(label, work) {
@@ -158,6 +159,17 @@ export function mountHome(root, ctx = {}) {
     }
   }
 
+  /** Everything that has no place in the dock, or on a phone in the bar. */
+  function renderMore() {
+    const row = el('div', 'os-home-demo-row');
+    for (const { id, label, open } of ctx.more ?? []) {
+      const btn = button('os-btn os-btn-secondary', label, { 'data-home-action': id });
+      btn.addEventListener('click', () => void run(id, async () => { await open(); }));
+      row.append(btn);
+    }
+    moreHost.replaceChildren(...(row.children.length ? [el('h2', 'os-home-h', { text: 'More' }), row] : []));
+  }
+
   function renderDemo() {
     demoHost.replaceChildren();
     demoHost.append(el('h2', 'os-home-h', { text: 'Demo data' }));
@@ -237,6 +249,7 @@ export function mountHome(root, ctx = {}) {
     renderProjects();
     renderDocs();
     renderTemplates();
+    renderMore();
     renderDemo();
     void refreshInbox();
   }

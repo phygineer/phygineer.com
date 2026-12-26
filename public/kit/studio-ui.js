@@ -296,8 +296,10 @@
       captures.delete(d.capture);
       c.end();
     } else if (d.phy === 'file-open' && d.file?.path) {
-      host.readFile(d.file.path).then((file) => {
-        for (const fn of openHandlers) fn(file, d.file.path);
+      // An app that takes documents gets this file with a handle it can save to, so it must not import a copy too.
+      const taken = d.file.hasDocument && window.Phy?.documents?.takesOpens ? window.Phy.documents.takesOpens() : Promise.resolve(false);
+      taken.then((skip) => (skip ? null : host.readFile(d.file.path))).then((file) => {
+        if (file) for (const fn of openHandlers) fn(file, d.file.path);
       }, (err) => toast('Could not open ' + d.file.name + ': ' + err.message, 'error'));
     }
   });

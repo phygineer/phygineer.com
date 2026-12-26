@@ -26,7 +26,7 @@ const findControl = `((name, loose, scope) => {
   return all.filter((el) => !el.disabled && !el.closest('[inert]') && el.checkVisibility({ visibilityProperty: true }) && (loose ? label(el).startsWith(name) : label(el) === name));
 })`;
 
-export function driver(page) {
+export function driver(page, desktopChrome) {
   const run = (fn, ...args) => page.evaluate(`(${fn})(...${JSON.stringify(args)})`);
   const self = {
     page,
@@ -61,6 +61,39 @@ export function driver(page) {
       await run(() => document.activeElement.select?.());
       await page.send('Input.insertText', { text });
     },
+    /** Choose files from the computer in a file input, found by its label. */
+    async chooseFiles(label, files) {
+      const { result } = await page.send('Runtime.evaluate', { expression: `[...document.querySelectorAll('input[type=file]')].find((el) => el.getAttribute('aria-label') === ${JSON.stringify(label)})` });
+      await page.send('DOM.setFileInputFiles', { files, objectId: result.objectId });
+    },
+    /** The open app in the project tab or window whose frame is on screen, by its slug. */
+    async app(slug) {
+      const frame = await until(() => desktopChrome().appFrame(slug).catch(() => null), `${slug} to open`);
+      const inside = (fn, ...args) => frame.evaluate(`(${fn})(...${JSON.stringify(args)})`);
+      return {
+        run: inside,
+        /** Press a control inside the app by its visible name. */
+        click: (name) => until(() => frame.evaluate(`(() => { const el = ${findControl}(...${JSON.stringify([name, false, null])})[0]; el?.click(); return Boolean(el); })()`), `"${name}" in ${slug}`),
+        sees: (text) => until(() => inside((t) => document.body.innerText.includes(t), text), `"${text}" in ${slug}`),
+        /** Type at the end of an editable area, once it is shown and takes input. */
+        type: (selector, text) => until(() => inside((s, t) => {
+          const el = document.querySelector(s);
+          if (!el?.checkVisibility()) return false;
+          el.focus();
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          range.collapse(false);
+          getSelection().removeAllRanges();
+          getSelection().addRange(range);
+          return document.execCommand('insertText', false, t);
+        }, selector, text), `${selector} in ${slug} to take text`),
+      };
+    },
+    /** The text of a file, read from the desktop's own storage. Null when there is none. */
+    fileText: (file) => run(async (name) => {
+      const [{ openStorage }, { createFs }] = await Promise.all([import('/os/storage.js'), import('/os/fs.js')]);
+      return (await createFs(await openStorage()).readFile(name, { as: 'blob' }).catch(() => null))?.content.text() ?? null;
+    }, file),
     async key(key, { code = key, modifiers = 0, text } = {}) {
       const windowsVirtualKeyCode = { Enter: 13, Escape: 27, Tab: 9, ' ': 32, ArrowDown: 40, ArrowUp: 38 }[key] ?? key.toUpperCase().charCodeAt(0);
       await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, modifiers, windowsVirtualKeyCode, text: text ?? (key === 'Enter' ? '\r' : undefined) });
@@ -95,7 +128,7 @@ export async function openDesktop(chromePath, { url = '/', width = 1440, height 
   try {
     chrome = await launchChrome(chromePath, { args });
     const page = await chrome.open('about:blank');
-    const desktop = driver(page);
+    const desktop = driver(page, () => chrome);
     await desktop.viewport(width, height, mobile);
     await page.send('Page.navigate', { url: server.origin + url });
     await until(() => page.evaluate(`document.readyState === 'complete' && Boolean(document.querySelector('.os-dock'))`), 'the desktop');

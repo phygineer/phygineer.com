@@ -54,7 +54,11 @@
   let pdfTextApi;
   async function loadPdfText() {
     if (pdfTextApi) return pdfTextApi;
-    pdfTextApi = await import('/os/pdf-text.js');
+    try {
+      pdfTextApi = await import('/os/pdf-text.js');
+    } catch {
+      pdfTextApi = { extract: async () => [] };
+    }
     return pdfTextApi;
   }
 
@@ -1195,6 +1199,185 @@
 
   onDrop((files) => addFiles(files), { accept: ACCEPT, label: 'Drop PDFs or pictures to add them' });
   host.onOpen((file) => addFiles([file]));
+
+  // ---------- Research: citations, agent context, source inbox ----------
+  let openDoc = { handle: null, path: '', workspaceId: null, revision: null, name: '' };
+  let lastExcerpt = { text: '', page: 1 };
+  function researchKit() {
+    const kit = globalThis.ResearchKit;
+    if (!kit) throw new Error('Research helpers are not loaded');
+    return kit;
+  }
+  function currentPageNumber() {
+    if (!current) return 1;
+    return doc.pages.findIndex((p) => p.key === current) + 1 || 1;
+  }
+  function goToPageNumber(n) {
+    const page = doc.pages[Number(n) - 1];
+    if (page) goTo(page.key);
+  }
+  function sendAgentContext(item) {
+    if (typeof Phy?.addAgentContext !== 'function') return Promise.reject(new Error('Open PDF Studio in Phygineer to use the agent.'));
+    return Phy.addAgentContext(item);
+  }
+  function selectedPassage() {
+    const sel = getSelection();
+    if (!sel || sel.isCollapsed) return '';
+    return String(sel.toString() || '').replace(/\s+/g, ' ').trim();
+  }
+  function hideCitePop() { $('#cite-pop').hidden = true; }
+  function placeCitePop() {
+    const pop = $('#cite-pop');
+    const sel = getSelection();
+    if (!sel?.rangeCount) return hideCitePop();
+    const r = sel.getRangeAt(0).getBoundingClientRect();
+    pop.hidden = false;
+    pop.style.left = Math.max(8, Math.min(innerWidth - 220, r.left)) + 'px';
+    pop.style.top = Math.max(8, r.bottom + 8) + 'px';
+  }
+  async function excerptActions(kind) {
+    const research = researchKit();
+    const text = lastExcerpt.text || selectedPassage();
+    const page = lastExcerpt.page || currentPageNumber();
+    const path = openDoc.path || inUse()[0]?.name || 'document.pdf';
+    if (kind === 'copy') {
+      const md = research.copyWithCitation({ text, path, page, label: openDoc.name || path });
+      try { await navigator.clipboard.writeText(md); } catch { download(new Blob([md], { type: 'text/markdown' }), 'citation.md'); }
+      toast('Copied with citation');
+      return md;
+    }
+    if (kind === 'insert') {
+      const md = research.copyWithCitation({ text, path, page, label: openDoc.name || path });
+      await Phy.insertIntoDocument(md);
+      toast('Added to the document');
+      return md;
+    }
+    const item = research.excerptContextItem({
+      workspaceId: openDoc.workspaceId,
+      path,
+      revision: openDoc.revision,
+      page,
+      text,
+      label: `${openDoc.name || path} p. ${page}`,
+    });
+    await sendAgentContext(item);
+    toast('Added to Agent context');
+    return item;
+  }
+  document.addEventListener('selectionchange', () => {
+    const text = selectedPassage();
+    if (!text || tool === 'highlight') { if (!$('#cite-pop').hidden && !text) hideCitePop(); return; }
+    lastExcerpt = { text: text.slice(0, 4000), page: currentPageNumber() };
+    placeCitePop();
+  });
+  $('#cite-copy-sel').onclick = () => task('Could not copy', () => excerptActions('copy')).then(hideCitePop);
+  $('#cite-insert').onclick = () => task('Could not insert', () => excerptActions('insert')).then(hideCitePop);
+  $('#cite-agent').onclick = () => task('Could not add context', () => excerptActions('agent')).then(hideCitePop);
+  $('#cite-copy').onclick = () => task('Could not copy', () => excerptActions('copy'));
+  async function pagesAsRecords() {
+    const out = [];
+    for (const p of doc.pages) out.push({ page: numberOf(p), text: await textOf(p) });
+    return out;
+  }
+  async function previewRange() {
+    const research = researchKit();
+    const fromPage = Math.max(1, +$('#ctx-from').value || 1);
+    const toPage = Math.max(fromPage, +$('#ctx-to').value || fromPage);
+    const bound = research.pageRangeContext({
+      pages: await pagesAsRecords(),
+      fromPage,
+      toPage,
+      workspaceId: openDoc.workspaceId,
+      path: openDoc.path || inUse()[0]?.name,
+      revision: openDoc.revision,
+      label: `${openDoc.name || fileName()} pp. ${fromPage}–${toPage}`,
+    });
+    $('#ctx-preview').textContent = `${bound.chars} characters` + (bound.truncated ? ' (truncated)' : '') + (bound.preview ? ` · ${bound.preview.slice(0, 180)}` : '');
+    return bound;
+  }
+  $('#ctx-preview-btn').onclick = () => task('Could not preview', previewRange);
+  $('#ctx-add').onclick = () => task('Could not add context', async () => {
+    const bound = await previewRange();
+    await sendAgentContext(bound.item);
+    toast('Page range added to Agent');
+  });
+  async function refreshInbox() {
+    const research = researchKit();
+    const waiting = await Promise.resolve(globalThis.Phy?.listSources?.()).catch(() => []) ?? [];
+    const items = research.listSourceInbox({
+      clips: waiting.filter((item) => item.kind === 'clip'),
+      pdfs: waiting.filter((item) => item.kind === 'pdf').map((item) => ({ ...item, name: item.title })),
+    });
+    const box = $('#source-inbox');
+    box.replaceChildren(...(items.length ? items.map((item) => {
+      const row = h('div', { class: 'src-item' });
+      row.append(h('b', {}, item.title));
+      if (item.url) row.append(h('small', {}, item.url));
+      row.append(h('small', {}, item.provenance + (item.capturedAt ? ` · ${item.capturedAt}` : '')));
+      const fileBtn = h('button', { class: 'btn sm', type: 'button' }, 'Move to Sources');
+      fileBtn.onclick = () => task('Could not move the source', async () => {
+        const plan = research.fileSourcePlan(item, 'Sources');
+        const { path } = await Phy.fileSource(plan.from, plan.to);
+        toast(`Moved to ${path}`);
+        await refreshInbox();
+      });
+      row.append(fileBtn);
+      return row;
+    }) : [h('p', { class: 'hint' }, 'Clips and PDFs in this project’s Inbox appear here.')]));
+    try {
+      const listed = await host.list('').catch(() => []);
+      const media = research.listProjectMedia(listed);
+      $('#media-list').replaceChildren(...(media.length ? media.map((m) => {
+        const row = h('div', { class: 'src-item' });
+        row.append(h('b', {}, m.name));
+        row.append(h('small', {}, `${m.kind}${m.size ? ` · ${fmtBytes(m.size)}` : ''}`));
+        return row;
+      }) : [h('p', { class: 'hint' }, 'No images or media in this folder yet.')]));
+    } catch {
+      $('#media-list').replaceChildren(h('p', { class: 'hint' }, 'Media listing needs a project folder.'));
+    }
+  }
+  function applyOpenedDocument(opened) {
+    if (!opened) return;
+    openDoc = {
+      handle: opened.handle || null,
+      path: opened.relPath || opened.path || opened.name || '',
+      workspaceId: opened.workspaceId || null,
+      revision: opened.rev || opened.revision || null,
+      name: opened.name || '',
+    };
+    if (opened.page) goToPageNumber(opened.page);
+  }
+  async function openFromHandle(opened) {
+    applyOpenedDocument(opened);
+    const docs = Phy.documents;
+    let file;
+    if (docs && opened?.handle && typeof docs.read === 'function') {
+      const payload = await docs.read(opened.handle);
+      const bytes = payload.bytes || payload.data;
+      const name = payload.name || opened.name || 'document.pdf';
+      file = new File([bytes], name, { type: opened.mime || payload.mime || 'application/pdf' });
+    }
+    if (file) {
+      closeAll();
+      await addFiles([file]);
+      if (opened.page) goToPageNumber(opened.page);
+    }
+    refreshInbox();
+  }
+  globalThis.PdfResearch = {
+    goToPageNumber,
+    excerptActions,
+    previewRange,
+    applyOpenedDocument,
+    currentPageNumber,
+    setExcerpt(text, page) { lastExcerpt = { text, page: page || currentPageNumber() }; },
+  };
+  if (typeof Phy !== 'undefined' && Phy.documents?.onOpen) {
+    Phy.documents.onOpen((opened) => task('Could not open the PDF', () => openFromHandle(opened)));
+  }
+  globalThis.Phy?.documents?.onGoTo?.(({ page }) => { if (page) goToPageNumber(page); });
+  refreshInbox();
   Studio.useLibrary({
     accept: ['pdf'],
     async open(file) { closeAll(); await addFiles([file]); },

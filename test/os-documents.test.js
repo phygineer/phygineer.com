@@ -137,6 +137,9 @@ test('documents: two apps can open the same file; a stale save reports conflict'
   await assert.rejects(() => docs.save('pdf-win', pdf.handle, 'stale'), (err) => {
     assert.equal(err.code, 'conflict');
     assert.equal(err.current.rev, saved.rev);
+    assert.equal(err.path, '/research/brief.md');
+    assert.equal(err.expected, notes.rev);
+    assert.equal(err.actual, saved.rev);
     return true;
   });
 

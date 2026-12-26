@@ -421,6 +421,16 @@ export function mountProjectPane(root, ctx) {
     },
     showDocument,
     refresh,
+    /** Put text in the project's document, the one on screen when there are several. False when none is open. */
+    insertText(id, text) {
+      const current = project(id);
+      const notes = (current?.tabs ?? []).filter((tab) => tab.appId === 'notes' && host.has(keyOf(id, tab)));
+      const shown = [current?.split?.primaryId, current?.split?.secondaryId, current?.activeTabId];
+      const tab = notes.find((item) => shown.includes(item.id)) ?? notes.at(-1);
+      if (!tab) return false;
+      host.get(keyOf(id, tab)).insertText(text);
+      return true;
+    },
     forEachFrame: host.forEach,
     unmount() {
       destroyed = true;

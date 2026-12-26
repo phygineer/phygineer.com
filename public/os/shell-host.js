@@ -115,6 +115,7 @@ export async function startShell({
       await view.showDocument(request);
       return true;
     },
+    insertText: (workspaceId, text) => view?.insertText(workspaceId, text) ?? false,
     refreshProject: () => view?.refresh(),
     forEachFrame: (fn) => view?.forEachFrame(fn),
   };

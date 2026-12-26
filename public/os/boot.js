@@ -29,6 +29,7 @@ import { extractPdfText } from './pdf-text.js';
 import { createDocumentOpener } from './document-opener.js';
 import { createDispatcher, createGrants } from './dispatch.js';
 import { registerWorkspaceTools, getWorkspaceTool } from './workspace-tools.js';
+import { createAppRequests } from './app-requests.js';
 import { createClipInbox } from './clips.js';
 import { openPackages, openProjects } from './project-window.js';
 import { startShell } from './shell-host.js';
@@ -613,7 +614,7 @@ async function boot() {
   };
 
   /** What every app gets, in a window or in a project tab. */
-  function appOptions(app) {
+  function appOptions(app, workspaceId = null) {
     return {
       onFilesChanged: () => wm.getWindow(FILES_WINDOW_ID)?.refresh?.(),
       onOpenIn: (slug, record) => openFileInApp(slug, record),
@@ -634,6 +635,7 @@ async function boot() {
         });
         return path ? { path } : null;
       },
+      onHostRequest: (type, data) => appRequests(type, data, workspaceId),
       confirmDiscard: (title) => showConfirmDialog({
         title: `Close ${title}?`,
         message: 'You have changes that are not saved. They will be lost.',
@@ -647,9 +649,17 @@ async function boot() {
     };
   }
 
+  const appRequests = createAppRequests({
+    fs, workspaces, openDocument,
+    insertText: (workspaceId, text) => shell?.insertText(workspaceId, text) || Boolean(wm.getWindow('notes')?.insertText(text) ?? false),
+    addAgentContext(item) {
+      throw Object.assign(new Error('The agent is not available.'), { code: 'unavailable', item });
+    },
+  });
+
   const openTabApp = (slug, host, tab) => {
     const app = catalogBySlug.get(slug);
-    return app ? openAppWindow({ ...appOptions(app), wm: host, onDirty: (_id, dirty) => tab.onDirty(dirty) }) : null;
+    return app ? openAppWindow({ ...appOptions(app, tab.workspaceId), wm: host, onDirty: (_id, dirty) => tab.onDirty(dirty) }) : null;
   };
 
   /** Windows live on the desktop, so bring it forward when one opens. Restoring a project does not. */

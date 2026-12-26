@@ -54,6 +54,11 @@ const HANDLED_MESSAGES = new Set([
   'documents.save',
   'documents.saveAs',
   'documents.setDirty',
+  'os.openDocument',
+  'os.agentContext',
+  'os.insertText',
+  'os.sources',
+  'os.fileSource',
 ]);
 
 const BRAND_APPS = new Set(['image-studio', 'pdf-studio', 'video-studio', 'audio-studio']);
@@ -233,6 +238,7 @@ export function createAppMessageHandler({
   onChooseSaveAs = null,
   onDocumentPath = null,
   onDirty = null,
+  onHostRequest = null,
 } = {}) {
   const activeFs = fs || (store && typeof store.keys === 'function' ? createFs(store) : null);
 
@@ -418,6 +424,17 @@ export function createAppMessageHandler({
         if (getFrameWindow() === frameWindow) postToFrame(frameWindow, { phy: 'fs.result', id: data.id, ok: true, data: result });
       } catch (err) {
         replyFsError(frameWindow, data.id, err?.code || 'EIO', err?.message || 'Could not read the saved watermarks');
+      }
+      return true;
+    }
+
+    if (typeof type === 'string' && type.startsWith('os.')) {
+      const reply = (answer) => { if (getFrameWindow() === frameWindow) postToFrame(frameWindow, { phy: 'os.result', id: data.id, ...answer }); };
+      try {
+        if (!onHostRequest) throw Object.assign(new Error('Open this app in a project first.'), { code: 'unavailable' });
+        reply({ ok: true, data: await onHostRequest(type, data) });
+      } catch (err) {
+        reply({ ok: false, error: { code: err?.code || 'unavailable', message: err?.message || 'That did not work.' } });
       }
       return true;
     }
@@ -669,6 +686,7 @@ export function openAppWindow({
   onChooseOpen = null,
   onChooseSaveAs = null,
   onDirty = null,
+  onHostRequest = null,
 } = {}) {
   if (!wm || typeof wm.open !== 'function') {
     throw new TypeError('openAppWindow() requires a window manager');
@@ -724,6 +742,10 @@ export function openAppWindow({
       rev: record.rev,
       mode: record.mode,
     };
+    if (record.relPath) payload.relPath = record.relPath;
+    if (record.workspaceId) payload.workspaceId = record.workspaceId;
+    if (record.page) payload.page = record.page;
+    if (record.line) payload.line = record.line;
     const target = getFrameWindow();
     if (kitReady && target) {
       postToFrame(target, { phy: 'document-open', document: payload });
@@ -752,6 +774,7 @@ export function openAppWindow({
     appInstanceId: instanceId,
     onChooseOpen,
     onChooseSaveAs,
+    onHostRequest,
     onDocumentPath: (path) => handle?.setDocumentPath?.(path),
     onDirty,
     getFrameWindow,
@@ -906,20 +929,22 @@ export function openAppWindow({
   /** Tell the app that files changed elsewhere, so it can refresh its list. */
   handle.notifyFilesChanged = () => postToFrame(getFrameWindow(), { phy: 'fs.changed' });
   handle.grantFile = (filePath, perms) => fileGrants.grant(filePath, perms);
-  handle.openFile = (fileRecord, { writable = false } = {}) => {
+  /**
+   * Give the app a file. Apps that use documents get a handle to the file itself; the older message, which
+   * hands over a copy, says when a handle came too so nothing is opened twice.
+   */
+  handle.openFile = async (fileRecord, { writable = false, page = fileRecord?.page, line } = {}) => {
     if (!fileRecord || typeof fileRecord.path !== 'string') return;
     fileGrants.grant(fileRecord.path, { read: true, write: Boolean(writable) });
     wm.setDocumentPath?.(handle.id, fileRecord.path);
-    sendOpenFile(fileRecord);
-    if (documents && typeof documents.open === 'function') {
-      void documents
-        .open(instanceId, fileRecord.path, writable ? 'readwrite' : 'read')
-        .then((record) => sendOpenDocument(record))
-        .catch(() => {
-          /* Legacy file-open still delivered; handle issuance is best-effort. */
-        });
-    }
+    const record = documents ? await documents.open(instanceId, fileRecord.path, writable ? 'readwrite' : 'read').catch(() => null) : null;
+    if (!handle) return;
+    sendOpenFile(record ? { ...fileRecord, hasDocument: true } : fileRecord);
+    if (record) sendOpenDocument({ ...record, relPath: fileRecord.relPath, workspaceId: fileRecord.workspaceId, page, line });
   };
+  /** Move to a page or line of the file the app has open, without opening it again. */
+  handle.goTo = (place) => postToFrame(getFrameWindow(), { phy: 'document-goto', page: place.page, line: place.line });
+  handle.insertText = (text) => postToFrame(getFrameWindow(), { phy: 'insert-text', text });
 
   return handle;
 }

@@ -184,6 +184,35 @@
   let documentDirty = false;
   const openFileListeners = new Set();
   const openDocumentListeners = new Set();
+  const goToListeners = new Set();
+  const insertTextListeners = new Set();
+  // The desktop answers as soon as this file runs, before the app's own scripts have added a listener.
+  const loaded = new Promise((resolve) => {
+    if (typeof document === 'undefined' || document.readyState === 'complete') resolve();
+    else window.addEventListener('load', () => resolve(), { once: true });
+  });
+  const early = [];
+  const tell = (listeners, value) => {
+    if (!listeners.size) return early.push([listeners, value]);
+    for (const fn of listeners) {
+      try {
+        fn(value);
+      } catch {
+        /* A listener error should not break other hooks or the app itself. */
+      }
+    }
+  };
+  const listen = (listeners, fn) => {
+    listeners.add(fn);
+    for (let i = 0; i < early.length; ) {
+      if (early[i][0] !== listeners) i += 1;
+      else {
+        const [[, value]] = early.splice(i, 1);
+        queueMicrotask(() => tell(listeners, value));
+      }
+    }
+    return () => listeners.delete(fn);
+  };
 
   window.addEventListener('message', (event) => {
     if (event.source !== window.parent || !event.data || typeof event.data !== 'object') return;
@@ -206,24 +235,24 @@
       }
       return;
     }
+    if (event.data.phy === 'insert-text') tell(insertTextListeners, String(event.data.text ?? ''));
+    if (event.data.phy === 'document-goto') tell(goToListeners, { page: event.data.page, line: event.data.line });
     if (event.data.phy === 'file-open' && event.data.file) {
-      for (const fn of openFileListeners) {
-        try {
-          fn(event.data.file);
-        } catch {
-          /* A listener error should not break other hooks or the app itself. */
+      const { file } = event.data;
+      const deliver = () => {
+        for (const fn of openFileListeners) {
+          try {
+            fn(file);
+          } catch {
+            /* A listener error should not break other hooks or the app itself. */
+          }
         }
-      }
+      };
+      // The same file also comes as a document. An app that takes documents must not open it twice.
+      if (file.hasDocument) documents.takesOpens().then((takes) => takes || deliver());
+      else deliver();
     }
-    if (event.data.phy === 'document-open' && event.data.document) {
-      for (const fn of openDocumentListeners) {
-        try {
-          fn(event.data.document);
-        } catch {
-          /* A listener error should not break other hooks or the app itself. */
-        }
-      }
-    }
+    if (event.data.phy === 'document-open' && event.data.document) tell(openDocumentListeners, event.data.document);
   });
 
   function sendFsRequest(type, payload, timeoutMs = 5000) {
@@ -262,8 +291,13 @@
     },
     onOpen(fn) {
       if (typeof fn !== 'function') return () => {};
-      openDocumentListeners.add(fn);
-      return () => openDocumentListeners.delete(fn);
+      return listen(openDocumentListeners, fn);
+    },
+    /** Whether this app listens for documents, once its scripts have run. */
+    takesOpens: () => loaded.then(() => openDocumentListeners.size > 0),
+    /** `fn({ page, line })` runs when the person follows a link into the file that is already open. */
+    onGoTo(fn) {
+      return listen(goToListeners, fn);
     },
     setDirty(value) {
       documentDirty = Boolean(value);
@@ -275,6 +309,38 @@
       return documentDirty;
     },
   };
+
+  const hostPending = new Map();
+  let hostSeq = 0;
+  window.addEventListener('message', (event) => {
+    if (event.source !== window.parent || !event.data || typeof event.data !== 'object') return;
+    if (event.data.phy === 'os.result') {
+      const pending = hostPending.get(event.data.id);
+      if (!pending) return;
+      hostPending.delete(event.data.id);
+      clearTimeout(pending.timer);
+      if (event.data.ok) pending.resolve(event.data.data);
+      else {
+        const info = event.data.error || {};
+        const err = new Error(info.message || 'Host request failed');
+        if (info.code) err.code = info.code;
+        pending.reject(err);
+      }
+    }
+  });
+  function sendHost(type, payload, timeoutMs = 15000) {
+    if (!embedded) {
+      return Promise.reject(new Error('Host APIs are only available inside Phygineer Web OS'));
+    }
+    return new Promise((resolve, reject) => {
+      const id = ++hostSeq;
+      const timer = setTimeout(() => {
+        if (hostPending.delete(id)) reject(new Error('Host request timed out'));
+      }, timeoutMs);
+      hostPending.set(id, { resolve, reject, timer });
+      window.parent.postMessage({ ...payload, phy: type, id }, '*');
+    });
+  }
 
   const fs = {
     read(path) {
@@ -446,6 +512,29 @@
     store,
     fs,
     documents,
+    openDocument(opts = {}) {
+      return sendHost('os.openDocument', {
+        workspaceId: opts.workspaceId,
+        path: opts.path,
+        appId: opts.appId,
+        page: opts.page,
+        line: opts.line,
+        mode: opts.mode || 'read',
+        placement: opts.placement || 'tab',
+      });
+    },
+    /** Put Markdown into the document open in the same project. Rejects when none is. */
+    insertIntoDocument: (text) => sendHost('os.insertText', { text }),
+    onInsertText(fn) {
+      insertTextListeners.add(fn);
+      return () => insertTextListeners.delete(fn);
+    },
+    /** Clips and PDFs waiting in the project's Inbox: [{ kind, title, url, capturedAt, path }]. */
+    listSources: () => sendHost('os.sources', {}),
+    fileSource: (from, to) => sendHost('os.fileSource', { from, to }),
+    addAgentContext(item) {
+      return sendHost('os.agentContext', { item });
+    },
     notify(title, { body = '' } = {}) {
       if (embedded) window.parent.postMessage({ phy: 'notify', title: String(title), body: String(body) }, '*');
     },

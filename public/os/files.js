@@ -992,6 +992,9 @@ export function createFilesView({
 
     try {
       const record = await fs.readFile(entry.path);
+      if (record.encoding === 'base64' && isTextMime(record.mime, record.name)) {
+        record.content = await (await fs.readFile(entry.path, { as: 'blob' })).content.text();
+      }
       selectedPath = entry.path;
       renderPreview(record);
     } catch (err) {

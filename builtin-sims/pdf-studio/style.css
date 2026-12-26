@@ -154,6 +154,18 @@
 .sign .row { display: flex; align-items: center; gap: 8px; }
 .sign canvas { width: 100%; background: #fff; border-radius: 10px; touch-action: none; cursor: crosshair; }
 #print-area { display: none; }
+.source-inbox { display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow: auto; }
+.source-inbox .src-item { display: grid; gap: 2px; padding: 8px; border-radius: 8px; background: var(--surface-2); font-size: 12.5px; }
+.source-inbox .src-item b { font-size: 13px; }
+.source-inbox .src-item small { color: var(--muted); }
+.cite-pop {
+  position: fixed; z-index: 40; display: flex; flex-direction: column; gap: 4px;
+  padding: 6px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border);
+  box-shadow: 0 10px 30px #0005;
+}
+.cite-pop[hidden] { display: none; }
+.cite-pop button { border: 0; background: none; text-align: left; padding: 6px 10px; border-radius: 7px; cursor: pointer; color: inherit; }
+.cite-pop button:hover { background: var(--accent-soft); }
 @media (max-width: 760px) {
   .desk { grid-template-columns: minmax(0, 1fr); height: 68vh; }
   .stage[data-mode="edit"] .strip { display: none; }

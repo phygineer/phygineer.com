@@ -488,6 +488,8 @@
       refresh();
     });
     toggle(innerWidth > 900);
+    // Beside another file there is no room for the list: it would cover the work.
+    matchMedia('(max-width: 900px)').addEventListener('change', (e) => toggle(!e.matches));
     refresh();
 
     return (window.Studio.library = {

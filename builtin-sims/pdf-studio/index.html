@@ -154,11 +154,32 @@
         <button class="btn block" id="small"><i data-i="save"></i>Save a smaller copy</button>
       </details>
 
+      <details class="sec" id="research-sec" open>
+        <summary>Research</summary>
+        <p class="hint">Select a passage on the page, or send a page range to the Agent.</p>
+        <div class="row2">
+          <div class="field"><label for="ctx-from">From page</label><input class="input" id="ctx-from" type="number" min="1" value="1"></div>
+          <div class="field"><label for="ctx-to">To page</label><input class="input" id="ctx-to" type="number" min="1" value="1"></div>
+        </div>
+        <p class="hint" id="ctx-preview" role="status">Nothing selected.</p>
+        <button class="btn block" id="ctx-preview-btn">Preview what will be sent</button>
+        <button class="btn block primary" id="ctx-add">Add page range to Agent</button>
+        <button class="btn block" id="cite-copy">Copy last excerpt with citation</button>
+        <h4 class="hint">Source inbox</h4>
+        <div id="source-inbox" class="source-inbox"></div>
+        <h4 class="hint">Media in this project</h4>
+        <div id="media-list" class="source-inbox"></div>
+      </details>
       <details class="sec">
         <summary>Markdown brief</summary>
         <p class="hint">Extract text from the selected pages (or the whole file) into a Notes document.</p>
         <button class="btn block" id="md-brief-side"><i data-i="note"></i>Create Markdown brief</button>
       </details>
+      <div class="cite-pop" id="cite-pop" hidden>
+        <button type="button" id="cite-copy-sel">Copy with citation</button>
+        <button type="button" id="cite-insert">Insert into document</button>
+        <button type="button" id="cite-agent">Add to Agent</button>
+      </div>
 
       <details class="sec">
         <summary>Split</summary>
@@ -191,6 +212,7 @@
 </dialog>
 <div id="print-area" aria-hidden="true"></div>
 
+<script src="/kit/phy.js"></script>
 <script src="/kit/titlebar.js"></script>
 <script src="/kit/studio-ui.js"></script>
 <script src="/kit/studio-library.js"></script>
@@ -202,6 +224,7 @@
 <script src="vendor/fflate.js"></script>
 <script src="marks.js"></script>
 <script src="write.js"></script>
+<script src="research-app.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

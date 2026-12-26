@@ -20,8 +20,10 @@
     <div class="seg" id="view">
       <button data-v="live" aria-pressed="true">Write</button>
       <button data-v="source">Markdown</button>
+      <button data-v="split">Split</button>
       <button data-v="read">Read</button>
     </div>
+    <span class="save-state" id="save-state" role="status">Saved</span>
     <button class="btn ghost icon" id="graph" title="Map of notes"><i data-i="graph"></i></button>
     <button class="btn ghost icon" id="today" title="Today's note"><i data-i="calendar"></i></button>
     <button class="btn ghost icon" id="toggle-right" title="Show or hide links and outline"><i data-i="list"></i></button>
@@ -48,8 +50,20 @@
     </header>
   <div class="banner" id="doc-conflict" hidden role="status">
     <span id="doc-conflict-text">This file changed in another window. Saving would overwrite it.</span>
+    <button class="btn sm" id="doc-conflict-mine">Keep mine</button>
+    <button class="btn sm" id="doc-conflict-theirs">Keep theirs</button>
+    <button class="btn sm" id="doc-conflict-merge">Merge</button>
     <button class="btn sm" id="doc-conflict-reload">Reload</button>
-    <button class="btn sm" id="doc-conflict-as">Save as…</button>
+    <button class="btn sm" id="doc-conflict-as">Save a copy</button>
+  </div>
+  <div class="conflict-view" id="conflict-view" hidden>
+    <div class="conflict-col"><h3>Mine</h3><pre id="conflict-mine"></pre></div>
+    <div class="conflict-col"><h3>Theirs</h3><pre id="conflict-theirs"></pre></div>
+  </div>
+  <div class="banner draft" id="doc-draft" hidden role="status">
+    <span id="doc-draft-text">A draft from before this page reloaded is ready.</span>
+    <button class="btn sm" id="doc-draft-keep">Keep draft</button>
+    <button class="btn sm" id="doc-draft-discard">Discard draft</button>
   </div>
   <div class="work" id="work">
     <nav class="left" id="left" aria-label="Files">
@@ -69,12 +83,15 @@
     </aside>
   </div>
 </div>
+<script src="/kit/phy.js"></script>
 <script src="/kit/titlebar.js"></script>
 <script src="/kit/studio-ui.js"></script>
 <script src="/kit/studio-library.js"></script>
 <script src="vendor/editor.js"></script>
 <script src="vault.js"></script>
 <script src="documents.js"></script>
+<script src="citations-app.js"></script>
+<script src="drafts.js"></script>
 <script src="views.js"></script>
 <script src="canvas.js"></script>
 <script src="render.js"></script>

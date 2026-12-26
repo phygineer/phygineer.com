@@ -132,12 +132,7 @@ export async function launchChrome(executable, { extension = null, args = [] } =
         },
       };
     },
-    /** The frame of a sandboxed app, which Chrome keeps in a process of its own. */
-    async frame(matches) {
-      const { targetInfos } = await send('Target.getTargets', { filter: [{ type: 'iframe' }] });
-      const target = targetInfos.find((info) => matches(info.url));
-      if (!target) throw new Error('That frame is not open');
-      const { sessionId } = await send('Target.attachToTarget', { targetId: target.targetId, flatten: true });
+    sessionFor(sessionId) {
       return {
         async evaluate(expression) {
           const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }, sessionId);
@@ -146,10 +141,18 @@ export async function launchChrome(executable, { extension = null, args = [] } =
         },
       };
     },
-    /** Every open app frame, each with its document title. Sandboxed frames share the URL about:srcdoc. */
-    async frames() {
+    /** The frame of a sandboxed app, which Chrome keeps in a process of its own. */
+    async frame(matches) {
       const { targetInfos } = await send('Target.getTargets', { filter: [{ type: 'iframe' }] });
-      return Promise.all(targetInfos.map(async ({ targetId, url }) => {
+      const target = targetInfos.find((info) => matches(info.url));
+      if (!target) throw new Error('That frame is not open');
+      const { sessionId } = await send('Target.attachToTarget', { targetId: target.targetId, flatten: true });
+      return this.sessionFor(sessionId);
+    },
+    /** Every open app frame, each with its document title. Sandboxed frames share the URL about:srcdoc. */
+    async frames(matches = () => true) {
+      const { targetInfos } = await send('Target.getTargets', { filter: [{ type: 'iframe' }] });
+      return Promise.all(targetInfos.filter(matches).map(async ({ targetId, url }) => {
         const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
         const evaluate = async (expression) => {
           const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }, sessionId);
@@ -158,6 +161,28 @@ export async function launchChrome(executable, { extension = null, args = [] } =
         };
         return { url, title: await evaluate('document.title').catch(() => ''), evaluate, send: (method, params) => send(method, params, sessionId) };
       }));
+    },
+    /** App iframe by slug, including cache srcdoc frames whose URL is about:srcdoc. */
+    async appFrame(slug) {
+      const { targetInfos } = await send('Target.getTargets');
+      const byUrl = targetInfos.find((info) =>
+        info.url.includes(`/experiments/${slug}/`) || (info.type === 'iframe' && info.url.includes(slug)));
+      if (byUrl) {
+        const { sessionId } = await send('Target.attachToTarget', { targetId: byUrl.targetId, flatten: true });
+        return this.sessionFor(sessionId);
+      }
+      for (const info of targetInfos) {
+        if (info.type !== 'iframe') continue;
+        try {
+          const { sessionId } = await send('Target.attachToTarget', { targetId: info.targetId, flatten: true });
+          const session = this.sessionFor(sessionId);
+          const app = await session.evaluate('document.documentElement?.getAttribute("data-app")');
+          if (app === slug) return session;
+        } catch {
+          /* skip */
+        }
+      }
+      throw new Error('That frame is not open');
     },
     async close() {
       socket.close();

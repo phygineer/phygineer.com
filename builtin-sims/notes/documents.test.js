@@ -29,6 +29,7 @@ test('saveWith records a visible conflict and does not clear dirty', async () =>
   assert.equal(session.dirty, true);
   assert.equal(session.conflict.code, 'conflict');
   assert.equal(session.conflict.current.rev, '2');
+  assert.equal(session.conflict.actual, '2');
 });
 
 test('saveWith updates revision after a successful save', async () => {

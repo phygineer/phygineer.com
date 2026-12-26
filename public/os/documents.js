@@ -355,7 +355,8 @@ export function createDocuments({
     const expected = expectedRev !== undefined ? expectedRev : entry.rev;
     let meta;
     try {
-      meta = await docStore.write(entry.path, bytes, { expectedRev: expected, mime: entry.mime });
+      // Text stays text in storage, so Files, search and agents read it as such.
+      meta = await docStore.write(entry.path, typeof data === 'string' ? data : bytes, { expectedRev: expected, mime: entry.mime });
     } catch (err) {
       const mapped = mapStoreError(err);
       if (mapped.code === 'conflict') {

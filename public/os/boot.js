@@ -572,6 +572,26 @@ async function boot() {
         });
         return path ? { path } : null;
       },
+      onOpenDocument: async (req) => {
+        const active = workspaces.getActive?.();
+        const workspaceId = req.workspaceId || active?.id;
+        const appId = req.appId || (/\.pdf$/i.test(req.path || '') ? 'pdf-studio' : 'notes');
+        const path = req.path;
+        if (path && fs) {
+          const record = await fs.stat(path).catch(() => ({ path, name: path.split('/').pop() }));
+          record.page = req.page;
+          openFileInApp(appId, record, { writable: req.mode === 'readwrite', placement: req.placement === 'split' ? { snap: 'right' } : null });
+        } else {
+          openApp(appId);
+        }
+        globalThis.__phyLastOpenDocument = { sessionId: appId, appId, revision: null, request: req, workspaceId };
+        return { sessionId: appId, appId, revision: null };
+      },
+      onAgentContext: async (item) => {
+        globalThis.__phyAgentContext = globalThis.__phyAgentContext || [];
+        globalThis.__phyAgentContext.push(item);
+        return { ok: true, fixture: true, item };
+      },
       confirmDiscard: (title) => showConfirmDialog({
         title: `Close ${title}?`,
         message: 'You have changes that are not saved. They will be lost.',

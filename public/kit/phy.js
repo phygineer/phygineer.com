@@ -198,6 +198,9 @@
         const err = new Error(errInfo.message || 'File system error');
         if (errInfo.code) err.code = errInfo.code;
         if (errInfo.current) err.current = errInfo.current;
+        if (errInfo.path) err.path = errInfo.path;
+        if (errInfo.expected !== undefined) err.expected = errInfo.expected;
+        if (errInfo.actual !== undefined) err.actual = errInfo.actual;
         pending.reject(err);
       }
       return;
@@ -264,6 +267,38 @@
       window.parent.postMessage({ phy: 'documents.setDirty', dirty: Boolean(value) }, '*');
     },
   };
+
+  const hostPending = new Map();
+  let hostSeq = 0;
+  window.addEventListener('message', (event) => {
+    if (event.source !== window.parent || !event.data || typeof event.data !== 'object') return;
+    if (event.data.phy === 'os.result') {
+      const pending = hostPending.get(event.data.id);
+      if (!pending) return;
+      hostPending.delete(event.data.id);
+      clearTimeout(pending.timer);
+      if (event.data.ok) pending.resolve(event.data.data);
+      else {
+        const info = event.data.error || {};
+        const err = new Error(info.message || 'Host request failed');
+        if (info.code) err.code = info.code;
+        pending.reject(err);
+      }
+    }
+  });
+  function sendHost(type, payload, timeoutMs = 15000) {
+    if (!embedded) {
+      return Promise.reject(new Error('Host APIs are only available inside Phygineer Web OS'));
+    }
+    return new Promise((resolve, reject) => {
+      const id = ++hostSeq;
+      const timer = setTimeout(() => {
+        if (hostPending.delete(id)) reject(new Error('Host request timed out'));
+      }, timeoutMs);
+      hostPending.set(id, { resolve, reject, timer });
+      window.parent.postMessage({ ...payload, phy: type, id }, '*');
+    });
+  }
 
   const fs = {
     read(path) {
@@ -435,6 +470,20 @@
     store,
     fs,
     documents,
+    openDocument(opts = {}) {
+      return sendHost('os.openDocument', {
+        workspaceId: opts.workspaceId,
+        path: opts.path,
+        appId: opts.appId,
+        page: opts.page,
+        line: opts.line,
+        mode: opts.mode || 'read',
+        placement: opts.placement || 'tab',
+      });
+    },
+    addAgentContext(item) {
+      return sendHost('os.agentContext', { item });
+    },
     notify(title, { body = '' } = {}) {
       if (embedded) window.parent.postMessage({ phy: 'notify', title: String(title), body: String(body) }, '*');
     },

@@ -193,6 +193,9 @@ function mapStoreError(err) {
   }
   const mapped = createDocError(err?.code || 'unavailable', err?.message || 'Document store error');
   if (err?.current) mapped.current = err.current;
+  if (err?.path) mapped.path = err.path;
+  if (err?.expected !== undefined) mapped.expected = err.expected;
+  if (err?.actual !== undefined) mapped.actual = err.actual;
   return mapped;
 }
 
@@ -314,7 +317,13 @@ export function createDocuments({
     try {
       meta = await docStore.write(entry.path, bytes, { expectedRev: entry.rev, mime: entry.mime });
     } catch (err) {
-      throw mapStoreError(err);
+      const mapped = mapStoreError(err);
+      if (mapped.code === 'conflict') {
+        mapped.path = entry.path;
+        mapped.expected = entry.rev;
+        mapped.actual = mapped.actual ?? err?.actual ?? err?.current?.rev ?? mapped.current?.rev;
+      }
+      throw mapped;
     }
     entry.rev = meta.rev;
     entry.size = meta.size ?? bytes.byteLength;

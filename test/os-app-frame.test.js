@@ -147,6 +147,32 @@ test('app-frame: handler ignores messages from other sources, bad payloads, and 
   assert.equal(otherWindow.messages.length, 0);
 });
 
+test('app-frame: os.agentContext accepts excerpt items and records the fixture queue', async () => {
+  const frameWindow = createFakeWindow();
+  const seen = [];
+  const handle = createAppMessageHandler({
+    slug: 'pdf-studio',
+    getFrameWindow: () => frameWindow,
+    onAgentContext: async (item) => {
+      seen.push(item);
+      return { ok: true, item };
+    },
+  });
+  await handle({
+    source: frameWindow,
+    data: {
+      phy: 'os.agentContext',
+      id: 9,
+      item: { kind: 'excerpt', workspaceId: 'ws', path: 'a.pdf', revision: '1', page: 2, text: 'hi', label: 'a.pdf p. 2' },
+    },
+  });
+  const reply = frameWindow.messages.at(-1).data;
+  assert.equal(reply.phy, 'os.result');
+  assert.equal(reply.ok, true);
+  assert.equal(seen[0].kind, 'excerpt');
+  assert.equal(seen[0].page, 2);
+});
+
 test('app-frame: hello notifies callback, replies fullscreen-state with *, and pauses unfocused frames', async () => {
   const frameWindow = createFakeWindow();
   let maximized = true;

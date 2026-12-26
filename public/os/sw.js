@@ -49,6 +49,8 @@ export const SHELL_ASSETS = Object.freeze([
   '/os/search-index-worker.js',
   '/os/search-index.js',
   '/os/pdf-text.js',
+  '/os/citations.js',
+  '/os/research.js',
   '/experiments/pdf-studio/sim/vendor/pdfjs.js',
   '/experiments/pdf-studio/sim/assets/pdf.worker.js',
   '/os/grants.js',

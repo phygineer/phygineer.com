@@ -54,6 +54,10 @@ const HANDLED_MESSAGES = new Set([
   'documents.save',
   'documents.saveAs',
   'documents.setDirty',
+  'os.openDocument',
+  'os.agentContext',
+  'os.insertText',
+  'os.fileSource',
 ]);
 
 const BRAND_APPS = new Set(['image-studio', 'pdf-studio', 'video-studio', 'audio-studio']);
@@ -233,6 +237,8 @@ export function createAppMessageHandler({
   onChooseSaveAs = null,
   onDocumentPath = null,
   onDirty = null,
+  onOpenDocument = null,
+  onAgentContext = null,
 } = {}) {
   const activeFs = fs || (store && typeof store.keys === 'function' ? createFs(store) : null);
 
@@ -422,6 +428,59 @@ export function createAppMessageHandler({
       return true;
     }
 
+    if (type === 'os.openDocument' || type === 'os.agentContext' || type === 'os.insertText' || type === 'os.fileSource') {
+      function replyHost(ok, payload) {
+        if (getFrameWindow() !== frameWindow) return;
+        if (ok) postToFrame(frameWindow, { phy: 'os.result', id: data.id, ok: true, data: payload });
+        else postToFrame(frameWindow, { phy: 'os.result', id: data.id, ok: false, error: payload || { code: 'unavailable', message: 'Unavailable' } });
+      }
+      try {
+        if (type === 'os.openDocument') {
+          const req = {
+            workspaceId: data.workspaceId,
+            path: data.path,
+            appId: data.appId,
+            page: data.page,
+            line: data.line,
+            mode: data.mode === 'readwrite' ? 'readwrite' : 'read',
+            placement: data.placement || 'tab',
+          };
+          const result = typeof onOpenDocument === 'function'
+            ? await onOpenDocument(req)
+            : { sessionId: 'fixture', appId: req.appId || 'notes', revision: null, fixture: true, request: req };
+          if (typeof globalThis !== 'undefined') {
+            globalThis.__phyLastOpenDocument = result;
+          }
+          replyHost(true, result);
+          return true;
+        }
+        if (type === 'os.agentContext') {
+          const item = data.item && typeof data.item === 'object' ? data.item : null;
+          if (!item || (item.kind !== 'file' && item.kind !== 'excerpt')) {
+            replyHost(false, { code: 'invalid_args', message: 'Context item must be file or excerpt' });
+            return true;
+          }
+          const result = typeof onAgentContext === 'function'
+            ? await onAgentContext(item)
+            : { ok: true, fixture: true, item };
+          if (typeof globalThis !== 'undefined') {
+            globalThis.__phyAgentContext = globalThis.__phyAgentContext || [];
+            globalThis.__phyAgentContext.push(item);
+          }
+          replyHost(true, result);
+          return true;
+        }
+        if (typeof globalThis !== 'undefined') {
+          if (type === 'os.insertText') globalThis.__phyInsertText = data.text;
+          if (type === 'os.fileSource') globalThis.__phyFileSource = { from: data.from, to: data.to };
+        }
+        replyHost(true, { ok: true, fixture: true });
+      } catch (err) {
+        replyHost(false, { code: err?.code || 'unavailable', message: err?.message || 'Host request failed' });
+      }
+      return true;
+    }
+
     if (typeof type === 'string' && type.startsWith('documents.')) {
       const instanceId = appInstanceId || slug;
       function replyDoc(id, ok, payload) {
@@ -436,6 +495,9 @@ export function createAppMessageHandler({
               code: payload?.code || 'unavailable',
               message: payload?.message || 'Document error',
               current: payload?.current,
+              path: payload?.path,
+              expected: payload?.expected,
+              actual: payload?.actual,
             },
           });
         }
@@ -664,6 +726,8 @@ export function openAppWindow({
   onChooseOpen = null,
   onChooseSaveAs = null,
   onDirty = null,
+  onOpenDocument = null,
+  onAgentContext = null,
 } = {}) {
   if (!wm || typeof wm.open !== 'function') {
     throw new TypeError('openAppWindow() requires a window manager');
@@ -719,6 +783,9 @@ export function openAppWindow({
       rev: record.rev,
       mode: record.mode,
     };
+    if (record.relPath) payload.relPath = record.relPath;
+    if (record.workspaceId) payload.workspaceId = record.workspaceId;
+    if (record.page) payload.page = record.page;
     const target = getFrameWindow();
     if (kitReady && target) {
       postToFrame(target, { phy: 'document-open', document: payload });
@@ -747,6 +814,8 @@ export function openAppWindow({
     appInstanceId: instanceId,
     onChooseOpen,
     onChooseSaveAs,
+    onOpenDocument,
+    onAgentContext,
     onDocumentPath: (path) => handle?.setDocumentPath?.(path),
     onDirty,
     getFrameWindow,
@@ -909,7 +978,12 @@ export function openAppWindow({
     if (documents && typeof documents.open === 'function') {
       void documents
         .open(instanceId, fileRecord.path, writable ? 'readwrite' : 'read')
-        .then((record) => sendOpenDocument(record))
+        .then((record) => sendOpenDocument({
+          ...record,
+          relPath: fileRecord.relPath || fileRecord.workspacePath,
+          workspaceId: fileRecord.workspaceId,
+          page: fileRecord.page,
+        }))
         .catch(() => {
           /* Legacy file-open still delivered; handle issuance is best-effort. */
         });

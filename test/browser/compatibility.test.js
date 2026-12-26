@@ -53,6 +53,6 @@ describe('Compatibility', { skip: chromePath ? false : 'set CHROME_PATH to run b
     await desktop.offlineReady();
     await desktop.offline(true);
     await desktop.page.send('Page.reload');
-    await until(() => desktop.run(() => document.documentElement.dataset.started === 'true' && document.querySelectorAll('.dock-item').length > 0).catch(() => false), 'the offline desktop');
+    await until(() => desktop.run(() => document.documentElement?.dataset.started === 'true' && document.querySelectorAll('.dock-item').length > 0).catch(() => false), 'the offline desktop');
   }));
 });

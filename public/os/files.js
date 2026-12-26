@@ -1319,8 +1319,10 @@ export function createFilesView({
     return row;
   }
 
+  let turn = 0;
   async function refresh() {
     if (destroyed) return;
+    const mine = ++turn; // A slower, older refresh must not add its rows to this one's.
 
     navAll.classList.toggle('is-active', viewMode === 'browse' && currentPath === '/' && !searchQuery);
     navApps.classList.toggle(
@@ -1341,13 +1343,15 @@ export function createFilesView({
     } catch {
       trashItems = [];
     }
+    if (mine !== turn) return;
     trashCount.textContent = String(trashItems.length);
     trashCount.hidden = trashItems.length === 0;
     emptyTrashBtn.disabled = trashItems.length === 0;
 
-    listEl.replaceChildren();
-
     if (viewMode === 'trash') {
+      selectedPaths.clear();
+      syncBulkButtons();
+      listEl.replaceChildren();
       if (trashItems.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'os-files-empty';
@@ -1376,6 +1380,12 @@ export function createFilesView({
         entries = [];
       }
     }
+    if (mine !== turn) return;
+    listEl.replaceChildren();
+    // "Move 3" and "Trash 3" act on what the list shows, never on something chosen in another folder.
+    const listed = new Set(entries.map((entry) => entry.path));
+    for (const path of selectedPaths) if (!listed.has(path)) selectedPaths.delete(path);
+    syncBulkButtons();
 
     if (entries.length === 0) {
       const empty = document.createElement('div');
@@ -1390,7 +1400,6 @@ export function createFilesView({
     for (const entry of entries) {
       listEl.append(renderBrowseRow(entry, entries));
     }
-    syncBulkButtons();
     await renderTree();
   }
 

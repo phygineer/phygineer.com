@@ -175,17 +175,21 @@ export async function launchChrome(executable, { extension = null, args = [] } =
         const { sessionId } = await send('Target.attachToTarget', { targetId: byUrl.targetId, flatten: true });
         return this.sessionFor(sessionId);
       }
+      // An app can be open in several tabs. The one on screen wins: a hidden frame has no width.
+      let hidden = null;
       for (const info of targetInfos) {
         if (info.type !== 'iframe') continue;
         try {
           const { sessionId } = await send('Target.attachToTarget', { targetId: info.targetId, flatten: true });
           const session = this.sessionFor(sessionId);
-          const app = await session.evaluate('document.documentElement?.getAttribute("data-app")');
-          if (app === slug) return session;
+          const [app, width] = await session.evaluate('[document.documentElement?.getAttribute("data-app"), innerWidth]');
+          if (app === slug && width) return session;
+          if (app === slug) hidden ??= session;
         } catch {
           /* skip */
         }
       }
+      if (hidden) return hidden;
       throw new Error('That frame is not open');
     },
     async close() {

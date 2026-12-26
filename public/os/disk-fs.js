@@ -128,7 +128,7 @@ async function copyInto(source, dir, name) {
  * Layer disk folders over a base file system.
  * `getRoot()` returns the folder handle, null when none is chosen, or throws when it is locked.
  */
-export function createDiskFs(base, { getRoot, apps = DISK_APPS, now = () => Date.now(), makeId = () => crypto.randomUUID() }) {
+export function createDiskFs(base, { getRoot, noteLoss = async () => {}, apps = DISK_APPS, now = () => Date.now(), makeId = () => crypto.randomUUID() }) {
   const listeners = new Set();
   function emit(event, fromBase = false) {
     if (fromBase && event?.path && locate(event.path)) return;
@@ -159,7 +159,15 @@ export function createDiskFs(base, { getRoot, apps = DISK_APPS, now = () => Date
 
   async function dirAt(root, names, create = false) {
     let dir = root;
-    for (const name of names) dir = await dir.getDirectoryHandle(name, { create });
+    try {
+      for (const name of names) dir = await dir.getDirectoryHandle(name, { create });
+    } catch (err) {
+      if (err?.name === 'NotFoundError' && dir === root) {
+        await noteLoss();
+        getRoot(); // Throws when the whole folder is gone.
+      }
+      throw err;
+    }
     return dir;
   }
 
@@ -497,7 +505,24 @@ export function createDiskFolder({ store, base, win = globalThis.window, apps = 
   let state = isDiskSupported(win) ? 'off' : 'unsupported';
   let observer = null;
 
-  const status = () => ({ state, name: handle?.name ?? null });
+  // Why the folder is locked: 'permission', or 'missing' when it was moved, deleted or its drive is gone.
+  let reason = null;
+  const status = () => ({ state, name: handle?.name ?? null, ...(state === 'locked' ? { reason } : {}) });
+  const isReachable = async () => {
+    try {
+      for await (const entry of handle.entries()) { void entry; break; }
+      return true;
+    } catch (err) {
+      return err?.name !== 'NotFoundError';
+    }
+  };
+  /** After a "not found", tell a missing file from a missing folder. Without this, a folder on a
+   *  drive that was unplugged looks like an empty one. */
+  async function noteLoss() {
+    if (state !== 'on' || (await isReachable())) return;
+    reason = 'missing';
+    set('locked');
+  }
   function set(next) {
     state = next;
     onChange(status());
@@ -507,9 +532,14 @@ export function createDiskFolder({ store, base, win = globalThis.window, apps = 
     apps,
     // Never fall back silently to browser storage: files would end up in two places.
     getRoot() {
-      if (state === 'locked') throw new FsError('ELOCKED', `Reconnect the folder “${handle.name}” to use these files.`);
+      if (state === 'locked') {
+        throw Object.assign(new FsError('ELOCKED', reason === 'missing'
+          ? `The folder “${handle.name}” is not available. Reconnect its drive or put it back, then reconnect it in Settings, Storage.`
+          : `Reconnect the folder “${handle.name}” to use these files.`), { reason });
+      }
       return state === 'on' ? handle : null;
     },
+    noteLoss,
   });
 
   async function watch() {
@@ -529,7 +559,8 @@ export function createDiskFolder({ store, base, win = globalThis.window, apps = 
     handle = (await store.get(SETTINGS, DISK_FOLDER_KEY).catch(() => null)) ?? null;
     if (!handle) return status();
     const allowed = await handle.queryPermission({ mode: 'readwrite' }).catch(() => 'prompt');
-    set(allowed === 'granted' ? 'on' : 'locked');
+    reason = allowed !== 'granted' ? 'permission' : (await isReachable()) ? null : 'missing';
+    set(reason ? 'locked' : 'on');
     await watch();
     return status();
   }
@@ -555,7 +586,8 @@ export function createDiskFolder({ store, base, win = globalThis.window, apps = 
     if (state === 'unsupported') throw new FsError('ENOTSUP', 'This browser cannot save to a folder. Use Chrome or Edge on a computer.');
     if (handle && !pick) {
       if ((await handle.requestPermission({ mode: 'readwrite' })) !== 'granted') return { ...status(), copied: 0 };
-      set('on');
+      reason = (await isReachable()) ? null : 'missing';
+      set(reason ? 'locked' : 'on');
       await watch();
       return { ...status(), copied: 0 };
     }

@@ -39,6 +39,16 @@
   background: color-mix(in srgb, #3b82f6 16%, transparent);
 }
 
+/* The checkbox is a column of its own. Rows in Trash have none. */
+.os-files-row:has(> .os-files-row-check) {
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+}
+@container (max-width: 26rem) {
+  .os-files-row:has(> .os-files-row-check) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+}
+
 .os-files-row-check {
   width: 16px;
   height: 16px;

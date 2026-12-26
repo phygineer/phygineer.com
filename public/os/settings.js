@@ -365,6 +365,7 @@ export function createSettingsView({
   persistencePromise = null,
   confirmFn = null,
   onAfterImport = null,
+  onOpenRecovery = null,
 } = {}) {
   if (!state || typeof state.get !== 'function' || typeof state.update !== 'function') {
     throw new TypeError('createSettingsView() requires a state manager');
@@ -742,11 +743,11 @@ export function createSettingsView({
   diskActions.append(diskReconnect, diskChoose, diskStop);
   diskCard.append(diskInfo, diskActions);
   function renderDisk() {
-    const { state: diskState, name } = disk?.status() ?? { state: 'unsupported', name: null };
+    const { state: diskState, name, reason } = disk?.status() ?? { state: 'unsupported', name: null };
     diskInfo.textContent = {
       unsupported: 'This browser cannot save to a folder. Chrome and Edge on a computer can. Files stay in browser storage here.',
       off: 'Keep files from the studios and Notes in a folder you choose, with a subfolder for each. Files already saved here are copied in. Backups do not include that folder.',
-      locked: `The browser needs your permission again to use “${name}”.`,
+      locked: reason === 'missing' ? `“${name}” is not available. Reconnect its drive or put the folder back, then reconnect it here.` : `The browser needs your permission again to use “${name}”.`,
       on: `Studios and Notes save in “${name}”, with a subfolder for each. Backups do not include that folder.`,
     }[diskState];
     diskReconnect.hidden = diskState !== 'locked';
@@ -771,7 +772,7 @@ export function createSettingsView({
 
   const fileBackupCard = makeCard(
     'Desktop backup file',
-    'Export your apps, layout, settings, app saves, and files into one JSON file, or restore from one.',
+    'Export your apps, layout, settings, app saves, and files into one file, or restore from one. The file is checked before anything changes.',
   );
 
   const backupMeta = document.createElement('p');
@@ -849,7 +850,7 @@ export function createSettingsView({
     setStatus(`Reading ${file.name}…`);
     try {
       const settings = state.get().settings;
-      const result = await importBackupStream(store, new Uint8Array(await file.arrayBuffer()), {
+      const result = await importBackupStream(store, file, {
         blobs,
         state,
         settings,
@@ -881,6 +882,14 @@ export function createSettingsView({
   });
 
   fileActions.append(exportBtn, importBtn, importInput);
+  if (onOpenRecovery) {
+    const recoveryBtn = document.createElement('button');
+    recoveryBtn.type = 'button';
+    recoveryBtn.className = 'os-btn os-btn-ghost';
+    recoveryBtn.textContent = 'Storage and recovery…';
+    recoveryBtn.addEventListener('click', onOpenRecovery);
+    fileActions.append(recoveryBtn);
+  }
   fileBackupCard.append(fileActions, backupMeta);
 
   const folderCard = makeCard(
@@ -1592,6 +1601,7 @@ export function openSettingsWindow({
   initialSection = 'general',
   persistencePromise = null,
   onAfterImport = null,
+  onOpenRecovery = null,
   onClose = null,
 } = {}) {
   if (!wm || typeof wm.open !== 'function') {
@@ -1615,6 +1625,7 @@ export function openSettingsWindow({
     initialSection,
     persistencePromise,
     onAfterImport,
+    onOpenRecovery,
   });
 
   const handle = wm.open({

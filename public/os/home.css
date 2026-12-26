@@ -26,6 +26,8 @@
 .os-shell[data-shell-pane="project"] { padding: var(--space-2) var(--space-2) 7.5rem; overflow: hidden; }
 .os-shell[data-shell-pane="project"] .os-shell-pane,
 .os-shell[data-shell-pane="files"] .os-shell-pane { width: 100%; }
+.os-shell[data-shell-pane="files"] { padding-bottom: 7.5rem; overflow: hidden; }
+:root[data-layout="phone"] .os-shell[data-shell-pane="files"] { padding: 0 0 3.5rem; }
 .os-shell[data-shell-pane="files"] .os-files { height: 100%; }
 
 .os-home-title {

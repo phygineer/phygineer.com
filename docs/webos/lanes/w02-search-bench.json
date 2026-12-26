@@ -3,8 +3,8 @@
   "cpu": "Apple M4 Pro",
   "cores": 12,
   "ramGiB": 24,
-  "indexMs": 7,
-  "queryMs": 2.44,
+  "indexMs": 17,
+  "queryMs": 3.61,
   "indexed": 1000,
   "hits": 20
 }

@@ -15,6 +15,8 @@ import {
   summarizeArgs,
   summarizeResult,
 } from './agent-tools.js';
+import { isWithinPath } from './fs.js';
+import { getWorkspaceTool } from './workspace-tools.js';
 
 export const DESKTOP_ID_KEY = 'desktop:id';
 // Agents this desktop trusts across visits (OAuth sign-in). Only grant ids live here: an agent's
@@ -276,6 +278,8 @@ export function createAgentBridge({
   let stopped = false;
   let openApps = [];
   let lastSyncedKey = '';
+  // Refused here from the moment the user says so, even if the server has not heard yet.
+  const revokedSessions = new Set();
 
   const state = {
     desktopId: null,
@@ -435,6 +439,13 @@ export function createAgentBridge({
     return null;
   }
 
+  /** The server's list, minus every agent this desktop no longer accepts. */
+  function acceptAgents(list) {
+    const trusted = new Set(state.trustedAgents.map((g) => g.grant_id));
+    return (Array.isArray(list) ? list : []).filter((a) =>
+      a && !revokedSessions.has(a.session_id) && (!a.grant_id || trusted.has(a.grant_id)));
+  }
+
   async function pushOpenApps(force = false) {
     if (!desktopId || !token || !state.connected) return false;
     const key = openApps.join(',');
@@ -518,17 +529,16 @@ export function createAgentBridge({
   /** Send this desktop's trusted agents to the server; it routes their calls only after this. */
   async function announceGrants() {
     state.trustedAgents = await loadGrants(store);
-    if (!desktopId || !token || !state.connected) {
-      emit();
-      return false;
-    }
+    state.pairedAgents = acceptAgents(state.pairedAgents);
+    emit(); // An agent that was removed loses access now, before the server is told.
+    if (!desktopId || !token || !state.connected) return false;
     const res = await postJson('/mcp/bridge/grants', {
       desktop: desktopId,
       token,
       grants: state.trustedAgents,
     });
     if (res.ok && Array.isArray(res.data?.paired_agents)) {
-      state.pairedAgents = res.data.paired_agents;
+      state.pairedAgents = acceptAgents(res.data.paired_agents);
     }
     emit();
     return res.ok;
@@ -610,7 +620,8 @@ export function createAgentBridge({
       state.replaced = false;
       state.status = 'connected';
       state.error = null;
-      state.pairedAgents = Array.isArray(data.paired_agents) ? data.paired_agents : [];
+      state.pairedAgents = acceptAgents(data.paired_agents);
+      let known = data.paired_agents;
       lastSyncedKey = '';
       // Paired agents stay with this desktop only once it proves it is the same
       // one, using the token of its previous connection.
@@ -618,7 +629,12 @@ export function createAgentBridge({
         emit();
         const agents = await resumeBridge(previousToken);
         if (stopped || token !== data.token) return;
-        state.pairedAgents = agents;
+        known = agents;
+        state.pairedAgents = acceptAgents(agents);
+      }
+      // A revoke that never reached the server is sent again.
+      for (const agent of Array.isArray(known) ? known : []) {
+        if (revokedSessions.has(agent.session_id)) void postRevoke(agent.session_id);
       }
       if (openApps.length > 0) {
         void pushOpenApps(true);
@@ -651,7 +667,7 @@ export function createAgentBridge({
       if (!data || !data.session_id || stopped) return;
       const next = state.pairedAgents.filter((a) => a.session_id !== data.session_id);
       next.push(data);
-      state.pairedAgents = next;
+      state.pairedAgents = acceptAgents(next);
       state.pendingRequest = null;
       emit();
     });
@@ -766,26 +782,59 @@ export function createAgentBridge({
     return { ok: true, agent };
   }
 
+  function postRevoke(sessionId = null) {
+    return postJson('/mcp/pair/revoke', {
+      desktop: desktopId,
+      token,
+      ...(sessionId ? { session_id: sessionId } : {}),
+    });
+  }
+
+  /** Cut off one code-paired agent, or all of them. This desktop refuses it before the server is told. */
   async function revokeAgent(sessionId = null) {
-    if (!desktopId || !token) {
-      return { ok: false, error: 'Desktop bridge is not connected.' };
+    for (const agent of state.pairedAgents) {
+      if (agent.grant_id || (sessionId && agent.session_id !== sessionId)) continue;
+      revokedSessions.add(agent.session_id);
     }
-    const payload = { desktop: desktopId, token };
-    if (sessionId) payload.session_id = sessionId;
-    const res = await postJson('/mcp/pair/revoke', payload);
-    if (!res.ok) {
-      return { ok: false, error: res.data?.error || 'Could not revoke agent access.' };
-    }
-    if (sessionId) {
-      state.pairedAgents = state.pairedAgents.filter((a) => a.session_id !== sessionId);
-    } else {
-      state.pairedAgents = [];
-    }
+    state.pairedAgents = acceptAgents(state.pairedAgents);
     if (state.pairedAgents.length === 0) {
       clearAllWindowActivity();
     }
     emit();
+    if (!desktopId || !token) {
+      return { ok: false, error: 'This desktop refuses the agent now, but is not connected to tell the server. It will when it reconnects.' };
+    }
+    const res = await postRevoke(sessionId);
+    // 404: the server had already forgotten the agent.
+    if (!res.ok && res.status !== 404) {
+      return { ok: false, error: `This desktop refuses the agent now, but could not tell the server (${res.data?.error || 'no answer'}). It will try again when it reconnects.` };
+    }
     return { ok: true, revoked: res.data?.revoked ?? 0 };
+  }
+
+  /**
+   * Every agent that can reach this desktop, one row each, for a "connected agents" list:
+   * { id, kind: 'oauth' | 'code', name, accessLevel, workspaceId, roots, connected, since }.
+   */
+  function listClients() {
+    const live = new Set(state.pairedAgents.map((a) => a.grant_id).filter(Boolean));
+    const row = (id, kind, a, connected, since) => ({
+      id, kind, name: a.agent_name, accessLevel: a.access_level,
+      workspaceId: a.workspace_id ?? null, roots: [...(a.roots ?? [])], connected, since: since ?? null,
+    });
+    return [
+      ...state.trustedAgents.map((g) => row(`oauth:${g.grant_id}`, 'oauth', g, live.has(g.grant_id), g.granted_at)),
+      ...state.pairedAgents.filter((a) => !a.grant_id)
+        .map((a) => row(`code:${a.session_id}`, 'code', a, state.connected, a.paired_at)),
+    ];
+  }
+
+  /** Revoke a row of listClients(). */
+  function revokeClient(id) {
+    const [kind, key] = [String(id).split(':', 1)[0], String(id).slice(String(id).indexOf(':') + 1)];
+    if (kind === 'oauth' && key) return removeGrant(key);
+    if (kind === 'code' && key) return revokeAgent(key);
+    return Promise.resolve({ ok: false, error: 'Unknown agent.' });
   }
 
   /** The safety button: drop code-paired agents and stop trusting every signed-in agent. */
@@ -807,6 +856,8 @@ export function createAgentBridge({
     approvePairing,
     revokeAgent,
     revokeAll,
+    listClients,
+    revokeClient,
     removeGrant,
     announceGrants,
     syncOpenApps,
@@ -815,6 +866,161 @@ export function createAgentBridge({
     subscribe,
     activityLog: log,
   };
+}
+
+/* -------------------------------------------------------------------------- */
+/*                     Project access for outside agents                      */
+/* -------------------------------------------------------------------------- */
+
+async function hashedCallerId(secret) {
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
+  return `mcp-${Array.from(new Uint8Array(digest).slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * Decides, on the desktop, what an agent connected to one project may do. It keeps the live grants
+ * equal to the agents the user currently accepts, and sends each call through the dispatcher.
+ *
+ * A signed-in agent keeps the same caller id across sessions and reloads, so a proposal it made can
+ * still be approved after it disconnects. The id is a hash: grant and session ids stay secret.
+ */
+export function createMcpAccess({ grants, workspaces, dispatcher, getState }) {
+  const callerIds = new Map(); // grant or session id -> caller id
+  const active = new Map(); // grant or session id -> workspace id
+
+  /** What this desktop itself recorded wins over what the server says about a signed-in agent. */
+  function scopeOf(session, state) {
+    if (!session?.grant_id) return session ?? null;
+    return state.trustedAgents.find((g) => g.grant_id === session.grant_id) ?? null;
+  }
+
+  function scopes(state) {
+    const out = new Map();
+    for (const g of state.trustedAgents ?? []) if (g.workspace_id) out.set(g.grant_id, g);
+    for (const a of state.pairedAgents ?? []) if (a.workspace_id && !a.grant_id) out.set(a.session_id, a);
+    return out;
+  }
+
+  function apply(key, scope) {
+    const callerId = callerIds.get(key);
+    const before = active.get(key);
+    if (before && before !== scope.workspace_id) grants.sync({ callerId, workspaceId: before });
+    const projectRoots = workspaces.get(scope.workspace_id)?.roots ?? [];
+    grants.sync({
+      callerId,
+      workspaceId: scope.workspace_id,
+      roots: (scope.roots ?? []).filter((root) => projectRoots.some((path) => isWithinPath(root, path))),
+      access: scope.access_level === 'full' ? 'write' : 'read',
+    });
+    active.set(key, scope.workspace_id);
+  }
+
+  /** Bring the grants in line. Access that is gone is removed before this returns its promise. */
+  async function sync() {
+    const wanted = scopes(getState());
+    for (const key of [...active.keys()]) {
+      if (wanted.has(key)) continue;
+      grants.revoke({ callerId: callerIds.get(key) });
+      active.delete(key);
+    }
+    const fresh = [];
+    for (const [key, scope] of wanted) {
+      if (callerIds.has(key)) apply(key, scope);
+      else fresh.push(key);
+    }
+    for (const key of fresh) {
+      const id = await hashedCallerId(key);
+      callerIds.set(key, id);
+      const scope = scopes(getState()).get(key); // It may have been removed meanwhile.
+      if (scope) apply(key, scope);
+    }
+  }
+
+  const refuse = (message, code = 'denied') => ({ ok: false, error: { code, message, details: {} } });
+
+  /** Is this call about a project, rather than the whole desktop? */
+  function handles(payload) {
+    const session = getState().pairedAgents.find((a) => a.session_id === payload.session_id);
+    return Boolean(getWorkspaceTool(payload.tool || payload.method) || payload.workspace_id || session?.workspace_id);
+  }
+
+  async function call(payload, { signal = null } = {}) {
+    const name = payload.tool || payload.method;
+    const tool = getWorkspaceTool(name);
+    const find = () => getState().pairedAgents.find((a) => a.session_id === payload.session_id);
+    await sync();
+    const session = find();
+    if (!session) return refuse('This agent is no longer connected to this desktop.');
+    const scope = scopeOf(session, getState());
+    if (!tool || !scope?.workspace_id || (payload.workspace_id && payload.workspace_id !== scope.workspace_id)) {
+      return refuse('Reconnect the agent from Projects to grant workspace access.');
+    }
+    if (!hasAccessLevel(scope.access_level, tool.minAccess)) {
+      return refuse(`"${name}" needs "${tool.minAccess}" access; this agent has "${scope.access_level}".`);
+    }
+    return dispatcher.dispatch({
+      tool: name,
+      args: payload.input ?? {},
+      caller: {
+        id: callerIds.get(session.grant_id ?? session.session_id),
+        kind: 'mcp',
+        workspaceId: scope.workspace_id,
+        name: scope.agent_name,
+      },
+      signal,
+    });
+  }
+
+  return { sync, handles, call };
+}
+
+const OP_VERBS = { create: 'Create', write: 'Replace', move: 'Move', delete: 'Move to Trash' };
+
+/** A plain-text summary of a proposal, naming every file it touches. */
+export function describeProposalForReview(proposal) {
+  const lines = proposal.ops.map((op) => {
+    const start = op.content?.replace(/\s+/g, ' ').trim().slice(0, 160);
+    return `${OP_VERBS[op.kind]} ${op.path}${op.toPath ? ` to ${op.toPath}` : ''}` +
+      (op.content === undefined ? '' : ` (${op.content.length} characters${start ? `: “${start}${op.content.length > 160 ? '…' : ''}”` : ''})`);
+  });
+  return lines.join('. ') + '.';
+}
+
+/**
+ * Ask about each proposal from an outside agent as it arrives, one at a time. The answer covers
+ * all of its changes; a review panel can offer them one by one with proposals.approve().
+ * `ask({ title, message, confirmLabel, signal })` resolves to true for yes.
+ */
+export function createProposalPrompt({ proposals, ask, onError = () => {} }) {
+  let queue = Promise.resolve();
+  const open = new Map();
+
+  async function review(proposal) {
+    const current = await proposals.get(proposal.id);
+    if (current?.status !== 'pending') return;
+    const abort = new AbortController();
+    open.set(proposal.id, abort);
+    try {
+      const name = current.origin?.name || 'An agent';
+      const yes = await ask({
+        title: `Allow ${name} to change ${current.ops.length === 1 ? 'a file' : `${current.ops.length} files`}?`,
+        message: describeProposalForReview(current),
+        confirmLabel: 'Allow',
+        signal: abort.signal,
+      });
+      if (abort.signal.aborted) return;
+      const ids = current.ops.map((op) => op.id);
+      await (yes === true ? proposals.approve(current.id, ids) : proposals.decline(current.id, ids));
+    } finally {
+      open.delete(proposal.id);
+    }
+  }
+
+  return proposals.subscribe(({ type, proposal }) => {
+    if (proposal.status !== 'pending') open.get(proposal.id)?.abort(); // Settled some other way.
+    if (type !== 'created' || proposal.origin?.kind !== 'mcp') return;
+    queue = queue.then(() => review(proposal)).catch(onError);
+  });
 }
 
 /* -------------------------------------------------------------------------- */

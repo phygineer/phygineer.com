@@ -9,6 +9,7 @@ import { DESKTOP } from './keys.js';
 import { isWithinPath, normalizePath } from './fs.js';
 import { DESKTOP_COUNT, isDesktopNumber } from './wm.js';
 import { getPhoneWindowPlan } from './phone.js';
+import { migrateWorkspaceSession } from './workspace-session.js';
 
 export const WORKSPACE_SCHEMA = 1;
 export const LAYOUT_SCHEMA = 1;
@@ -190,7 +191,7 @@ export function normalizeWorkspace(raw, fallbackId) {
   const nameRaw = typeof src.name === 'string' ? src.name.trim() : '';
   const name = nameRaw.slice(0, MAX_NAME) || 'Untitled project';
   const rev = Number.isFinite(Number(src.rev)) ? Math.max(0, Math.round(Number(src.rev))) : 0;
-  return {
+  return migrateWorkspaceSession({
     id,
     schema: WORKSPACE_SCHEMA,
     name,
@@ -199,7 +200,15 @@ export function normalizeWorkspace(raw, fallbackId) {
     pins: uniquePaths(src.pins),
     layout: normalizeLayout(src.layout),
     rev,
-  };
+    tabs: src.tabs,
+    activeTabId: src.activeTabId,
+    split: src.split,
+    detailPane: src.detailPane,
+    lastOpenedAt: src.lastOpenedAt,
+    pinned: src.pinned,
+    template: src.template,
+    demo: src.demo,
+  });
 }
 
 function emptyEnvelope() {
@@ -210,6 +219,7 @@ function emptyEnvelope() {
     items: {},
     tombstones: {},
     writeId: null,
+    shellPane: 'home',
   };
 }
 
@@ -239,7 +249,8 @@ export function normalizeEnvelope(raw) {
     typeof src.activeId === 'string' && Object.hasOwn(items, src.activeId) ? src.activeId : null;
   const rev = Number.isFinite(Number(src.rev)) ? Math.max(0, Math.round(Number(src.rev))) : 0;
   const writeId = typeof src.writeId === 'string' && src.writeId.trim() ? src.writeId.trim() : null;
-  return { schema: WORKSPACE_SCHEMA, rev, activeId, items, tombstones, writeId };
+  const shellPane = typeof src.shellPane === 'string' && src.shellPane.trim() ? src.shellPane.trim() : 'home';
+  return { schema: WORKSPACE_SCHEMA, rev, activeId, items, tombstones, writeId, shellPane };
 }
 
 /**
@@ -266,7 +277,8 @@ export function mergeEnvelopes(base, incoming) {
   let activeId = b.rev >= a.rev ? b.activeId : a.activeId;
   if (activeId && !Object.hasOwn(items, activeId)) activeId = null;
   const writeId = b.rev >= a.rev ? b.writeId : a.writeId;
-  return { schema: WORKSPACE_SCHEMA, rev, activeId, items, tombstones, writeId };
+  const shellPane = b.rev >= a.rev ? b.shellPane : a.shellPane;
+  return { schema: WORKSPACE_SCHEMA, rev, activeId, items, tombstones, writeId, shellPane };
 }
 
 /**
@@ -432,12 +444,23 @@ export function inspectWorkspace(workspace, { inspect = null, apps = [] } = {}) 
     return { ...win, placeholder };
   });
 
+  const tabs = (record.tabs || []).map((tab) => {
+    const missingApp = appSet.size && !appSet.has(tab.appId);
+    const filePh = filePlaceholder(tab.path, tab.appId);
+    const placeholder = missingApp
+      ? placeholderFor(PLACEHOLDER_MISSING_APP, { path: tab.path, appId: tab.appId })
+      : filePh;
+    if (placeholder) notes.push(placeholder);
+    return { ...tab, placeholder };
+  });
+
   return {
     workspace: record,
     roots,
     pins,
     recent,
     windows,
+    tabs,
     placeholders: notes,
   };
 }
@@ -640,6 +663,9 @@ export async function createWorkspaces({
     const roots = Array.isArray(input.roots) ? input.roots : [];
     return mutate('create', (draft) => {
       let id = typeof input.id === 'string' && isSafeKey(input.id) ? input.id : makeId();
+      if (typeof input.id === 'string' && isSafeKey(input.id) && Object.hasOwn(draft.tombstones, input.id)) {
+        delete draft.tombstones[input.id];
+      }
       let n = 0;
       while (!isSafeKey(id) || Object.hasOwn(draft.items, id) || Object.hasOwn(draft.tombstones, id)) {
         n += 1;
@@ -653,7 +679,12 @@ export async function createWorkspaces({
           roots,
           recent: [],
           pins: [],
-          layout: { schema: LAYOUT_SCHEMA, desktop: 1, windows: [] },
+          layout: input.layout || { schema: LAYOUT_SCHEMA, desktop: 1, windows: [] },
+          tabs: input.tabs,
+          lastOpenedAt: Date.now(),
+          pinned: Boolean(input.pinned),
+          template: input.template,
+          demo: Boolean(input.demo),
           rev: 1,
         },
         id,
@@ -688,6 +719,14 @@ export async function createWorkspaces({
           recent: patch.recent !== undefined ? patch.recent : current.recent,
           pins: patch.pins !== undefined ? patch.pins : current.pins,
           layout: patch.layout !== undefined ? patch.layout : current.layout,
+          tabs: patch.tabs !== undefined ? patch.tabs : current.tabs,
+          activeTabId: patch.activeTabId !== undefined ? patch.activeTabId : current.activeTabId,
+          split: patch.split !== undefined ? patch.split : current.split,
+          detailPane: patch.detailPane !== undefined ? patch.detailPane : current.detailPane,
+          lastOpenedAt: patch.lastOpenedAt !== undefined ? patch.lastOpenedAt : current.lastOpenedAt,
+          pinned: patch.pinned !== undefined ? patch.pinned : current.pinned,
+          template: patch.template !== undefined ? patch.template : current.template,
+          demo: patch.demo !== undefined ? patch.demo : current.demo,
           rev: current.rev + 1,
         },
         current.id,
@@ -709,6 +748,9 @@ export async function createWorkspaces({
       if (!Object.hasOwn(draft.items, id)) {
         throw new WorkspaceError('ENOTFOUND', `Unknown workspace: ${id}`);
       }
+      const current = draft.items[id];
+      current.lastOpenedAt = Date.now();
+      current.rev = (Number(current.rev) || 0) + 1;
       draft.activeId = id;
       return cloneValue(draft.items[id]);
     });
@@ -761,5 +803,12 @@ export async function createWorkspaces({
     captureLayout,
     planRestore: (workspace, options) => planWorkspaceRestore(workspace || getActive(), options),
     restore: (workspace, options) => restoreWorkspaceSession(workspace || getActive(), options),
+    getShellPane: () => envelope.shellPane || 'home',
+    async setShellPane(paneId) {
+      return mutate('shell', (draft) => {
+        draft.shellPane = typeof paneId === 'string' && paneId.trim() ? paneId.trim() : 'home';
+        return draft.shellPane;
+      });
+    },
   };
 }

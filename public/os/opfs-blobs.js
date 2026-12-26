@@ -110,10 +110,14 @@ async function writeHandleBytes(dir, name, bytes) {
   let stream;
   try {
     stream = await handle.createWritable();
+    // Take the space first. If it runs out during a write, Chrome may only report a broken data
+    // pipe (AbortError). Here it is always a QuotaExceededError, and before any data is copied.
+    await stream.truncate(bytes.size ?? bytes.byteLength);
     await stream.write(bytes);
     await stream.close();
   } catch (err) {
     await stream?.abort?.().catch(() => {});
+    await dir.removeEntry(name).catch(() => {}); // Every blob has a new name, so this is only our own partial file.
     throw err;
   }
 }
@@ -195,8 +199,13 @@ export function createBlobStore(rootHandle, { makeId = randomId } = {}) {
       const dir = await rootHandle.getDirectoryHandle(OPFS_EXPORTS_DIR, { create: true });
       const handle = await dir.getFileHandle(name, { create: true });
       const stream = await handle.createWritable();
+      let size = 0;
       try {
-        for await (const chunk of chunks) await stream.write(chunk);
+        for await (const chunk of chunks) {
+          size += chunk.size ?? chunk.byteLength;
+          await stream.truncate(size); // Take the space first, as in writeHandleBytes.
+          await stream.write(chunk);
+        }
         await stream.close();
       } catch (err) {
         await stream.abort?.().catch(() => {});

@@ -262,10 +262,15 @@ describe('Storage and recovery', { skip, timeout: 60_000 }, () => {
     await desk.page.send('Storage.overrideQuotaForOrigin', { origin: server.origin, quotaSize: Math.round(usage + MiB) });
     const result = await desk.inPage(async () => {
       const { t } = globalThis;
-      const failure = await t.fs.writeFile('/safe.bin', new Uint8Array(30e6), { blob: true }).then(() => null, (err) => t.health.describeStorageError(err));
+      const describe = (work) => work.then(() => null, (err) => t.health.describeStorageError(err));
+      const failure = await describe(t.fs.writeFile('/safe.bin', new Uint8Array(30e6), { blob: true }));
+      // Chrome used to name one in five of these a broken pipe, so once is not enough.
+      const codes = new Set();
+      for (let i = 0; i < 20; i++) codes.add((await describe(t.fs.writeFile('/safe.bin', new Uint8Array(30e6), { blob: true })))?.code);
+      for (let i = 0; i < 20; i++) codes.add((await describe(t.blobs.writeExport('big', [new Uint8Array(4e5), new Uint8Array(30e6)])))?.code);
       const kept = (await t.fs.readFile('/safe.bin', { as: 'bytes' })).content;
-      return { code: failure?.code, steps: failure?.steps.length, kept: [kept.length, kept[0]] };
+      return { code: failure?.code, steps: failure?.steps.length, codes: [...codes], left: (await t.blobs.listStaging()).length, kept: [kept.length, kept[0]] };
     });
-    assert.deepEqual(result, { code: 'quota', steps: 3, kept: [1000, 1] });
+    assert.deepEqual(result, { code: 'quota', steps: 3, codes: ['quota'], left: 0, kept: [1000, 1] });
   });
 });

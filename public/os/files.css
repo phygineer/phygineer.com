@@ -1,0 +1,74 @@
+/* Extra Files chrome for tree view, multi-select, and search filters (lane W02). */
+.os-files-view-toggle,
+.os-files-bulk {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.os-files-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 6px 12px;
+  overflow: auto;
+  min-height: 0;
+}
+
+.os-files-tree-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.os-files-tree-item:hover,
+.os-files-tree-item.is-active {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.os-files-row.is-multi-selected {
+  background: color-mix(in srgb, #3b82f6 16%, transparent);
+}
+
+.os-files-row-check {
+  width: 16px;
+  height: 16px;
+  margin: 0 6px 0 8px;
+  flex: none;
+}
+
+.os-files-layout.is-tree .os-files-sidebar {
+  min-width: 180px;
+}
+
+.os-search-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px 0;
+}
+
+.os-search-chip {
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  background: transparent;
+  color: inherit;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.os-search-chip.is-on {
+  background: color-mix(in srgb, #3b82f6 22%, transparent);
+  border-color: transparent;
+}

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { extractPdfText, formatPdfBrief } from '../public/os/pdf-text.js';
+import { extractPdfPages, extractPdfText, formatPdfBrief } from '../public/os/pdf-text.js';
 
 const fixture = await readFile(new URL('./fixtures/a05-brief.pdf', import.meta.url));
 
@@ -14,6 +14,11 @@ test('extractPdfText reads a selected inclusive page range without detaching cal
   });
   assert.equal(all.pages, 2);
   assert.equal(all.truncated, false);
+  assert.equal(all.pageTexts.length, 2);
+  assert.equal(all.pageTexts[0].page, 1);
+  assert.match(all.pageTexts[0].text, /Alpha extract marker/);
+  const asPages = await extractPdfPages(bytes);
+  assert.deepEqual(asPages.map((p) => p.page), [1, 2]);
   assert.match(all.text, /Alpha extract marker/);
   assert.match(all.text, /Bravo extract marker/);
   assert.deepEqual([...bytes], [...before]);

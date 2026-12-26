@@ -63,7 +63,22 @@ export function keyCaps(keys) {
  * An item is { id, group, title, subtitle, keywords, icon, keys, run }.
  * File hits from the local index may put a content snippet on subtitle; ranking is unchanged.
  */
-export function createSearch({ getItems, findFiles = null, host = document.body } = {}) {
+export function createSearch({
+  getItems,
+  findFiles = null,
+  host = document.body,
+  scopes = [
+    { id: 'project', label: 'This project' },
+    { id: 'global', label: 'All files' },
+  ],
+  typeFilters = [
+    { id: 'markdown', label: 'Markdown' },
+    { id: 'text', label: 'Text' },
+    { id: 'pdf', label: 'PDF' },
+    { id: 'code', label: 'Code' },
+    { id: 'csv', label: 'CSV' },
+  ],
+} = {}) {
   let overlay = null;
   let returnTo = null;
   let close = () => {};
@@ -86,13 +101,43 @@ export function createSearch({ getItems, findFiles = null, host = document.body 
     input.setAttribute('aria-autocomplete', 'list');
     input.autocomplete = 'off';
     input.spellcheck = false;
+    const filters = el('div', 'os-search-filters');
+    let scope = 'project';
+    const types = new Set();
+    function paintFilters() {
+      filters.replaceChildren();
+      for (const item of scopes) {
+        const chip = el('button', 'os-search-chip', item.label);
+        chip.type = 'button';
+        chip.classList.toggle('is-on', scope === item.id);
+        chip.addEventListener('click', () => {
+          scope = item.id;
+          paintFilters();
+          input.dispatchEvent(new Event('input'));
+        });
+        filters.append(chip);
+      }
+      for (const item of typeFilters) {
+        const chip = el('button', 'os-search-chip', item.label);
+        chip.type = 'button';
+        chip.classList.toggle('is-on', types.has(item.id));
+        chip.addEventListener('click', () => {
+          if (types.has(item.id)) types.delete(item.id);
+          else types.add(item.id);
+          paintFilters();
+          input.dispatchEvent(new Event('input'));
+        });
+        filters.append(chip);
+      }
+    }
+    paintFilters();
     const list = el('div', 'os-search-results');
     list.id = 'os-search-results';
     list.setAttribute('role', 'listbox');
     list.setAttribute('aria-label', 'Results');
     const status = el('div', 'os-sr-only');
     status.setAttribute('role', 'status');
-    dialog.append(input, list, status);
+    dialog.append(input, filters, list, status);
     overlay.append(dialog);
     host.append(overlay);
 
@@ -163,7 +208,10 @@ export function createSearch({ getItems, findFiles = null, host = document.body 
       const mine = ++run;
       if (!findFiles || query.length < 2) return;
       timer = setTimeout(async () => {
-        const found = await findFiles(query).catch(() => []);
+        const found = await findFiles(query, {
+          scope,
+          types: types.size ? [...types] : undefined,
+        }).catch(() => []);
         if (mine !== run || !overlay || !found.length) return;
         files = found;
         draw();

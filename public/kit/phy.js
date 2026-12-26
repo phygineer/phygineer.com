@@ -181,6 +181,7 @@
   /* File system ------------------------------------------------------------------------- */
   const pendingFs = new Map();
   let fsSeq = 0;
+  let documentDirty = false;
   const openFileListeners = new Set();
   const openDocumentListeners = new Set();
 
@@ -198,6 +199,9 @@
         const err = new Error(errInfo.message || 'File system error');
         if (errInfo.code) err.code = errInfo.code;
         if (errInfo.current) err.current = errInfo.current;
+        if (errInfo.path) err.path = errInfo.path;
+        if (errInfo.expected !== undefined) err.expected = errInfo.expected;
+        if (errInfo.actual !== undefined) err.actual = errInfo.actual;
         pending.reject(err);
       }
       return;
@@ -245,8 +249,10 @@
     read(handle) {
       return sendFsRequest('documents.read', { handle });
     },
-    save(handle, data) {
-      return sendFsRequest('documents.save', { handle, data }, 15000);
+    save(handle, data, options = {}) {
+      const payload = { handle, data };
+      if (options && options.expectedRev !== undefined) payload.expectedRev = options.expectedRev;
+      return sendFsRequest('documents.save', payload, 15000);
     },
     saveAs(data, options = {}) {
       const payload = { data };
@@ -260,8 +266,13 @@
       return () => openDocumentListeners.delete(fn);
     },
     setDirty(value) {
-      if (!embedded) return;
-      window.parent.postMessage({ phy: 'documents.setDirty', dirty: Boolean(value) }, '*');
+      documentDirty = Boolean(value);
+      if (!embedded) return documentDirty;
+      window.parent.postMessage({ phy: 'documents.setDirty', dirty: documentDirty }, '*');
+      return documentDirty;
+    },
+    isDirty() {
+      return documentDirty;
     },
   };
 

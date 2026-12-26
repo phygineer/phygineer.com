@@ -11,11 +11,13 @@ import {
   PDF_CHAR_MAX,
   STORAGE_KEY,
   bytesToText,
+  classifySearchType,
   fileNameOf,
   isFolderMeta,
   isPdfMime,
   isTextMime,
   normalizeSearchPath,
+  normalizeSearchTypes,
   pathUnderAnyRoot,
   pathUnderRoot,
   resolveSearchRoots,
@@ -91,6 +93,7 @@ export function createIndex({
   storage = null,
   adapter = null,
   worker = undefined,
+  workspaces = null,
 } = {}) {
   if (!docStore) throw new Error('createIndex requires a docStore');
   const engine = adapter || createSearchAdapter({ worker });
@@ -144,11 +147,18 @@ export function createIndex({
       return { path: meta.path, name: fileNameOf(meta.path), mime: meta.mime || 'inode/directory', rev: meta.rev, text: '' };
     }
     let text = '';
+    let pages;
     if (isPdfMime(meta.mime) && typeof extractPdfText === 'function') {
       const read = await docStore.read(meta.path).catch(() => null);
       if (read) {
         const extracted = await extractPdfText(read.bytes, { maxChars: PDF_CHAR_MAX, signal: undefined });
-        text = String(extracted?.text ?? '').slice(0, PDF_CHAR_MAX);
+        if (Array.isArray(extracted)) {
+          pages = extracted;
+          text = extracted.map((page) => String(page?.text ?? '')).join('\n\n').slice(0, PDF_CHAR_MAX);
+        } else {
+          text = String(extracted?.text ?? '').slice(0, PDF_CHAR_MAX);
+          if (Array.isArray(extracted?.pageTexts)) pages = extracted.pageTexts;
+        }
       }
     } else if (isTextMime(meta.mime, meta.path) && (meta.size == null || meta.size <= CONTENT_CHAR_MAX * 4)) {
       const read = await docStore.read(meta.path).catch(() => null);
@@ -158,7 +168,7 @@ export function createIndex({
         text = text.slice(0, CONTENT_CHAR_MAX);
       }
     }
-    return { path: meta.path, name: fileNameOf(meta.path), mime: meta.mime, rev: meta.rev, text };
+    return { path: meta.path, name: fileNameOf(meta.path), mime: meta.mime, rev: meta.rev, text, pages };
   }
 
   async function upsertPath(path, statHint) {
@@ -199,8 +209,21 @@ export function createIndex({
       return;
     }
     if (type === 'move') {
-      if (event.fromPath) await dropPath(event.fromPath);
-      if (event.path && (inScope(event.path) || !indexedRoots.length)) await upsertPath(event.path);
+      const from = event.fromPath ? normalizeSearchPath(event.fromPath) : '';
+      const to = event.path ? normalizeSearchPath(event.path) : '';
+      if (from) {
+        const prefix = `${from}/`;
+        const descendants = [...known.keys()].filter((path) => path === from || path.startsWith(prefix));
+        for (const oldPath of descendants) {
+          await dropPath(oldPath);
+          if (!to) continue;
+          const next = oldPath === from ? to : to + oldPath.slice(from.length);
+          if (inScope(next) || !indexedRoots.length) await upsertPath(next);
+        }
+        if (!descendants.length && to && (inScope(to) || !indexedRoots.length)) await upsertPath(to);
+      } else if (to && (inScope(to) || !indexedRoots.length)) {
+        await upsertPath(to);
+      }
       schedulePersist();
       return;
     }
@@ -300,6 +323,41 @@ export function createIndex({
     });
   }
 
+  /**
+   * Contract: searchContent({ query, workspaceId, types?, limit? })
+   * -> [{ path, title, snippet, type, page?, line? }]
+   */
+  async function searchContent({ query: textQuery, workspaceId, types, limit = 50, roots: rootsOpt } = {}) {
+    await ready();
+    const wanted = normalizeSearchTypes(types);
+    let roots;
+    if (Array.isArray(rootsOpt)) {
+      roots = rootsOpt;
+    } else if (workspaceId && workspaces && typeof workspaces.get === 'function') {
+      const workspace = workspaces.get(workspaceId);
+      roots = Array.isArray(workspace?.roots) ? workspace.roots : [];
+    } else if (workspaceId && workspaces && typeof workspaces.list === 'function') {
+      const workspace = workspaces.list().find((item) => item.id === workspaceId);
+      roots = Array.isArray(workspace?.roots) ? workspace.roots : [];
+    } else {
+      roots = resolveSearchRoots(undefined, workspaces);
+    }
+    if (workspaceId && (!roots || roots.length === 0)) return [];
+    const result = await query(textQuery, { roots, limit: Math.max(1, Number(limit) || 50) * 4, workspaces: roots ? undefined : workspaces });
+    const items = Array.isArray(result?.items) ? result.items : [];
+    return items
+      .filter((item) => !wanted || wanted.includes(item.type || classifySearchType('', item.path)))
+      .slice(0, Math.max(1, Number(limit) || 50))
+      .map((item) => ({
+        path: item.path,
+        title: item.title || fileNameOf(item.path),
+        snippet: item.snippet || '',
+        type: item.type || classifySearchType('', item.path),
+        ...(item.page ? { page: item.page } : {}),
+        ...(item.line ? { line: item.line } : {}),
+      }));
+  }
+
   function dispose() {
     disposed = true;
     clearTimeout(persistTimer);
@@ -308,5 +366,5 @@ export function createIndex({
     engine.dispose?.();
   }
 
-  return { ready, rebuild, query, dispose, adapter: engine };
+  return { ready, rebuild, query, searchContent, dispose, adapter: engine };
 }

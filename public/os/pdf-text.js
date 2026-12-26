@@ -3,7 +3,9 @@
  * Pages are 1-based and inclusive. The caller's bytes are copied and never detached.
  *
  * extractPdfText(bytes, { fromPage, toPage, signal, onProgress, maxChars })
- *   -> { text, pages, truncated }
+ *   -> { text, pages, truncated, pageTexts: [{ page, text }] }
+ *
+ * extractPdfPages(bytes, opts) -> [{ page, text }]
  */
 
 const cancelled = (cause) => {
@@ -141,12 +143,13 @@ export async function extractPdfText(bytes, opts = {}) {
   }
   if (fromPage > pages) {
     await closePdf(pdf);
-    return { text: '', pages, truncated: false };
+    return { text: '', pages, truncated: false, pageTexts: [] };
   }
 
   const last = Math.min(toPage, pages);
   const maxChars = opts.maxChars == null ? Infinity : Math.max(0, Number(opts.maxChars) || 0);
   const chunks = [];
+  const pageTexts = [];
   let used = 0;
   let truncated = false;
 
@@ -161,20 +164,25 @@ export async function extractPdfText(bytes, opts = {}) {
       const page = await pdf.getPage(n);
       let next = await pageText(page);
       if (typeof page.cleanup === 'function') page.cleanup();
+      let stored = next;
       if (used && next) next = '\n\n' + next;
       if (used + next.length > maxChars) {
-        chunks.push(next.slice(0, Math.max(0, maxChars - used)));
+        const keep = next.slice(0, Math.max(0, maxChars - used));
+        chunks.push(keep);
+        const storedKeep = used ? keep.replace(/^\n\n/, '') : keep;
+        pageTexts.push({ page: n, text: storedKeep });
         used = maxChars;
         truncated = true;
         opts.onProgress?.({ page: n, pages, chars: used });
         break;
       }
       chunks.push(next);
+      pageTexts.push({ page: n, text: stored });
       used += next.length;
       opts.onProgress?.({ page: n, pages, chars: used });
     }
     throwIfAborted(opts.signal);
-    return { text: chunks.join(''), pages, truncated };
+    return { text: chunks.join(''), pages, truncated, pageTexts };
   } catch (err) {
     if (opts.signal?.aborted || err?.code === 'cancelled') throw cancelled(opts.signal?.reason);
     throw err;
@@ -182,6 +190,12 @@ export async function extractPdfText(bytes, opts = {}) {
     opts.signal?.removeEventListener('abort', onAbort);
     await closePdf(pdf);
   }
+}
+
+/** Page-range extraction as `{ page, text }[]` for citations and the search index. */
+export async function extractPdfPages(bytes, opts = {}) {
+  const result = await extractPdfText(bytes, opts);
+  return Array.isArray(result?.pageTexts) ? result.pageTexts : [];
 }
 
 export function formatPdfBrief({

@@ -1441,7 +1441,10 @@ export function createPackageRegistry({
         await stage();
       } catch (err) {
         // The page is still here, so put things back now rather than at the next start.
-        if (!simulateInterruptAt) await recover(staged, []).catch(() => {});
+        if (!simulateInterruptAt) {
+          const back = await recover(staged, []).catch(() => null);
+          if (back) records.set(id, back); // Its time changed, and the next try compares that with what is stored.
+        }
         throw err;
       }
 

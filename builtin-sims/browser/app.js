@@ -101,19 +101,19 @@
     if (free > 0) free--; else await new Promise((go) => queue.push(go));
     try { return await host.webFetch(req); } finally { const next = queue.shift(); if (next) next(); else free++; }
   }
-  // Script files, read so that their uses of `location` can be adapted. Most script hosts let any
-  // page read them, which saves the trip through the server.
-  const sources = new Map(), closedHosts = new Set();
+  // Script files, read so that their uses of `location` can be adapted. These hosts let
+  // any page read them, which saves the trip through the server. Trying others would work too, but
+  // Chrome reports each refusal as an error in the console.
+  const OPEN_HOSTS = new Set(['cdn.jsdelivr.net', 'unpkg.com', 'cdnjs.cloudflare.com', 'ajax.googleapis.com', 'esm.sh', 'code.jquery.com']);
+  const sources = new Map();
   function sourceOf(url, page, cookies) {
     const own = cookies && new URL(url).origin === new URL(page).origin, key = `${own ? 'own' : ''} ${url}`;
     if (!sources.has(key)) {
       if (sources.size > 400) sources.delete(sources.keys().next().value);
       sources.set(key, (async () => {
-        const site = siteOf(url);
-        if (!closedHosts.has(site)) {
+        if (OPEN_HOSTS.has(siteOf(url))) {
           const direct = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(8000) }).catch(() => null);
           if (direct?.ok) return decode(await direct.arrayBuffer(), direct.headers.get('content-type') || '');
-          closedHosts.add(site);
         }
         const reply = await request({ url, from: page, cookies: own });
         if (reply.status >= 400 || /html/.test(reply.headers['content-type'] || '')) throw new Error('Not a script.');

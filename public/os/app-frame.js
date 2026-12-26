@@ -523,7 +523,6 @@ export function createAppFrameElement({ slug, title, loadUserApp = null, doc = g
   frame.title = `${String(title || slug)} app`;
   frame.setAttribute('sandbox', loadUserApp ? USER_APP_SANDBOX : APP_SANDBOX);
   frame.allow = loadUserApp ? USER_APP_ALLOW : APP_ALLOW;
-  frame.allowFullscreen = true;
   frame.addEventListener?.('load', () => sendAppAppearance(frame, doc.documentElement));
   if (loadUserApp) {
     void loadUserAppFrame(frame, loadUserApp);

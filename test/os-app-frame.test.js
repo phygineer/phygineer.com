@@ -100,7 +100,8 @@ test('app-frame: createAppFrameElement sets sandbox, allow, src, and accessible 
   assert.equal(frame.getAttribute('sandbox'), APP_SANDBOX);
   assert.equal(frame.getAttribute('sandbox').includes('allow-same-origin'), false);
   assert.equal(frame.allow, APP_ALLOW);
-  assert.equal(frame.allowFullscreen, true);
+  assert.match(frame.allow, /\bfullscreen\b/);
+  assert.equal(frame.allowFullscreen, false, 'Chrome warns when both are set');
 });
 
 test('app-frame: handler ignores messages from other sources, bad payloads, and unknown types', async () => {

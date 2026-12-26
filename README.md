@@ -158,8 +158,8 @@ the app loads each page's HTML and shows it in a sandboxed frame with a small sc
 (`builtin-sims/browser/assets/page.js`). That has consequences:
 
 - **Page HTML, form contents and a page's own requests pass through this server**, by `POST /browse/fetch`
-  (`src/browse.js`). It keeps and logs nothing. Pictures and styles load straight from the sites, and so do script files where
-  the site lets any page read them.
+  (`src/browse.js`). It keeps and logs nothing. Pictures and styles load straight from the sites, and so do script files on
+  public hosts such as jsDelivr and unpkg.
 - **Signing in is not supported.** Forms with a password field are not sent. Cookies live in memory until the app closes.
 - **Some sites do not work**: those that answer with a robot check (Cloudflare's, for example), and web apps that depend on
   storage that lasts. Scripts read the page's address through a stand-in, so most others do. Embedded pages get no

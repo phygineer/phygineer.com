@@ -54,6 +54,7 @@ const PAGES = {
 };
 
 describe('Browser app', { skip: chromePath ? false : 'set CHROME_PATH to run browser tests' }, () => {
+  const refused = [];
   let site, server, chrome, page, client, base;
   const inPage = (fn, ...args) => page.evaluate(`(${fn})(...${JSON.stringify(args)})`);
   const clickText = (text) => until(() => inPage((label) => { const b = [...document.querySelectorAll('button')].find((n) => n.textContent.trim() === label); b?.click(); return Boolean(b); }, text), `the ${text} button`);
@@ -77,6 +78,7 @@ describe('Browser app', { skip: chromePath ? false : 'set CHROME_PATH to run bro
   before(async () => {
     site = http.createServer((req, res) => {
       const url = new URL(req.url, 'http://x');
+      if (url.pathname.endsWith('.js') && req.headers.origin === 'null') refused.push(url.pathname); // Chrome reports these as CORS errors.
       const html = (text, headers = {}) => res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'X-Frame-Options': 'DENY', ...headers }).end(text);
       if (url.pathname === '/pixel.png') return res.writeHead(200, { 'Content-Type': 'image/png' }).end(PIXEL);
       if (url.pathname === '/jump.js') return res.writeHead(200, { 'Content-Type': 'text/javascript' }).end("setTimeout(() => { location.href = '/about'; }, 100)");
@@ -212,6 +214,7 @@ describe('Browser app', { skip: chromePath ? false : 'set CHROME_PATH to run bro
     await use('wait_for', { text: 'extra and' });
     const { text } = await use('read_text');
     for (const line of ['/files true', 'late /files', 'kit on /files /js/main.js', 'extra and kit on /files']) assert.ok(text.includes(line), `${line} in ${text}`);
+    assert.deepEqual(refused, [], 'nothing is asked for in a way the site refuses');
   });
 
   it('works inside embedded pages, by ref and by point, without cookies', async () => {

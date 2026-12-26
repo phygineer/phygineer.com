@@ -34,9 +34,10 @@ export const isSessionGuid = (value) => GUID.test(String(value ?? ''));
 export const isSessionPath = (pathname) => SESSION_PATH.test(pathname);
 
 export class SessionError extends Error {
-  constructor(code, message) {
+  constructor(code, message, details = null) {
     super(message);
     this.code = code;
+    if (details) this.details = details;
   }
 }
 

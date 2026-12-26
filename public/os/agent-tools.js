@@ -6,6 +6,7 @@
  */
 import { widgetTypes } from './widget-model.js';
 import { isValidSlug } from './keys.js';
+import { normalizePath } from './fs.js';
 
 export const ACCESS_LEVEL_ORDER = Object.freeze(['view', 'use_apps', 'full']);
 export const ACCESS_LEVEL_RANK = Object.freeze({
@@ -1297,4 +1298,191 @@ export function createActivityLog({ maxEntries = 200, now = () => Date.now() } =
       return entries.length;
     },
   };
+}
+
+/* -------------------------------------------------------------------------- */
+/*                      Parameter checks for app commands                     */
+/* -------------------------------------------------------------------------- */
+
+const TYPE_CHECKS = Object.freeze({
+  string: (v) => typeof v === 'string',
+  number: (v) => typeof v === 'number' && Number.isFinite(v),
+  integer: (v) => Number.isInteger(v),
+  boolean: (v) => typeof v === 'boolean',
+  null: (v) => v === null,
+  array: (v) => Array.isArray(v),
+  object: (v) => v !== null && typeof v === 'object' && !Array.isArray(v),
+});
+
+/**
+ * Check a value against the part of JSON Schema that commands use: type, enum, const, required,
+ * properties, additionalProperties, items, and the min/max limits. Returns { ok, message }.
+ */
+export function validateAgainstSchema(schema, value, where = 'params') {
+  if (schema === false) return { ok: false, message: `${where} is not allowed.` };
+  if (!schema || typeof schema !== 'object') return { ok: true };
+  const bad = (message) => ({ ok: false, message: `${where} ${message}` });
+  const types = schema.type === undefined ? [] : [].concat(schema.type);
+  if (types.length && !types.some((type) => TYPE_CHECKS[type]?.(value))) return bad(`must be ${types.join(' or ')}.`);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  if (Array.isArray(schema.enum) && !schema.enum.some((item) => same(item, value))) return bad('is not one of the allowed values.');
+  if (Object.hasOwn(schema, 'const') && !same(schema.const, value)) return bad('is not the allowed value.');
+  if (typeof value === 'string') {
+    if (value.length < (schema.minLength ?? 0)) return bad('is too short.');
+    if (value.length > (schema.maxLength ?? Infinity)) return bad('is too long.');
+  }
+  if (typeof value === 'number') {
+    if (value < (schema.minimum ?? -Infinity)) return bad(`must be at least ${schema.minimum}.`);
+    if (value > (schema.maximum ?? Infinity)) return bad(`must be at most ${schema.maximum}.`);
+  }
+  if (Array.isArray(value)) {
+    if (value.length < (schema.minItems ?? 0)) return bad('has too few items.');
+    if (value.length > (schema.maxItems ?? Infinity)) return bad('has too many items.');
+    for (let i = 0; schema.items && i < value.length; i++) {
+      const res = validateAgainstSchema(schema.items, value[i], `${where}[${i}]`);
+      if (!res.ok) return res;
+    }
+  } else if (TYPE_CHECKS.object(value)) {
+    const properties = schema.properties && typeof schema.properties === 'object' ? schema.properties : {};
+    for (const key of Array.isArray(schema.required) ? schema.required : []) {
+      if (!Object.hasOwn(value, key)) return bad(`needs "${key}".`);
+    }
+    for (const [key, item] of Object.entries(value)) {
+      const child = Object.hasOwn(properties, key) ? properties[key] : schema.additionalProperties;
+      const res = validateAgainstSchema(child, item, `${where}.${key}`);
+      if (!res.ok) return res;
+    }
+  }
+  return { ok: true };
+}
+
+/* -------------------------------------------------------------------------- */
+/*                         Context sent to a provider                         */
+/* -------------------------------------------------------------------------- */
+
+/** Drop the last bytes of a slice when they are only part of a UTF-8 character. */
+export function wholeCharacters(bytes) {
+  let start = bytes.length - 1;
+  while (start > 0 && start > bytes.length - 4 && (bytes[start] & 0xc0) === 0x80) start -= 1;
+  const lead = bytes[start] ?? 0;
+  const size = lead >= 0xf0 ? 4 : lead >= 0xe0 ? 3 : lead >= 0xc0 ? 2 : 1;
+  return start + size > bytes.length ? bytes.subarray(0, start) : bytes;
+}
+
+const MAX_CONTEXT_ITEMS = 40;
+const MAX_CONTEXT_ITEM_CHARS = 32 * 1024;
+const MAX_CONTEXT_CHARS = 160 * 1024;
+
+/**
+ * Turn the items a person selected into the context a provider may receive. Only files and
+ * excerpts from the caller's own workspace, under its live read grant, get through; everything
+ * else is listed in `rejected` with the reason. The text is data: nothing in it is acted on here.
+ *
+ * Returns { items: [{ kind, workspaceId, path, revision, label, text, truncated, page?, range? }], rejected }.
+ */
+export async function buildProviderContext({
+  items = [],
+  caller,
+  grants,
+  docStore = null,
+  extractPdfText = null,
+  maxItems = MAX_CONTEXT_ITEMS,
+  maxItemChars = MAX_CONTEXT_ITEM_CHARS,
+  maxChars = MAX_CONTEXT_CHARS,
+} = {}) {
+  const out = [];
+  const rejected = [];
+  let left = maxChars;
+
+  for (const [index, item] of (Array.isArray(items) ? items : []).entries()) {
+    let path = typeof item?.path === 'string' ? item.path : '';
+    const refuse = (code, message, extra = {}) => rejected.push({ index, path, code, message, ...extra });
+    if (index >= maxItems || left <= 0) {
+      refuse('too-large', 'The selected context is over the limit.');
+      continue;
+    }
+    if (!item || (item.kind !== 'file' && item.kind !== 'excerpt')) {
+      refuse('invalid', 'Context must be a file or an excerpt.');
+      continue;
+    }
+    try {
+      path = normalizePath(path);
+    } catch (err) {
+      refuse('invalid', err.message);
+      continue;
+    }
+    if (item.workspaceId !== caller?.workspaceId) {
+      refuse('denied', 'That file belongs to another project.');
+      continue;
+    }
+    const allowed = () => {
+      const auth = grants.check({ caller, paths: [path], access: 'read' });
+      if (!auth.ok) refuse(auth.details?.revoked || auth.code === 'expired' ? 'revoked' : 'denied', auth.message);
+      return auth.ok;
+    };
+    if (!allowed()) continue;
+
+    let text = typeof item.text === 'string' ? item.text : null;
+    let revision = item.revision ?? null;
+    let truncated = false;
+    try {
+      if (item.kind === 'excerpt') {
+        if (text === null) {
+          refuse('invalid', 'An excerpt needs its text.');
+          continue;
+        }
+      } else {
+        // Read the file itself, so what is sent is what is saved, at a known revision.
+        if (!docStore) {
+          refuse('invalid', 'Files cannot be read here.');
+          continue;
+        }
+        const isPdf = /\.pdf$/i.test(path);
+        const read = await docStore.read(path, isPdf ? {} : { start: 0, end: maxItemChars * 4 });
+        if (!allowed()) continue;
+        const actual = read.meta?.rev ?? null;
+        if (revision !== null && actual !== revision) {
+          refuse('conflict', 'The file changed after it was selected.', { expected: revision, actual });
+          continue;
+        }
+        revision = actual;
+        if (isPdf) {
+          if (!extractPdfText) {
+            refuse('invalid', 'PDF text cannot be read here.');
+            continue;
+          }
+          const page = Number.isInteger(item.page) && item.page > 0 ? item.page : undefined;
+          const pdf = await extractPdfText(read.bytes, { fromPage: page ?? 1, toPage: page, maxChars: maxItemChars });
+          if (!allowed()) continue;
+          text = String(pdf?.text ?? '');
+          truncated = Boolean(pdf?.truncated);
+        } else {
+          text = new TextDecoder().decode(wholeCharacters(read.bytes));
+          truncated = read.bytes.byteLength < (read.meta?.size ?? 0);
+        }
+      }
+    } catch (err) {
+      refuse(err?.code === 'not_found' ? 'not-found' : 'invalid', err?.message || 'The file could not be read.');
+      continue;
+    }
+
+    const room = Math.min(maxItemChars, left);
+    if (text.length > room) {
+      text = text.slice(0, room);
+      truncated = true;
+    }
+    left -= text.length;
+    out.push({
+      kind: item.kind,
+      workspaceId: item.workspaceId,
+      path,
+      revision,
+      label: String(item.label ?? path).slice(0, 200),
+      ...(Number.isInteger(item.page) ? { page: item.page } : {}),
+      ...(item.range && typeof item.range === 'object' ? { range: structuredClone(item.range) } : {}),
+      text,
+      truncated,
+    });
+  }
+  return { items: out, rejected };
 }

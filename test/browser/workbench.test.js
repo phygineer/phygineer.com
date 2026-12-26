@@ -1,246 +1,264 @@
-/* Browser UI acceptance test for A08 Agent Workbench. */
+/* The Agent pane in a real browser, with real storage, files, grants and dispatcher. */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { findChrome, launchChrome, until } from './chrome.mjs';
 
 const chromePath = findChrome();
-const hasChrome = Boolean(chromePath);
+const PUBLIC = path.resolve(import.meta.dirname, '../../public');
+const PDF = readFileSync(new URL('../fixtures/a05-brief.pdf', import.meta.url)).toString('base64');
+const KEY = 'sk-ant-api03-BROWSERTESTNOTAREALKEY';
+const shots = process.env.AGENT_SHOTS; // A folder for screenshots, when wanted.
 
-const PUBLIC_OS_DIR = path.resolve('public/os');
+const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/os/theme.css"><link rel="stylesheet" href="/os/workbench.css">
+<style>html, body, #app { height: 100%; margin: 0; }</style></head><body><main id="app"></main><script type="module">
+import { openStorage } from '/os/storage.js';
+import { createFs, watchFs } from '/os/fs.js';
+import { createDocStore } from '/os/doc-store.js';
+import { createDispatcher, createGrants } from '/os/dispatch.js';
+import { registerWorkspaceTools } from '/os/workspace-tools.js';
+import { createProposalStore } from '/os/workbench-proposals-fixture.js';
+import { createFixtureProvider } from '/os/provider-fixture.js';
+import { createAnthropicProvider, ANTHROPIC_KEY } from '/os/providers/anthropic.js';
+import { checkDevice, createLocalProvider } from '/os/providers/local.js';
+import { createProviderRegistry, createSecret } from '/os/providers/index.js';
+import { createAgentPane } from '/os/workbench.js';
 
-function startTestServer() {
-  const html = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Workbench Test</title>
-  <link rel="stylesheet" href="/os/theme.css">
-  <link rel="stylesheet" href="/os/workbench.css">
-  <style>html, body, #app { height: 100%; margin: 0; }</style>
-</head>
-<body>
-  <main id="app"></main>
-  <script type="module">
-    import { mount } from '/os/workbench.js';
-    import { createFixtureProvider } from '/os/provider-fixture.js';
-
-    const LS_FILES_KEY = 'wb_test_files';
-    const LS_STATE_KEY = 'wb_test_state';
-
-    function loadFiles() {
-      const raw = localStorage.getItem(LS_FILES_KEY);
-      if (raw) return new Map(JSON.parse(raw));
-      return new Map([
-        ['papers/optics.pdf', { kind: 'pdf', text: 'Refraction <img src=x onerror="window.__xss=1"> and Snell law.', rev: 'pdf-1', pages: [1] }],
-      ]);
-    }
-
-    function saveFiles(map) {
-      localStorage.setItem(LS_FILES_KEY, JSON.stringify([...map.entries()]));
-    }
-
-    const fileMap = loadFiles();
-    window.__writeCalls = 0;
-
-    const dispatcher = {
-      async dispatch({ tool, args = {} }) {
-        if (tool === 'workspace.list_files') {
-          return {
-            ok: true,
-            result: {
-              files: [...fileMap.entries()].map(([p, v]) => ({ path: p, rev: v.rev })),
-            },
-          };
-        }
-        if (tool === 'workspace.read_pdf') {
-          const entry = fileMap.get(args.path);
-          if (!entry) return { ok: false, error: { code: 'not_found', message: 'Missing PDF' } };
-          return { ok: true, result: { text: entry.text, rev: entry.rev, pages: entry.pages, truncated: false } };
-        }
-        if (tool === 'workspace.read_file') {
-          const entry = fileMap.get(args.path);
-          if (!entry) return { ok: false, error: { code: 'not_found', message: 'Missing file' } };
-          return { ok: true, result: { text: entry.text, rev: entry.rev, truncated: false, nextStart: null } };
-        }
-        if (tool === 'workspace.write_file') {
-          window.__writeCalls++;
-          const existing = fileMap.get(args.path);
-          if (args.expectedRev === null && existing) {
-            return { ok: false, error: { code: 'conflict', message: 'Already exists' } };
-          }
-          if (args.expectedRev !== null && (!existing || existing.rev !== args.expectedRev)) {
-            return { ok: false, error: { code: 'conflict', message: 'Revision mismatch' } };
-          }
-          const rev = 'rev-' + Date.now();
-          fileMap.set(args.path, { kind: 'file', text: args.content, rev });
-          saveFiles(fileMap);
-          return { ok: true, result: { path: args.path, rev } };
-        }
-        return { ok: false, error: { code: 'unknown_tool', message: tool } };
-      },
-    };
-
-    const storage = {
-      async get(key) {
-        const raw = localStorage.getItem(LS_STATE_KEY + ':' + key);
-        return raw ? JSON.parse(raw) : null;
-      },
-      async set(key, value) {
-        localStorage.setItem(LS_STATE_KEY + ':' + key, JSON.stringify(value));
-      },
-    };
-
-    window.__wb = mount({
-      container: document.getElementById('app'),
-      dispatcher,
-      provider: createFixtureProvider(),
-      storage,
-      workspace: { id: 'ws-browser', name: 'Research' },
-    });
-  </script>
-</body>
-</html>`;
-
-  const server = http.createServer((req, res) => {
-    const urlPath = (req.url || '/').split('?')[0];
-    if (urlPath === '/' || urlPath === '/index.html') {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      res.end(html);
-      return;
-    }
-    if (urlPath.startsWith('/os/')) {
-      const rel = urlPath.slice('/os/'.length);
-      if (rel.includes('..') || !/^[\w.-]+$/.test(rel)) {
-        res.writeHead(403);
-        res.end('Forbidden');
-        return;
-      }
-      try {
-        const content = readFileSync(path.join(PUBLIC_OS_DIR, rel), 'utf8');
-        const type = rel.endsWith('.css') ? 'text/css' : 'application/javascript';
-        res.writeHead(200, { 'content-type': `${type}; charset=utf-8` });
-        res.end(content);
-        return;
-      } catch {
-        res.writeHead(404);
-        res.end('Not found');
-        return;
-      }
-    }
-    res.writeHead(404);
-    res.end('Not found');
-  });
-
-  return new Promise((resolve) => {
-    server.listen(0, '127.0.0.1', () => {
-      const addr = server.address();
-      resolve({ server, url: `http://127.0.0.1:${addr.port}` });
-    });
-  });
+const store = await openStorage();
+const fs = watchFs(createFs(store), () => {});
+if (!(await store.get('kv', 'seeded'))) {
+  await fs.writeFile('/Research/paper.pdf', Uint8Array.from(atob('${PDF}'), (c) => c.charCodeAt(0)), { createParents: true });
+  await fs.writeFile('/Research/notes.md', '# Notes\\n\\nFirst line <img src=x onerror="window.__xss=1">\\nSecond line\\n');
+  await store.set('kv', 'seeded', true);
 }
+const docStore = createDocStore(fs, { store });
+const grants = createGrants();
+const dispatcher = createDispatcher({ grants });
+const ws = { id: 'ws', name: 'Research', roots: ['/Research'] };
+const workspaces = { get: (id) => (id === 'ws' ? ws : null), getActive: () => ws, list: () => [ws] };
+registerWorkspaceTools(dispatcher, { docStore, workspaces, getGrantedRoots: () => ws.roots,
+  extractPdfText: async (_b, { fromPage }) => ({ text: 'Refraction, page ' + fromPage, pages: 2, truncated: false }) });
+window.requests = [];
+const reply = (status, body) => new Response(JSON.stringify(body), { status });
+const fetch = async (url, init) => {
+  requests.push({ url, key: init.headers['x-api-key'], body: init.body });
+  if (init.headers['x-api-key'] !== '${KEY}') return reply(401, { error: { type: 'authentication_error', message: 'invalid x-api-key' } });
+  return url.endsWith('/messages') ? reply(400, { error: { type: 'invalid_request_error', message: 'Your credit balance is too low. ' + init.headers['x-api-key'] } }) : reply(200, {});
+};
+window.opened = [];
+window.api = { store, fs };
+window.pane = createAgentPane({
+  storage: store, dispatcher, workspaces, grants, proposals: createProposalStore({ storage: store, docStore, fs, grants, workspaces }),
+  providers: createProviderRegistry({
+    store, anthropic: createAnthropicProvider({ secrets: createSecret(store, ANTHROPIC_KEY), fetch }),
+    local: createLocalProvider({ checkDevice: () => checkDevice({ navigator: {}, isSecure: true, caches }) }),
+    extra: [createFixtureProvider({ stepDelayMs: Number(new URLSearchParams(location.search).get('slow') ?? 0) })],
+  }),
+});
+window.unmount = pane.mount(document.getElementById('app'), { workspaceId: 'ws', openDocument: async (at) => { opened.push(at); } });
+</script></body></html>`;
 
-describe('A08 Agent Workbench browser UI', { skip: hasChrome ? false : 'Chrome not available' }, () => {
+describe('Agent pane', { skip: !chromePath && 'set CHROME_PATH to run browser tests', timeout: 60_000 }, () => {
   let server;
-  let baseUrl;
   let chrome;
   let page;
-
-  const evalPage = (fn, ...args) => page.evaluate(`(${fn})(...${JSON.stringify(args)})`);
+  let origin;
+  const run = (fn, ...args) => page.evaluate(`(${fn})(...${JSON.stringify(args)})`);
+  const click = (label, within = 'body') => until(() => run((text, scope) => {
+    const found = [...document.querySelectorAll(`${scope} button, ${scope} summary`)].find((node) => !node.disabled && node.getClientRects().length &&
+      (node.textContent.trim() === text || node.getAttribute('aria-label') === text));
+    found?.click();
+    return Boolean(found);
+  }, label, within), `button "${label}"`);
+  const shows = (selector, what = selector) => until(() => run((s) => Boolean(document.querySelector(s)?.getClientRects().length), selector), what);
+  const text = (selector = '.wb-main') => run((s) => document.querySelector(s)?.innerText ?? '', selector);
+  const type = (value) => run((v) => {
+    const box = document.querySelector('.wb-textarea');
+    box.value = v;
+    box.dispatchEvent(new Event('input'));
+  }, value);
+  const model = (value) => run((v) => {
+    const select = document.querySelector('select[aria-label="Model"]');
+    select.value = v;
+    select.dispatchEvent(new Event('change'));
+  }, value);
+  const file = (at) => run(async (p) => { try { return (await window.api.fs.readFile(p)).content; } catch { return null; } }, at);
+  const load = async (query = '') => {
+    await page.send('Page.navigate', { url: `${origin}/${query}` });
+    await shows('select[aria-label="Model"]');
+  };
+  const shoot = async (name) => {
+    if (!shots) return;
+    mkdirSync(shots, { recursive: true });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    writeFileSync(path.join(shots, `${name}.png`), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+  };
+  const size = (width, height, mobile = false) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: shots ? 2 : 1, mobile });
 
   before(async () => {
-    const started = await startTestServer();
-    server = started.server;
-    baseUrl = started.url;
+    server = http.createServer((req, res) => {
+      const { pathname } = new URL(req.url, 'http://x');
+      const file = path.join(PUBLIC, path.normalize(pathname));
+      try {
+        const body = pathname === '/' ? PAGE : readFileSync(file);
+        const kind = { '.js': 'text/javascript', '.css': 'text/css' }[path.extname(file)] ?? 'text/html';
+        res.writeHead(200, { 'content-type': `${kind}; charset=utf-8` }).end(body);
+      } catch { res.writeHead(404).end(); }
+    }).listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    origin = `http://127.0.0.1:${server.address().port}`;
     chrome = await launchChrome(chromePath);
-    page = await chrome.open(baseUrl);
-    await until(() => evalPage(() => Boolean(window.__wb)), 'workbench mount');
-    await evalPage(async () => { await window.__wb.ready; });
+    page = await chrome.open('about:blank');
+    await size(1000, 760);
+    await load();
   });
-
   after(async () => {
     await chrome?.close();
+    server?.closeAllConnections();
     server?.close();
   });
 
-  it('runs PDF brief proposal, renders safely as text, approves, and restores after reload', async () => {
-    // Select the PDF checkbox
-    await evalPage(() => {
-      const cb = document.querySelector('.wb-context-item input[type="checkbox"]');
-      cb.checked = true;
-      cb.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-
-    // Enter task and run via Ctrl+Enter keyboard shortcut
-    await evalPage(() => {
-      const ta = document.querySelector('.wb-textarea');
-      ta.focus();
-      ta.value = 'Summarize optics PDF <script>window.__xss=2</script>';
-      ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
-    });
-
-    // Wait for staged proposal to appear
-    await until(
-      () => evalPage(() => document.querySelector('.wb-op-path')?.textContent?.includes('papers/optics-brief.md')),
-      'staged proposal',
-    );
-
-    // Verify no write occurred before approval and no XSS executed
-    const beforeApprove = await evalPage(() => ({
-      writes: window.__writeCalls,
-      xss: window.__xss || null,
-      unsafeNodes: document.querySelectorAll('.wb-root img, .wb-root script').length,
-      diffText: document.querySelector('.wb-diff')?.textContent || '',
-    }));
-    assert.equal(beforeApprove.writes, 0);
-    assert.equal(beforeApprove.xss, null);
-    assert.equal(beforeApprove.unsafeNodes, 0);
-    assert.match(beforeApprove.diffText, /Snell law/);
-
-    // Click Approve & Apply
-    await evalPage(() => {
-      const btn = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Approve & Apply'));
-      btn.click();
-    });
-
-    await until(
-      () => evalPage(() => window.__writeCalls === 1 && document.querySelector('.wb-header > .wb-badge')?.textContent === 'applied'),
-      'applied status',
-    );
-
-    // Reload and verify history restores without duplicate writes
-    await page.send('Page.reload');
-    await until(() => evalPage(() => Boolean(window.__wb)), 'workbench remount');
-    await evalPage(async () => { await window.__wb.ready; });
-
-    const afterReload = await evalPage(() => ({
-      writes: window.__writeCalls,
-      historyCount: document.querySelectorAll('.wb-history-btn').length,
-      status: document.querySelector('.wb-header > .wb-badge')?.textContent,
-      opPath: document.querySelector('.wb-op-path')?.textContent,
-    }));
-    assert.equal(afterReload.writes, 0);
-    assert.equal(afterReload.historyCount, 1);
-    assert.equal(afterReload.status, 'applied');
-    assert.match(afterReload.opPath, /papers\/optics-brief\.md/);
+  it('starts by asking for a key, and refuses a wrong one without keeping it', async () => {
+    await shows('.wb-panel input[type=password]');
+    await run(() => { document.querySelector('.wb-panel input').value = 'sk-ant-wrong-key-000'; });
+    await click('Check and save');
+    await until(async () => (await text('.wb-panel')).includes('did not accept this key'), 'bad key message');
+    assert.equal(await run(() => window.api.store.get('kv', 'secret:anthropic-api-key').then((v) => v ?? null)), null);
+    await shoot('no-key');
   });
 
-  it('fits handheld viewport without horizontal overflow', async () => {
-    await page.send('Emulation.setDeviceMetricsOverride', {
-      width: 390,
-      height: 844,
-      deviceScaleFactor: 2,
-      mobile: true,
-    });
-    const layout = await evalPage(() => ({
-      scrollWidth: document.documentElement.scrollWidth,
-      innerWidth: window.innerWidth,
-      btnHeight: document.querySelector('.wb-btn')?.getBoundingClientRect().height || 0,
-    }));
-    assert.ok(layout.scrollWidth <= layout.innerWidth, `Expected no overflow: ${layout.scrollWidth} <= ${layout.innerWidth}`);
-    assert.ok(layout.btnHeight >= 40, `Expected touch-friendly button height >= 40px, got ${layout.btnHeight}`);
+  it('says what is sent and where before the first request, and explains an empty account', async () => {
+    await run((key) => { document.querySelector('.wb-panel input').value = key; }, KEY);
+    await click('Check and save');
+    await until(() => run(() => !document.querySelector('.wb-panel')), 'connected');
+    await click('Add files');
+    await until(() => run(() => {
+      const box = [...document.querySelectorAll('.wb-file')].find((node) => node.textContent === 'paper.pdf')?.querySelector('input');
+      box?.click();
+      return Boolean(box);
+    }), 'paper.pdf');
+    await click('Done');
+    await type('Compare my notes with the paper');
+    await until(async () => (await text('.wb-sending summary')).includes('Sent to api.anthropic.com: Your task, paper.pdf'), 'what is sent');
+    const before = await run(() => window.requests.length);
+    await click('Run');
+    await shows('.wb-consent');
+    assert.equal(await run(() => window.requests.length), before);
+    await shoot('before-sending');
+    await click('Send and start');
+    await shows('[data-error="quota"]');
+    assert.match(await text(), /out of credit/);
+    const everything = await run(async () => JSON.stringify([document.getElementById('app').innerHTML, await Promise.all(
+      (await window.api.store.keys('kv')).filter((k) => !k.startsWith('secret:')).map((k) => window.api.store.get('kv', k)))]));
+    assert.ok(!everything.includes(KEY), 'the key is only in its own place');
+    assert.ok(!(await run(() => JSON.stringify(window.requests.map((r) => r.body)))).includes(KEY));
+  });
+
+  it('explains a device that cannot run the local model', async () => {
+    await model('local|qwen3.5-2b-q4f16');
+    await shows('[data-state="unsupported"]');
+    assert.match(await text('[data-state="unsupported"]'), /WebGPU/);
+    assert.ok(await run(() => [...document.querySelectorAll('.wb-controls button')].find((b) => b.textContent === 'Run').disabled));
+    await shoot('unsupported-device');
+  });
+
+  it('runs a task and proposes several files, writing none', async () => {
+    await model('demo|scripted');
+    await click('Add files');
+    await until(() => run(() => {
+      const box = [...document.querySelectorAll('.wb-file')].find((node) => node.textContent === 'notes.md')?.querySelector('input');
+      box?.click();
+      return Boolean(box);
+    }), 'notes.md');
+    await click('Done');
+    await click('Remove paper.pdf');
+    await until(async () => (await text('.wb-chips')).trim().startsWith('notes.md'), 'chip removed');
+    await click('Add files');
+    await until(() => run(() => {
+      const box = [...document.querySelectorAll('.wb-file')].find((node) => node.textContent === 'paper.pdf')?.querySelector('input');
+      if (box && !box.checked) box.click();
+      return Boolean(box);
+    }), 'paper.pdf');
+    await click('Done');
+    await type('Write a brief of these two');
+    await shoot('composer');
+    await click('Run');
+    await until(() => run(() => document.querySelector('.wb-run')?.dataset.status === 'completed' && document.querySelector('.wb-task').innerText.includes('Write a brief')), 'finished run');
+    assert.equal(await file('/Research/notes-brief.md'), null);
+    await click('notes.md', '.wb-say');
+    await click('paper.pdf', '.wb-step');
+    assert.deepEqual(await run(() => window.opened), [{ workspaceId: 'ws', path: '/Research/notes.md', placement: 'split' }, { workspaceId: 'ws', path: '/Research/paper.pdf', page: 1, placement: 'split' }]);
+    await shoot('finished');
+    await click('Review 3 changes');
+    await until(() => run(() => document.querySelectorAll('.wb-diff').length === 3), 'three diffs');
+    await shoot('review');
+  });
+
+  it('applies one, declines one, and keeps both versions of a conflict', async () => {
+    await click('Apply notes-brief.md');
+    await shows('[data-path="notes-brief.md"][data-status="applied"]');
+    await click('Decline notes-checklist.md');
+    await until(() => run(() => document.querySelector('[data-path="notes-checklist.md"]')?.dataset.status === 'declined'), 'declined');
+    await run(() => window.api.fs.writeFile('/Research/notes.md', '# Notes\n\nEdited by hand\n', { overwrite: true }));
+    await click('Apply notes.md');
+    await shows('[data-path="notes.md"][data-status="conflict"] .wb-sides .wb-line');
+    assert.equal(await file('/Research/notes.md'), '# Notes\n\nEdited by hand\n');
+    assert.equal(await file('/Research/notes-checklist.md'), null);
+    assert.match(await file('/Research/notes-brief.md'), /Research Brief/);
+    const sides = await text('.wb-sides');
+    assert.match(sides, /Edited by hand/);
+    assert.match(sides, /See also: notes-brief\.md/);
+    await shoot('conflict');
+    await click('Save as a copy');
+    await until(async () => (await text()).includes('Saved as a copy'), 'saved copy');
+    assert.equal(await file('/Research/notes.md'), '# Notes\n\nEdited by hand\n');
+    assert.match(await file('/Research/notes (proposed).md'), /See also/);
+    await until(() => run(() => { const all = [...document.querySelectorAll('[data-path="notes-brief.md"] button')].find((b) => b.textContent === 'Undo'); all?.click(); return Boolean(all); }), 'Undo');
+    await until(async () => (await file('/Research/notes-brief.md')) === null, 'undone');
+    assert.equal(await run(() => window.__xss ?? null), null);
+  });
+
+  it('stops a run, and marks one that a reload cut off', async () => {
+    await load('?slow=600');
+    await until(() => run(() => document.querySelector('.wb-chips')), 'saved context');
+    await type('A slow one');
+    await click('Run');
+    await shows('.wb-step');
+    await click('Stop');
+    await until(() => run(() => document.querySelector('.wb-run')?.dataset.status === 'cancelled'), 'stopped run');
+    assert.match(await text(), /You stopped this/);
+    await type('Cut off');
+    await click('Run');
+    await until(() => run(() => document.querySelector('.wb-run')?.dataset.status === 'running' && document.querySelector('.wb-step')), 'running');
+    // Closing the pane does not stop the run.
+    await run(() => { window.unmount(); window.unmount = window.pane.mount(document.getElementById('app'), { workspaceId: 'ws' }); });
+    await until(() => run(() => document.querySelector('.wb-run')?.dataset.status === 'running'), 'still running');
+    await load();
+    await click('History');
+    await shows('.wb-history-row[data-status="interrupted"]');
+    const rows = await run(() => [...document.querySelectorAll('.wb-history-row')].map((node) => node.dataset.status));
+    assert.deepEqual(rows, ['interrupted', 'cancelled', 'completed', 'failed']);
+    await shoot('history');
+    await run(() => document.querySelector('.wb-history-row').click());
+    await until(async () => (await text()).includes('closed or reloaded before this finished'), 'explanation');
+  });
+
+  it('fits a phone and a narrow side panel', async () => {
+    for (const width of [390, 320]) {
+      await size(width, 780, true);
+      for (const tab of ['Task', 'History']) {
+        await click(tab);
+        const wide = await run(() => [...document.querySelectorAll('.wb-root *')].filter((node) => node.getBoundingClientRect().right > innerWidth + 1 && !node.closest('.wb-diff, .wb-plain, .wb-live')).map((node) => node.className));
+        assert.deepEqual(wide, [], `${tab} at ${width}`);
+      }
+      await click('Task');
+      if (width === 390) await shoot('phone');
+    }
+    await run(() => [...document.querySelectorAll('.wb-tab')][1].click());
+    await until(() => run(() => document.querySelector('.wb-settled')), 'review tab');
+    await shoot('phone-review');
   });
 });

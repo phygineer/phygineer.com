@@ -48,7 +48,8 @@
     return {
       workspaceId: extras.workspaceId,
       path: citation.path,
-      appId: extras.appId || 'pdf-studio',
+      // A citation can point at a clip or a note too: the desktop picks the app for anything but a PDF.
+      appId: extras.appId || (/\.pdf$/i.test(citation.path) ? 'pdf-studio' : undefined),
       page: citation.page,
       mode: extras.mode || 'read',
       placement: extras.placement || 'split',

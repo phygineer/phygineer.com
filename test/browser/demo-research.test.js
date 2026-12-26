@@ -1,17 +1,20 @@
 /* Release demo 1, Research: sources, citations and edits that survive, through the visible desktop. */
 import assert from 'node:assert/strict';
+import { rmSync } from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it } from 'node:test';
 import { findChrome, sleep, until } from './chrome.mjs';
 import { openDesktop } from './desktop.mjs';
+import { testExtension } from './extension.mjs';
 
 const chromePath = findChrome();
 const fixture = (name) => fileURLToPath(new URL(`../fixtures/demo/${name}`, import.meta.url));
 
 /** A new project made from Home, with the survey PDF added from the computer. */
-async function researchProject(use) {
-  const desktop = await openDesktop(chromePath);
+async function researchProject(use, options) {
+  const desktop = await openDesktop(chromePath, options);
   try {
     await desktop.skipIntro();
     await desktop.click('New document');
@@ -100,6 +103,64 @@ describe('Research demo', { skip: chromePath ? false : 'set CHROME_PATH to run b
     await (await desktop.app('pdf-studio')).run(() => document.title);
     if (process.env.WEBOS_SHOTS) { await sleep(500); await desktop.screenshot(path.join(process.env.WEBOS_SHOTS, 'research-offline.png')); }
   }));
+
+  it('clips a web page into the project, and the agent cites the clip and the PDF', async () => {
+    const site = http.createServer((req, res) => res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end('<!doctype html><title>Rainfall notes</title><main><h1>Rainfall</h1><p>January had 41 mm of rain.</p></main>'));
+    await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve));
+    const address = `http://127.0.0.1:${site.address().port}`;
+    let folder;
+    try {
+      await researchProject(async (desktop, notes, root) => {
+        // The person is on the page and opens the extension's popup there.
+        const article = await desktop.chrome.open(`${address}/rain`);
+        await until(() => article.evaluate('document.title === "Rainfall notes"'), 'the web page');
+        const popupUrl = `chrome-extension://${desktop.chrome.extensionId}/popup.html`;
+        const helper = await desktop.chrome.open(popupUrl);
+        const tab = await until(() => helper.evaluate(`chrome.tabs.query({ url: '${address}/rain' }).then((tabs) => tabs[0]?.id)`).catch(() => null), 'its tab');
+        await helper.close();
+        const popup = await desktop.chrome.open(`${popupUrl}?tabId=${tab}`);
+        await until(() => popup.evaluate(`(() => { const save = document.querySelector('#save'); if (!document.querySelector('#target')?.value || save.disabled) return false; save.click(); return true; })()`).catch(() => false), 'Save in the popup');
+        await until(() => popup.evaluate(`document.querySelector('#status').textContent.includes('Sent to')`), 'the clip to be sent');
+        await popup.close();
+        const clip = await until(() => desktop.run(async (at) => {
+          const [{ openStorage }, { createFs }] = await Promise.all([import('/os/storage.js'), import('/os/fs.js')]);
+          return (await createFs(await openStorage()).list(at).catch(() => []))[0]?.name;
+        }, `${root}/Inbox`), 'the clip in the inbox of the project');
+        await desktop.click('Home', { scope: '.os-dock' });
+        await desktop.sees('Capture inbox \\(1\\)|1 (item|clip|capture)|Rainfall notes');
+        await desktop.click('Projects', { scope: '.os-dock' });
+
+        const cite = (name, page) => `phy-doc:${encodeURIComponent(name)}${page ? `#page=${page}` : ''}`;
+        await desktop.claude([
+          [{ use: 'workspace_read_file', args: { path: `Inbox/${clip}` } }, { use: 'workspace_read_pdf', args: { path: 'survey.pdf', fromPage: 2, toPage: 2 } }, { use: 'workspace_read_file', args: { path: 'brief.md' } }],
+          (body) => {
+            const results = JSON.stringify(body.messages.at(-1));
+            assert.match(results, /41 mm of rain/, 'the model got the clip');
+            assert.ok(results.includes(`${address}/rain`), 'with the address it came from');
+            assert.match(results, /20\.25/, 'and the PDF');
+            return [{ use: 'workspace_write_file', args: { path: 'brief.md', content: `# Brief\n\nJanuary had 41 mm of rain [Rainfall notes](${cite(`Inbox/${clip}`)}). The east well is 20.25 m deep [Survey, page 2](${cite('survey.pdf', 2)}).\n` } }];
+          },
+          [{ text: 'Ready for review.' }],
+        ]);
+        await desktop.click('Agent', { scope: ':has(> .os-ws-agent-btn)' });
+        await desktop.askAgent('Draft a brief from the clip and the survey, with citations.');
+        await desktop.click('Review', { loose: true, scope: '.wb-tabs' });
+        await desktop.click('Apply', { loose: true, scope: '.wb-root' });
+        await until(async () => /41 mm of rain \[Rainfall/.test(await desktop.fileText(`${root}/brief.md`)), 'the applied brief');
+        await desktop.click('Read');
+        await until(() => notes.run(() => { const link = [...document.querySelectorAll('a.phy-doc')].find((item) => /Rainfall/.test(item.textContent)); link?.click(); return Boolean(link); }), 'the citation of the clip');
+        await until(() => desktop.has(clip, { scope: '[role="tablist"]' }), 'the clip to open');
+        const opened = await desktop.app('notes', () => /41 mm of rain/.test(document.body.innerText) && /Source|http/.test(document.body.innerText));
+        assert.ok(opened, 'the clip is shown by an app that can read it');
+        assert.equal(await desktop.run(() => /not a supported file/.test(document.body.innerText)), false);
+        if (process.env.WEBOS_SHOTS) { await sleep(500); await desktop.screenshot(path.join(process.env.WEBOS_SHOTS, 'research-clip.png')); }
+      }, { extension: (origin) => { folder = testExtension('../../extension/', origin, address, ['downloads', 'tabs']); return folder; } });
+    } finally {
+      if (folder) rmSync(folder, { recursive: true, force: true });
+      site.closeAllConnections();
+      site.close();
+    }
+  });
 
   it('saves only the project’s file, and shows a change made elsewhere', () => researchProject(async (desktop, notes, root) => {
     const write = (name, text) => desktop.writeElsewhere(`${root}/${name}`, text);

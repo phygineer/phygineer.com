@@ -44,6 +44,11 @@ test('citationToOpenDocument uses the host opener shape', () => {
   });
 });
 
+test('a citation of something other than a PDF leaves the app to the desktop', () => {
+  assert.equal(citationToOpenDocument({ path: 'Inbox/rain.md' }).appId, undefined);
+  assert.equal(citationToOpenDocument({ path: 'Papers/Survey.PDF', page: 2 }).appId, 'pdf-studio');
+});
+
 test('encodePhyDocPath escapes spaces and parentheses', () => {
   assert.equal(encodePhyDocPath('Inbox/My file (1).pdf'), encodeURIComponent('Inbox/My file (1).pdf'));
 });

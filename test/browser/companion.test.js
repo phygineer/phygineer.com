@@ -4,13 +4,14 @@
  * permissions already. The popup is opened as a page, for a given tab. SCREENSHOT_DIR=folder saves pictures.
  */
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { createApp } from '../../src/app.js';
 import { findChrome, launchChrome, sleep, until } from './chrome.mjs';
+import { testExtension } from './extension.mjs';
 
 const chromePath = findChrome();
 const options = { skip: chromePath ? false : 'set CHROME_PATH to run browser tests', timeout: 90_000 };
@@ -29,22 +30,6 @@ async function shot(page, name, size = null) {
   await sleep(350);
   const { data } = await page.send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(path.join(process.env.SCREENSHOT_DIR, `${name}.png`), Buffer.from(data, 'base64'));
-}
-
-/** An extension that answers the test desktop and may load the test site. */
-function testExtension(source, desktop, site, permissions = []) {
-  const folder = mkdtempSync(path.join(os.tmpdir(), 'phygineer-extension-'));
-  cpSync(new URL(source, import.meta.url), folder, { recursive: true });
-  const file = path.join(folder, 'manifest.json'), manifest = JSON.parse(readFileSync(file, 'utf8'));
-  manifest.content_scripts[0].matches = [`${desktop}/*`];
-  manifest.permissions.push(...permissions);
-  delete manifest.optional_permissions;
-  writeFileSync(file, JSON.stringify(manifest));
-  renameSync(path.join(folder, 'features/address.js'), path.join(folder, 'features/real-address.js'));
-  writeFileSync(path.join(folder, 'features/address.js'), `import * as real from './real-address.js';
-    export const isPublicAddress = (ip) => ip === '127.0.0.1' || real.isPublicAddress(ip);
-    export const checkTarget = (raw) => { const url = new URL(raw); return url.origin === '${site}' ? url : real.checkTarget(raw); };`);
-  return folder;
 }
 
 const ARTICLE = `<!doctype html><title>Tomato guide</title><nav><a href="/other">Other page</a></nav>

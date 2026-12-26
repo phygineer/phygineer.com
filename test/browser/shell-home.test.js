@@ -63,8 +63,10 @@ test('shell Home boots, launches a project from the keyboard, restores, and fits
     assert.equal(launched, true);
     await until(() => evaluate(() => Boolean(document.querySelector('.os-workspace'))), 'keyboard project launch');
 
+    await evaluate(() => { document.documentElement.dataset.before = 'reload'; });
     await page.send('Page.reload', { ignoreCache: false });
-    await until(() => evaluate(() => Boolean(document.querySelector('.os-home, .os-workspace'))), 'reload restore');
+    // The old page can still answer, or be replaced while it is asked: wait for the new one.
+    await until(() => evaluate(() => !document.documentElement.dataset.before && Boolean(document.querySelector('.os-home, .os-workspace'))).catch(() => false), 'reload restore');
     const restored = await evaluate(() => ({
       pane: document.documentElement.dataset.shellPane || document.querySelector('.os-shell')?.dataset.shellPane,
       home: Boolean(document.querySelector('.os-home')),

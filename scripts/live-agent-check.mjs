@@ -105,6 +105,17 @@ try {
   console.log(`\ndeepest.md:\n${text}\n`);
   console.log(`names the right depth (20.25): ${/20\.25/.test(text) ? 'yes' : 'NO'}`);
   console.log(`cites the PDF with a link: ${/phy-doc:/.test(text) ? 'yes' : 'no'}`);
+  console.log(`names the right page (2): ${/#page=2\b|\bpage 2\b|\bp\. ?2\b/i.test(text) ? 'yes' : 'NO'}`);
+  if (mode === 'on-device') { // Still without a network: the applied file and the open tabs are there after a restart.
+    await desktop.click('deepest.md');
+    await desktop.click('survey.pdf');
+    await desktop.click('Split view');
+    await desktop.run(() => { document.documentElement.dataset.before = 'reload'; });
+    await desktop.page.send('Page.reload');
+    const tabs = await until(() => desktop.run(() => !document.documentElement.dataset.before && [...document.querySelectorAll('[role="tablist"] [role="tab"]')].map((tab) => tab.textContent.trim())).then((list) => list && list.includes('survey.pdf') && list, () => null), 'the tabs, offline', 20_000).catch((err) => { throw new Error(`After the restart: ${err.message}`); });
+    console.log(`tabs after a restart without a network: ${tabs.join(', ')}`);
+    await shot('restarted offline');
+  }
 } catch (error) {
   failed = error;
   await shot('failed');

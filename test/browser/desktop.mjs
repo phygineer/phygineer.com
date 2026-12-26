@@ -66,9 +66,18 @@ export function driver(page, desktopChrome) {
       const { result } = await page.send('Runtime.evaluate', { expression: `[...document.querySelectorAll('input[type=file]')].find((el) => el.getAttribute('aria-label') === ${JSON.stringify(label)})` });
       await page.send('DOM.setFileInputFiles', { files, objectId: result.objectId });
     },
-    /** The open app in the project tab or window whose frame is on screen, by its slug. */
-    async app(slug) {
-      const frame = await until(() => desktopChrome().appFrame(slug).catch(() => null), `${slug} to open`);
+    /**
+     * The open app in the project tab or window whose frame is on screen, by its slug. When several tabs use
+     * the app, `holds` picks one: a function that is true inside the frame with the wanted document.
+     */
+    async app(slug, holds = null) {
+      const frame = await until(async () => {
+        if (!holds) return desktopChrome().appFrame(slug).catch(() => null);
+        for (const each of await desktopChrome().frames()) {
+          if (await each.evaluate(`document.documentElement.dataset.app === ${JSON.stringify(slug)} && Boolean((${holds})())`).catch(() => false)) return each;
+        }
+        return null;
+      }, `${slug} to open`);
       const inside = (fn, ...args) => frame.evaluate(`(${fn})(...${JSON.stringify(args)})`);
       return {
         run: inside,
@@ -178,11 +187,12 @@ export function driver(page, desktopChrome) {
 }
 
 /** A server, a fresh Chrome profile and the desktop, all closed together. */
-export async function openDesktop(chromePath, { url = '/', width = 1440, height = 900, mobile = false, args } = {}) {
+export async function openDesktop(chromePath, { url = '/', width = 1440, height = 900, mobile = false, args, extension } = {}) {
   const server = await startServer();
   let chrome;
   try {
-    chrome = await launchChrome(chromePath, { args });
+    // `extension(origin)` gives the folder of an extension made for this desktop's address.
+    chrome = await launchChrome(chromePath, { args, extension: extension?.(server.origin) });
     const page = await chrome.open('about:blank');
     const desktop = driver(page, () => chrome);
     await desktop.viewport(width, height, mobile);
@@ -196,6 +206,8 @@ export async function openDesktop(chromePath, { url = '/', width = 1440, height 
         await page.send('Page.navigate', { url: server.origin + path });
         await until(() => page.evaluate(`document.readyState === 'complete' && location.pathname.startsWith(${JSON.stringify(path.split('?')[0])}) && Boolean(document.querySelector('.os-dock'))`).catch(() => false), `the desktop at ${path}`);
       },
+      /** Take the site away for good, which is stricter than Chrome's own offline switch. */
+      stopServer: () => server.close(),
       async close() { await chrome.close(); await server.close(); },
     });
   } catch (err) {

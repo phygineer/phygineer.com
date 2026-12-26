@@ -107,6 +107,19 @@ describe('Build demo', { skip: chromePath ? false : 'set CHROME_PATH to run brow
     await shows(/Readings 1\.0\.0[\s\S]*wells\.reading has 3 readings/);
     await shot(desktop, 'build-handler.png');
 
+    // From here on there is no site to reach: the command, the update and the rollback need none.
+    await desktop.offlineReady();
+    await desktop.stopServer();
+    await desktop.click('Library', { scope: '.os-dock' });
+    await desktop.click('Installed', { loose: true, scope: '.os-lib-nav' });
+    await desktop.click('Details of Readings');
+    await desktop.click('Run Count readings');
+    await desktop.click('Run', { scope: '.os-modal' });
+    await until(() => desktop.run(() => /"readings": 3/.test(document.querySelector('.os-lib-result')?.textContent)), 'the answer of the command');
+    await shot(desktop, 'build-command.png');
+    await desktop.click('Close', { scope: '.os-modal' });
+    await desktop.click('Projects', { scope: '.os-dock' });
+
     await desktop.click('app.js', { scope: '[role="tablist"]' });
     await write('1.1.0');
     await desktop.sees('Update Readings');

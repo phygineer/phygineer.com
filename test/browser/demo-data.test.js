@@ -1,5 +1,7 @@
 /* Release demo 2, Data: two CSVs become a workbook with a formula and a chart, through the visible desktop. */
 import assert from 'node:assert/strict';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it } from 'node:test';
@@ -9,6 +11,16 @@ import { openDesktop } from './desktop.mjs';
 const chromePath = findChrome();
 const fixture = (name) => fileURLToPath(new URL(`../fixtures/demo/${name}`, import.meta.url));
 const shot = (desktop, name) => process.env.WEBOS_SHOTS && desktop.screenshot(path.join(process.env.WEBOS_SHOTS, name));
+
+/** Put something in a cell the way a person does: select it, then use the formula bar. */
+const enterIn = (sheets, cell, value) => sheets.run((name, text) => {
+  const spec = SheetsCharts.parseRangeA1(name);
+  SheetsApp.select(spec.c0, spec.r0);
+  const bar = document.getElementById('formula');
+  bar.focus();
+  bar.value = text;
+  bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+}, cell, value);
 
 async function dataProject(use) {
   const desktop = await openDesktop(chromePath);
@@ -26,17 +38,7 @@ async function dataProject(use) {
     const sheets = await desktop.app('sheets');
     await until(() => sheets.run(() => globalThis.SheetsApp?.session().handle && SheetsApp.state().get(1, 1)?.v === 'North, upper'), 'the CSV in Sheets');
     const write = (name, text) => desktop.writeElsewhere(`${root}/${name}`, text);
-    /** Put something in a cell the way a person does: select it, then use the formula bar. */
-    const enter = async (cell, value) => {
-      await sheets.run((name, text) => {
-        const spec = SheetsCharts.parseRangeA1(name);
-        SheetsApp.select(spec.c0, spec.r0);
-        const bar = document.getElementById('formula');
-        bar.focus();
-        bar.value = text;
-        bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      }, cell, value);
-    };
+    const enter = (cell, value) => enterIn(sheets, cell, value);
     await use({ desktop, sheets, root, write, enter, text: (name) => desktop.fileText(`${root}/${name}`) });
   } catch (error) {
     if (process.env.WEBOS_SHOTS) await desktop.screenshot(path.join(process.env.WEBOS_SHOTS, 'failed-data.png'));
@@ -73,6 +75,46 @@ describe('Data demo', { skip: chromePath ? false : 'set CHROME_PATH to run brows
     await until(async () => /"v":\s*13\b/.test(await text('sites.physheet')), 'autosave into the workbook');
     assert.equal(await text('sites.csv'), saved);
     await shot(desktop, 'data-workbook.png');
+  }));
+
+  it('cleans the second CSV, adds a formula and a chart, and exports it', () => dataProject(async ({ desktop, text }) => {
+    const folder = await mkdtemp(path.join(tmpdir(), 'data-'));
+    try {
+      await desktop.chrome.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: folder });
+      await desktop.click('readings.csv');
+      // The first CSV is open in Sheets too, in a tab behind this one.
+      const sheets = await desktop.app('sheets', () => globalThis.SheetsApp?.session().handle && SheetsApp.state().get(2, 1)?.v === 10);
+      const select = (...range) => sheets.run((c0, r0, c1, r1) => { SheetsApp.select(c0, r0); SheetsApp.select(c1, r1, true); }, ...range);
+      const command = async (name) => { await desktop.click('More commands'); await desktop.click(name); };
+
+      await select(0, 1, 3, 7);
+      await command('Remove duplicate rows');
+      const cleaned = await until(async () => { const now = await text('readings.csv'); return now.split('S1,2026-01-05').length === 2 && now; }, 'the repeated row to go');
+      assert.match(cleaned, /"two\r?\nlines"/, 'a cell with a line break is kept');
+
+      await enterIn(sheets, 'C9', '=AVERAGE(C2:C7)');
+      await until(() => sheets.run(() => SheetsApp.state().get(2, 8)?.v === 15.4), 'the average of the five readings');
+      await select(0, 1, 2, 6);
+      await command('Add chart from selection');
+      await until(() => sheets.run(() => [...document.querySelectorAll('svg, canvas')].some((el) => el.getBoundingClientRect().height > 80)), 'the chart to be drawn');
+      await desktop.click('Save workbook');
+      await desktop.click('Save', { scope: 'dialog, [role="dialog"]' });
+      const workbook = JSON.parse(await until(() => text('readings.physheet'), 'the workbook'));
+      assert.equal(workbook.charts.length, 1);
+      await shot(desktop, 'data-chart.png');
+
+      let warning = '';
+      await desktop.page.send('Page.enable'); // Otherwise Chrome answers dialogs of its own with “Cancel”.
+      desktop.page.on('Page.javascriptDialogOpening', ({ message }) => { warning = message; void desktop.page.send('Page.handleJavaScriptDialog', { accept: true }); });
+      await command('Export this sheet as CSV');
+      await until(() => /will drop formulas, charts/.test(warning), 'the warning about what a CSV cannot hold');
+      const name = await until(async () => (await readdir(folder)).find((file) => file.endsWith('.csv')), 'the exported file');
+      const exported = await readFile(path.join(folder, name), 'utf8');
+      assert.match(exported, /^site_id,date,reading,note\r?\nS1,2026-01-05,10,ok/);
+      assert.match(exported, /=AVERAGE\(C2:C7\)/);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
   }));
 
   it('gets a second sheet proposed, and keeps both versions when the workbook was edited meanwhile', () => dataProject(async ({ desktop, sheets, enter, text }) => {

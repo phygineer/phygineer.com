@@ -32,7 +32,7 @@ export function describePath(path, titleOf = () => null) {
 }
 
 export function createDesktopTools({ wm, state, store, fs, catalog, desktopActions, dockEl, phone, searchIndex = null, workspaces = null } = {}) {
-  const { openApp, openFileInApp, showFiles, showStore, showSettings, setTheme, addWidget, goToDesktop, note, showProjects, showPackages } = desktopActions;
+  const { openApp, openFileInApp, showFiles, showStore, showSettings, setTheme, addWidget, goToDesktop, note, showProjects, showLibrary, defaultAppFor = suggestAppForFile } = desktopActions;
   const notices = createNotifications({ store });
   void notices.load();
   const appOf = (slug) => catalog.apps.find((app) => app.slug === slug) ?? null;
@@ -44,7 +44,7 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
   async function openPath(path) {
     const record = await fs?.stat(path).catch(() => null);
     if (!record) return say('That file is no longer there.');
-    const slug = record.type === 'folder' ? null : suggestAppForFile(record);
+    const slug = record.type === 'folder' ? null : defaultAppFor(record);
     if (!slug || !appOf(slug)) return showPath(path);
     openFileInApp(slug, record, { writable: true });
   }
@@ -227,7 +227,7 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
       ['settings', SETTINGS_WINDOW_ID, 'Settings', 'Theme, storage, backup and agents', 'preferences options', 'gear', () => showSettings()],
     ];
     if (showProjects) system.push(['projects', 'projects', 'Projects', 'Open and restore local workspaces', 'workspace folder agent', 'database', showProjects]);
-    if (showPackages) system.push(['app-packages', 'app-packages', 'App packages', 'Install and update local apps', 'zip import rollback', 'puzzle', showPackages]);
+    if (showLibrary) system.push(['library', 'library', 'App Library', 'Install, update and manage apps', 'packages zip import rollback permissions uninstall favorites', 'puzzle', showLibrary]);
     const apps = [...catalog.apps].sort((a, b) => recent.indexOf(b.slug) - recent.indexOf(a.slug) || a.title.localeCompare(b.title));
     for (const app of apps) {
       const running = openIds.has(app.slug);

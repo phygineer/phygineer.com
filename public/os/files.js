@@ -532,6 +532,7 @@ export function createFilesView({
   state = null,
   openFileInApp = null,
   fileHandlers = null,
+  defaultAppFor = null,
   initialPath = '/',
 } = {}) {
   if (!fs) {
@@ -773,6 +774,7 @@ export function createFilesView({
           apps: openWithApps,
           suggestedSlug:
             detectAppOwnerSlug(record.path) ||
+            defaultAppFor?.(record) ||
             openWithApps.find((app) => app.suggested)?.slug ||
             suggestAppForFile(record),
         });
@@ -1389,6 +1391,7 @@ export function openFilesWindow({
   state = null,
   openFileInApp = null,
   fileHandlers = null,
+  defaultAppFor = null,
   initialPath = '/',
   onClose = null,
 } = {}) {
@@ -1408,6 +1411,7 @@ export function openFilesWindow({
     state,
     openFileInApp,
     fileHandlers,
+    defaultAppFor,
     initialPath,
   });
 

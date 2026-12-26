@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="/os/shell.css">
     <link rel="stylesheet" href="/os/tools-ui.css">
     <link rel="stylesheet" href="/os/workbench.css">
+    <link rel="stylesheet" href="/os/app-library.css">
     <link rel="stylesheet" href="/os/personalization.css">
     <script type="module" src="/os/boot.js"></script>
   </head>
@@ -58,6 +59,15 @@
           <path d="M10 20v-4.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V20"></path>
         </svg>
         <span class="dock-label">Store</span>
+      </button>
+
+      <button type="button" class="dock-item" data-dock-action="library" title="App Library">
+        <svg class="dock-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 4v16M9 4v16"></path>
+          <rect x="3" y="4" width="8" height="16" rx="1.5"></rect>
+          <path d="m14 5.2 3.4-.9a1 1 0 0 1 1.2.7l3 13a1 1 0 0 1-.7 1.2l-2.4.6a1 1 0 0 1-1.2-.7Z"></path>
+        </svg>
+        <span class="dock-label">Library</span>
       </button>
 
       <button type="button" class="dock-item widget-add" title="Add widget" aria-label="Add widget">

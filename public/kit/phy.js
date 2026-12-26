@@ -17,6 +17,9 @@
  * - window.Phy.documents: host-issued handles. open() and saveAs() go through a host chooser;
  *   save(handle, data) writes the authorized file; raw paths grant nothing. onOpen(fn) receives
  *   { handle, name, mime, size, rev, mode }. setDirty(boolean) tells the desktop about unsaved work.
+ * - window.Phy.commands.register(id, fn): answer a command from the app's package manifest.
+ *   fn(params, { document, documents, effect, workspaceId }) returns the result, or for a command with
+ *   effect "write" { changes: [{ path, content }], summary }, which the person reviews first.
  * - window.Phy.notify(title, { body }): leave a message in the desktop's notifications.
  */
 (function () {
@@ -286,6 +289,32 @@
     },
   };
 
+  /* Commands ---------------------------------------------------------------------------- */
+  const commandHandlers = new Map();
+  window.addEventListener('message', async (event) => {
+    // An app that never registers a command may be answering these calls itself.
+    if (event.source !== window.parent || !commandHandlers.size) return;
+    const call = event.data;
+    if (!call || typeof call !== 'object' || call.sim_call == null) return;
+    const reply = (answer) => window.parent.postMessage({ sim_result: call.sim_call, ...answer }, '*');
+    if (call.method === '__phygineer_ping') return reply({ result: true });
+    const run = commandHandlers.get(call.method);
+    if (!run) return reply({ error: 'This app has no command "' + call.method + '".' });
+    try {
+      const args = Array.isArray(call.args) ? call.args : [];
+      reply({ result: await run(args[0] || {}, args[1] || {}) });
+    } catch (error) {
+      reply({ error: error?.message || String(error) });
+    }
+  });
+  const commands = {
+    register(id, fn) {
+      if (typeof fn !== 'function') throw new TypeError('commands.register() needs a function');
+      commandHandlers.set(String(id), fn);
+      return () => commandHandlers.delete(String(id));
+    },
+  };
+
   /* Pause / resume ---------------------------------------------------------------------- */
   let paused = false;
   const pauseListeners = new Set();
@@ -435,6 +464,7 @@
     store,
     fs,
     documents,
+    commands,
     notify(title, { body = '' } = {}) {
       if (embedded) window.parent.postMessage({ phy: 'notify', title: String(title), body: String(body) }, '*');
     },

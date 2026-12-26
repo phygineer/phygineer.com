@@ -93,6 +93,7 @@ export async function launchChrome(executable, { extension = null, args = [] } =
       socket.send(JSON.stringify({ id, method, params, sessionId }));
     });
 
+  let extensionId = null;
   if (extension) {
     const answer = new Promise((resolve, reject) => {
       let text = '';
@@ -106,10 +107,12 @@ export async function launchChrome(executable, { extension = null, args = [] } =
     });
     child.stdio[3].on('error', () => {}); // Closed with Chrome.
     child.stdio[3].write(`${JSON.stringify({ id: 1, method: 'Extensions.loadUnpacked', params: { path: extension } })}\0`);
-    await answer;
+    ({ id: extensionId } = await answer);
   }
 
   return {
+    send,
+    extensionId,
     async open(url) {
       const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
       const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
@@ -139,6 +142,7 @@ export async function launchChrome(executable, { extension = null, args = [] } =
       if (!target) throw new Error('That frame is not open');
       const { sessionId } = await send('Target.attachToTarget', { targetId: target.targetId, flatten: true });
       return {
+        send: (method, params) => send(method, params, sessionId),
         async evaluate(expression) {
           const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }, sessionId);
           if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);

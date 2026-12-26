@@ -113,20 +113,6 @@ export async function launchChrome(executable) {
         },
       };
     },
-    /** The frame of a sandboxed app, which Chrome keeps in a process of its own. */
-    async frame(matches) {
-      const { targetInfos } = await send('Target.getTargets', { filter: [{ type: 'iframe' }] });
-      const target = targetInfos.find((info) => matches(info.url));
-      if (!target) throw new Error('That frame is not open');
-      const { sessionId } = await send('Target.attachToTarget', { targetId: target.targetId, flatten: true });
-      return {
-        async evaluate(expression) {
-          const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }, sessionId);
-          if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
-          return result.value;
-        },
-      };
-    },
     async close() {
       socket.close();
       child.kill();

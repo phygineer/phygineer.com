@@ -2,7 +2,7 @@
 
 A personal browser desktop with offline tools, games and MCP-enabled simulators.
 
-[Phygineer Web OS](https://phygineer.com) ships with seven tools (PDF, Image, QR, Notes, Audio and Video Studio, and Browser),
+[Phygineer Web OS](https://phygineer.com) ships with six tools (PDF, Image, QR, Notes, Audio and Video Studio),
 14 games and two simulators.
 This repository is the whole site: a small Node.js/Express server that serves the Web OS shell,
 a catalog kept as JSON files in the repo, built-in simulations in sandboxed iframes, and a paired
@@ -44,7 +44,6 @@ state/geometry/fs/routing/tool modules). Pure logic is kept separate from thin D
 - `GET /categories/:slug` — redirects (`301`) to `/?store=:slug` (legacy links)
 - `GET /experiments/:slug/sim/` and `GET /experiments/:slug/sim/*` — serves built-in simulations sandboxed
 - `GET /rest/*` — read-only JSON catalog API (`/health` redirects to `/rest/health`)
-- `POST /browse/fetch` — loads one public web page for the Browser app; see below
 - `POST /mcp` — Streamable HTTP MCP endpoint; agents sign in with OAuth (with SSE bridge at `/mcp/bridge`)
 - `POST /mcp/code` — the same endpoint for agents that can't sign in; they pair with a short code
 - `/.well-known/oauth-*`, `/register`, `/authorize`, `/token` — OAuth 2.1 sign-in for agents (PKCE, no client secrets)
@@ -142,33 +141,6 @@ Their code is untrusted, so they run more tightly than built-in apps (`public/os
 
 `npm test` skips the browser tests unless it finds Chrome: CI uses the installed one, and locally
 you can set `CHROME_PATH`. They attack the sandbox and run the whole flow over MCP.
-
-### Browser: a web browser your agent can use
-
-Open **Browser** and ask a paired agent (**Use apps** or **Full control**) to look something up. Its tools open
-pages, read an outline with a ref for every link and field, click, type, scroll, manage tabs, run JavaScript,
-take screenshots, read the console and the page's requests, and work inside embedded pages. You see each step in the window, and **Pause agent** stops it. You can browse there yourself too.
-
-Both of you can **mark up a page**. The agent draws boxes, arrows, highlights and numbered notes with `annotate`; you
-press the pencil, drag a box or click something, and add a note. The agent reads your marks with `annotations`. Marks
-stay on their element as the page moves, show in screenshots, and go when the page is left.
-
-It is an ordinary sandboxed app. Sites refuse to be framed and browsers do not let one page read another, so
-the app loads each page's HTML and shows it in a sandboxed frame with a small script of its own inside
-(`builtin-sims/browser/assets/page.js`). That has consequences:
-
-- **Page HTML, form contents and a page's own requests pass through this server**, by `POST /browse/fetch`
-  (`src/browse.js`). It keeps and logs nothing. Pictures and styles load straight from the sites, and so do script files where
-  the site lets any page read them.
-- **Signing in is not supported.** Forms with a password field are not sent. Cookies live in memory until the app closes.
-- **Some sites do not work**: those that answer with a robot check (Cloudflare's, for example), and web apps that depend on
-  storage that lasts. Scripts read the page's address through a stand-in, so most others do. Embedded pages get no
-  cookies. A page that its scripts wipe is shown again without them.
-- **Words typed in the address bar** go to Marginalia, a small independent search engine, because the large ones refuse
-  requests from servers. Its results are thinner. Change `SEARCH` in `builtin-sims/browser/core.js` to use another.
-- Screenshots are redrawn from the page, so gradients, video and web fonts can differ.
-- The route refuses private addresses, unusual ports and callers other than this site's pages, and allows each
-  visitor 600 requests a minute and 12 MB a page. `BROWSER_APP_FETCH=off` turns it off.
 
 ### Exporting a Humanoid Simulator video
 
@@ -344,7 +316,6 @@ messages from its parent frame (see `builtin-sims/face-designer`).
     Generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
     Without it the server creates one in `~/.phygineer/oauth-secret` on first start. Changing it
     signs every agent out.
-  - `BROWSER_APP_FETCH`: set to `off` to stop the server from loading web pages for the Browser app.
   - `PUBLIC_URL`: the site's public address, used in OAuth metadata (default `https://phygineer.com`;
     set it when you host your own copy, or to `http://localhost:3000` for local development).
 - **Publishing a change:** commit it and push to `main`; the next deploy serves it.

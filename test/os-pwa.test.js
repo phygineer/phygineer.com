@@ -423,7 +423,7 @@ describe('PWA server headers', () => {
     const shell = await resolveFetchResponse({ url: '/apps/face-designer', mode: 'navigate' }, offline);
     assert.equal(shell.body, 'precached:' + SHELL_FALLBACK_KEY);
     const { apps } = await fetchCatalog({ fetchImpl: url => resolveFetchResponse(url, offline) });
-    assert.equal(apps.length, 23);
+    assert.equal(apps.length, 22);
     assert.equal(calls, 0);
     for (const { slug } of apps) {
       const frame = {};

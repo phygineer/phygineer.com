@@ -69,7 +69,6 @@ export const SHELL_ASSETS = Object.freeze([
   '/os/router.js',
   '/os/desktop-tools.js',
   '/os/shortcuts.js',
-  '/os/web-fetch.js',
   '/os/search.js',
   '/os/switcher.js',
   '/os/notifications.js',

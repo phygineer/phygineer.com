@@ -23,6 +23,7 @@ describe('Documents and Research (w03)', {
   const has = (selector) => inPage((s) => Boolean(document.querySelector(s)), selector);
 
   async function shot(name) {
+    if (!process.env.LANE_SHOTS) return; // Set it to replace the pictures in docs/webos/lanes.
     await mkdir(SHOT_DIR, { recursive: true });
     const { data } = await page.send('Page.captureScreenshot', { format: 'png' });
     await writeFile(join(SHOT_DIR, name), Buffer.from(data, 'base64'));

@@ -420,7 +420,8 @@ export function mountProjectPane(root, ctx) {
       if (next.params.agent) showAgent(true);
     },
     showDocument,
-    refresh,
+    /** After a change made outside this view, in another browser tab for example: the list of files too. */
+    refresh: () => { void renderTree(); return refresh(); },
     /** Put text in the project's document, the one on screen when there are several. False when none is open. */
     insertText(id, text) {
       const current = project(id);

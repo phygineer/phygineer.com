@@ -21,6 +21,7 @@ describe('W05 Code Studio, Board and Archive', { skip: chromePath ? false : 'set
   const inPage = (fn, ...args) => page.evaluate(`(${fn})(...${JSON.stringify(args)})`);
 
   async function screenshot(name) {
+    if (!process.env.LANE_SHOTS) return; // Set it to replace the pictures in docs/webos/lanes.
     await mkdir(shotDir, { recursive: true });
     const result = await page.send('Page.captureScreenshot', { format: 'png' });
     await writeFile(path.join(shotDir, name), Buffer.from(result.data, 'base64'));

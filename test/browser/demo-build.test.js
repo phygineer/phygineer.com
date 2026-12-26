@@ -142,6 +142,61 @@ describe('Build demo', { skip: chromePath ? false : 'set CHROME_PATH to run brow
     assert.equal(root.startsWith('/'), true);
   }));
 
+  it('keeps a file that is saved while the folder is being listed', () => buildProject(SITE, async ({ desktop }) => {
+    await desktop.click('style.css');
+    const studio = await desktop.app('code-studio');
+    await until(() => studio.run(() => CodeStudio.files.size === 4), 'the project');
+    await sleep(500);
+    const kept = await studio.run(async () => {
+      const home = CodeStudio.home();
+      const { api } = home;
+      let arrive;
+      const asked = new Promise((begun) => {
+        // The first list is read, and held back until a new file has been saved. Later ones of the project never come.
+        home.api = { ...api, list: async (path) => {
+          home.api = { ...api, list: (folder) => (folder ? api.list(folder) : new Promise(() => {})) };
+          const items = await api.list(path);
+          const held = new Promise((done) => { arrive = done; });
+          begun();
+          await held;
+          return items;
+        } };
+      });
+      window.dispatchEvent(new MessageEvent('message', { source: window.parent, data: { phy: 'fs.changed' } }));
+      await asked;
+      await CodeStudio.createStarter();
+      arrive();
+      await new Promise((done) => setTimeout(done, 50));
+      return CodeStudio.files.has('styles.css');
+    });
+    assert.equal(kept, true);
+  }));
+
+  it('finishes a starter site that was cut off, and leaves a site of your own alone', () => buildProject([], async ({ desktop }) => {
+    const { STARTER_FILES } = await import('../../builtin-sims/code-studio/template.js');
+    const at = (name) => `/apps/code-studio/${name}`;
+    const open = async (count) => {
+      await desktop.goto('/apps/code-studio');
+      const own = await desktop.app('code-studio');
+      await until(() => own.run((n) => CodeStudio.home()?.kind === 'own' && CodeStudio.activePath() && CodeStudio.files.size === n, count), `${count} files`);
+    };
+    await desktop.run(async () => {
+      const [{ openStorage }, { createFs }] = await Promise.all([import('/os/storage.js'), import('/os/fs.js')]);
+      await createFs(await openStorage()).mkdir('/apps/code-studio', { parents: true });
+    });
+    await desktop.writeElsewhere(at('app.js'), STARTER_FILES['app.js']);
+    await open(3);
+    assert.equal(await desktop.fileText(at('index.html')), STARTER_FILES['index.html']);
+    await desktop.run(async (names) => {
+      const [{ openStorage }, { createFs }] = await Promise.all([import('/os/storage.js'), import('/os/fs.js')]);
+      const fs = createFs(await openStorage());
+      for (const name of names) await fs.remove(name);
+    }, [at('index.html'), at('styles.css')]);
+    await desktop.writeElsewhere(at('app.js'), 'mine();\n');
+    await open(1);
+    assert.equal(await desktop.fileText(at('index.html')), null);
+  }));
+
   it('never replaces a version saved somewhere else, or the files of an earlier visit', () => buildProject(SITE, async ({ desktop, root, text }) => {
     await desktop.click('app.js');
     const studio = await desktop.app('code-studio');
@@ -181,6 +236,7 @@ describe('Build demo', { skip: chromePath ? false : 'set CHROME_PATH to run brow
     assert.match(await text(`code-bundle/${name.replace('.html', ' (2).html')}`), /<html/, 'a second extract does not replace the first');
 
     const at = (columnId) => JSON.stringify({ format: 'phygineer-board@1', title: 'Plan', columns: ['a', 'b'].map((id, order) => ({ id: `col-${id}`, title: id, order })), cards: [{ id: 'card-1', columnId, title: 'Write the brief', links: [{ path: 'brief.md' }], labels: [], order: 0 }] });
+    await sleep(500); // Let the list settle, so that only the notice from the other tab can redraw it.
     await desktop.writeElsewhere(`${root}/Plan.phyboard`, at('col-a'));
     await desktop.click('Plan.phyboard');
     const board = await desktop.app('project-board');

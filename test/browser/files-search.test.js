@@ -10,6 +10,7 @@ const chromePath = findChrome();
 const shotDir = join(dirname(fileURLToPath(import.meta.url)), '../../docs/webos/lanes/w02');
 
 async function screenshot(page, name) {
+  if (!process.env.LANE_SHOTS) return; // Set it to replace the pictures in docs/webos/lanes.
   mkdirSync(shotDir, { recursive: true });
   const { data } = await page.send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(join(shotDir, name), Buffer.from(data, 'base64'));

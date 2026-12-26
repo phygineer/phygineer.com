@@ -145,7 +145,8 @@ export function driver(page, desktopChrome) {
         scope.value = 'project';
         scope.dispatchEvent(new Event('change', { bubbles: true }));
       });
-      await self.fill('Task', task, { scope: '.wb-root' });
+      await run(() => document.querySelector('.wb-textarea').focus()); // “Task” is also the name of the tab above it.
+      await page.send('Input.insertText', { text: task });
       await self.click('Run', { scope: '.wb-root' });
       if (await until(async () => (await self.has('Send and start')) ? 'ask' : (await self.has('Stop', { scope: '.wb-root' })) || (await self.has('Apply', { loose: true, scope: '.wb-root' })), 'the run') === 'ask') await self.click('Send and start');
     },

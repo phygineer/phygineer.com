@@ -69,7 +69,8 @@ try {
       scope.value = 'project';
       scope.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    await desktop.fill('Task', TASK, { scope: '.wb-root' });
+    await desktop.run(() => document.querySelector('.wb-textarea').focus());
+    await desktop.page.send('Input.insertText', { text: TASK });
     await timed(name, async () => {
       await desktop.click('Run', { scope: '.wb-root', timeout: 60_000 });
       if (await until(() => desktop.has('Send and start'), 'a question', 3000).catch(() => false)) await desktop.click('Send and start');

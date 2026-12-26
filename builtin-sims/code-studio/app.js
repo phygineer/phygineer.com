@@ -173,10 +173,12 @@ let outside = 0;
 async function takeOutsideChanges() {
   if (!home || home.kind === 'single') return;
   const turn = loading;
+  const before = new Map(files);
   const now = new Map((await walk()).map((item) => [item.path, item]));
   if (turn !== loading) return;
   for (const path of [...files.keys()]) {
-    if (now.has(path) || dirty.has(path)) continue;
+    // A file saved here while the folder was being listed can be missing from that list.
+    if (now.has(path) || dirty.has(path) || files.get(path) !== before.get(path)) continue;
     files.delete(path);
     if (tabs.includes(path)) await closeTab(path);
   }
@@ -221,7 +223,8 @@ async function writePath(path, text, expectedRev) {
 /** Add the starter files that are not there yet. Files the person has are never replaced. */
 async function createStarter() {
   const turn = loading;
-  for (const [path, text] of Object.entries(STARTER_FILES)) {
+  // The page comes last: a starter cut off halfway, by closing the tab for example, has no page yet.
+  for (const [path, text] of Object.entries(STARTER_FILES).reverse()) {
     if (turn !== loading) return; // A project was opened: its folder must not get starter files.
     if (!files.has(path)) await writePath(path, text, null);
   }
@@ -699,7 +702,8 @@ globalThis.CodeStudio = {
   await new Promise((done) => setTimeout(done, 0));
   if (turn !== loading) return;
   if (!(await openHome(ownHome()))) return;
-  if (files.size) openTab(files.has('index.html') ? 'index.html' : files.keys().next().value);
+  const cutOff = !files.has('index.html') && [...files].every(([path, file]) => STARTER_FILES[path] === file.text);
+  if (files.size && !cutOff) openTab(files.has('index.html') ? 'index.html' : files.keys().next().value);
   else await createStarter();
 })().catch(report);
 })();

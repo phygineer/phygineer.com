@@ -262,7 +262,7 @@ test('search index: 1,000-file synthetic project timings', async () => {
     hits: hits.length,
   };
   const outDir = join(dirname(fileURLToPath(import.meta.url)), '../docs/webos/lanes');
-  mkdirSync(outDir, { recursive: true });
-  writeFileSync(join(outDir, 'w02-search-bench.json'), JSON.stringify(hardware, null, 2));
+  if (process.env.LANE_SHOTS) mkdirSync(outDir, { recursive: true });
+  if (process.env.LANE_SHOTS) writeFileSync(join(outDir, 'w02-search-bench.json'), JSON.stringify(hardware, null, 2));
   index.dispose();
 });

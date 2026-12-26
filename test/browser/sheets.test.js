@@ -20,7 +20,7 @@ describe('Sheets app', { skip: chromePath ? false : 'set CHROME_PATH to run brow
   const inPage = (fn, ...args) => page.evaluate(`(${fn})(...${JSON.stringify(args)})`);
 
   before(async () => {
-    mkdirSync(SHOTS, { recursive: true });
+    if (process.env.LANE_SHOTS) mkdirSync(SHOTS, { recursive: true });
     server = createApp().listen(0, '127.0.0.1');
     await new Promise((resolve) => server.once('listening', resolve));
     origin = `http://127.0.0.1:${server.address().port}`;
@@ -38,7 +38,7 @@ describe('Sheets app', { skip: chromePath ? false : 'set CHROME_PATH to run brow
 
   async function shot(name) {
     const { data } = await page.send('Page.captureScreenshot', { format: 'png' });
-    writeFileSync(path.join(SHOTS, name), Buffer.from(data, 'base64'));
+    if (process.env.LANE_SHOTS) writeFileSync(path.join(SHOTS, name), Buffer.from(data, 'base64'));
   }
 
   it('opens a quoted multiline CSV, adds a formula and chart, edits a second sheet, round-trips, and shows a conflict', async () => {

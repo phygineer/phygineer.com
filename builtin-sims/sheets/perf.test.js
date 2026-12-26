@@ -38,7 +38,7 @@ test('workbook: recalculate about 50,000 cells and record hardware', async () =>
     },
   };
   const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../docs/webos/lanes');
-  await mkdir(dir, { recursive: true });
-  await writeFile(path.join(dir, 'w04-perf.json'), `${JSON.stringify(report, null, 2)}\n`);
+  if (process.env.LANE_SHOTS) await mkdir(dir, { recursive: true });
+  if (process.env.LANE_SHOTS) await writeFile(path.join(dir, 'w04-perf.json'), `${JSON.stringify(report, null, 2)}\n`);
   assert.ok(ms < 30_000, `recalc took ${ms}ms`);
 });

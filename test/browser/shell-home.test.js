@@ -24,9 +24,10 @@ test('shell Home boots, launches a project from the keyboard, restores, and fits
   await new Promise((resolve) => server.once('listening', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
   let chrome;
-  await mkdir(shotDir, { recursive: true });
+  if (process.env.LANE_SHOTS) await mkdir(shotDir, { recursive: true });
 
   async function shot(page, name) {
+    if (!process.env.LANE_SHOTS) return; // Set it to replace the pictures in docs/webos/lanes.
     const result = await page.send('Page.captureScreenshot', { format: 'png' });
     await writeFile(path.join(shotDir, name), Buffer.from(result.data, 'base64'));
   }

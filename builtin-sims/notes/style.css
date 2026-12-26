@@ -32,7 +32,20 @@ mark { background: var(--hl); color: inherit; border-radius: 3px; }
 .head { padding-top: 26px; } .title { width: 100%; border: 0; background: none; outline: none; color: var(--text); font: 700 1.9em/1.25 var(--sans); padding: 0; }
 .props { margin-top: 8px; } .prop { display: flex; align-items: center; gap: 8px; min-height: 30px; font-size: 13.5px; } .prop > span { width: 120px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; } .prop input:not([type="checkbox"]) { flex: 1; min-width: 0; border: 0; border-radius: 6px; padding: 4px 8px; background: transparent; color: var(--text); } .prop input:hover, .prop input:focus { background: var(--surface-2); outline: none; } .prop button { opacity: 0; } .prop:hover button, .prop button:focus-visible { opacity: 1; }
 .edit .cm-editor.cm-focused { outline: none; } .edit .cm-scroller { font-family: var(--sans); font-size: 15.5px; line-height: 1.7; overflow: visible; } .edit .cm-content { padding-top: 12px; padding-bottom: 45vh; width: 100%; } .edit .cm-line { padding: 0; } .edit .cm-gutters { display: none; } .edit .source .cm-scroller { font-family: var(--mono); font-size: 14px; }
-.work[data-mode="read"] .edit, .work:not([data-mode="read"]) .read { display: none; } .work[data-mode="source"] .props { display: none; }
+.work[data-mode="read"] .edit, .work:not([data-mode="read"]):not([data-mode="split"]) .read { display: none; } .work[data-mode="source"] .props { display: none; }
+.work[data-mode="split"] .page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; }
+.work[data-mode="split"] .head { grid-column: 1 / -1; }
+.work[data-mode="split"] .edit, .work[data-mode="split"] .read { display: block; min-height: 0; overflow: auto; }
+.work[data-mode="split"] .read { border-left: 1px solid var(--border); max-width: none; }
+.save-state { font-size: 12px; color: var(--muted); margin-right: 8px; }
+.conflict-view { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border-bottom: 1px solid var(--border); max-height: 36vh; background: var(--surface-2); }
+.conflict-view[hidden] { display: none; }
+.conflict-col { min-width: 0; overflow: auto; padding: 10px 14px; }
+.conflict-col + .conflict-col { border-left: 1px solid var(--border); }
+.conflict-col h3 { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
+.conflict-col pre { margin: 0; white-space: pre-wrap; font: 12.5px/1.5 var(--mono, ui-monospace, monospace); }
+.banner.draft { background: color-mix(in srgb, var(--accent, #4c8bf5) 12%, var(--surface)); }
+a.phy-doc { color: var(--accent); cursor: pointer; }
 .same .title { font-size: 13px; font-weight: 500; color: var(--muted); }
 /* Live preview */
 .md-h { font-weight: 700; line-height: 1.3; } .md-h1 { font-size: 1.7em; padding-top: .4em !important; } .md-h2 { font-size: 1.4em; padding-top: .4em !important; } .md-h3 { font-size: 1.18em; }
@@ -69,7 +82,11 @@ dialog { border: 1px solid var(--border); border-radius: 14px; background: var(-
   .head, .edit .cm-content, .read { padding-left: 18px; padding-right: 18px; } .row { height: 42px; } .dots { opacity: 1; } .pane:not(.active) { display: none; } .old-in { grid-template-columns: 1fr; grid-template-rows: 120px 1fr; }
 }
 @media print {
-  .bar, .left, .right, .tab-bar, .edit, .pane:not(.active) { display: none !important; } .app, .work, .panes, .pane, .page { display: block !important; height: auto !important; overflow: visible !important; } body { overflow: visible; background: #fff; color: #000; } .read { display: block !important; padding: 0; }
+  .bar, .left, .right, .tab-bar, .edit, .banner, .conflict-view, .pane:not(.active) { display: none !important; }
+  .app, .work, .panes, .pane, .page { display: block !important; height: auto !important; overflow: visible !important; grid-template-columns: none !important; }
+  body { overflow: visible; background: #fff; color: #000; }
+  .read { display: block !important; padding: 0; max-width: 720px; margin: 0 auto; color: #111; }
+  a { color: inherit; text-decoration: none; }
 }
 /* Views and canvas */
 .view { margin: .6em 0; font-size: 14px; } .md-view { padding: 6px 0; } .view table { width: 100%; } .view-name { font-weight: 600; cursor: pointer; } .view td input:not([type="checkbox"]) { width: 100%; min-width: 80px; border: 0; background: none; color: inherit; font: inherit; } .view .btn { margin-top: 6px; }

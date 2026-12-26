@@ -71,7 +71,9 @@
     el.innerHTML = clean(marked.parse(text.slice(Vault.properties(text).end), { gfm: true }));
     for (const a of el.querySelectorAll('a[href]')) {
       const href = a.getAttribute('href');
-      if (/^(https?|mailto|tel):/i.test(href)) { a.target = '_blank'; a.rel = 'noopener noreferrer'; } else { const [t, head = ''] = href.split('#'); try { a.dataset.note = decodeURIComponent(t); a.dataset.heading = decodeURIComponent(head); } catch { a.dataset.note = t; } a.removeAttribute('href'); a.classList.add('wiki'); }
+      if (/^(https?|mailto|tel):/i.test(href)) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+      else if (/^phy-doc:/i.test(href)) { a.classList.add('phy-doc'); a.dataset.phyDoc = href; a.setAttribute('role', 'link'); a.tabIndex = 0; }
+      else { const [t, head = ''] = href.split('#'); try { a.dataset.note = decodeURIComponent(t); a.dataset.heading = decodeURIComponent(head); } catch { a.dataset.note = t; } a.removeAttribute('href'); a.classList.add('wiki'); }
     }
     for (const a of el.querySelectorAll('a.wiki')) { a.tabIndex = 0; a.setAttribute('role', 'link'); if (a.dataset.note && !ctx.resolve(a.dataset.note)) a.classList.add('missing'); }
     el.querySelectorAll('input[type="checkbox"]').forEach((box, i) => { box.disabled = depth > 0; if (!depth) box.dataset.task = i; });

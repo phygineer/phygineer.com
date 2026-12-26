@@ -45,14 +45,51 @@
   const shared = new Map(); // path -> session
   let sharedPath = null;
   const conflictBox = $('#doc-conflict');
+  const conflictView = $('#conflict-view');
+  const draftBox = $('#doc-draft');
+  let draftsMap = {};
+  let pendingDraft = null;
+  function setSaveState(label) {
+    const el = $('#save-state');
+    if (el) el.textContent = label;
+  }
   function showConflict(session) {
     if (!conflictBox) return;
     const on = Boolean(session?.conflict);
     conflictBox.hidden = !on;
+    if (conflictView) conflictView.hidden = !on;
     if (on) {
-      $('#doc-conflict-text').textContent = session.conflict.message || 'This file changed in another window.';
+      const c = session.conflict;
+      $('#doc-conflict-text').textContent = c.message || 'This file changed in another window.';
       document.documentElement.dataset.docConflict = '1';
-    } else delete document.documentElement.dataset.docConflict;
+      const mine = vault.notes.get(sharedPath)?.text || '';
+      const theirs = c.remoteText || '';
+      if ($('#conflict-mine')) $('#conflict-mine').textContent = mine;
+      if ($('#conflict-theirs')) $('#conflict-theirs').textContent = theirs;
+    } else {
+      delete document.documentElement.dataset.docConflict;
+      if ($('#conflict-mine')) $('#conflict-mine').textContent = '';
+      if ($('#conflict-theirs')) $('#conflict-theirs').textContent = '';
+    }
+  }
+  function showDraftBanner(on, message) {
+    if (!draftBox) return;
+    draftBox.hidden = !on;
+    if (on && message) $('#doc-draft-text').textContent = message;
+  }
+  async function persistDrafts() {
+    try { await Phy.store.set(NoteDrafts.STORE_KEY, JSON.stringify(draftsMap)); } catch { /* quota */ }
+  }
+  function rememberDraft(path) {
+    const session = shared.get(path) || { path, name: path };
+    const id = NoteDrafts.draftId(session);
+    const n = vault.notes.get(path);
+    if (!id || !n) return;
+    draftsMap = NoteDrafts.putDraft(draftsMap, id, { text: n.text, rev: session.rev, path, name: session.name });
+    persistDrafts();
+  }
+  async function loadDrafts() {
+    try { draftsMap = NoteDrafts.parseDrafts(await Phy.store.get(NoteDrafts.STORE_KEY)); } catch { draftsMap = {}; }
   }
   function setSharedDirty(path, on) {
     const session = shared.get(path);
@@ -109,7 +146,15 @@
       return true;
     } catch (err) {
       if (NoteDocuments.isConflict(err)) {
+        try {
+          const remote = typeof api.read === 'function' ? await api.read(session.handle) : null;
+          const remoteText = await NoteDocuments.payloadText(remote);
+          session.conflict = session.conflict || {};
+          session.conflict.remoteText = remoteText;
+          if (remote?.rev) session.conflict.actual = remote.rev;
+        } catch { /* still show the banner */ }
         showConflict(session);
+        setSaveState('Conflict');
         toast('Could not save: this file changed in another window', 'error');
         return false;
       }
@@ -169,6 +214,8 @@
     if (!before.has(path)) before.set(path, vault.notes.get(path)?.text ?? '');
     put(path, text); dirty.add(path);
     setSharedDirty(path, true);
+    setSaveState('Unsaved');
+    rememberDraft(path);
     clearTimeout(timer); timer = setTimeout(flush, 600);
     later();
   }
@@ -188,7 +235,13 @@
           } else {
             await store.write(path, n.text);
           }
-          if (!dirty.has(path)) times.set(path, Date.now());
+          if (!dirty.has(path)) {
+            times.set(path, Date.now());
+            const session = shared.get(path) || { path, name: path };
+            const id = typeof NoteDrafts !== 'undefined' ? NoteDrafts.draftId(session) : null;
+            if (id) { draftsMap = NoteDrafts.clearDraft(draftsMap, id); persistDrafts(); }
+            setSaveState('Saved');
+          }
         } catch (err) { if (vault.notes.has(path)) dirty.add(path); toast(`Could not save ${stem(path)}: ${err.message}`, 'error'); }
       }
       status();
@@ -288,12 +341,25 @@
     p.title.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); p.title.blur(); p.view.focus(); } if (e.key === 'Escape') { p.title.value = stem(p.path); p.view.focus(); } });
     p.title.addEventListener('blur', () => { const name = Vault.fileName(p.title.value); if (p.path && p.path !== GRAPH && name !== stem(p.path)) task('Could not rename the note', () => rename(p.path, join(folderOf(p.path), `${name}.md`))).then(() => { if (p.path) p.title.value = stem(p.path); }); });
     p.read.addEventListener('click', (e) => clickRead(e, p));
-    p.read.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('a.wiki, a.tag')) clickRead(e, p); });
+    p.read.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('a.wiki, a.tag, a.phy-doc')) clickRead(e, p); });
     p.read.addEventListener('change', (e) => { const i = e.target.dataset?.task, n = vault.notes.get(p.path); if (i === undefined || !n?.tasks[i]) return; replace(p.path, n.text.slice(0, n.tasks[i].at) + (e.target.checked ? 'x' : ' ') + n.text.slice(n.tasks[i].at + 1)); });
     panes.push(p); $('#panes').append(p.el);
     return p;
   }
+  async function openPhyDoc(href) {
+    try {
+      const { parsePhyDocHref, citationToOpenDocument } = globalThis.PhyDoc;
+      const parsed = parsePhyDocHref(href);
+      if (!parsed) return;
+      const session = shared.get(sharedPath);
+      const req = citationToOpenDocument(parsed, { workspaceId: session?.workspaceId, placement: 'split' });
+      if (typeof Phy?.openDocument === 'function') await Phy.openDocument(req);
+      else parent.postMessage({ phy: 'os.openDocument', ...req }, '*');
+    } catch (err) { toast(err.message || 'Could not open the citation', 'error'); }
+  }
   function clickRead(e, p) {
+    const cite = e.target.closest('a.phy-doc');
+    if (cite) { e.preventDefault(); openPhyDoc(cite.dataset.phyDoc || cite.getAttribute('href')); return; }
     const a = e.target.closest('a.wiki, a.tag');
     if (!a || a.download) return;
     e.preventDefault();
@@ -315,7 +381,7 @@
         if (!u.docChanged) return;
         const text = u.state.doc.toString();
         for (const q of panes) if (q !== p) { if (q.path === p.path && !u.transactions.some((x) => x.annotation(Sync))) q.view.dispatch({ changes: u.changes, annotations: [Sync.of(true), Transaction.addToHistory.of(false)] }); else if (q.path !== p.path) q.states.delete(p.path); }
-        if (!u.transactions.some((x) => x.annotation(Sync))) { changed(p.path, text); setSharedDirty(p.path, true); drawProps(p); }
+        if (!u.transactions.some((x) => x.annotation(Sync))) { changed(p.path, text); setSharedDirty(p.path, true); drawProps(p); if (mode === 'split') drawRead(p); }
       }),
     ] }));
     return p.states.get(path);
@@ -351,7 +417,7 @@
       p.view.setState(stateFor(p, path));
       p.view.dispatch({ effects: p.look.reconfigure(looks() || Live.extension(p.ctx)) });
       p.title.value = stem(path); drawProps(p); p.body.scrollTop = 0;
-      if (mode === 'read') drawRead(p).then(() => { if (heading) [...p.read.querySelectorAll('h1,h2,h3,h4,h5,h6')].find((x) => x.textContent.trim().toLowerCase() === heading.toLowerCase())?.scrollIntoView(); });
+      if (mode === 'read' || mode === 'split') drawRead(p).then(() => { if (heading) [...p.read.querySelectorAll('h1,h2,h3,h4,h5,h6')].find((x) => x.textContent.trim().toLowerCase() === heading.toLowerCase())?.scrollIntoView(); });
       else {
         const n = vault.notes.get(path), pos = at ?? (heading ? Vault.section(n.text, heading)?.from : null);
         if (pos != null) p.view.dispatch({ selection: { anchor: Math.min(pos, n.text.length) }, effects: EditorView.scrollIntoView(Math.min(pos, n.text.length), { y: 'start', yMargin: 60 }) });
@@ -382,7 +448,10 @@
   async function drawRead(p) { const n = vault.notes.get(p.path); if (n) await Render.into(p.read, n.text, p.ctx); }
   function setMode(m) {
     mode = m; $('#work').dataset.mode = m;
-    for (const p of panes) if (p.path && p.path !== GRAPH && !isCanvas(p.path)) { p.view.dispatch({ effects: p.look.reconfigure(looks() || Live.extension(p.ctx)) }); if (m === 'read') drawRead(p); }
+    for (const p of panes) if (p.path && p.path !== GRAPH && !isCanvas(p.path)) {
+      p.view.dispatch({ effects: p.look.reconfigure(looks() || Live.extension(p.ctx)) });
+      if (m === 'read' || m === 'split') drawRead(p);
+    }
     remember();
   }
   function beside(path = active?.path) { if (panes.length > 2) return toast('Three notes side by side is the most'); const p = makePane(); show(p, path || null); }
@@ -547,7 +616,7 @@
   const COMMANDS = [
     ['New note', 'Ctrl+Alt+N', () => create()], ["Open today's note", '', async () => open(await daily())], ['Find or make a note', 'Ctrl+O', switcher], ['Search all notes', 'Ctrl+Shift+F', () => { searchFor($('#search').value); $('#search').focus(); }], ['Find and replace in this note', 'Ctrl+F', () => { if (current()) { active.view.focus(); openSearchPanel(active.view); } }], ['Replace in all notes', '', () => replaceAll()],
     ['New canvas', '', () => newCanvas()], ['Map of notes', '', () => open(GRAPH)], ['Open beside', '', () => beside()], ['Go back', 'Alt+Left', () => go('back', 'ahead')], ['Go forward', 'Alt+Right', () => go('ahead', 'back')], ['Insert template', '', insertTemplate], ['Earlier versions', '', () => versions()], ['Add a property', '', () => addProp(active)], ['Rename this note', '', () => { if (current()) { active.title.focus(); active.title.select(); } }], ['New folder', '', () => newFolder()], ['Close this tab', '', () => active?.path && closeTab(active, active.path)],
-    ['Write with live preview', '', () => view.set('live')], ['Write Markdown', '', () => view.set('source')], ['Read', '', () => view.set('read')], ['Download all notes', '', () => $('#export-all').click()], ['Print or save as PDF', '', () => $('#print').click()], ['Move this note to Trash', '', () => current() && askTrash({ path: active.path })],
+    ['Write with live preview', '', () => view.set('live')], ['Write Markdown', '', () => view.set('source')], ['Split preview', '', () => view.set('split')], ['Read', '', () => view.set('read')], ['Download all notes', '', () => $('#export-all').click()], ['Print or save as PDF', '', () => $('#print').click()], ['Move this note to Trash', '', () => current() && askTrash({ path: active.path })],
   ];
   const palette = () => choose('Type a command', COMMANDS.map(([label, detail, value]) => ({ label, detail, value })), (run) => run());
   function go(a, b) { const p = active; let path; while ((path = p[a].pop()) && path !== GRAPH && !vault.notes.has(path) && !vault.files.has(path)); if (!path) return; if (p.path) p[b].push(p.path); show(p, path, { history: false }); }
@@ -711,8 +780,55 @@
   });
   $('#save-doc').onclick = () => task('Could not save', async () => { await flush(); if (current() && shared.has(active.path)) await saveShared(active.path); });
   $('#save-doc-as').onclick = () => task('Could not save', async () => { if (current()) await saveShared(active.path, true); else toast('Open a note first'); });
+  async function resolveConflict(choice) {
+    const path = sharedPath;
+    const session = shared.get(path);
+    if (!session?.conflict) return;
+    const mine = vault.notes.get(path)?.text || '';
+    const theirs = session.conflict.remoteText || '';
+    const base = session.conflict.baseText || '';
+    if (choice === 'theirs') {
+      replace(path, theirs);
+      session.rev = session.conflict.actual ?? session.rev;
+      session.conflict = null;
+      dirty.delete(path);
+      setSharedDirty(path, false);
+      showConflict(null);
+      setSaveState('Saved');
+      toast('Kept the other version');
+      return;
+    }
+    if (choice === 'merge') {
+      const merged = NoteDrafts.mergeTexts({ local: mine, remote: theirs, base });
+      replace(path, merged.text);
+      session.conflict = null;
+      showConflict(null);
+      setSaveState('Unsaved');
+      toast(merged.ok ? 'Merged' : 'Merged with conflict markers — review the note');
+      return;
+    }
+    session.conflict = null;
+    showConflict(null);
+    setSaveState('Unsaved');
+    await saveShared(path, false);
+  }
+  $('#doc-conflict-mine').onclick = () => task('Could not keep your version', () => resolveConflict('mine'));
+  $('#doc-conflict-theirs').onclick = () => task('Could not keep their version', () => resolveConflict('theirs'));
+  $('#doc-conflict-merge').onclick = () => task('Could not merge', () => resolveConflict('merge'));
   $('#doc-conflict-reload').onclick = () => task('Could not reload', reloadShared);
   $('#doc-conflict-as').onclick = () => $('#save-doc-as').click();
+  $('#doc-draft-keep').onclick = () => {
+    if (!pendingDraft) return;
+    replace(pendingDraft.path, pendingDraft.text);
+    pendingDraft = null;
+    showDraftBanner(false);
+    toast('Draft restored');
+  };
+  $('#doc-draft-discard').onclick = () => {
+    if (pendingDraft?.id) { draftsMap = NoteDrafts.clearDraft(draftsMap, pendingDraft.id); persistDrafts(); }
+    pendingDraft = null;
+    showDraftBanner(false);
+  };
 
   // ---------- Buttons and keys ----------
   const view = Studio.seg($('#view'), setMode);
@@ -747,11 +863,22 @@
     if (!vault.notes.size) await make('Welcome to Notes.md', WELCOME);
     const was = await recall();
     if (was) { for (const f of was.closed || []) closed.add(f); for (const s of was.off || []) $('#work').classList.add(`${s}-off`); }
-    if (['live', 'source', 'read'].includes(was?.mode) && was.mode !== 'live') view.set(was.mode); else setMode('live');
+    await loadDrafts();
+    if (['live', 'source', 'read', 'split'].includes(was?.mode) && was.mode !== 'live') view.set(was.mode); else setMode('live');
     const good = (x) => x === GRAPH || vault.notes.has(x) || (isCanvas(x) && vault.files.has(x)), left = (was?.panes || []).slice(0, 3).map((p) => ({ tabs: (p.tabs || []).filter(good), path: p.path })).filter((p) => p.tabs.length);
     if (left.length) left.forEach((w, i) => { const p = panes[i] || makePane(); p.tabs = w.tabs; show(p, good(w.path) ? w.path : w.tabs[0], { history: false }); });
     else show(panes[0], [...vault.notes.keys()].sort((a, b) => (times.get(b) || 0) - (times.get(a) || 0))[0], { history: false });
     started = true; status(); wireDocuments();
+    const openPath = panes[0]?.path;
+    if (openPath && vault.notes.has(openPath)) {
+      const session = shared.get(openPath) || { path: openPath, name: openPath };
+      const id = NoteDrafts.draftId(session);
+      const draft = id ? draftsMap[id] : null;
+      if (NoteDrafts.shouldRecover(draft, vault.notes.get(openPath).text)) {
+        pendingDraft = { id, path: openPath, text: draft.text };
+        showDraftBanner(true, 'A draft from before this page reloaded is ready.');
+      }
+    }
   })();
 
   // ---------- Agent tools (see mcp.json) ----------
@@ -785,5 +912,48 @@
       await writing; await store.write(path, new Blob([text], { type: 'application/json' })); for (const p of panes) if (p.path === path) p.board?.load(text); open(path); return { name: path };
     }),
     note_map: tool(async () => { const g = vault.graph(); return { notes: g.nodes.filter((n) => !n.missing).map((n) => ({ name: n.id, links: n.links })), links: g.links.map((l) => [l.source, l.target.replace(/^\?/, 'missing: ')]), tags: vault.tags() }; }),
+    export_markdown: tool(async ({ name } = {}) => {
+      const n = name ? find(name) : current();
+      if (!n) throw new Error('Open a note first');
+      return { name: n.path, markdown: n.text };
+    }),
+    insert_citation: tool(async ({ label, path, page } = {}) => {
+      const { formatCitation } = globalThis.PhyDoc;
+      const n = current();
+      if (!n) throw new Error('Open a note first');
+      const snippet = formatCitation(label || path, path, page);
+      const v = active.view;
+      v.dispatch(v.state.replaceSelection(snippet));
+      return { citation: snippet };
+    }),
+    recover_draft: tool(async () => {
+      const path = active?.path;
+      const session = shared.get(path) || { path, name: path };
+      const id = NoteDrafts.draftId(session);
+      const draft = id ? draftsMap[id] : null;
+      if (!NoteDrafts.shouldRecover(draft, vault.notes.get(path)?.text)) return { recovered: false };
+      replace(path, draft.text);
+      return { recovered: true, name: path };
+    }),
   });
+  globalThis.NotesWorkspace = {
+    current: () => current()?.path,
+    text: () => current()?.text,
+    setMode,
+    exportMarkdown: () => current()?.text ?? '',
+    showConflictForTest: (remoteText, err) => {
+      const path = active?.path;
+      const session = shared.get(path) || rememberShared(path, { handle: 'test', name: path, rev: '1' });
+      NoteDocuments.applyConflict(session, err || { code: 'conflict', expected: '1', actual: '2', path });
+      session.conflict.remoteText = remoteText;
+      shared.set(path, session);
+      sharedPath = path;
+      showConflict(session);
+    },
+    applyDraftForTest: (text) => {
+      const path = active?.path;
+      pendingDraft = { id: 'test', path, text };
+      showDraftBanner(true);
+    },
+  };
 })();

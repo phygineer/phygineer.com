@@ -12,7 +12,11 @@
 
   const api = (phy = globalThis.Phy) => (hasApi(phy) ? phy.documents : null);
 
-  const isConflict = (err) => String(err?.code || '').toLowerCase() === 'conflict';
+  const isConflict = (err) => {
+    if (!err) return false;
+    if (String(err.code || '').toLowerCase() === 'conflict') return true;
+    return Boolean(err.path != null && err.expected != null && err.actual != null && err.expected !== err.actual && err.code === 'conflict');
+  };
 
   const payloadText = async (payload) => {
     if (payload == null) return '';
@@ -38,6 +42,8 @@
     session.size = opened.size ?? session.size;
     session.rev = opened.rev ?? session.rev;
     session.mode = opened.mode || session.mode || 'readwrite';
+    session.path = opened.relPath || opened.path || session.path;
+    session.workspaceId = opened.workspaceId || session.workspaceId;
     session.conflict = null;
     return session;
   };
@@ -70,6 +76,10 @@
       code: 'conflict',
       message: err?.message || 'This file changed in another window.',
       current: err?.current || err?.meta || null,
+      path: err?.path || session.path || session.name || null,
+      expected: err?.expected ?? session.rev ?? null,
+      actual: err?.actual ?? err?.current?.rev ?? null,
+      remoteText: err?.remoteText ?? err?.current?.text ?? null,
     };
     return session;
   };

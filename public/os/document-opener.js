@@ -65,7 +65,8 @@ export function createDocumentOpener(deps = {}) {
   const sessions = new Map();
 
   function resolveWorkspace(workspaceId) {
-    if (!workspaceId || !workspaces) return workspaces?.getActive?.() || null;
+    // Without a project the person is opening a file themselves, from Files or Search.
+    if (!workspaceId || !workspaces) return null;
     if (typeof workspaces.get === 'function') return workspaces.get(workspaceId);
     const list = typeof workspaces.list === 'function' ? workspaces.list() : [];
     return list.find((item) => item.id === workspaceId) || null;
@@ -147,9 +148,7 @@ export function createDocumentOpener(deps = {}) {
     if (!appId) {
       throw new OpenerError('no-handler', `No app can open ${record.name}`, { path });
     }
-    if (input.appId || remember.recall?.(record) || true) {
-      remember.remember?.(record, appId);
-    }
+    remember.remember?.(record, appId);
 
     const sessionId = newSessionId();
     let revision = record.rev ?? null;

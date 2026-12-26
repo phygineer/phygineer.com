@@ -1,6 +1,8 @@
 .os-shell {
   position: fixed;
-  inset: 0 0 var(--space-8);
+  inset: 0;
+  place-self: stretch;
+  scroll-padding-bottom: 7rem;
   z-index: 88;
   display: flex;
   flex-direction: column;
@@ -20,6 +22,11 @@
   flex: 1;
   min-height: 0;
 }
+.os-shell-pane[hidden] { display: none; }
+.os-shell[data-shell-pane="project"] { padding: var(--space-2) var(--space-2) 7.5rem; overflow: hidden; }
+.os-shell[data-shell-pane="project"] .os-shell-pane,
+.os-shell[data-shell-pane="files"] .os-shell-pane { width: 100%; }
+.os-shell[data-shell-pane="files"] .os-files { height: 100%; }
 
 .os-home-title {
   margin: 0 0 var(--space-2);
@@ -119,18 +126,33 @@
   pointer-events: none;
 }
 
+.os-shell-nav { display: none; }
+
 :root[data-layout="phone"] .os-shell {
-  padding: var(--space-4) var(--space-4) 6.5rem;
+  scroll-padding-bottom: 5rem;
+  padding: var(--space-4) var(--space-4) 5rem;
 }
+:root[data-layout="phone"] .os-shell[data-shell-pane="project"] { padding: 0 0 3.5rem; }
+:root[data-layout="phone"] .os-shell-nav {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: var(--z-dock);
+  display: flex;
+  height: 3.5rem;
+  background: var(--color-surface-solid);
+  border-top: 1px solid var(--color-border);
+}
+.os-shell-nav button {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+.os-shell-nav button[aria-current="page"] { color: var(--color-text); font-weight: 650; }
+.os-shell-nav button:focus-visible { outline: 2px solid var(--color-accent-ring); outline-offset: -3px; }
 
-:root[data-layout="phone"][data-shell-pane="home"] .os-phone-home,
-:root[data-layout="phone"][data-shell-pane="project"] .os-phone-home,
-:root[data-layout="phone"][data-shell-pane="agent"] .os-phone-home,
-:root[data-layout="phone"][data-shell-pane="jobs"] .os-phone-home {
-  display: none;
-}
-
-:root[data-layout="phone"][data-shell-pane="home"] .os-dock,
-:root[data-layout="phone"][data-shell-pane="project"] .os-dock {
-  display: none !important;
-}
+:root[data-layout="phone"]:not([data-shell-pane="desktop"]) .os-dock,
+:root[data-layout="phone"]:not([data-shell-pane="desktop"]) .os-phone-home { display: none !important; }

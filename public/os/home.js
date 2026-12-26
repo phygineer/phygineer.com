@@ -62,9 +62,7 @@ export function mountHome(root, ctx = {}) {
   }
 
   async function openProject(project) {
-    if (!project) return;
-    await workspaces.setActive(project.id);
-    navigate('project', { workspaceId: project.id });
+    if (project) await ctx.openProject(project);
   }
 
   function renderProjects() {
@@ -122,8 +120,6 @@ export function mountHome(root, ctx = {}) {
       meta.textContent = `${doc.workspaceName} · ${doc.path}`;
       row.append(name, meta);
       row.addEventListener('click', () => void run('doc', async () => {
-        const project = workspaces.get(doc.workspaceId);
-        await openProject(project);
         if (typeof openDocument === 'function') {
           await openDocument({
             workspaceId: doc.workspaceId,
@@ -213,6 +209,8 @@ export function mountHome(root, ctx = {}) {
       btn.addEventListener('click', () => void run(action, async () => {
         const project = await createUserProjectFromTemplate(fs, workspaces, kind, label);
         await openProject(project);
+        const main = { research: 'brief.md', data: 'workbook.csv', code: 'index.html' }[kind];
+        await openDocument({ workspaceId: project.id, path: `${project.roots[0]}/${main}`, mode: 'readwrite', placement: 'tab' });
       }));
       return btn;
     };
@@ -243,7 +241,9 @@ export function mountHome(root, ctx = {}) {
     void refreshInbox();
   }
 
-  const unsub = workspaces?.subscribe ? workspaces.subscribe(() => refresh()) : null;
+  const unsub = workspaces?.subscribe ? workspaces.subscribe(({ reason } = {}) => {
+    if (reason !== 'shell') refresh();
+  }) : null;
   refresh();
 
   return () => {

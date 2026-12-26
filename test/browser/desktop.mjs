@@ -23,7 +23,7 @@ const findControl = `((name, loose, scope) => {
     || el.textContent || el.title || el.placeholder || '').replace(/\\s+/g, ' ').trim();
   const roots = scope ? [...document.querySelectorAll(scope)] : [document];
   const all = roots.flatMap((r) => [...r.querySelectorAll('button, a[href], input, select, textarea, summary, [role="button"], [role="tab"], [role="treeitem"], [role="option"], [role="menuitem"]')]);
-  return all.filter((el) => !el.disabled && el.checkVisibility({ visibilityProperty: true }) && (loose ? label(el).startsWith(name) : label(el) === name));
+  return all.filter((el) => !el.disabled && !el.closest('[inert]') && el.checkVisibility({ visibilityProperty: true }) && (loose ? label(el).startsWith(name) : label(el) === name));
 })`;
 
 export function driver(page) {
@@ -35,16 +35,25 @@ export function driver(page) {
     /** Click a control for real: the pointer goes to its middle, so anything covering it fails the step. */
     async click(name, { loose = false, scope = null, timeout } = {}) {
       const args = JSON.stringify([name, loose, scope]);
-      const box = await until(() => page.evaluate(`(() => {
+      const box = await until(() => page.evaluate(`(async () => {
         const el = ${findControl}(...${args})[0];
         if (!el) return null;
         el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        const before = el.getBoundingClientRect();
+        // Chrome sends a press to whatever it last drew there, so the control has to be drawn and still.
+        await new Promise((done) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(done)), 80));
         const r = el.getBoundingClientRect();
+        if (!el.isConnected || r.x !== before.x || r.y !== before.y) return null;
         const x = r.x + r.width / 2, y = r.y + r.height / 2;
         const top = document.elementFromPoint(x, y);
         return top && (el.contains(top) || top.contains(el) || el.labels?.[0]?.contains(top)) ? { x, y } : null;
       })()`), `a clickable "${name}"`, timeout);
       for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, ...box, button: 'left', clickCount: 1 });
+    },
+    /** Close the first-visit welcome and wait until it is gone. */
+    async skipIntro() {
+      await self.click('Skip intro');
+      await until(async () => !(await self.has('Go to desktop')) && run(() => !document.querySelector('[class*="os-intro"]')), 'the welcome to close');
     },
     has: (name, { loose = false, scope = null } = {}) => page.evaluate(`${findControl}(...${JSON.stringify([name, loose, scope])}).length > 0`),
     async fill(name, text, options = {}) {

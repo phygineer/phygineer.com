@@ -46,8 +46,8 @@ const SAMPLE_PDF = `%PDF-1.1
 1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
 2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj
 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj
-4 0 obj<</Length 78>>stream
-BT /F1 18 Tf 72 720 Td (Phygineer sample research) Tj T* /F1 12 Tf (Synthetic PDF page 1.) Tj ET
+4 0 obj<</Length 143>>stream
+BT /F1 18 Tf 72 720 Td (Phygineer sample research) Tj /F1 12 Tf 0 -28 Td (Synthetic PDF page 1. The east well is the deepest at 20.25 m.) Tj ET
 endstream
 endobj
 5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj

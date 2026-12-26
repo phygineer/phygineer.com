@@ -8,7 +8,7 @@ import { findChrome, launchChrome, until } from './chrome.mjs';
 
 const chromePath = findChrome();
 
-test('Projects runs a reviewed PDF brief and restores its Notes window offline', {
+test('Projects runs a reviewed PDF brief and restores its Notes tab offline', {
   skip: !chromePath && 'set CHROME_PATH to run browser tests',
   timeout: 45_000,
 }, async () => {
@@ -99,8 +99,8 @@ test('Projects runs a reviewed PDF brief and restores its Notes window offline',
       const { openStorage } = await import('/os/storage.js');
       const { createWorkspaces } = await import('/os/workspaces.js');
       const workspaces = await createWorkspaces({ store: await openStorage(), broadcast: null });
-      return workspaces.getActive()?.layout.windows.some((entry) => entry.appId === 'notes' && entry.path === '/Research/source-brief.md');
-    }), 'saved Notes layout');
+      return workspaces.getActive()?.tabs.some((entry) => entry.appId === 'notes' && entry.path === '/Research/source-brief.md');
+    }), 'saved Notes tab');
 
     await until(() => evaluate(async () => {
       const { offlineReady } = await import('/os/cache.js');
@@ -109,7 +109,7 @@ test('Projects runs a reviewed PDF brief and restores its Notes window offline',
     await page.send('Network.enable');
     await page.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
     await page.send('Page.reload');
-    await until(() => evaluate(() => Boolean(document.querySelector('[data-slug="notes"] iframe[data-phy-kit="true"]'))), 'offline Notes window');
+    await until(() => evaluate(() => Boolean(document.querySelector('.os-tab-frame[aria-label="source-brief.md"] iframe[data-phy-kit="true"]')?.checkVisibility())), 'offline Notes tab');
   } finally {
     await client?.close();
     await chrome?.close();

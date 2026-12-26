@@ -55,7 +55,6 @@ export const SHELL_ASSETS = Object.freeze([
   '/os/shell-host.js',
   '/os/home.js',
   '/os/demo-projects.js',
-  '/os/w01-document-opener.js',
   '/os/search-core.js',
   '/os/search-worker.js',
   '/os/search-index-worker.js',

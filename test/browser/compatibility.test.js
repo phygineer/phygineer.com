@@ -36,6 +36,13 @@ describe('Compatibility', { skip: chromePath ? false : 'set CHROME_PATH to run b
     assert.deepEqual(unnamed, []);
   }));
 
+  it('keeps the keyboard out of the desktop that Home covers', () => withDesktop({}, async (desktop) => {
+    await desktop.skipIntro();
+    const reached = await desktop.run(() => [...document.querySelectorAll('#desktop button, #desktop a, #desktop iframe')]
+      .filter((el) => { el.focus(); return document.activeElement === el; }).map((el) => el.outerHTML.slice(0, 80)));
+    assert.deepEqual(reached, []);
+  }));
+
   it('fits a phone without sideways scrolling', () => withDesktop({ width: 390, height: 844, mobile: true }, async (desktop) => {
     await until(() => desktop.run(() => document.documentElement.dataset.layout === 'phone'), 'the phone layout');
     const [content, view] = await desktop.run(() => [document.documentElement.scrollWidth, innerWidth]);

@@ -257,13 +257,12 @@ async function boot() {
         fs,
         fileHandlers,
         workspaces,
-        openInApp: async ({ appId, path, mode, placement, page, line }) => {
-          const record = await fs.stat(path);
-          const win = openApp(appId, { placement: placement === 'window' ? null : placement });
-          if (win && typeof win.openFile === 'function') {
-            win.openFile(record, { writable: mode !== 'read', page, line });
+        openInApp: async ({ appId, path, mode, placement, page, line, workspaceId }) => {
+          if (placement !== 'window' && workspaceId && shell) {
+            await shell.showDocument({ workspaceId, path, appId, placement, page, line, mode });
+          } else if (!openFileInApp(appId, await fs.stat(path), { writable: mode !== 'read', page, line })) {
+            throw new Error(`${appId} is not installed. Look for it in the App Library.`);
           }
-          return win;
         },
       })
     : null;
@@ -272,13 +271,18 @@ async function boot() {
       if (event?.type === 'move' && event.fromPath && event.path) documentOpener.followMove(event.fromPath, event.path);
     });
   }
-  const openDocument = (input) => {
-    if (!documentOpener) throw Object.assign(new Error('Document opener is unavailable'), { code: 'unavailable' });
-    return documentOpener.openDocument(input);
-  };
-  const filesPane = fs ? createFilesPane({ fs, catalog, state, fileHandlers, workspaces, searchContent: searchIndex?.searchContent?.bind(searchIndex), openDocument }) : null;
-  if (filesPane && typeof globalThis.registerPane === 'function') {
-    globalThis.registerPane(filesPane);
+  /**
+   * The one way to open a file. Callers that act for an app or an agent name their project and cannot
+   * leave it. Without one, the file opens in the project it belongs to, or in a window.
+   */
+  async function openDocument(input) {
+    if (!documentOpener) throw Object.assign(new Error('Files are unavailable in this browser.'), { code: 'unavailable' });
+    const holds = (workspace) => workspace?.roots.some((root) => isWithinPath(input.path, root));
+    const active = workspaces.getActive();
+    const workspace = input.workspaceId ? { id: input.workspaceId } : holds(active) ? active : workspaces.list().find(holds);
+    const opened = await documentOpener.openDocument({ ...input, workspaceId: workspace?.id });
+    documents.revoke(opened.sessionId); // The app gets a handle of its own.
+    return opened;
   }
   const grants = createGrants();
   const dispatcher = createDispatcher({ grants });
@@ -324,6 +328,8 @@ async function boot() {
     clearTimeout(diskTimer);
     diskTimer = setTimeout(() => {
       for (const win of wmRef?.getWindows() ?? []) wmRef.getWindow(win.id)?.notifyDisk?.();
+      shell?.forEachFrame((handle) => handle.notifyDisk());
+      void shell?.refreshProject();
       notifyFilesChanged();
       wmRef?.getWindow(FILES_WINDOW_ID)?.refresh?.();
       wmRef?.getWindow(SETTINGS_WINDOW_ID)?.refresh?.();
@@ -336,6 +342,7 @@ async function boot() {
   /** Any change to files, from any window or agent, refreshes the lists inside open apps. */
   function notifyFilesChanged() {
     for (const win of wmRef?.getWindows() ?? []) wmRef.getWindow(win.id)?.notifyFilesChanged?.();
+    shell?.forEachFrame((handle) => handle.notifyFilesChanged());
   }
   let runAgentCall = null;
   let tools = null; // Search, shortcuts and notifications; made once the desktop is.
@@ -498,7 +505,8 @@ async function boot() {
   }
 
   function syncRouteFromWindows(windows) {
-    const target = resolveWindowRoute(windows, catalogSlugs);
+    // Home and projects cover the windows, so their apps are not what the address should name.
+    const target = resolveWindowRoute(wm?.isShellOverlay() ? [] : windows, catalogSlugs);
     document.title = target.title;
 
     const decision = computeHistoryUpdate({
@@ -583,10 +591,30 @@ async function boot() {
     }
 
     historyMode = booted && !handlingPopstate ? 'push' : 'replace';
+    revealDesktop();
     return openAppWindow({
+      ...appOptions(app),
       wm,
       startMaximized: placement ? undefined : state.get().settings.appearance?.maximizeApps !== false,
       placement,
+      onFocus: () => {
+        historyMode = booted && !handlingPopstate ? 'push' : 'replace';
+      },
+      onMinimize: () => {
+        historyMode = 'replace';
+      },
+      onClose: () => {
+        historyMode = 'replace';
+        if (visitSubs.remove(app.slug) && keepBannerSlug === app.slug) {
+          dismissKeepBanner();
+        }
+      },
+    });
+  };
+
+  /** What every app gets, in a window or in a project tab. */
+  function appOptions(app) {
+    return {
       onFilesChanged: () => wm.getWindow(FILES_WINDOW_ID)?.refresh?.(),
       onOpenIn: (slug, record) => openFileInApp(slug, record),
       onShortcut: (id) => tools?.run(id),
@@ -616,40 +644,24 @@ async function boot() {
       loadUserApp: getAppLoader(app.slug),
       store,
       fs,
-      onFocus: () => {
-        historyMode = booted && !handlingPopstate ? 'push' : 'replace';
-      },
-      onMinimize: () => {
-        historyMode = 'replace';
-      },
-      onClose: () => {
-        historyMode = 'replace';
-        if (visitSubs.remove(app.slug) && keepBannerSlug === app.slug) {
-          dismissKeepBanner();
-        }
-      },
-    });
+    };
+  }
+
+  const openTabApp = (slug, host, tab) => {
+    const app = catalogBySlug.get(slug);
+    return app ? openAppWindow({ ...appOptions(app), wm: host, onDirty: (_id, dirty) => tab.onDirty(dirty) }) : null;
   };
 
+  /** Windows live on the desktop, so bring it forward when one opens. Restoring a project does not. */
+  function revealDesktop() {
+    if (shell && !restoringWorkspace && shell.nav.getPane() !== 'desktop') shell.nav.navigate('desktop', {}, { quiet: true });
+  }
+
+  /** Open a file in an app window on the desktop. */
   const openFileInApp = (appSlug, fileRecord, { writable = false, placement = null, page, line } = {}) => {
-    if (documentOpener && fileRecord?.path) {
-      return documentOpener.openDocument({
-        path: fileRecord.path,
-        appId: appSlug,
-        mode: writable ? 'readwrite' : 'read',
-        placement: placement || 'window',
-        page,
-        line,
-        workspaceId: workspaces.getActive()?.id,
-      }).then(() => wm.getWindow(appSlug) || openApp(appSlug, { placement })).catch(() => {
-        const win = openApp(appSlug, { placement });
-        if (win && typeof win.openFile === 'function') win.openFile(fileRecord, { writable });
-        return win;
-      });
-    }
     const win = openApp(appSlug, { placement });
     if (win && typeof win.openFile === 'function') {
-      win.openFile(fileRecord, { writable });
+      win.openFile(fileRecord, { writable, page, line });
     }
     return win;
   };
@@ -746,12 +758,14 @@ async function boot() {
 
   const toggleFiles = () => {
     drawer?.close();
+    const covered = wm.isShellOverlay();
+    revealDesktop();
     const existing = wm.getWindow(FILES_WINDOW_ID);
     if (existing) {
       if (existing.isMinimized()) {
         historyMode = booted && !handlingPopstate ? 'push' : 'replace';
         existing.restore();
-      } else if (wm.getFocusedId() === FILES_WINDOW_ID) {
+      } else if (!covered && wm.getFocusedId() === FILES_WINDOW_ID) {
         historyMode = 'replace';
         existing.minimize();
       } else {
@@ -781,13 +795,15 @@ async function boot() {
 
   const toggleStore = (category = null) => {
     drawer?.close();
+    const covered = wm.isShellOverlay();
+    revealDesktop();
     const existing = wm.getWindow(STORE_WINDOW_ID);
     if (existing) {
       if (existing.isMinimized()) {
         historyMode = booted && !handlingPopstate ? 'push' : 'replace';
         existing.restore();
         if (category) existing.setCategory?.(category);
-      } else if (wm.getFocusedId() === STORE_WINDOW_ID && !category) {
+      } else if (!covered && wm.getFocusedId() === STORE_WINDOW_ID && !category) {
         historyMode = 'replace';
         existing.minimize();
       } else {
@@ -815,13 +831,15 @@ async function boot() {
 
   const toggleSettings = (initialSection = null) => {
     drawer?.close();
+    const covered = wm.isShellOverlay();
+    revealDesktop();
     const existing = wm.getWindow(SETTINGS_WINDOW_ID);
     if (existing) {
       if (existing.isMinimized()) {
         historyMode = booted && !handlingPopstate ? 'push' : 'replace';
         existing.restore();
         if (initialSection) existing.selectSection?.(initialSection);
-      } else if (wm.getFocusedId() === SETTINGS_WINDOW_ID && !initialSection) {
+      } else if (!covered && wm.getFocusedId() === SETTINGS_WINDOW_ID && !initialSection) {
         historyMode = 'replace';
         existing.minimize();
       } else {
@@ -880,7 +898,7 @@ async function boot() {
     wm,
     openApp,
     onToggleApps: () => drawer.toggle(),
-    onToggleFiles: toggleFiles,
+    onToggleFiles: () => (shell && wm.isShellOverlay() ? shell.nav.navigate('files') : toggleFiles()),
     onToggleStore: () => toggleStore(),
     onToggleSettings: () => toggleSettings(),
     onGoToDesktop: (n) => tools?.changeDesktop(n),
@@ -910,7 +928,7 @@ async function boot() {
   });
 
   /** Bring a system window to the front. The dock's buttons also put it away again. */
-  const show = (id, toggle) => (wm.getFocusedId() === id && !wm.getWindow(id)?.isMinimized() ? wm.getWindow(id) : toggle());
+  const show = (id, toggle) => (!wm.isShellOverlay() && wm.getFocusedId() === id && !wm.getWindow(id)?.isMinimized() ? wm.getWindow(id) : toggle());
   const setTheme = async (theme) => {
     const next = await state.update((draft) => {
       draft.settings = applyThemeSetting(draft.settings, theme);
@@ -949,17 +967,18 @@ async function boot() {
     const previous = workspaces.getActive();
     if (previous?.id === project.id) {
       saveWorkspaceSoon();
-      return;
+      return true;
     }
     clearTimeout(layoutTimer);
     if (previous) await workspaces.update(previous.id, { layout: currentProjectLayout() });
     restoringWorkspace = true;
     try {
       for (const win of wm.getWindows()) {
-        if ((catalogBySlug.has(win.slug) || win.id === 'agent-workbench') && !await wm.requestClose(win.id)) return;
+        if ((catalogBySlug.has(win.slug) || win.id === 'agent-workbench') && !await wm.requestClose(win.id)) return false;
       }
       await workspaces.setActive(project.id);
       await restoreProject(project);
+      return true;
     } finally {
       restoringWorkspace = false;
     }
@@ -1069,12 +1088,30 @@ async function boot() {
     wm,
     dock,
     note: setNote,
-    openFiles: () => show(FILES_WINDOW_ID, toggleFiles),
-    openStore: () => show(STORE_WINDOW_ID, toggleStore),
-    openWorkbench,
-    apps: [...catalogSlugs],
-    initialRouteName: initialRoute.name,
-    preferDesktop: Boolean(initialStoreCategory),
+    openDocument,
+    openTabApp,
+    openSettings: (section) => toggleSettings(section),
+    activateProject,
+    async inspectPath(path) {
+      const record = await fs.stat(path).catch((err) => (err?.code === 'ENOENT' ? null : { offline: true }));
+      return { exists: Boolean(record), mounted: !record?.offline };
+    },
+    getApps: () => [...catalogSlugs],
+    panes: {
+      files: fs && {
+        title: 'Files',
+        icon: 'folder',
+        mount(el, ctx) {
+          const view = createFilesPane({
+            fs, catalog, state, fileHandlers, workspaces, openDocument, openFileInApp,
+            searchContent: searchIndex?.searchContent?.bind(searchIndex),
+            initialPath: ctx.params.path || workspaces.getActive()?.roots[0] || '/',
+          });
+          return view.mount(el);
+        },
+      },
+    },
+    initialRouteName: initialStoreCategory ? 'app' : initialRoute.name,
   }).catch((error) => {
     console.warn('Could not start Home shell', error);
     return null;

@@ -50,7 +50,6 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
           placement: extra.placement || 'tab',
           page: extra.page,
           line: extra.line,
-          workspaceId: workspaces?.getActive?.()?.id,
         });
         return;
       } catch {

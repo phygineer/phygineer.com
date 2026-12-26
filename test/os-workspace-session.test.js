@@ -10,11 +10,12 @@ import {
   restoreTabSession,
   shouldConfirmCloseTab,
 } from '../public/os/workspace-session.js';
-import { openDocument } from '../public/os/w01-document-opener.js';
 
 function memoryStore() {
   return createStore(createMemoryBackend());
 }
+
+const openDocument = async ({ workspaceId, path, appId, placement }) => ({ sessionId: `${workspaceId}:${placement}:${path}`, appId, revision: 'r1' });
 
 test('saved tabs normalize without iframe handles', () => {
   const tab = normalizeSavedTab({

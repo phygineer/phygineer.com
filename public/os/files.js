@@ -10,6 +10,7 @@ import {
   bulkMove,
   createOpenWithMemory,
   defaultAppForFile,
+  nextAvailableName,
   summarizeBulkResult,
 } from './files-ops.js';
 
@@ -85,6 +86,28 @@ export function isTextMime(mime, fileName = '') {
     return TEXT_EXTENSIONS.has(fileName.slice(dot + 1).toLowerCase());
   }
   return false;
+}
+
+/** Save files from the computer in `folder`. A name that is taken gets a number; nothing is replaced. */
+export async function importFiles(fs, files, folder) {
+  const taken = new Set((await fs.list(folder).catch(() => [])).map((entry) => entry.name));
+  const imported = [];
+  const failed = [];
+  for (const file of files) {
+    const name = nextAvailableName(file.name, taken);
+    taken.add(name);
+    try {
+      const mime = file.type || guessMime(name);
+      const text = isTextMime(mime, name);
+      const meta = await fs.writeFile(joinPath(folder, name), text ? await file.text() : new Uint8Array(await file.arrayBuffer()), {
+        mime, createParents: true, overwrite: false, ...(text ? { encoding: 'utf8' } : {}),
+      });
+      imported.push(meta.path);
+    } catch (error) {
+      failed.push({ name: file.name, message: error?.message || 'Could not save the file' });
+    }
+  }
+  return { imported, failed };
 }
 
 /**
@@ -831,7 +854,6 @@ export function createFilesView({
               appId: chosen,
               mode: 'readwrite',
               placement: 'tab',
-              workspaceId: workspaces?.getActive?.()?.id,
             });
           } else {
             openFileInApp(chosen, record, { writable: true });
@@ -948,7 +970,6 @@ export function createFilesView({
         appId,
         mode: 'readwrite',
         placement,
-        workspaceId: workspaces?.getActive?.()?.id,
       });
     }
     if (typeof openFileInApp === 'function' && appId) {
@@ -1017,37 +1038,10 @@ export function createFilesView({
     const files = [...(fileList || [])];
     if (files.length === 0) return;
 
-    const targetDir = viewMode === 'browse' ? currentPath : '/';
-    let imported = 0;
-    let lastError = null;
-
-    for (const file of files) {
-      try {
-        const dest = joinPath(targetDir, file.name);
-        const mime = file.type || guessMime(file.name);
-        if (isTextMime(mime, file.name)) {
-          const text = await file.text();
-          await fs.writeFile(dest, text, { mime, encoding: 'utf8', createParents: true });
-        } else {
-          const buf = await file.arrayBuffer();
-          await fs.writeFile(dest, new Uint8Array(buf), { mime, createParents: true });
-        }
-        imported += 1;
-      } catch (err) {
-        lastError = err;
-      }
-    }
-
-    if (lastError) {
-      setStatus(
-        imported > 0
-          ? `Uploaded ${imported} file(s); one failed: ${lastError.message}`
-          : lastError.message || 'Upload failed',
-        { isError: true },
-      );
-    } else {
-      setStatus(`Uploaded ${imported} ${imported === 1 ? 'file' : 'files'}`);
-    }
+    const { imported, failed } = await importFiles(fs, files, viewMode === 'browse' ? currentPath : '/');
+    const done = `Uploaded ${imported.length} ${imported.length === 1 ? 'file' : 'files'}`;
+    if (failed.length) setStatus(`${done}. ${failed[0].name}: ${failed[0].message}`, { isError: true });
+    else setStatus(done);
     await refresh();
   }
 

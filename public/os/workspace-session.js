@@ -127,7 +127,8 @@ export function normalizeSplit(raw, tabIds = []) {
  */
 export function migrateWorkspaceSession(record) {
   if (!record || typeof record !== 'object') return record;
-  const tabs = Array.isArray(record.tabs) && record.tabs.length
+  // An empty list means the person closed every tab; only records without the field are old.
+  const tabs = Array.isArray(record.tabs)
     ? normalizeTabList(record.tabs, record.id)
     : tabsFromLayoutWindows(record.layout?.windows, record.id);
   const tabIds = tabs.map((tab) => tab.id);

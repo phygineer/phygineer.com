@@ -1,37 +1,17 @@
 /*
- * Wire Home, project workspace, and shell panes into the desktop host.
- * Lead-owned boot.js should call startShell() once the dock and workspaces exist.
+ * Wires Home, the project workspace, Files, the App Library, the agent and jobs into one shell above the
+ * windowed desktop. A lane's pane is passed in `panes` as { title, icon, mount(el, ctx), keep }.
  */
 import { countInboxItems } from './demo-projects.js';
 import { mountHome } from './home.js';
 import { createShellNav } from './shell-nav.js';
 import { createProjectSwitcher } from './switcher.js';
 import { mountProjectPane } from './workspace-view.js';
-import { resolveOpenDocument } from './w01-document-opener.js';
 
-function paneStub(title, message, actionLabel, action) {
-  return (el) => {
-    const wrap = document.createElement('section');
-    wrap.className = 'os-home';
-    const heading = document.createElement('h1');
-    heading.className = 'os-home-title';
-    heading.textContent = title;
-    const text = document.createElement('p');
-    text.className = 'os-home-lead';
-    text.textContent = message;
-    wrap.append(heading, text);
-    if (actionLabel && action) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'os-btn os-btn-primary';
-      btn.textContent = actionLabel;
-      btn.addEventListener('click', action);
-      wrap.append(btn);
-    }
-    el.replaceChildren(wrap);
-    return () => wrap.remove();
-  };
-}
+// What Home and projects cover. Sheets and the Apps drawer open above them, so they stay usable.
+const COVERED = '.os-windows, .os-desktop-icons, .os-phone-home, .os-phone-bar, .os-phone-switcher, .widget-layer';
+
+const PHONE_PANES = [['home', 'Home'], ['project', 'Project'], ['files', 'Files'], ['agent', 'Agent'], ['desktop', 'Apps']];
 
 export async function startShell({
   host,
@@ -40,122 +20,102 @@ export async function startShell({
   wm,
   dock,
   note,
-  openFiles,
-  openStore,
-  openWorkbench,
-  openDocument: injectedOpen,
-  apps = [],
+  openDocument,
+  openTabApp,
+  openSettings,
+  activateProject,
+  inspectPath,
+  getApps = () => [],
+  panes = {},
   initialRouteName = 'home',
-  preferDesktop = false,
 } = {}) {
   const nav = createShellNav();
-  const openDocument = injectedOpen || await resolveOpenDocument();
+  let view = null;
+
+  /** Make a project active, with its windows on the desktop, and show it. False when the person cancels. */
+  async function openProject(project) {
+    const id = project?.id || workspaces.getActive()?.id;
+    if (!id || !workspaces.get(id)) {
+      nav.navigate('home');
+      return false;
+    }
+    if (workspaces.getActive()?.id !== id && !await activateProject(workspaces.get(id))) return false;
+    nav.navigate('project', { workspaceId: id });
+    return true;
+  }
+
   const switcher = createProjectSwitcher({
     workspaces,
-    host: typeof document !== 'undefined' ? document.body : host,
-    onPick: (project) => {
-      void workspaces.setActive(project.id).then(() => nav.navigate('project', { workspaceId: project.id }));
-    },
+    host: document.body,
+    onPick: (project) => void openProject(project).catch((error) => note(error.message)),
   });
+
+  async function createDocument(folder) {
+    const names = new Set((await fs.list(folder).catch(() => [])).map((entry) => entry.name));
+    let name = 'Untitled.md';
+    for (let n = 2; names.has(name); n++) name = `Untitled ${n}.md`;
+    return (await fs.writeFile(`${folder.replace(/\/$/, '')}/${name}`, '# Untitled\n', { overwrite: false })).path;
+  }
 
   const ctx = {
-    workspaces,
-    fs,
-    wm,
-    note,
-    apps,
-    openDocument,
-    async getInboxCount() {
-      if (!fs || !workspaces) return 0;
-      return countInboxItems(fs, workspaces);
-    },
+    workspaces, fs, wm, note, getApps, openDocument, openTabApp, openSettings, openProject, inspectPath, createDocument,
+    getInboxCount: () => (fs ? countInboxItems(fs, workspaces) : 0),
+    mountAgent: (el, workspaceId) => panes.agent?.mount(el, { ...ctx, workspaceId, navigate: nav.navigate, params: { workspaceId }, compact: true }),
   };
 
-  nav.registerPane({
-    id: 'home',
-    title: 'Home',
-    icon: 'home',
-    mount: (el, mountCtx) => mountHome(el, { ...ctx, ...mountCtx }),
+  const register = (id, title, icon, mount, keep = false) => nav.registerPane({
+    id, title, icon, keep, mount: (el, mountCtx) => mount(el, { ...ctx, ...mountCtx }),
   });
-  nav.registerPane({
-    id: 'project',
-    title: 'Project',
-    icon: 'folder',
-    mount: (el, mountCtx) => mountProjectPane(el, { ...ctx, ...mountCtx }),
-  });
-  nav.registerPane({
-    id: 'files',
-    title: 'Files',
-    icon: 'folder',
-    mount: paneStub('Files', 'The Files app opens in a window. Use the dock Files button anytime.', 'Open Files', () => openFiles?.()),
-  });
-  nav.registerPane({
-    id: 'library',
-    title: 'Apps',
-    icon: 'grid',
-    mount: paneStub('Apps', 'The App Library opens in the Store window until that lane lands.', 'Open Apps', () => openStore?.()),
-  });
-  nav.registerPane({
-    id: 'agent',
-    title: 'Agent',
-    icon: 'bolt',
-    mount: (el, mountCtx) => paneStub(
-      'Agent',
-      'Ask a model to work in the active project. Live provider UI comes from the Agent lane.',
-      'Open Agent workbench demo',
-      () => {
-        const project = workspaces.getActive();
-        if (project) openWorkbench?.(project);
-        else mountCtx.navigate('home');
-      },
-    )(el),
-  });
-  nav.registerPane({
-    id: 'jobs',
-    title: 'Jobs',
-    icon: 'clock',
-    mount: paneStub('Jobs', 'The job center will list PDF indexing and exports once that lane lands.'),
-  });
-  nav.registerPane({
-    id: 'desktop',
-    title: 'Desktop',
-    icon: 'desktop',
-    mount: () => () => {},
-  });
+  register('home', 'Home', 'home', mountHome);
+  register('project', 'Project', 'folder', (el, mountCtx) => (view = mountProjectPane(el, mountCtx)), true);
+  register('desktop', 'Desktop', 'desktop', () => () => {});
+  for (const [id, pane] of Object.entries(panes)) if (pane) register(id, pane.title, pane.icon, pane.mount, pane.keep);
 
-  nav.subscribe(({ paneId }) => {
-    dock?.setShellPane?.(paneId);
-    wm?.setShellOverlay?.(paneId !== 'desktop' && paneId !== 'files' && paneId !== 'library');
-    void workspaces?.setShellPane?.(paneId).catch(() => {});
-    if (paneId === 'files') openFiles?.();
-    if (paneId === 'library') openStore?.();
-  });
-
-  nav.attach(host, ctx);
-
-  const startPane = (preferDesktop || initialRouteName === 'app')
-    ? 'desktop'
-    : (workspaces?.getShellPane?.() || 'home');
-  const active = workspaces?.getActive?.();
-  if (startPane === 'project' && active) {
-    nav.navigate('project', { workspaceId: active.id });
-  } else if (startPane === 'desktop' || startPane === 'files' || startPane === 'library') {
-    nav.navigate(startPane);
-  } else {
-    nav.navigate('home');
+  const phoneNav = document.createElement('nav');
+  phoneNav.className = 'os-shell-nav';
+  phoneNav.setAttribute('aria-label', 'Main');
+  for (const [id, label] of PHONE_PANES) {
+    if (id !== 'home' && id !== 'project' && id !== 'desktop' && !panes[id]) continue;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.pane = id;
+    button.textContent = label;
+    button.addEventListener('click', () => (id === 'project' ? void openProject() : nav.navigate(id)));
+    phoneNav.append(button);
   }
+
+  nav.subscribe(({ paneId, quiet }) => {
+    dock?.setShellPane?.(paneId);
+    wm?.setShellOverlay?.(paneId !== 'desktop');
+    for (const el of document.querySelectorAll(COVERED)) el.inert = paneId !== 'desktop';
+    for (const button of phoneNav.children) button.setAttribute('aria-current', button.dataset.pane === paneId ? 'page' : 'false');
+    if (!quiet) void workspaces.setShellPane(paneId).catch(() => {});
+  });
+
+  const saved = workspaces.getShellPane?.() || 'home';
+  const active = workspaces.getActive();
+  nav.attach(host, ctx);
+  host.append(phoneNav);
+  if (initialRouteName === 'app') nav.navigate('desktop', {}, { quiet: true });
+  else if (saved === 'project' && active) nav.navigate('project', { workspaceId: active.id });
+  else nav.navigate(nav.listPanes().some((pane) => pane.id === saved) && saved !== 'project' ? saved : 'home');
 
   return {
     nav,
     switcher,
+    openProject,
     openHome: () => nav.navigate('home'),
-    openProject: (project) => {
-      const id = project?.id || workspaces.getActive()?.id;
-      if (!id) return nav.navigate('home');
-      return workspaces.setActive(id).then(() => nav.navigate('project', { workspaceId: id }));
-    },
     openDesktop: () => nav.navigate('desktop'),
     openAgent: () => nav.navigate('agent'),
     openSwitcher: () => switcher.open(),
+    /** Show a file in its project's tabs, switching project first when needed. */
+    async showDocument(request) {
+      const project = workspaces.get(request.workspaceId);
+      if (!await openProject(project)) return false;
+      await view.showDocument(request);
+      return true;
+    },
+    refreshProject: () => view?.refresh(),
+    forEachFrame: (fn) => view?.forEachFrame(fn),
   };
 }

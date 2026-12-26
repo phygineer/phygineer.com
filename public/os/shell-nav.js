@@ -27,6 +27,9 @@ export function isShellPaneId(id) {
 }
 
 /**
+ * A pane with `keep: true` is mounted once and hidden while another pane shows, so documents and agent
+ * runs inside it go on. Its mount() may return { show(ctx), unmount } to hear about later visits.
+ *
  * Create a pane registry. `registerPane({id,title,icon,mount})` mounts into a
  * host element. `mount` receives (el, ctx) and must return an unmount function.
  * `ctx` includes active workspaceId, openDocument, and navigate.
@@ -36,15 +39,18 @@ export function createShellNav() {
   const listeners = new Set();
   let currentId = DEFAULT_SHELL_PANE;
   let currentParams = {};
+  let quietly = false;
   let host = null;
   let ctx = {};
   let paneRoot = null;
   let activeUnmount = null;
+  const kept = new Map(); // pane id -> { element, view }
 
   function emit() {
     const snapshot = {
       paneId: currentId,
       params: { ...currentParams },
+      quiet: quietly,
       panes: listPanes(),
     };
     for (const listener of [...listeners]) {
@@ -81,13 +87,14 @@ export function createShellNav() {
       }
       activeUnmount = null;
     }
-    if (paneRoot) {
-      paneRoot.replaceChildren();
-    } else {
+    for (const entry of kept.values()) entry.element.hidden = true;
+    if (!paneRoot) {
       paneRoot = document.createElement('div');
       paneRoot.className = 'os-shell-pane';
       host.append(paneRoot);
     }
+    paneRoot.replaceChildren();
+    paneRoot.hidden = Boolean(pane?.keep);
     host.hidden = currentId === 'desktop';
     host.setAttribute('data-shell-pane', currentId);
     host.setAttribute('aria-label', pane?.title || 'Shell');
@@ -106,8 +113,23 @@ export function createShellNav() {
       navigate,
       openDocument: ctx.openDocument,
     };
-    const unmount = pane.mount(paneRoot, mountCtx);
-    activeUnmount = typeof unmount === 'function' ? unmount : null;
+    if (pane.keep) {
+      const entry = kept.get(currentId);
+      if (entry) {
+        entry.element.hidden = false;
+        entry.view?.show?.(mountCtx);
+      } else {
+        const element = document.createElement('div');
+        element.className = 'os-shell-pane';
+        element.dataset.pane = currentId;
+        host.append(element);
+        const view = pane.mount(element, mountCtx);
+        kept.set(currentId, { element, view: typeof view === 'function' ? { unmount: view } : view });
+      }
+    } else {
+      const unmount = pane.mount(paneRoot, mountCtx);
+      activeUnmount = typeof unmount === 'function' ? unmount : null;
+    }
     emit();
   }
 
@@ -121,7 +143,7 @@ export function createShellNav() {
     }
     const title = typeof spec.title === 'string' && spec.title.trim() ? spec.title.trim() : id;
     const icon = typeof spec.icon === 'string' && isSafeKey(spec.icon) ? spec.icon : 'app';
-    panes.set(id, { id, title, icon, mount: spec.mount });
+    panes.set(id, { id, title, icon, mount: spec.mount, keep: Boolean(spec.keep) });
     if (host && currentId === id) render();
     else emit();
     return () => {
@@ -129,7 +151,8 @@ export function createShellNav() {
     };
   }
 
-  function navigate(paneId, params = {}) {
+  /** `quiet` shows a pane without making it the one to start in next time. */
+  function navigate(paneId, params = {}, { quiet = false } = {}) {
     const id = typeof paneId === 'string' ? paneId.trim() : '';
     if (!isShellPaneId(id)) {
       throw new TypeError(`Unknown shell pane: ${String(paneId)}`);
@@ -139,6 +162,7 @@ export function createShellNav() {
     if (currentParams.workspaceId && ctx) {
       ctx = { ...ctx, workspaceId: currentParams.workspaceId };
     }
+    quietly = quiet;
     render();
     return { paneId: currentId, params: { ...currentParams } };
   }
@@ -160,6 +184,11 @@ export function createShellNav() {
         }
       }
       activeUnmount = null;
+      for (const { element, view } of kept.values()) {
+        view?.unmount?.();
+        element.remove();
+      }
+      kept.clear();
       paneRoot = null;
       host = null;
     };

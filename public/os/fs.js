@@ -433,6 +433,7 @@ function sliceRange(bytes, start, end) {
 /**
  * Create the pure virtual file system bound to a Web OS storage object.
  * Optional `blobs` is a staged OPFS (or memory) backend for payloads above FILE_SIZE_MAX.
+ * Optional `history` (see revisions.js) keeps the versions that saves replace.
  */
 export function createFs(
   store,
@@ -442,6 +443,7 @@ export function createFs(
     maxFileSize = FILE_SIZE_MAX,
     maxBlobSize = FILE_BLOB_MAX,
     blobs = null,
+    history = null,
   } = {},
 ) {
   if (!store || typeof store.get !== 'function' || typeof store.set !== 'function') {
@@ -653,6 +655,28 @@ export function createFs(
     return withStorageLock("files", () => commitFile(rawPath, content, options));
   }
 
+  /** Publish an entry. With history, the replaced one is kept in the same transaction. */
+  async function publish(key, entry, existing, { force = false, also = [] } = {}) {
+    const kept = existing && history && store.batch
+      ? await history.replaced(existing, { force }).catch(() => null)
+      : null;
+    if (kept) {
+      try {
+        await store.batch([{ type: 'set', store: FILES, key, value: entry }, ...also, ...kept.ops]);
+        await kept.after().catch(() => {});
+        return kept.tookBlob;
+      } catch {
+        /* No room for the old version as well: the save itself still matters more. */
+      }
+    }
+    if (also.length && store.batch) await store.batch([{ type: 'set', store: FILES, key, value: entry }, ...also]);
+    else {
+      await store.set(FILES, key, entry);
+      for (const op of also) await store.delete(FILES, op.key);
+    }
+    return false;
+  }
+
   async function commitFile(rawPath, content, options) {
     const norm = normalizePath(rawPath);
     if (norm === '/') {
@@ -660,15 +684,22 @@ export function createFs(
     }
 
     const { createParents = true, overwrite = true, expectedRev } = options;
+    // A large Blob or File is copied to OPFS as it is, never held in memory.
+    let blobSource = null;
     if (content instanceof Blob) {
-      content = await content.arrayBuffer();
+      if (blobs && (options.blob === true || content.size > maxFileSize)) blobSource = content;
+      else content = await content.arrayBuffer();
     }
     let encodedContent;
     let encoding;
     let size;
     let blobBytes = null;
 
-    if (content instanceof Uint8Array || content instanceof ArrayBuffer) {
+    if (blobSource) {
+      size = blobSource.size;
+      encoding = 'base64';
+      encodedContent = null;
+    } else if (content instanceof Uint8Array || content instanceof ArrayBuffer) {
       blobBytes = content instanceof Uint8Array ? content : new Uint8Array(content);
       size = blobBytes.byteLength;
       encoding = 'base64';
@@ -682,7 +713,7 @@ export function createFs(
 
     const useBlob =
       Boolean(blobs) &&
-      (options.blob === true || encoding === BLOB_ENCODING || (blobBytes && size > maxFileSize));
+      (options.blob === true || encoding === BLOB_ENCODING || blobSource || (blobBytes && size > maxFileSize));
     const limit = useBlob ? maxBlobSize : maxFileSize;
     if (size > limit) {
       throw new FsError('EFBIG', `File exceeds maximum size of ${limit} bytes`);
@@ -731,6 +762,7 @@ export function createFs(
     let stagedId = null;
     if (useBlob) {
       const payload =
+        blobSource ||
         blobBytes ||
         (encoding === 'base64' ? base64ToBytes(encodedContent) : textEncoder.encode(encodedContent ?? ''));
       encoding = BLOB_ENCODING;
@@ -756,7 +788,7 @@ export function createFs(
     };
 
     try {
-      await store.set(FILES, liveKey(norm), entry);
+      if (await publish(liveKey(norm), entry, existing, { force: options.keepVersion === true })) previousBlobId = null;
     } catch (err) {
       if (stagedId && blobs) await blobs.remove(stagedId).catch(() => {});
       throw err;
@@ -825,8 +857,11 @@ export function createFs(
     };
 
     if (srcEntry.type === 'file') {
-      await store.set(FILES, liveKey(dest), movedRoot);
-      await store.delete(FILES, liveKey(src));
+      const tookBlob = await publish(liveKey(dest), movedRoot, destExisting, {
+        force: true, also: [{ type: 'delete', store: FILES, key: liveKey(src) }],
+      });
+      if (destExisting?.encoding === BLOB_ENCODING && !tookBlob) await blobs?.remove(destExisting.content).catch(() => {});
+      await history?.moved(src, dest);
       const meta = toMeta(movedRoot);
       emit({ type: 'move', path: dest, fromPath: src, rev: meta.rev });
       return meta;
@@ -860,6 +895,7 @@ export function createFs(
 
     await Promise.all(writes);
     await Promise.all(deletes);
+    await history?.moved(src, dest);
     const meta = toMeta(movedRoot);
     emit({ type: 'move', path: dest, fromPath: src, rev: meta.rev });
     return meta;
@@ -1047,9 +1083,14 @@ export function createFs(
       store.keys(FILES, TRASH_PREFIX),
       store.keys(FILES, TRASH_ITEM_PREFIX),
     ]);
-    if (blobs) {
+    if (blobs || history) {
       const trashEntries = await Promise.all(itemKeys.map((key) => store.get(FILES, key)));
-      await Promise.all(
+      if (history) {
+        const records = new Map(await Promise.all(indexKeys.map(async (key) => [key.slice(TRASH_PREFIX.length), await store.get(FILES, key)])));
+        const trashedAt = (key) => records.get(key.slice(TRASH_ITEM_PREFIX.length).split(':/')[0])?.trashedAt ?? now();
+        await history.purged(trashEntries.flatMap((item, i) => (item?.type === 'file' ? [{ path: item.path, trashedAt: trashedAt(itemKeys[i]) }] : [])));
+      }
+      if (blobs) await Promise.all(
         trashEntries
           .filter((item) => item && item.encoding === BLOB_ENCODING && item.content)
           .map((item) => blobs.remove(item.content).catch(() => {})),

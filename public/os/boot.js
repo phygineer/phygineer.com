@@ -30,7 +30,9 @@ import { createDispatcher, createGrants } from './dispatch.js';
 import { registerWorkspaceTools, getWorkspaceTool } from './workspace-tools.js';
 import { createClipInbox } from './clips.js';
 import { openPackages, openProjects } from './project-window.js';
-import { mount as mountWorkbench } from './workbench.js';
+import { createAgentPane } from './workbench.js';
+import { createProviderRegistry } from './providers/index.js';
+import { createProposalStore } from './workbench-proposals-fixture.js';
 import { createFixtureProvider } from './provider-fixture.js';
 import { buildPackageSandboxDocument, createPackageRegistry } from './packages.js';
 import { hasAccessLevel, MADE_APP_LIMITS } from './agent-tools.js';
@@ -254,6 +256,16 @@ async function boot() {
     .map((grant) => grant.root)
     .filter((root) => ws.roots.some((workspaceRoot) => isWithinPath(root, workspaceRoot)));
   registerWorkspaceTools(dispatcher, { docStore, workspaces, searchIndex, extractPdfText, getGrantedRoots });
+  const agentPane = docStore ? createAgentPane({
+    storage: store, dispatcher, workspaces, grants,
+    proposals: createProposalStore({ storage: store, docStore, fs, grants, workspaces, audit: dispatcher.audit }),
+    providers: createProviderRegistry({ store, extra: [createFixtureProvider({ stepDelayMs: 300 })] }),
+    openDocument: async ({ path }) => {
+      const record = await fs.stat(path);
+      const [handler] = fileHandlers.match(record);
+      if (!handler || !openFileInApp(handler.appId, record)) throw new Error('No app here opens this kind of file.');
+    },
+  }) : null;
 
   const packageHandlers = new Map();
   const packages = createPackageRegistry({
@@ -914,23 +926,8 @@ async function boot() {
     if (existing) { existing.focus(); return existing; }
     const content = document.createElement('div');
     content.className = 'os-workbench-content';
-    const demoDispatcher = {
-      dispatch(request) {
-        if (workspaces.getActive()?.id !== project.id) {
-          return { ok: false, error: { code: 'denied', message: 'The project is not active.' } };
-        }
-        const caller = { id, kind: 'workbench', workspaceId: project.id };
-        for (const root of project.roots) grants.grant({ callerId: id, workspaceId: project.id, root, access: 'write' });
-        return dispatcher.dispatch({ ...request, caller });
-      },
-    };
-    const workbench = mountWorkbench({
-      container: content, workspace: project, storage: store, dispatcher: demoDispatcher, provider: createFixtureProvider(),
-    });
-    return wm.open({
-      id, title: 'Agent Workbench demo', icon: 'bolt', content, width: 1000, height: 650, showShare: false,
-      onClose() { grants.revoke(id); workbench.destroy(); },
-    });
+    const unmount = agentPane.mount(content, { workspaceId: project.id });
+    return wm.open({ id, title: 'Agent', icon: 'bolt', content, width: 1000, height: 700, showShare: false, onClose: unmount });
   }
 
   function pairWorkspace(workspace) {

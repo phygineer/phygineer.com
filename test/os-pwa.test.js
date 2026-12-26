@@ -129,6 +129,9 @@ describe('PWA manifest and shell head', () => {
 describe('service worker pure logic and caching', () => {
   it('precaches only files that actually exist and excludes sw.js itself', async () => {
     assert.equal(SHELL_ASSETS.includes('/os/sw.js'), false);
+    // The on-device model's engine is 27 MB and is kept with the model.
+    assert.equal(SHELL_ASSETS.some((asset) => asset.includes('ort-webgpu.wasm')), false);
+    assert.equal(classifyRequest('/os/providers/ort-webgpu.wasm?v=1', { origin: 'http://localhost' }).strategy, 'ignore');
     assert.ok(SHELL_ASSETS.includes('/'));
     assert.ok(SHELL_ASSETS.includes(SHELL_FALLBACK_KEY));
     assert.ok(SHELL_ASSETS.includes('/os/manifest.webmanifest'));

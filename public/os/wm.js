@@ -700,12 +700,12 @@ export function createWindowManager({
       clearAnimTimer(win);
       if (win.copyTimer) clearTimeout(win.copyTimer);
       win.el.remove();
-      windows.delete(id);
-      zOrder = zOrder.filter((item) => item !== id);
-      if (focusedId === id) {
-        focusTopAvailable();
-      } else {
-        applyFocusState();
+      // The app may have been opened again during the animation: that window keeps the id.
+      if (windows.get(id) === win) {
+        windows.delete(id);
+        zOrder = zOrder.filter((item) => item !== id);
+        if (focusedId === id) focusTopAvailable();
+        else applyFocusState();
       }
       if (typeof win.onClose === 'function') win.onClose(win.handle);
       emitChange();

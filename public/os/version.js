@@ -3,7 +3,7 @@
  * extension/manifest.json. A new OS_VERSION on main becomes a GitHub release (.github/workflows/release.yml).
  */
 export const OS_VERSION = '1.1.0';
-export const EXTENSION_VERSION = '1.1.0';
+export const EXTENSION_VERSION = '1.2.0';
 
 /** True when version `a` is older than `b`: "1.9.0" is older than "1.10.0". */
 export function isOlder(a, b) {

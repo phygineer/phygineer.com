@@ -24,7 +24,7 @@ import { createDiskFolder } from './disk-fs.js';
 import { createFs, isWithinPath, watchFs } from './fs.js';
 import { createDocStore } from './doc-store.js';
 import { openOpfsBlobStore, recoverBlobs } from './opfs-blobs.js';
-import { createDocuments, createFileHandlerRegistry } from './documents.js';
+import { createDocuments, createFileHandlerRegistry, matchFileHandlers } from './documents.js';
 import { captureLayout, createWorkspaces } from './workspaces.js';
 import { createIndex } from './search-index.js';
 import { extractPdfText } from './pdf-text.js';
@@ -33,13 +33,17 @@ import { createDispatcher, createGrants } from './dispatch.js';
 import { registerWorkspaceTools } from './workspace-tools.js';
 import { createAppRequests } from './app-requests.js';
 import { createProposalStore } from './proposals.js';
-import { createClipInbox } from './clips.js';
-import { openPackages, openProjects } from './project-window.js';
+import { openProjects } from './project-window.js';
 import { startShell } from './shell-host.js';
 import { mount as mountWorkbench } from './workbench.js';
 import { createFixtureProvider } from './provider-fixture.js';
-import { buildPackageSandboxDocument, createPackageRegistry } from './packages.js';
+import { buildPackageSandboxDocument } from './packages.js';
 import { MADE_APP_LIMITS } from './agent-tools.js';
+import { createCompanion, createTabProject } from './companion.js';
+import { mountCompanionPanel } from './companion-panel.js';
+import { createAppPlatform } from './app-platform.js';
+import { createLibraryPane } from './app-library.js';
+import { askCapability } from './app-library-dialogs.js';
 import {
   buildSandboxDocument,
   createKitLoader,
@@ -48,7 +52,7 @@ import {
   serializeUserApp,
 } from './user-apps.js';
 import { exportBackup, getLastBackupInfo, importBackup } from './backup.js';
-import { FILES_WINDOW_ID, createFilesPane, openFilesWindow, showPromptDialog } from './files.js';
+import { FILES_WINDOW_ID, createFilesPane, openFilesWindow, showPromptDialog, suggestAppForFile } from './files.js';
 import {
   SETTINGS_WINDOW_ID,
   applyThemeSetting,
@@ -59,6 +63,7 @@ import {
 } from './settings.js';
 import {
   STORE_WINDOW_ID,
+  applySubscribe,
   filterStoreApps,
   openStoreWindow,
   removeAppSavedData,
@@ -243,6 +248,9 @@ async function boot() {
       : null;
   };
   let wmRef = null;
+  let booted = false;
+  let shell = null;
+  let stayInPane = false;
   let diskTimer = null;
   const blobs = store && navigator.locks ? await openOpfsBlobStore().catch(() => null) : null;
   if (blobs) await recoverBlobs({ store, blobs }).catch((err) => console.warn('Could not recover file storage', err));
@@ -262,7 +270,10 @@ async function boot() {
   const docStore = fs ? createDocStore(fs, { blobs, store }) : null;
   const documents = docStore ? createDocuments({ docStore }) : null;
   const fileHandlers = createFileHandlerRegistry();
-  const workspaces = await createWorkspaces({ store }).catch(() => createWorkspaces());
+  const sharedWorkspaces = await createWorkspaces({ store }).catch(() => createWorkspaces());
+  // The stored record has one active project for the whole browser. Here "active" is the one open in this tab.
+  const tabProject = createTabProject(sharedWorkspaces);
+  const workspaces = { ...sharedWorkspaces, getActive: tabProject.get };
   const searchIndex = docStore ? createIndex({ docStore, storage: store, extractPdfText, workspaces }) : null;
   const documentOpener = documents
     ? createDocumentOpener({
@@ -324,26 +335,34 @@ async function boot() {
     });
   }
 
-  const packageHandlers = new Map();
-  const packages = createPackageRegistry({
-    store, catalog, dispatch: dispatcher,
-    documents: {
-      registerFileHandler({ appId, slug, title, mime, extensions, command }) {
-        const handlers = packageHandlers.get(appId) || [];
-        handlers.push({ appId: slug, title, mimeTypes: mime, extensions, command });
-        packageHandlers.set(appId, handlers);
-        fileHandlers.register(appId, handlers);
+  const platform = createAppPlatform({
+    store, catalog, documents, docStore, fileHandlers, grants, dispatcher, workspaces,
+    suggestApp: suggestAppForFile,
+    broadcast: globalThis.BroadcastChannel ? new BroadcastChannel('phygineer-packages') : null,
+    shell: {
+      // For a command. The window the person was in stays in front.
+      openApp(slug) {
+        const before = wmRef.getFocusedId();
+        stayInPane = true;
+        let win;
+        try {
+          win = wmRef.getWindow(slug) ?? openApp(slug);
+        } finally {
+          stayInPane = false;
+        }
+        if (before && before !== slug) wmRef.getWindow(before)?.focus();
+        return win;
       },
-      unregisterFileHandlers(appId) {
-        packageHandlers.delete(appId);
-        fileHandlers.unregister(appId);
-      },
-    },
-    onExecuteCommand({ slug, command, args, signal }) {
-      return openApp(slug)?.callSim(command, [args], { signal });
+      getWindow: (slug) => wmRef?.getWindow(slug) ?? null,
+      /** Project tabs with this app. Closing asks about unsaved work; the tabs come back with the app's next version. */
+      closeTabs: (slug) => shell?.closeAppTabs(slug) ?? true,
+      refreshTabs: (slug) => shell?.refreshAppTabs(slug),
+      refreshCatalog: () => { if (booted) refreshCatalogViews(); },
+      trash: (path) => fs?.remove(path).catch((err) => { if (err?.code !== 'ENOENT') console.warn(err); }),
+      ask: askCapability,
     },
   });
-  await packages.load().catch((err) => console.warn('Could not load installed packages', err));
+  const packages = platform.registry;
   let indexedRootsKey = null;
   function refreshSearchIndex() {
     const listed = [...new Set(workspaces.list().flatMap((workspace) => workspace.roots))].sort();
@@ -382,7 +401,7 @@ async function boot() {
   const agent = createAgentBridge({
     store,
     onPairRequest(req) {
-      const workspace = workspaces.getActive();
+      const workspace = tabProject.get();
       tools?.askOutside(`${req.agent_name || 'An agent'} wants to connect`, 'Open Phygineer to answer.');
       showPairingDialog({
         agentName: req.agent_name,
@@ -438,14 +457,15 @@ async function boot() {
   const desktopRoot = document.getElementById('desktop');
   const dockEl = document.querySelector('.os-dock');
 
+  await platform.load().catch((err) => console.warn('Could not load installed apps', err));
+  indexCatalog();
+
   const visitSubs = createVisitSubscriptions();
   let keepBanner = null;
   let keepBannerSlug = null;
   let dock = null;
   let drawer = null;
   let phone = null;
-  let shell = null;
-  let booted = false;
   let handlingPopstate = false;
   let historyMode = 'replace';
 
@@ -525,11 +545,11 @@ async function boot() {
 
   function saveWorkspaceSoon() {
     if (!booted || restoringWorkspace) return;
-    const workspace = workspaces.getActive();
+    const workspace = tabProject.get();
     if (!workspace) return;
     clearTimeout(layoutTimer);
     layoutTimer = setTimeout(() => {
-      if (workspaces.getActive()?.id === workspace.id && !restoringWorkspace) {
+      if (tabProject.get()?.id === workspace.id && !restoringWorkspace) {
         void workspaces.update(workspace.id, { layout: currentProjectLayout() }).catch(console.warn);
       }
     }, 120);
@@ -617,7 +637,7 @@ async function boot() {
       onNotice: (notice) => tools?.appNotice(app.slug, notice),
       onJob: (value, info) => tools?.appJob(app.slug, value, info),
       disk,
-      documents,
+      documents: platform.documentsFor(app),
       onChooseOpen: async ({ suggestedName }) => {
         const path = await showPromptDialog({ title: 'Open document', label: 'File path', initialValue: suggestedName || '' });
         return path ? { path } : null;
@@ -655,7 +675,18 @@ async function boot() {
         if (record?.type !== 'folder') throw Object.assign(new Error(`There is no folder at ${path}.`), { code: 'not_found' });
         return { path: record.path };
       },
-      onHostRequest: (type, data) => appRequests(type, data, workspaceId),
+      async onHostRequest(type, data) {
+        if (type === 'os.installApp' && !app.packaged && !getAppLoader(app.slug)) {
+          if (shell) shell.nav.navigate('library');
+          else if (!wm.getWindow(libraryPane.id)) toggleLibrary();
+          void libraryPane.install(new File([data.bytes], String(data.name || 'app.zip'), { type: 'application/zip' }));
+          return { ok: true };
+        }
+        // An app someone installed needs the same permission here as for opening a document.
+        if (app.packaged) await platform.documentsFor(app).ensure(type === 'os.fileSource' ? 'documents.write' : 'documents.read');
+        else if (getAppLoader(app.slug)) throw Object.assign(new Error('This app cannot use project files.'), { code: 'denied' });
+        return appRequests(type, data, workspaceId);
+      },
       confirmDiscard: (title) => showConfirmDialog({
         title: `Close ${title}?`,
         message: 'You have changes that are not saved. They will be lost.',
@@ -679,19 +710,25 @@ async function boot() {
 
   const openTabApp = (slug, host, tab) => {
     const app = catalogBySlug.get(slug);
-    return app ? openAppWindow({ ...appOptions(app, tab.workspaceId), wm: host, onDirty: (_id, dirty) => tab.onDirty(dirty) }) : null;
+    if (!app) return null;
+    const handle = openAppWindow({ ...appOptions(app, tab.workspaceId), wm: host, onDirty: (_id, dirty) => tab.onDirty(dirty) });
+    const give = handle.openFile;
+    // An installed app may first have to be allowed to read documents, in a tab as in a window.
+    handle.openFile = (record, options) => platform.deliverFile(app, { openFile: give }, record, options).catch((err) => setNote(err.message));
+    return handle;
   };
 
   /** Windows live on the desktop, so bring it forward when one opens. Restoring a project does not. */
   function revealDesktop() {
-    if (shell && !restoringWorkspace && shell.nav.getPane() !== 'desktop') shell.nav.navigate('desktop', {}, { quiet: true });
+    if (shell && !stayInPane && !restoringWorkspace && shell.nav.getPane() !== 'desktop') shell.nav.navigate('desktop', {}, { quiet: true });
   }
 
   /** Open a file in an app window on the desktop. */
   const openFileInApp = (appSlug, fileRecord, { writable = false, placement = null, page, line } = {}) => {
     const win = openApp(appSlug, { placement });
     if (win && typeof win.openFile === 'function') {
-      win.openFile(fileRecord, { writable, page, line });
+      const app = catalogBySlug.get(appSlug);
+      void platform.deliverFile(app, win, fileRecord, { writable, page, line }).catch((err) => setNote(err.message));
     }
     return win;
   };
@@ -820,6 +857,7 @@ async function boot() {
       searchContent: searchIndex?.searchContent?.bind(searchIndex),
       workspaces,
       onFileHistory: (path) => setNote(`History for ${path} is available from Backup once that lane is wired.`),
+      defaultAppFor: platform.defaults.resolve,
     });
   };
 
@@ -894,7 +932,10 @@ async function boot() {
       onAfterImport: () => {
         void reloadMadeApps();
         void packages.load().then(refreshCatalogViews);
-        void workspaces.reload().then(() => restoreProject(workspaces.getActive()));
+        void workspaces.reload().then(() => {
+          tabProject.set(sharedWorkspaces.getActive()?.id);
+          return restoreProject(tabProject.get());
+        });
         applyThemeToDocument(state.get().settings.theme);
         void applyWallpaper(state.get().settings.wallpaper);
         const filesWin = wm.getWindow(FILES_WINDOW_ID);
@@ -994,7 +1035,7 @@ async function boot() {
   }
 
   async function activateProject(project) {
-    const previous = workspaces.getActive();
+    const previous = tabProject.get();
     if (previous?.id === project.id) {
       saveWorkspaceSoon();
       return true;
@@ -1022,7 +1063,7 @@ async function boot() {
     content.className = 'os-workbench-content';
     const demoDispatcher = {
       dispatch(request) {
-        if (workspaces.getActive()?.id !== project.id) {
+        if (tabProject.get()?.id !== project.id) {
           return { ok: false, error: { code: 'denied', message: 'The project is not active.' } };
         }
         // The demo only sends a write after its own Approve button, so that write is the user's.
@@ -1048,6 +1089,52 @@ async function boot() {
     });
   }
 
+  const desktopId = docStore ? await getOrCreateDesktopId(store) : null;
+  const companion = docStore ? createCompanion({
+    docStore, workspaces, project: tabProject, desktopId,
+    onEvent(event) {
+      if (event.type === 'clip.waiting') tools?.add({ title: 'A clip needs a project', body: event.text });
+      else setNote(event.text);
+    },
+  }) : null;
+  const libraryPane = createLibraryPane({
+    platform, catalog, openApp,
+    getWorkspace: tabProject.get,
+    companion: companion ? { mount: (el) => mountCompanionPanel(el, companion) } : null,
+    favorites: {
+      has: (slug) => state.get().pinned.includes(slug),
+      toggle: (slug) => state.update((draft) => (draft.pinned.includes(slug) ? unpinApp(draft, slug) : pinApp(applySubscribe(draft, slug), slug))),
+      subscribe: (fn) => state.subscribe((event) => { if (event.state.pinned.join() !== event.prevState.pinned.join()) fn(); }),
+    },
+    files: {
+      async list(workspace, slug) {
+        const handlers = fileHandlers.list().filter((handler) => handler.appId === slug);
+        const files = (await Promise.all(workspace.roots.map((root) => fs.search('/', { dir: root, limit: 500 })))).flat().filter((file) => file.type !== 'folder');
+        return files.sort((a, b) => matchFileHandlers(b, handlers).length - matchFileHandlers(a, handlers).length || a.path.localeCompare(b.path)).map((file) => file.path);
+      },
+      readText: async (path) => new TextDecoder().decode((await docStore.read(path)).bytes),
+    },
+    onInstalled: (record) => subscribeApp({ state, slug: record.storageSlug }),
+    importMadeApp: madeApps.importFile,
+  });
+  // A pane of the shell. If the shell could not start, it gets a window.
+  function toggleLibrary() {
+    drawer?.close();
+    if (shell) return void shell.nav.navigate(shell.nav.getPane() === 'library' ? 'home' : 'library');
+    const existing = wm.getWindow(libraryPane.id);
+    if (existing) {
+      if (existing.isMinimized()) existing.restore();
+      else if (wm.getFocusedId() === libraryPane.id) existing.minimize();
+      else existing.focus();
+      return existing;
+    }
+    const content = document.createElement('div');
+    content.className = 'os-library-window';
+    const unmount = libraryPane.mount(content, {});
+    return wm.open({ id: libraryPane.id, title: libraryPane.title, icon: libraryPane.icon, content, width: 940, height: 640, showShare: false, onClose: unmount });
+  }
+  dockEl.querySelector('[data-dock-action="library"]')?.addEventListener('click', toggleLibrary);
+
   tools = createDesktopTools({
     wm, state, store, fs, catalog, dockEl, phone, searchIndex, workspaces,
     desktopActions: {
@@ -1059,7 +1146,8 @@ async function boot() {
         wm, workspaces, fs, activate: activateProject, openWorkbench, pair: pairWorkspace,
         showFiles: () => show(FILES_WINDOW_ID, toggleFiles), note: setNote,
       }) : null,
-      showPackages: store ? () => openPackages({ wm, registry: packages, onChange: refreshCatalogViews, note: setNote }) : null,
+      showLibrary: store ? () => show(libraryPane.id, toggleLibrary) : null,
+      defaultAppFor: platform.defaults.resolve,
       showStore: () => show(STORE_WINDOW_ID, toggleStore),
       showSettings: (section) => (section ? toggleSettings(section) : show(SETTINGS_WINDOW_ID, toggleSettings)),
       setTheme,
@@ -1142,6 +1230,16 @@ async function boot() {
           return view.mount(el);
         },
       },
+      library: store && {
+        title: libraryPane.title,
+        icon: libraryPane.icon,
+        keep: true, // An install or a search is still there after a look at something else.
+        mount: (el, ctx) => {
+          el.classList.add('os-library-window');
+          const unmount = libraryPane.mount(el, { ...ctx, ...ctx.params });
+          return () => { unmount?.(); el.classList.remove('os-library-window'); };
+        },
+      },
     },
     initialRouteName: initialStoreCategory ? 'app' : initialRoute.name,
   }).catch((error) => {
@@ -1156,14 +1254,7 @@ async function boot() {
   }, true);
 
   if (!connectRequest) await restoreProject(workspaces.getActive()).catch(console.warn);
-  if (docStore && !connectRequest) {
-    const desktopId = await getOrCreateDesktopId(store);
-    const inbox = createClipInbox({ docStore, workspaces, desktopId, desktopLabel: 'Phygineer desktop', notify: ({ path }) => setNote('Saved clip to ' + path) });
-    void inbox.start().catch(console.warn);
-    workspaces.subscribe(({ reason }) => {
-      if (reason === 'create' || reason === 'setActive') void inbox.syncPending().catch(console.warn);
-    });
-  }
+  if (companion && !connectRequest) void companion.start().catch(console.warn);
 
   let openedStoreFromRoute = false;
   if (initialRoute.name === 'app') {

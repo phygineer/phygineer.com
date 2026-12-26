@@ -10,7 +10,7 @@
     "start": "node server.js",
     "build": "node src/check-catalog.js",
     "dev": "node --watch --env-file-if-exists=.env server.js",
-    "test": "node --test",
+    "test": "node --test \"**/*.test.{js,mjs}\"",
     "vendor": "node scripts/vendor.mjs"
   },
   "engines": {

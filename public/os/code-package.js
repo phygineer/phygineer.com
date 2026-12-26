@@ -1,7 +1,6 @@
 /*
  * Author an installable phygineer-package@1 from a static Code Studio project.
- * Maps the Code Studio command shape {id,title,params,effect} onto the package
- * manifest commands {name,description,inputSchema}. Pure module.
+ * Pure module.
  */
 import { PACKAGE_FORMAT, parseSemver, validateManifest } from './packages.js';
 
@@ -54,11 +53,7 @@ export function validateCommandDecl(raw, index = 0) {
 export function commandToManifest(command) {
   const checked = validateCommandDecl(command);
   if (!checked.value) throw new Error(Object.values(checked.errors)[0]);
-  return {
-    name: checked.value.id,
-    description: checked.value.title,
-    inputSchema: checked.value.params,
-  };
+  return checked.value;
 }
 
 export function validatePackageDraft(draft = {}) {
@@ -154,7 +149,9 @@ export function buildCodePackageManifest(draft = {}) {
     assets: Array.isArray(draft.assets) ? draft.assets : [],
     fileHandlers,
     commands: commands.map(commandToManifest),
-    permissions: Array.isArray(draft.permissions) ? draft.permissions : [],
+    // What the handlers and commands need. The person still decides when the app is installed.
+    permissions: Array.isArray(draft.permissions) ? draft.permissions
+      : commands.some((command) => command.effect === 'write') ? ['documents.read', 'documents.write'] : ['documents.read'],
     dataVersion: 1,
   };
   return validateManifest(raw);

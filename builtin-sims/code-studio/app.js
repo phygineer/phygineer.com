@@ -200,8 +200,10 @@ function showDirty() {
 
 /** `expectedRev` is the version the edit started from; null means the file must not exist yet. */
 async function writePath(path, text, expectedRev) {
+  const turn = loading;
   try {
     const record = await home.api.write(path, text, { mime: mimeFor(path), encoding: 'utf8', expectedRev });
+    if (turn !== loading) return record; // Another folder was opened meanwhile; this file is not part of it.
     const typedMeanwhile = files.get(path) && files.get(path).text !== text && dirty.has(path);
     files.set(path, { ...(typedMeanwhile ? files.get(path) : { text }), rev: record?.rev || '', mime: mimeFor(path) });
     if (!typedMeanwhile) dirty.delete(path);
@@ -218,9 +220,12 @@ async function writePath(path, text, expectedRev) {
 
 /** Add the starter files that are not there yet. Files the person has are never replaced. */
 async function createStarter() {
+  const turn = loading;
   for (const [path, text] of Object.entries(STARTER_FILES)) {
+    if (turn !== loading) return; // A project was opened: its folder must not get starter files.
     if (!files.has(path)) await writePath(path, text, null);
   }
+  if (turn !== loading) return;
   renderTree();
   openTab('index.html');
 }
@@ -539,13 +544,23 @@ el('pkg-save').addEventListener('click', async () => {
     el('err-form').textContent = err.message;
   }
 });
+el('pkg-install').addEventListener('click', async () => {
+  try {
+    const built = await buildPackageBytes();
+    if (!built) return;
+    await globalThis.Phy.installApp(packageName(built.manifest), built.bytes);
+    el('pkg-dialog').close();
+  } catch (err) {
+    el('err-form').textContent = err.message;
+  }
+});
 el('pkg-files-save').addEventListener('click', async () => {
   try {
     const built = await buildPackageBytes();
     if (!built) return;
     await home.api.write(packageName(built.manifest), built.bytes, { mime: 'application/zip', expectedRev: null });
     el('pkg-dialog').close();
-    globalThis.Studio?.toast?.(`Saved ${packageName(built.manifest)} beside the site. Install it from the App Library.`);
+    globalThis.Studio?.toast?.(`Saved ${packageName(built.manifest)} beside the site.`);
   } catch (err) {
     el('err-form').textContent = isConflict(err) || err?.code === 'ECONFLICT' ? 'That version is already saved here. Choose Bump version first.' : err.message;
   }

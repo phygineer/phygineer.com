@@ -117,6 +117,8 @@ export async function startShell({
     },
     insertText: (workspaceId, text) => view?.insertText(workspaceId, text) ?? false,
     refreshProject: () => view?.refresh(),
+    closeAppTabs: (slug) => view?.closeApp(slug) ?? true,
+    refreshAppTabs: (slug) => view?.refreshApp(slug),
     forEachFrame: (fn) => view?.forEachFrame(fn),
   };
 }

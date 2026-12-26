@@ -432,6 +432,16 @@ export function mountProjectPane(root, ctx) {
       return true;
     },
     forEachFrame: host.forEach,
+    /** Stop an app in every tab, asking about unsaved work. The tabs stay. False when the person keeps one open. */
+    async closeApp(slug) {
+      for (const key of host.ids()) if (host.get(key)?.slug === slug && !await host.requestClose(key)) return false;
+      return true;
+    },
+    /** The app changed or is gone: its tabs start again with what is installed now. */
+    refreshApp(slug) {
+      for (const key of host.ids()) if (host.get(key)?.slug === slug) host.close(key);
+      return refresh();
+    },
     unmount() {
       destroyed = true;
       clearTimeout(treeTimer);

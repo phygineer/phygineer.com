@@ -1,0 +1,27 @@
+{
+  "format": "phygineer-package@1",
+  "id": "org.phygineer.checklist",
+  "version": "1.0.0",
+  "title": "Checklist",
+  "summary": "Shows .todo files as a list you can tick, and counts what is left.",
+  "icon": "note",
+  "entry": "index.html",
+  "assets": ["app.js", "style.css"],
+  "permissions": ["documents.read"],
+  "fileHandlers": [{ "mime": "text/x-todo", "extensions": [".todo"] }],
+  "commands": [
+    {
+      "id": "count",
+      "title": "Count open items",
+      "description": "Counts the open and finished items of a checklist.",
+      "effect": "read",
+      "params": {
+        "type": "object",
+        "properties": { "path": { "type": "string", "title": "Checklist file" } },
+        "required": ["path"],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "dataVersion": 1
+}

@@ -2,6 +2,8 @@
 
 // Passes requests from the desktop at phygineer.com to background.js and the answers back.
 // It runs in the desktop's own window only. Apps live in frames, and their messages have another source.
+// A new page: whatever this tab said about its projects before does not hold any more.
+chrome.runtime.sendMessage({ pageLoaded: true }).catch(() => {});
 addEventListener('message', async (event) => {
   const data = event.data;
   if (event.source !== window || event.origin !== location.origin || data?.phyExt !== 'ask' || typeof data.method !== 'string') return;

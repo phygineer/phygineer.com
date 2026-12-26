@@ -558,6 +558,7 @@ export function createFilesView({
   onFileHistory = null,
   onProjectDrop = null,
   openWithMemory = null,
+  defaultAppFor = null,
   initialPath = '/',
 } = {}) {
   if (!fs) {
@@ -842,6 +843,7 @@ export function createFilesView({
           suggestedSlug:
             remembered.recall(record) ||
             detectAppOwnerSlug(record.path) ||
+            defaultAppFor?.(record) ||
             openWithApps.find((app) => app.suggested)?.slug ||
             suggestAppForFile(record),
         });
@@ -1689,6 +1691,7 @@ export function openFilesWindow({
   workspaces = null,
   onFileHistory = null,
   onProjectDrop = null,
+  defaultAppFor = null,
   initialPath = '/',
   onClose = null,
 } = {}) {
@@ -1713,6 +1716,7 @@ export function openFilesWindow({
     workspaces,
     onFileHistory,
     onProjectDrop,
+    defaultAppFor,
     initialPath,
   });
 

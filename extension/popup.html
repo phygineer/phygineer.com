@@ -2,39 +2,84 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Clip to Phygineer</title>
+  <title>Save to Phygineer</title>
   <style>
-    :root { color-scheme: light dark; font-family: system-ui, -apple-system, sans-serif; }
-    body { width: 320px; margin: 0; padding: 12px; font-size: 13px; line-height: 1.4; }
-    h1 { font-size: 14px; margin: 0 0 8px; }
-    label { display: block; font-size: 12px; font-weight: 600; margin: 8px 0 4px; }
-    input, textarea, select, button { width: 100%; box-sizing: border-box; font: inherit; }
-    input, textarea, select { padding: 6px 8px; border: 1px solid #8886; border-radius: 6px; }
-    textarea { resize: vertical; min-height: 72px; }
-    .meta { font-size: 11px; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 6px; }
-    .image-note { font-size: 12px; margin-top: 6px; padding: 4px 8px; border-radius: 6px; background: #8882; }
-    .actions { display: flex; gap: 8px; margin-top: 10px; }
-    button { padding: 7px 10px; border: 0; border-radius: 6px; cursor: pointer; font-weight: 600; background: #1a73e8; color: #fff; }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
-    .status { margin-top: 8px; font-size: 12px; }
-    .error { color: #c5221f; }
-    .ok { color: #137333; }
+    :root { color-scheme: light dark; font: 13px/1.4 system-ui, -apple-system, sans-serif; --line: light-dark(#00000026, #ffffff2e); --soft: light-dark(#0000000d, #ffffff14); --action: light-dark(#934115, #ffc58a); --on-action: light-dark(#fff, #271709); --muted: light-dark(#5c5853, #c0bcb7); }
+    body { width: 340px; margin: 0; padding: 14px; background: light-dark(#fff, #202022); color: light-dark(#242321, #faf7f3); }
+    body.is-page { width: auto; max-width: 340px; margin: 0 auto; }
+    h1 { margin: 0 0 10px; font-size: 15px; }
+    label, legend { display: block; margin: 10px 0 4px; padding: 0; font-size: 12px; font-weight: 600; }
+    input, textarea, select, button { box-sizing: border-box; width: 100%; font: inherit; }
+    input, textarea, select { padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--soft); color: inherit; }
+    option { background: light-dark(#fff, #202022); }
+    textarea { min-height: 84px; resize: vertical; }
+    fieldset { margin: 12px 0 0; padding: 0; border: 0; }
+    [hidden] { display: none !important; }
+    legend { margin-top: 0; }
+    .kinds { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--soft); }
+    .kinds label { flex: 1; margin: 0; padding: 5px 0; border-radius: 7px; text-align: center; font-weight: 500; cursor: pointer; }
+    .kinds label:has(:checked) { background: var(--action); color: var(--on-action); font-weight: 600; }
+    .kinds label:has(:disabled) { opacity: 0.45; cursor: default; }
+    .kinds label:has(:focus-visible), button:focus-visible, :is(input, select, textarea):focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
+    .kinds input { position: absolute; width: 1px; opacity: 0; }
+    .meta { margin: 6px 0 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+    #url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ask select { border-color: var(--action); }
+    button { padding: 8px 10px; border: 0; border-radius: 8px; background: var(--action); color: var(--on-action); font-weight: 600; cursor: pointer; }
+    button.plain { background: var(--soft); color: inherit; }
+    button:disabled { opacity: 0.5; cursor: default; }
+    #save { margin-top: 14px; }
+    #status { margin: 10px 0 0; }
+    #status:empty { display: none; }
+    #status.error { color: light-dark(#b52132, #ff8c94); }
+    #status.ok { color: light-dark(#146940, #67d89d); }
   </style>
 </head>
 <body>
-  <h1>Clip to Phygineer</h1>
-  <div id="url" class="meta"></div>
-  <label for="title">Title</label>
-  <input id="title" type="text" maxlength="300">
-  <label for="text">Selected text</label>
-  <textarea id="text" placeholder="No text selected (URL and title will still be clipped)"></textarea>
-  <div id="imageNote" class="image-note" hidden></div>
-  <label for="target">Destination desktop</label>
-  <select id="target"></select>
-  <div class="actions">
-    <button id="clipBtn" type="button">Clip to Inbox</button>
+  <h1>Save to Phygineer</h1>
+  <div id="where">
+    <label for="target">Project</label>
+    <select id="target" aria-describedby="targetNote"></select>
+    <p id="targetNote" class="meta"></p>
   </div>
-  <div id="status" class="status" role="status" aria-live="polite"></div>
+  <fieldset>
+    <legend>What to save</legend>
+    <div class="kinds">
+      <label><input type="radio" name="kind" value="page">Page</label>
+      <label><input type="radio" name="kind" value="selection">Selection</label>
+      <label><input type="radio" name="kind" value="link">Link</label>
+      <label><input type="radio" name="kind" value="download">File</label>
+      <label><input type="radio" name="kind" value="tabs">Tabs</label>
+    </div>
+  </fieldset>
+  <div data-for="link">
+    <label for="link">Link on this page</label>
+    <select id="link"></select>
+  </div>
+  <div data-for="download">
+    <p class="meta">Pick a file you downloaded. It is fetched again from its website, without your sign-ins, up to 12 MB.</p>
+    <p><button id="allowDownloads" class="plain" type="button">Show my recent downloads</button></p>
+    <div id="downloadPick" hidden>
+      <label for="download">Recent downloads</label>
+      <select id="download"></select>
+    </div>
+  </div>
+  <div data-for="tabs">
+    <p id="tabsNote" class="meta"></p>
+    <p><button id="tabsToggle" class="plain" type="button"></button></p>
+  </div>
+  <div id="titleRow">
+    <label for="title">Title</label>
+    <input id="title" type="text" maxlength="300">
+  </div>
+  <div data-for="page selection">
+    <label for="text" id="textLabel">Text</label>
+    <textarea id="text"></textarea>
+    <p id="imageNote" class="meta" hidden></p>
+  </div>
+  <p id="url" class="meta"></p>
+  <button id="save" type="button" disabled>Save</button>
+  <p id="status" role="status" aria-live="polite"></p>
   <script type="module" src="popup.js"></script>
 </body>
 </html>

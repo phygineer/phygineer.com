@@ -37,7 +37,7 @@
 .field { display: grid; gap: 4px; margin: 0 0 10px; font-size: 13px; }
 .field input, .field textarea, .field select { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); color: inherit; font: inherit; }
 .field .err { color: var(--err); min-height: 1.1em; font-size: 12px; }
-.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .empty { margin: auto; color: var(--muted); text-align: center; padding: 24px; }
 .seg { display: flex; gap: 2px; }
 .seg button[aria-pressed="true"] { background: var(--surface-3); }

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Phygineer",
-  "version": "1.1.0",
-  "description": "Gives the web desktop at phygineer.com abilities that a website does not have, such as loading pages in its Browser app and clipping to a workspace Inbox.",
+  "version": "1.2.0",
+  "description": "Lets the web desktop at phygineer.com load pages in its Browser app, and saves pages, files and tabs to your projects.",
   "homepage_url": "https://phygineer.com",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
   "action": {
@@ -12,6 +12,7 @@
   },
   "minimum_chrome_version": "120",
   "permissions": ["webRequest", "declarativeNetRequestWithHostAccess", "activeTab", "scripting", "storage"],
+  "optional_permissions": ["downloads", "tabs"],
   "host_permissions": ["http://*/*", "https://*/*"],
   "background": { "service_worker": "background.js", "type": "module" },
   "content_scripts": [{ "matches": ["https://phygineer.com/*"], "js": ["content.js"], "run_at": "document_start" }]

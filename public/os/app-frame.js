@@ -60,6 +60,7 @@ const HANDLED_MESSAGES = new Set([
   'os.insertText',
   'os.sources',
   'os.fileSource',
+  'os.installApp',
   'folder.request',
   'folder.list',
   'folder.read',

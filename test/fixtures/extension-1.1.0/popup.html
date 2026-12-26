@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Clip to Phygineer</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, -apple-system, sans-serif; }
+    body { width: 320px; margin: 0; padding: 12px; font-size: 13px; line-height: 1.4; }
+    h1 { font-size: 14px; margin: 0 0 8px; }
+    label { display: block; font-size: 12px; font-weight: 600; margin: 8px 0 4px; }
+    input, textarea, select, button { width: 100%; box-sizing: border-box; font: inherit; }
+    input, textarea, select { padding: 6px 8px; border: 1px solid #8886; border-radius: 6px; }
+    textarea { resize: vertical; min-height: 72px; }
+    .meta { font-size: 11px; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 6px; }
+    .image-note { font-size: 12px; margin-top: 6px; padding: 4px 8px; border-radius: 6px; background: #8882; }
+    .actions { display: flex; gap: 8px; margin-top: 10px; }
+    button { padding: 7px 10px; border: 0; border-radius: 6px; cursor: pointer; font-weight: 600; background: #1a73e8; color: #fff; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .status { margin-top: 8px; font-size: 12px; }
+    .error { color: #c5221f; }
+    .ok { color: #137333; }
+  </style>
+</head>
+<body>
+  <h1>Clip to Phygineer</h1>
+  <div id="url" class="meta"></div>
+  <label for="title">Title</label>
+  <input id="title" type="text" maxlength="300">
+  <label for="text">Selected text</label>
+  <textarea id="text" placeholder="No text selected (URL and title will still be clipped)"></textarea>
+  <div id="imageNote" class="image-note" hidden></div>
+  <label for="target">Destination desktop</label>
+  <select id="target"></select>
+  <div class="actions">
+    <button id="clipBtn" type="button">Clip to Inbox</button>
+  </div>
+  <div id="status" class="status" role="status" aria-live="polite"></div>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

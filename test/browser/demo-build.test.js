@@ -63,6 +63,85 @@ describe('Build demo', { skip: chromePath ? false : 'set CHROME_PATH to run brow
     assert.equal(root.startsWith('/'), true);
   }));
 
+  it('installs what was built, opens a project file through it, updates it and rolls back', () => buildProject(SITE, async ({ desktop, root, text }) => {
+    await desktop.writeElsewhere(`${root}/wells.reading`, '12.5\n8\n20.25\n');
+    await desktop.click('app.js');
+    const studio = await desktop.app('code-studio');
+    await until(() => studio.run(() => CodeStudio.activePath() === 'app.js'), 'the file');
+    const write = async (version) => {
+      await studio.run((v) => {
+        CodeStudio.files.get('app.js').text = `
+          const count = async (handle) => { const { bytes } = await Phy.documents.read(handle); return new TextDecoder().decode(bytes).trim().split('\\n').length; };
+          document.querySelector('h1').textContent = 'Readings ${v}';
+          Phy.documents.onOpen(async (file) => { document.getElementById('count').textContent = file.name + ' has ' + await count(file.handle) + ' readings'; });
+          Phy.commands.register('count', async (_params, { document: file }) => ({ readings: await count(file.handle) }));`;
+      }, version);
+      await desktop.click('Save');
+      await until(async () => (await text('app.js')).includes(`Readings ${version}`), 'the save');
+      await desktop.click('Package…');
+      await studio.run((v) => {
+        for (const [id, value] of Object.entries({ 'pkg-title-input': 'Readings', 'pkg-id': 'org.example.readings', 'pkg-version': v, 'pkg-mime': 'text/x-reading', 'pkg-ext': '.reading', 'pkg-cmd-id': 'count', 'pkg-cmd-title': 'Count readings' })) document.getElementById(id).value = value;
+      }, version);
+      await studio.click('Install…');
+    };
+    await write('1.0.0');
+    await desktop.sees('Install Readings\\?');
+    await shot(desktop, 'build-install.png');
+    await desktop.click('Install', { scope: '.os-modal' });
+    await desktop.sees('Installed Readings');
+
+    /** What the installed app shows: it runs in a frame of its own inside its window or tab. */
+    const shows = (pattern) => until(async () => {
+      for (const frame of await desktop.chrome.frames()) {
+        const { frameTree } = await frame.send('Page.getFrameTree');
+        for (const { frame: inner } of frameTree.childFrames ?? []) {
+          const { executionContextId } = await frame.send('Page.createIsolatedWorld', { frameId: inner.id });
+          const { result } = await frame.send('Runtime.evaluate', { expression: 'document.body.innerText', contextId: executionContextId, returnByValue: true });
+          if (pattern.test(result.value)) return true;
+        }
+      }
+      return false;
+    }, `the installed app to show ${pattern}`);
+    await desktop.click('Projects', { scope: '.os-dock' });
+    await desktop.click('wells.reading');
+    await shows(/Readings 1\.0\.0[\s\S]*wells\.reading has 3 readings/);
+    await shot(desktop, 'build-handler.png');
+
+    await desktop.click('app.js', { scope: '[role="tablist"]' });
+    await write('1.1.0');
+    await desktop.sees('Update Readings');
+    await desktop.click('Update', { scope: '.os-modal' });
+    await desktop.sees('Updated Readings to 1.1.0');
+    await desktop.click('Projects', { scope: '.os-dock' });
+    await desktop.click('wells.reading', { scope: '[role="tablist"]' });
+    await shows(/Readings 1\.1\.0[\s\S]*has 3 readings/);
+
+    await desktop.click('Library', { scope: '.os-dock' });
+    await desktop.click('Roll back to 1.0.0…');
+    await desktop.click('Roll back', { scope: '.os-modal' });
+    await desktop.sees('back at version 1.0.0');
+    await desktop.click('Projects', { scope: '.os-dock' });
+    await shows(/Readings 1\.0\.0[\s\S]*has 3 readings/);
+  }));
+
+  it('puts no starter files into a project opened while its own site is still being made', () => buildProject(SITE, async ({ desktop, root, text }) => {
+    await desktop.click('style.css');
+    const studio = await desktop.app('code-studio');
+    await until(() => studio.run(() => CodeStudio.activePath() === 'style.css'), 'the file');
+    for (let i = 0; i < 3; i += 1) {
+      // The race itself: a starter that has begun, then a project file.
+      await studio.run(async () => {
+        CodeStudio.home().api = { ...CodeStudio.home().api, write: () => new Promise((done) => setTimeout(() => done({ rev: 'slow' }), 60)) };
+        const making = CodeStudio.createStarter();
+        document.getElementById('open-folder').click();
+        await making;
+      });
+      await until(() => studio.run(() => CodeStudio.files.size === 4), 'the project again');
+    }
+    assert.equal(await text('styles.css'), null);
+    assert.equal(root.startsWith('/'), true);
+  }));
+
   it('never replaces a version saved somewhere else, or the files of an earlier visit', () => buildProject(SITE, async ({ desktop, root, text }) => {
     await desktop.click('app.js');
     const studio = await desktop.app('code-studio');

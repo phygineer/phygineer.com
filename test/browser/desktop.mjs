@@ -53,7 +53,11 @@ export function driver(page, desktopChrome) {
     /** Close the first-visit welcome and wait until it is gone. */
     async skipIntro() {
       await self.click('Skip intro');
-      await until(async () => !(await self.has('Go to desktop')) && run(() => !document.querySelector('[class*="os-intro"]')), 'the welcome to close');
+      await until(async () => {
+        if (await run(() => !document.querySelector('[class*="os-intro"]'))) return true;
+        if (await self.has('Skip intro')) await self.click('Skip intro', { timeout: 1000 }).catch(() => {});
+        return false;
+      }, 'the welcome to close');
     },
     has: (name, { loose = false, scope = null } = {}) => page.evaluate(`${findControl}(...${JSON.stringify([name, loose, scope])}).length > 0`),
     async fill(name, text, options = {}) {

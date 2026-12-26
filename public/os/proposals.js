@@ -28,7 +28,6 @@ export const OP_KINDS = Object.freeze(['create', 'write', 'move', 'delete']);
 const MAX_OPS = 100;
 const MAX_OPEN_PER_RUN = 20;
 const KEEP_SETTLED = 200;
-const HASH_MAX_BYTES = 64 * 1024 * 1024;
 const encoder = new TextEncoder();
 
 export class ProposalError extends Error {
@@ -191,44 +190,16 @@ export function createProposalStore({
   }
 
   async function hashAt(path) {
-    const { size } = await docStore.stat(path);
-    if (size > HASH_MAX_BYTES) return `size:${size}`;
     return sha256((await docStore.read(path)).bytes);
   }
 
-  /** Move to Trash, but only the revision named: an edit that slips in is put back. */
-  async function trashRevision(path, rev) {
-    const actual = await revisionAt(path);
-    if (actual !== rev) throw conflict(path, rev, actual);
-    let trashedRev;
-    const stop = fs.subscribe?.((event) => {
-      if (event.type === 'trash' && event.path === path) trashedRev = event.rev;
-    });
-    let item;
-    try {
-      item = await fs.remove(path);
-    } finally {
-      stop?.();
-    }
-    if (trashedRev !== undefined && trashedRev !== rev) {
-      await fs.restoreTrash(item.id, { onConflict: 'rename' });
-      throw conflict(path, rev, trashedRev);
-    }
+  async function trashRevision(path, rev, preserve) {
+    const item = await fs.remove(path, { expectedRev: rev, preserve });
     return item.id;
   }
 
-  /** Move a file, but only the revision named: an edit that slips in is moved back. */
-  async function moveRevision(from, to, rev, hash) {
-    const actual = await revisionAt(from);
-    if (actual !== rev) throw conflict(from, rev, actual);
-    const taken = await revisionAt(to);
-    if (taken !== null) throw conflict(to, null, taken, 'Something is already at the destination.');
-    const meta = await fs.move(from, to, { overwrite: false, createParents: true });
-    // Browser storage keeps the revision when moving; a folder on disk gives a new one.
-    if (meta.rev !== rev && (await hashAt(to)) !== hash) {
-      await fs.move(to, from, { overwrite: false });
-      throw conflict(from, rev, meta.rev);
-    }
+  async function moveRevision(from, to, rev) {
+    const meta = await fs.move(from, to, { expectedRev: rev, overwrite: false, createParents: true });
     return meta.rev;
   }
 
@@ -282,7 +253,7 @@ export function createProposalStore({
       return { appliedRevision: meta.rev };
     }
     if (op.kind === 'move') {
-      return { appliedRevision: await moveRevision(op.path, op.toPath, op.baseRevision, plan.beforeHash) };
+      return { appliedRevision: await moveRevision(op.path, op.toPath, op.baseRevision) };
     }
     return { appliedRevision: null, trashId: await trashRevision(op.path, op.baseRevision) };
   }
@@ -309,9 +280,8 @@ export function createProposalStore({
       if (actual === op.baseRevision && moved === null) return { status: 'pending' };
       const copied = moved !== null && moved !== 'folder' && (await hashAt(op.toPath)) === beforeHash;
       if (copied && actual === null) return { status: 'applied', appliedRevision: moved };
-      if (copied && actual === op.baseRevision) {
-        // Stopped halfway, with the same file in both places: finish it. The original goes to Trash.
-        await trashRevision(op.path, op.baseRevision);
+      if (copied && actual === op.baseRevision && moved === op.baseRevision) {
+        await trashRevision(op.path, actual, { path: op.toPath, rev: moved });
         return { status: 'applied', appliedRevision: moved };
       }
       return unclear();
@@ -400,7 +370,7 @@ export function createProposalStore({
       const data = copy.encoding === 'base64' ? base64ToBytes(copy.data) : copy.data;
       await docStore.write(op.path, data, { expectedRev: op.appliedRevision, mime: copy.mime });
     } else if (op.kind === 'move') {
-      await moveRevision(op.toPath, op.path, op.appliedRevision, op.beforeHash);
+      await moveRevision(op.toPath, op.path, op.appliedRevision);
     } else {
       const actual = await revisionAt(op.path);
       if (actual !== null) throw conflict(op.path, null, actual, 'Another file is there now.');
@@ -424,8 +394,11 @@ export function createProposalStore({
       if (actual === null) return { status: 'undone' };
     } else if (op.kind === 'move') {
       const back = await isPrior(op.path);
-      if (back && stillApplied) await trashRevision(op.toPath, op.appliedRevision); // Finish a half-done move.
-      if (back && (stillApplied || actual === null)) return { status: 'undone' };
+      if (back && actual === null) return { status: 'undone' };
+      if (back && stillApplied && (await revisionAt(op.path)) === op.appliedRevision) {
+        await trashRevision(op.toPath, op.appliedRevision, { path: op.path, rev: op.appliedRevision });
+        return { status: 'undone' };
+      }
       if (!back && stillApplied && (await revisionAt(op.path)) === null) return { status: 'applied' };
       return { status: 'applied', error: toOpError(conflict(at, op.appliedRevision, actual)) };
     } else if (!stillApplied && (await isPrior(op.path))) {

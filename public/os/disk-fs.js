@@ -270,10 +270,17 @@ export function createDiskFs(base, { getRoot, noteLoss = async () => {}, apps = 
     });
   }
 
+  /** Refuse when the file is no longer the revision that was reviewed. */
+  async function expectRev(path, expectedRev) {
+    if (expectedRev === undefined) return;
+    const current = await stat(path);
+    if (current?.rev !== expectedRev) throw new FsError('ECONFLICT', `Revision conflict: ${path}`, { current });
+  }
+
   async function writeFile(rawPath, content, options = {}) {
     const at = locate(rawPath);
     if (!at) return base.writeFile(rawPath, content, options);
-    return withStorageLock("disk-files", () => guard(at.path, async () => {
+    return guard(at.path, async () => {
       if (at.names.length < 2) throw new FsError('EISDIR', `Cannot overwrite folder with file: ${at.path}`);
       const existing = await handleAt(at);
       if (existing && existing.kind !== 'file') throw new FsError('EISDIR', `Cannot overwrite folder with file: ${at.path}`);
@@ -304,7 +311,7 @@ export function createDiskFs(base, { getRoot, noteLoss = async () => {}, apps = 
       const meta = fileMeta(at.path, await handle.getFile());
       emit({ type: existing ? 'write' : 'create', path: at.path, rev: meta.rev });
       return meta;
-    }));
+    });
   }
 
   /** Copy a file or folder between any two places, then return nothing. The target must be free. */
@@ -329,6 +336,7 @@ export function createDiskFs(base, { getRoot, noteLoss = async () => {}, apps = 
     const dest = normalizePath(rawDest);
     const meta = await stat(src);
     if (!meta) throw new FsError('ENOENT', `Not found: ${src}`);
+    await expectRev(src, options.expectedRev);
     if (src === dest) return meta;
     if (from && from.names.length < 2) throw new FsError('EINVAL', 'A studio folder cannot be moved');
     if (meta.type === 'folder' && isWithinPath(dest, src)) throw new FsError('EINVAL', 'Cannot move a folder into itself');
@@ -343,9 +351,19 @@ export function createDiskFs(base, { getRoot, noteLoss = async () => {}, apps = 
     if (!options.createParents && !(await stat(parentPath(dest)))) {
       throw new FsError('ENOENT', `Destination folder does not exist: ${parentPath(dest)}`);
     }
+    // Another program can save the file while it is copied: then keep the original and drop the copy.
+    const checkCopied = async (copy) => {
+      try {
+        await expectRev(src, options.expectedRev);
+      } catch (err) {
+        await remove(copy).catch(() => {});
+        throw err;
+      }
+    };
     if (sameFile) {
       const middle = joinPath(parentPath(src), `renaming ${makeId()}`);
       await copyOnDisk(src, middle);
+      await checkCopied(middle);
       await erase(src);
       await copyOnDisk(middle, dest);
       await erase(middle);
@@ -356,10 +374,12 @@ export function createDiskFs(base, { getRoot, noteLoss = async () => {}, apps = 
     if (taken) await remove(dest); // Kept in Trash, never overwritten in place.
     if (from && to) {
       await copyOnDisk(src, dest);
+      await checkCopied(dest);
       await erase(src);
     } else {
       await copyTree(src, dest);
-      await remove(src); // To Trash: copyTree leaves out hidden files, so keep the original.
+      await checkCopied(dest);
+      await remove(src, { expectedRev: options.expectedRev }); // To Trash: copyTree leaves out hidden files, so keep the original.
     }
     const moved = await stat(dest);
     emit({ type: 'move', path: dest, fromPath: src, rev: moved?.rev ?? null });
@@ -388,9 +408,11 @@ export function createDiskFs(base, { getRoot, noteLoss = async () => {}, apps = 
     return move(rawPath, joinPath(parentPath(rawPath), validateName(newName)), options);
   }
 
-  async function remove(rawPath) {
+  async function remove(rawPath, options = {}) {
     const at = locate(rawPath);
-    if (!at) return base.remove(rawPath);
+    if (!at) return base.remove(rawPath, options);
+    await expectRev(at.path, options.expectedRev);
+    if (options.preserve) await expectRev(normalizePath(options.preserve.path), options.preserve.rev);
     return guard(at.path, async () => {
       if (at.names.length < 2) throw new FsError('EINVAL', 'A studio folder on your disk cannot be deleted here');
       const handle = await handleAt(at);
@@ -401,6 +423,12 @@ export function createDiskFs(base, { getRoot, noteLoss = async () => {}, apps = 
       await copyInto(handle, box, 'item');
       const record = { id, name: meta.name, type: meta.type, originalPath: at.path, trashedAt: now(), size: meta.size, mime: meta.mime, itemCount: 1 };
       await writeHandle(box, 'record.json', JSON.stringify(record));
+      try {
+        await expectRev(at.path, options.expectedRev);
+      } catch (err) {
+        await (await at.root.getDirectoryHandle(DISK_TRASH_DIR)).removeEntry(id, { recursive: true }).catch(() => {});
+        throw err;
+      }
       await erase(at.path); // Only after the copy is complete.
       emit({ type: 'trash', path: at.path, rev: meta.rev ?? null });
       return record;
@@ -493,7 +521,17 @@ export function createDiskFs(base, { getRoot, noteLoss = async () => {}, apps = 
     return sorted([...found.filter((e) => !locate(e.path)), ...hits]).slice(0, limit);
   }
 
-  return { stat, mkdir, list, readFile, writeFile, move, rename, search, remove, trash: remove, listTrash, restoreTrash, emptyTrash, subscribe };
+  /** One change on disk at a time, in all tabs. The functions above call each other, so the lock is taken here. */
+  const locked = (operation) => (...args) => (args.slice(0, 2).some((path) => typeof path === 'string' && touchesDisk(path))
+    ? withStorageLock('disk-files', () => operation(...args)) : operation(...args));
+  const touchesDisk = (path) => {
+    try { return Boolean(locate(path)); } catch { return false; } // The operation itself reports what is wrong.
+  };
+
+  return {
+    stat, mkdir, list, readFile, search, listTrash,
+    writeFile: locked(writeFile), move: locked(move), rename: locked(rename), remove: locked(remove), trash: locked(remove),
+    restoreTrash, emptyTrash, subscribe };
 }
 
 /**

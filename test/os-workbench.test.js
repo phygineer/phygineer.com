@@ -156,8 +156,55 @@ describe('a run', () => {
   it('reads PDFs page by page so that pages can be cited', async () => {
     const p = await project({ files: { '/Research/p.pdf': '%PDF' }, turns: [[use('read_pdf', { path: 'p.pdf' })], [say('ok')]] });
     const run = await p.run({ context: [file('/Research/p.pdf')] });
-    assert.match(lastResult(p.provider).result.text, /\[Page 1\]\nText of page 1\n\n\[Page 2\]/);
+    assert.match(lastResult(p.provider).result.text, /phy-doc:p.pdf#page=1\)\nText of page 1\n\n\[Page 2\]\nCitation: .*phy-doc:p.pdf#page=2\)/);
     assert.equal(run.steps[0].pages, '1–3');
+  });
+
+  it('requires a citation to a PDF page returned to the model when requested', async () => {
+    const p = await project({
+      files: { '/Research/p.pdf': '%PDF' },
+      turns: [
+        [use('read_pdf', { path: 'p.pdf', fromPage: 2, toPage: 2 })],
+        [use('write_file', { path: 'brief.md', content: 'A claim [page](phy-doc:p.pdf#page=1).' })],
+        [use('write_file', { path: 'brief.md', content: 'A claim [page](phy-doc:p.pdf#page=2).' })],
+        [say('ok')],
+      ],
+    });
+    const run = await p.run({ task: 'Write a brief with a citation.', context: [file('/Research/p.pdf')] });
+    const answers = p.provider.requests.at(-1).messages.filter((message) => message.name === 'workspace.write_file');
+    assert.deepEqual(answers.map((answer) => answer.ok), [false, true]);
+    assert.equal(run.proposalIds.length, 1);
+  });
+
+  it('leaves citations that were already in a file alone, and asks for a missing one only twice', async () => {
+    const old = 'Old [q](phy-doc:other.pdf#page=9).\nEnd.\n';
+    const p = await project({
+      files: { '/Research/p.pdf': '%PDF', '/Research/old.md': old },
+      turns: [
+        [use('read_pdf', { path: 'p.pdf' }), use('read_file', { path: 'old.md' })],
+        [use('edit_file', { path: 'old.md', old_text: 'End.', new_text: 'The end.' })],
+        [use('write_file', { path: 'list.md', content: 'a' })],
+        [use('write_file', { path: 'list.md', content: 'b' })],
+        [use('write_file', { path: 'list.md', content: 'c' })],
+        [say('ok')],
+      ],
+    });
+    await p.run({ task: 'Tidy the citations.', context: [file('/Research/p.pdf'), file('/Research/old.md')] });
+    const answers = p.provider.requests.at(-1).messages.filter((m) => /write_file|edit_file/.test(m.name));
+    assert.deepEqual(answers.map((m) => m.ok), [true, false, false, true]);
+  });
+
+  it('stops a small model that keeps rewriting a finished file, and keeps the last version', async () => {
+    const p = await project({
+      info: { kind: 'local', capabilities: {} },
+      turns: Array.from({ length: 6 }, (_, i) => [use('write_file', { path: 'a.md', content: `draft ${i + 1}` })]),
+    });
+    const run = await p.run({});
+    assert.deepEqual([run.status, run.usage.steps, run.incomplete ?? null], ['completed', 3, null]);
+    assert.match(run.steps.at(-1).text, /kept rewriting a\.md/);
+    const { reviews: [proposal] } = p.agent.getState();
+    assert.equal(proposal.ops.length, 1);
+    assert.equal(proposal.ops[0].content, 'draft 3');
   });
 
   it('puts changes to one path together', async () => {

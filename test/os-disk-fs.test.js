@@ -90,6 +90,50 @@ test('disk: renaming only the case works, and two such files stay apart', async 
   assert.equal((await linux.readFile('/apps/notes/a.md')).content, '1');
 });
 
+test('disk: a reviewed move or delete takes only the revision that was reviewed', async () => {
+  const { fs } = setup();
+  const { rev } = await fs.writeFile('/apps/notes/a.md', 'one');
+  const newer = await fs.writeFile('/apps/notes/a.md', 'two!');
+  await assert.rejects(fs.move('/apps/notes/a.md', '/apps/notes/b.md', { expectedRev: rev }), { code: 'ECONFLICT' });
+  await assert.rejects(fs.remove('/apps/notes/a.md', { expectedRev: rev }), { code: 'ECONFLICT' });
+  assert.equal((await fs.readFile('/apps/notes/a.md')).content, 'two!');
+  assert.deepEqual([await fs.stat('/apps/notes/b.md'), await fs.listTrash()], [null, []]);
+  const moved = await fs.move('/apps/notes/a.md', '/apps/notes/b.md', { expectedRev: newer.rev });
+  await fs.remove('/apps/notes/b.md', { expectedRev: moved.rev });
+  assert.equal((await fs.listTrash()).length, 1);
+});
+
+test('disk: a file another program saves during a reviewed move or delete stays where it is', async () => {
+  for (const act of ['/apps/notes/b.md', '/b.md', null]) {
+    const { root, fs } = setup();
+    const { rev } = await fs.writeFile('/apps/notes/a.md', 'one');
+    const handle = await (await root.getDirectoryHandle('Notes')).getFileHandle('a.md');
+    const getFile = handle.getFile.bind(handle);
+    let reads = 0;
+    handle.getFile = async () => {
+      const file = await getFile();
+      // The first reads check the revision; then the copy is taken, and the other program saves.
+      if (++reads === 3) { handle.blob = new Blob(['their edit']); handle.at += 1; }
+      return file;
+    };
+    await assert.rejects(act ? fs.move('/apps/notes/a.md', act, { expectedRev: rev }) : fs.remove('/apps/notes/a.md', { expectedRev: rev }), { code: 'ECONFLICT' });
+    assert.equal((await fs.readFile('/apps/notes/a.md')).content, 'their edit');
+    if (act) assert.equal(await fs.stat(act), null);
+    else assert.deepEqual(await fs.listTrash(), []);
+  }
+});
+
+test('disk: changes to the same file wait for each other', async () => {
+  const { fs } = setup();
+  const { rev } = await fs.writeFile('/apps/notes/a.md', 'one');
+  const [write, move] = await Promise.allSettled([
+    fs.writeFile('/apps/notes/a.md', 'edited', { expectedRev: rev }),
+    fs.move('/apps/notes/a.md', '/apps/notes/b.md', { expectedRev: rev }),
+  ]);
+  assert.deepEqual([write.status, move.reason?.code], ['fulfilled', 'ECONFLICT']);
+  assert.equal((await fs.readFile('/apps/notes/a.md')).content, 'edited');
+});
+
 test('disk: a full disk leaves no empty file', async () => {
   const { fs } = setup();
   await assert.rejects(fs.writeFile('/apps/notes/a.md', 'FULL'), { code: 'ENOSPC' });

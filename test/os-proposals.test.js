@@ -656,3 +656,46 @@ describe('context for a provider', () => {
     assert.deepEqual([gone.items.length, gone.rejected[0].code], [0, 'revoked']);
   });
 });
+
+
+it('keeps an edit made immediately before a reviewed move or delete commits', async () => {
+  for (const kind of ['move', 'delete']) {
+    const d = desktop();
+    const initial = await d.docStore.write('/one/source.md', 'original');
+    const mutate = kind === 'move' ? 'move' : 'remove';
+    const fs = {
+      ...d.fs,
+      async [mutate](...args) {
+        await d.docStore.write('/one/source.md', 'new edit');
+        return d.fs[mutate](...args);
+      },
+    };
+    const proposals = createProposalStore({ ...d, fs });
+    const proposal = await proposals.create({
+      runId: RUN, workspaceId: WS,
+      ops: [{ kind, path: '/one/source.md', baseRevision: initial.rev, ...(kind === 'move' ? { toPath: '/one/dest.md' } : {}) }],
+    });
+    const done = await proposals.approve(proposal.id, [proposal.ops[0].id]);
+    assert.equal(done.ops[0].status, 'conflict');
+    assert.equal(await d.read('/one/source.md'), 'new edit');
+    assert.equal(await d.read('/one/dest.md'), null);
+    assert.deepEqual(await d.fs.listTrash(), []);
+  }
+});
+
+it('does not finish an old interrupted move based on equal byte lengths', async () => {
+  const d = desktop();
+  const source = await d.docStore.write('/one/source.md', 'AAAA');
+  await d.docStore.write('/one/destination.md', 'BBBB');
+  const p = await d.propose({ kind: 'move', path: '/one/source.md', toPath: '/one/other.md', baseRevision: source.rev });
+  const saved = await d.storage.get('kv', `proposal:${p.id}`);
+  saved.ops[0].toPath = '/one/destination.md';
+  saved.ops[0].journal = { phase: 'apply', beforeHash: 'size:4', startedAt: Date.now() };
+  await d.storage.set('kv', `proposal:${p.id}`, saved);
+
+  await d.proposals.reconcile();
+  assert.equal((await d.proposals.get(p.id)).ops[0].status, 'conflict');
+  assert.equal(await d.read('/one/source.md'), 'AAAA');
+  assert.equal(await d.read('/one/destination.md'), 'BBBB');
+  assert.deepEqual(await d.fs.listTrash(), []);
+});

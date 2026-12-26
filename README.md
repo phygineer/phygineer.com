@@ -301,7 +301,7 @@ you choose. **Library → Browser companion** shows its state and works without 
 Settings can download or restore a `.phybackup` file that includes large browser
 files. Existing JSON backups remain importable.
 
-See [the Web OS plan](webos_next_plan.md) for the remaining release work.
+See [the release report](docs/webos/release-report.md) for what was tested, and for known gaps.
 
 ## Agent Control over MCP (`/mcp`)
 

@@ -1,9 +1,9 @@
 # Web OS release report
 
-**Not complete.** All nine lanes are merged and every automated check passes, but one of the four release demos has not met the
-plan's bar with a real model, and some environments were not tested. Checked on 26 December 2026.
+**All four demos pass, with the gaps below.** Every automated check passes and the Research demo passes with a real on-device
+model. Claude, a second browser, the installed app and a real phone were not tested. Checked on 26 and 27 December 2026.
 
-- Branch `webos-integration`, code at `03fa844`, based on `28ca6bc`. Local only: nothing was pushed, merged to `main` or deployed.
+- Branch `webos-integration`, based on `28ca6bc`. The first check was made at `03fa844`; the fixes after it are listed under Review.
 - Apple M4 Pro, 12 cores, 24 GB, macOS (Darwin 27.2), Node 26.15.1, Chrome 159.0.8154.113 (headless, temporary profiles).
 
 ## Merged lanes
@@ -30,7 +30,7 @@ w06 was merged last rather than after w07, because it was ready last.
 
 | Demo | Scripted model | Real model |
 | --- | --- | --- |
-| 1 Research | **Pass** | **Fail on citations** with the on-device model. **Not run** with Claude |
+| 1 Research | **Pass** | **Pass** with the on-device model, after the review fixes. **Not run** with Claude |
 | 2 Data | **Pass** | Second sheet proposed by a model: **not run** |
 | 3 Build | **Pass** (uses no model) | Not needed |
 | 4 Daily work | **Pass** (uses no model) | Not needed |
@@ -49,7 +49,7 @@ cells, choosing a PDF passage, filling in the package form, and writing a file "
 
 ### Real model runs
 
-The on-device model (Qwen3.5 2B) was run twice on this branch, with the network off after the download:
+Before the review fixes, the on-device model (Qwen3.5 2B) was run twice, with the network off after the download:
 
 | | Run 1 | Run 2 |
 | --- | --- | --- |
@@ -60,7 +60,9 @@ The on-device model (Qwen3.5 2B) was run twice on this branch, with the network 
 | Citation | Plain text, and the **wrong page** (1, should be 2) | **None**, though asked for |
 | File and tabs back after an offline restart | Yes | Yes |
 
-So the path works, and this model is too small for the "file and page citations" the demo asks for.
+The model was given one citation link for several pages. Now each page has its own, and a draft that cites a page the
+model has not read is sent back. After that change the same task passed both times on the final code: right depth, a
+link to page 2, 3 steps and 31 s each. This is one short task on one document, not proof for every document.
 
 **To verify Claude**, with your own key (this uses its credit):
 
@@ -80,7 +82,7 @@ The script with `on-device` instead repeats the runs above.
 | G3 | Clean data and chart it; build, install, update and roll back an app | `g3-*` |
 | G4 | Run jobs that survive a reload, go back to earlier versions, move to a new profile, use a phone | `g4-*` |
 
-G2 stays open until a real model completes the Research demo.
+The real model of G2 is the on-device one. Claude has only been played back by the tests.
 
 ## Matrix
 
@@ -110,6 +112,17 @@ G2 stays open until a real model completes the Research demo.
   `sixty robots run faster than real time` measures speed and fails on a busy computer; it is unchanged and passes alone.
 - Without `CHROME_PATH` the browser tests are skipped, and a green result says little.
 
+After the review fixes, one single `npm test` with `CHROME_PATH` set: **1,046 passed, 0 failed, 0 skipped**, in 52 s.
+
+### Review
+
+Found by a review of `df7e01f`, and fixed:
+
+- After an interrupted move, two files over 64 MiB counted as equal when their sizes were. Contents are now always compared.
+- Approved moves and deletes checked the revision before they started, not while they held the lock. Now they do, also in
+  folders connected from the computer's disk. There, another program can still save in the instant between the last check and the change.
+- Citations by a small model, as described above. A small model that keeps rewriting a finished file is also stopped.
+
 ### Defects found and fixed during this check
 
 - A citation of a clip or a note opened PDF Studio, which refused the file.
@@ -131,12 +144,11 @@ network time is included. Repeat with `node scripts/measure-release.mjs`; the nu
 ## Known gaps
 
 - The desktop does not start if one of its modules fails to load. Seen once in over 1,000 reloads (w09); not fixed.
-- Moves and deletes have no revision check of their own. An edit at that exact moment is put back just after (w07).
-- Proposals on folders connected from the computer's disk were not tested. Such folders are not in backups.
+- Proposals on folders connected from the computer's disk were tested only with a stand-in for the disk. Such folders are not in backups.
 - A model's change to a workbook is reviewed as JSON, which is hard to read.
 - Opus 5.6 needs 30-day data retention, and the key is readable by scripts on the desktop's own address (w06).
 
 ## Follow-on work
 
-A readable review for workbooks, revision checks for moves and deletes, one automatic reload when a module fails, and the plan's own list:
+A readable review for workbooks, one automatic reload when a module fails, and the plan's own list:
 outbound MCP connectors, the SQLite viewer, richer sheet formats, collaboration and sync.

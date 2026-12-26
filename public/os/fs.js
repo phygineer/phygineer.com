@@ -810,7 +810,7 @@ export function createFs(
     return meta;
   }
 
-  async function move(rawSrc, rawDest, { overwrite = false, createParents = false } = {}) {
+  async function move(rawSrc, rawDest, { overwrite = false, createParents = false, expectedRev } = {}) {
     const src = normalizePath(rawSrc);
     const dest = normalizePath(rawDest);
 
@@ -825,6 +825,8 @@ export function createFs(
     if (!srcEntry) {
       throw new FsError('ENOENT', `Not found: ${src}`);
     }
+
+    assertExpectedRev(srcEntry, expectedRev, src);
 
     if (src === dest) {
       return toMeta(srcEntry);
@@ -954,7 +956,7 @@ export function createFs(
     return Number.isFinite(limit) && limit > 0 ? sorted.slice(0, limit) : sorted;
   }
 
-  async function remove(rawPath) {
+  async function remove(rawPath, { expectedRev, preserve } = {}) {
     const norm = normalizePath(rawPath);
     if (norm === '/') {
       throw new FsError('EINVAL', 'Cannot delete root folder');
@@ -962,6 +964,12 @@ export function createFs(
     const entry = await getRaw(norm);
     if (!entry) {
       throw new FsError('ENOENT', `Not found: ${norm}`);
+    }
+
+    assertExpectedRev(entry, expectedRev, norm);
+    if (preserve) {
+      const otherPath = normalizePath(preserve.path);
+      assertExpectedRev(await getRaw(otherPath), preserve.rev, otherPath);
     }
 
     const id = makeId();

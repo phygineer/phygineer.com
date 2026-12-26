@@ -48,6 +48,7 @@ async function openFiles(desktop, root) {
 }
 const openJobs = async (desktop) => {
   await desktop.click('Search', { scope: '.os-dock' });
+  await until(() => desktop.run(() => document.activeElement?.classList.contains('os-search-box')), 'search to receive focus');
   await desktop.page.send('Input.insertText', { text: 'Jobs' });
   await until(() => desktop.run(() => {
     const row = [...document.querySelectorAll('.os-search-row')].find((item) => item.querySelector('.os-search-title')?.textContent === 'Jobs');

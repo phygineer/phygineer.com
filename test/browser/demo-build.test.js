@@ -36,7 +36,7 @@ describe('Build demo', { skip: chromePath ? false : 'set CHROME_PATH to run brow
   it('edits three project files, previews them with a console, and packages only the site', () => buildProject(SITE, async ({ desktop, root, text }) => {
     await desktop.click('index.html');
     const studio = await desktop.app('code-studio');
-    await until(() => studio.run(() => CodeStudio.home()?.kind === 'folder' && CodeStudio.activePath() === 'index.html'), 'the project in Code Studio');
+    await until(() => studio.run(() => globalThis.CodeStudio?.home()?.kind === 'folder' && CodeStudio.activePath() === 'index.html'), 'the project in Code Studio');
     assert.deepEqual(await studio.run(() => [...CodeStudio.files.keys()].sort()), ['app.js', 'brief.md', 'index.html', 'style.css']);
 
     await studio.type('.cm-content', '\n<!-- edited page -->');
@@ -67,7 +67,7 @@ describe('Build demo', { skip: chromePath ? false : 'set CHROME_PATH to run brow
     await desktop.writeElsewhere(`${root}/wells.reading`, '12.5\n8\n20.25\n');
     await desktop.click('app.js');
     const studio = await desktop.app('code-studio');
-    await until(() => studio.run(() => CodeStudio.activePath() === 'app.js'), 'the file');
+    await until(() => studio.run(() => globalThis.CodeStudio?.activePath() === 'app.js'), 'the file');
     const write = async (version) => {
       await studio.run((v) => {
         CodeStudio.files.get('app.js').text = `
@@ -140,7 +140,7 @@ describe('Build demo', { skip: chromePath ? false : 'set CHROME_PATH to run brow
   it('puts no starter files into a project opened while its own site is still being made', () => buildProject(SITE, async ({ desktop, root, text }) => {
     await desktop.click('style.css');
     const studio = await desktop.app('code-studio');
-    await until(() => studio.run(() => CodeStudio.activePath() === 'style.css'), 'the file');
+    await until(() => studio.run(() => globalThis.CodeStudio?.activePath() === 'style.css'), 'the file');
     for (let i = 0; i < 3; i += 1) {
       // The race itself: a starter that has begun, then a project file.
       await studio.run(async () => {
@@ -213,7 +213,7 @@ describe('Build demo', { skip: chromePath ? false : 'set CHROME_PATH to run brow
   it('never replaces a version saved somewhere else, or the files of an earlier visit', () => buildProject(SITE, async ({ desktop, root, text }) => {
     await desktop.click('app.js');
     const studio = await desktop.app('code-studio');
-    await until(() => studio.run(() => CodeStudio.activePath() === 'app.js'), 'the file');
+    await until(() => studio.run(() => globalThis.CodeStudio?.activePath() === 'app.js'), 'the file');
     await studio.type('.cm-content', '\n// mine');
     await desktop.writeElsewhere(`${root}/app.js`, '// theirs\n');
     await sleep(600);
@@ -228,7 +228,7 @@ describe('Build demo', { skip: chromePath ? false : 'set CHROME_PATH to run brow
     for (const visit of [1, 2]) {
       await desktop.goto('/apps/code-studio');
       const own = await desktop.app('code-studio');
-      await until(() => own.run(() => CodeStudio.home()?.kind === 'own' && CodeStudio.files.size >= 3), 'its own site');
+      await until(() => own.run(() => globalThis.CodeStudio?.home()?.kind === 'own' && CodeStudio.files.size >= 3), 'its own site');
       if (visit === 1) {
         await own.type('.cm-content', '\n<!-- kept -->');
         await own.run(() => CodeStudio.saveAll());

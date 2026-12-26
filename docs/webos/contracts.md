@@ -1,7 +1,6 @@
 # Web OS shared contracts
 
-Frozen for the lanes that start from `28ca6bc`. A lane that needs a change records it in its
-`docs/webos/lanes/wNN.md`; the integration lead updates this file.
+The Web OS integration uses the contracts below. Keep this document in sync with shared interfaces.
 
 Branches are named `webos-wNN-*` and `webos-integration`. The repository already has a branch
 called `webos`, and Git cannot hold both `webos` and `webos/...`.

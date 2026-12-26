@@ -106,6 +106,9 @@ try {
   console.log(`names the right depth (20.25): ${/20\.25/.test(text) ? 'yes' : 'NO'}`);
   console.log(`cites the PDF with a link: ${/phy-doc:/.test(text) ? 'yes' : 'no'}`);
   console.log(`names the right page (2): ${/#page=2\b|\bpage 2\b|\bp\. ?2\b/i.test(text) ? 'yes' : 'NO'}`);
+  if (!/20\.25/.test(text) || !/\]\(phy-doc:[^)]*survey\.pdf#page=2\)/i.test(text)) {
+    throw new Error('The brief must include the correct depth and a clickable citation to survey.pdf page 2.');
+  }
   if (mode === 'on-device') { // Still without a network: the applied file and the open tabs are there after a restart.
     await desktop.click('deepest.md');
     await desktop.click('survey.pdf');

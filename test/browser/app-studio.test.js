@@ -66,7 +66,7 @@ describe('App Studio', { skip: chromePath ? false : 'set CHROME_PATH to run brow
       document.querySelector('.os-pair-modal input[type=radio][value=full]').click();
     }, code);
     await clickText('Approve pairing');
-    await until(async () => (await call('status')).paired, 'pairing');
+    await until(async () => (await call('status').catch(() => null))?.paired, 'pairing'); // An error until then.
   });
 
   after(async () => {

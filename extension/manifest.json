@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Phygineer Browser",
+  "name": "Phygineer",
   "version": "1.0.0",
-  "description": "Loads web pages for the Browser app on phygineer.com, on your own computer and without your sign-ins.",
+  "description": "Gives the web desktop at phygineer.com abilities that a website does not have, such as loading pages in its Browser app.",
   "minimum_chrome_version": "120",
   "permissions": ["webRequest", "declarativeNetRequestWithHostAccess"],
   "host_permissions": ["http://*/*", "https://*/*"],

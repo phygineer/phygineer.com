@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { checkTarget, isPublicAddress } from '../extension/address.js';
+import { checkTarget, isPublicAddress } from '../extension/features/address.js';
+import { createExtension } from '../public/os/extension.js';
 import { createWebFetch } from '../public/os/web-fetch.js';
 
 test('extension: only public addresses count as public', () => {
@@ -32,26 +33,29 @@ function fakeWindow(answer) {
       queueMicrotask(() => {
         for (const fn of listeners) fn({ source: view, data });
         const reply = answer(data);
-        if (reply) for (const fn of listeners) fn({ source: reply.source || view, data: { phyWeb: 'answer', id: data.id, ...reply } });
+        if (reply) for (const fn of listeners) fn({ source: reply.source || view, data: { phyExt: 'answer', id: data.id, ...reply } });
       });
     },
   };
   return view;
 }
 
-test('web fetch: says when the extension is missing, and believes no other window', async () => {
-  await assert.rejects(createWebFetch(fakeWindow(() => null))({ url: 'https://a.com/' }), { code: 'ENOEXT' });
-  await assert.rejects(createWebFetch(fakeWindow(() => ({ ok: true, source: {} })))({ url: 'https://a.com/' }), { code: 'ENOEXT' });
+const hello = { ok: true, result: { version: '1.0.0', methods: ['hello', 'web.fetch'] } };
+
+test('desktop: says when the extension is missing or old, and believes no other window', async () => {
+  await assert.rejects(createExtension(fakeWindow(() => null)).call('web.fetch'), { code: 'ENOEXT' });
+  await assert.rejects(createExtension(fakeWindow(() => ({ ...hello, source: {} }))).call('web.fetch'), { code: 'ENOEXT' });
+  await assert.rejects(createExtension(fakeWindow(() => hello)).call('something.new'), { code: 'EOLDEXT' });
 });
 
 test('web fetch: passes a request on and hands back bytes', async () => {
   let seen;
-  const web = createWebFetch(fakeWindow((data) => {
-    if (data.phyWeb === 'ping') return { ok: true };
-    if (data.phyWeb !== 'fetch') return null;
-    seen = data.request;
+  const web = createWebFetch(createExtension(fakeWindow((data) => {
+    if (data.phyExt !== 'ask') return null;
+    if (data.method === 'hello') return hello;
+    seen = data.params;
     return seen.url.endsWith('/bad') ? { ok: false, error: 'No such luck.' } : { ok: true, result: { status: 200, headers: { a: 'b' }, setCookies: ['x=1'], body: btoa('hi') } };
-  }));
+  })));
   const reply = await web({ url: 'https://a.com/', method: 'POST', body: new TextEncoder().encode('q=1').buffer });
   assert.equal(atob(seen.body), 'q=1');
   assert.equal(new TextDecoder().decode(reply.body), 'hi');

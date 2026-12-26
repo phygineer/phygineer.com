@@ -63,8 +63,8 @@ function testExtension(desktop, site) {
   const file = path.join(folder, 'manifest.json'), manifest = JSON.parse(readFileSync(file, 'utf8'));
   manifest.content_scripts[0].matches = [`${desktop}/*`];
   writeFileSync(file, JSON.stringify(manifest));
-  renameSync(path.join(folder, 'address.js'), path.join(folder, 'real-address.js'));
-  writeFileSync(path.join(folder, 'address.js'), `import * as real from './real-address.js';
+  renameSync(path.join(folder, 'features/address.js'), path.join(folder, 'features/real-address.js'));
+  writeFileSync(path.join(folder, 'features/address.js'), `import * as real from './real-address.js';
     const port = '${new URL(site).port}';
     export const isPublicAddress = (ip) => ip === '127.0.0.1' || real.isPublicAddress(ip);
     export const checkTarget = (raw) => { const url = new URL(raw); return url.port === port && ['127.0.0.1', 'sneaky.example'].includes(url.hostname) ? url : real.checkTarget(raw); };`);
@@ -144,7 +144,7 @@ describe('Browser app', { skip: chromePath ? false : 'set CHROME_PATH to run bro
       document.querySelector('.os-pair-modal input[type=radio][value=use_apps]').click();
     }, code);
     await clickText('Approve pairing');
-    await until(async () => (await call('status')).paired, 'pairing');
+    await until(async () => (await call('status').catch(() => null))?.paired, 'pairing'); // An error until then.
     await call('apps.open', { slug: 'browser' });
     await until(async () => (await client.listTools()).tools.some((t) => t.name === 'apps.browser.navigate'), 'the Browser tools');
   });
@@ -356,8 +356,8 @@ describe('Browser app', { skip: chromePath ? false : 'set CHROME_PATH to run bro
   it('answers the desktop only, not apps or their pages', async () => {
     const app = await chrome.frame((url) => url.includes('/experiments/browser/sim'));
     assert.equal(await app.evaluate(`new Promise((resolve) => {
-      addEventListener('message', (e) => { if (e.data?.phyWeb === 'answer') resolve('answered'); });
-      for (const w of [window, parent]) w.postMessage({ phyWeb: 'fetch', id: 'x', request: { url: '${base}/about' } }, '*');
+      addEventListener('message', (e) => { if (e.data?.phyExt === 'answer') resolve('answered'); });
+      for (const w of [window, parent]) w.postMessage({ phyExt: 'ask', id: 'x', method: 'web.fetch', params: { url: '${base}/about' } }, '*');
       setTimeout(() => resolve('silence'), 600);
     })`), 'silence');
   });

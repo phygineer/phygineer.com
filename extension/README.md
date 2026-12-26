@@ -1,6 +1,11 @@
 # Phygineer extension
 
-Loads web pages for the **Browser** app on [phygineer.com](https://phygineer.com). It works in Chrome and Edge on a computer.
+Gives the web desktop at [phygineer.com](https://phygineer.com) abilities that a website does not have. It works in Chrome and
+Edge on a computer. The desktop works without it, apart from the features listed here.
+
+| Feature | Used by | What it does |
+|---|---|---|
+| `web.fetch` | Browser | Loads a public web page on your own computer |
 
 ## Add it
 
@@ -21,5 +26,15 @@ Chrome warns that it can "read and change all your data on all websites", becaus
 
 A site can point its public name at a private address. The extension only learns the address once the request is out,
 so such a request can arrive there, but its answer is thrown away.
+
+## Add a feature
+
+1. Write it in `features/` and add a line to `METHODS` in `background.js`. Raise `version` in `manifest.json`.
+2. Call it from the desktop with `extension.call('name', params)` (`public/os/extension.js`). Missing or older copies of
+   the extension give the errors `ENOEXT` and `EOLDEXT`. Apps cannot call the extension: the desktop decides which app
+   may use what, as `public/os/web-fetch.js` does.
+3. Add a permission only with the feature that needs it. Chrome may turn the extension off until each person accepts it.
+
+## Limits
 
 If you browse through a proxy on your own computer, every site looks like a private address, and pages will not load.

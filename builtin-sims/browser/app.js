@@ -210,6 +210,7 @@
         show(tab, { reply, html, loaded, load, live, record, y, refreshes, scripts: withScripts, from, source: await agentSource });
       } catch (err) {
         if (!live()) return;
+        if (err.code === 'EOLDEXT') return fail('The Phygineer extension is out of date', 'Get the new version, press the reload button on its card in chrome://extensions, then reload this whole page.', [{ label: 'Get the extension', main: true, run: () => openOutside(EXTENSION_PAGE) }]);
         if (err.code === 'ENOEXT') return fail('This needs the Phygineer extension', 'Websites do not let other websites load their pages, so a small Chrome extension does it, on your own computer. Add it on a computer with Chrome or Edge, then reload this whole page.', [{ label: 'Get the extension', main: true, run: () => openOutside(EXTENSION_PAGE) }]);
         fail('This page did not open', err.message || 'Something went wrong.', [{ label: 'Try again', main: true, run: () => reload(tab) }]);
       }

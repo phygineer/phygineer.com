@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en" data-app="project-board" data-group="tools">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Project Board</title>
+<link rel="stylesheet" href="/kit/app.css">
+<link rel="stylesheet" href="/kit/studio-ui.css">
+<link rel="stylesheet" href="style.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header class="bar" data-titlebar>
+    <div class="name">Project Board</div>
+    <button class="btn sm" id="new-card">New card</button>
+    <button class="btn ghost sm" id="save-board">Save</button>
+    <button class="btn ghost sm" id="open-board">Open…</button>
+    <div class="grow"></div>
+    <span id="board-title">Project board</span>
+  </header>
+  <div class="banner" id="conflict" hidden role="status"></div>
+  <div class="board" id="board"></div>
+</div>
+<dialog class="editor" id="card-dialog">
+  <h2>Card</h2>
+  <label class="field">Title<input id="card-title"></label>
+  <label class="field">Description<textarea id="card-desc" rows="4"></textarea></label>
+  <label class="field">Due date<input id="card-due" type="date"></label>
+  <label class="field">Labels<input id="card-labels" placeholder="bug, feature"></label>
+  <label class="field">Document path<input id="card-link" placeholder="/Research/brief.md"></label>
+  <div class="actions">
+    <button class="btn ghost" id="card-delete" type="button">Delete</button>
+    <button class="btn ghost" id="card-cancel" type="button">Cancel</button>
+    <button class="btn" id="card-save" type="button">Save card</button>
+  </div>
+</dialog>
+<script src="/kit/titlebar.js"></script>
+<script src="/kit/studio-ui.js"></script>
+<script src="/kit/phy.js"></script>
+<script src="vendor/runtime.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "project-board",
+  "name": "TOO-09",
+  "title": "Project Board",
+  "category": "tools",
+  "summary": "Kanban board for project tasks. Cards keep a description, due date, labels, and links to documents that open through the desktop.",
+  "icon": "chart",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 9,
+  "enabled": true
+}

@@ -1,0 +1,4 @@
+id,region,note,sales
+"00123",North,"Line 1
+Still North, ""quoted""",10
+"00456",South,"hello, world",4

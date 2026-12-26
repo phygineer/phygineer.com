@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en" data-app="sheets" data-group="tools">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sheets</title>
+<link rel="stylesheet" href="/kit/app.css">
+<link rel="stylesheet" href="/kit/studio-ui.css">
+<link rel="stylesheet" href="style.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header class="bar" data-titlebar>
+    <div class="name"><i data-i="grid"></i>Sheets</div>
+    <button class="btn ghost icon" id="new" title="New workbook" aria-label="New workbook"><i data-i="plus"></i></button>
+    <button class="btn ghost icon" id="open" title="Open" aria-label="Open workbook"><i data-i="folder"></i></button>
+    <button class="btn ghost icon" id="save" title="Save" aria-label="Save workbook"><i data-i="save"></i></button>
+    <button class="btn ghost icon" id="undo" title="Undo" aria-label="Undo"><i data-i="undo"></i></button>
+    <button class="btn ghost icon" id="redo" title="Redo" aria-label="Redo"><i data-i="redo"></i></button>
+    <div class="grow"></div>
+    <div class="menu">
+      <button class="btn ghost icon" title="More" aria-label="More commands"><i data-i="more"></i></button>
+      <div class="pop" hidden>
+        <button type="button" id="import-csv">Import CSV or TSV…</button>
+        <button type="button" id="import-many">Import several CSVs…</button>
+        <button type="button" id="export-csv">Export this sheet as CSV</button>
+        <button type="button" id="export-tsv">Export this sheet as TSV</button>
+        <button type="button" id="export-sheet">Save as workbook (.physheet)</button>
+        <button type="button" id="add-chart">Add chart from selection</button>
+        <button type="button" id="sort-asc">Sort A→Z</button>
+        <button type="button" id="sort-desc">Sort Z→A</button>
+        <button type="button" id="filter">Filter…</button>
+        <button type="button" id="trim">Trim cells</button>
+        <button type="button" id="dedupe">Remove duplicate rows</button>
+        <button type="button" id="find-replace">Find and replace…</button>
+        <button type="button" id="to-number">Convert to numbers</button>
+        <button type="button" id="to-text">Convert to text</button>
+        <button type="button" id="ins-row">Insert row</button>
+        <button type="button" id="del-row">Delete row</button>
+        <button type="button" id="ins-col">Insert column</button>
+        <button type="button" id="del-col">Delete column</button>
+      </div>
+    </div>
+  </header>
+  <div class="banner" id="conflict" hidden role="status">
+    <span id="conflict-text">This file changed in another window. Your copy and the saved copy are both kept here.</span>
+    <button class="btn sm" type="button" id="conflict-mine">Keep mine</button>
+    <button class="btn sm" type="button" id="conflict-theirs">Load theirs</button>
+    <button class="btn sm" type="button" id="conflict-both">Keep both…</button>
+  </div>
+  <div class="formula-bar">
+    <label class="cell-name" for="formula">Name</label>
+    <input id="cell-name" aria-label="Selected cell" spellcheck="false">
+    <input id="formula" aria-label="Formula bar" spellcheck="false" autocomplete="off">
+  </div>
+  <div class="work">
+    <div class="grid-wrap" id="grid-wrap">
+      <div class="grid" id="grid" role="grid" aria-label="Workbook grid" tabindex="0"></div>
+    </div>
+    <aside class="charts" id="charts" aria-label="Charts"></aside>
+  </div>
+  <div class="tabs" id="tabs" role="tablist" aria-label="Sheets">
+    <button type="button" class="btn ghost sm" id="add-sheet" aria-label="Add sheet">+</button>
+  </div>
+</div>
+<div class="dialog" id="dialog" hidden>
+  <div class="dialog-card" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+    <h2 id="dialog-title">Filter</h2>
+    <p id="dialog-body"></p>
+    <label>Column <input id="dlg-col" aria-label="Column letter" value="A"></label>
+    <label>Contains <input id="dlg-val" aria-label="Filter value"></label>
+    <label id="dlg-find-wrap" hidden>Find <input id="dlg-find" aria-label="Find text"></label>
+    <label id="dlg-rep-wrap" hidden>Replace <input id="dlg-rep" aria-label="Replace text"></label>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="dlg-ok">Apply</button>
+      <button type="button" class="btn ghost" id="dlg-cancel">Cancel</button>
+    </div>
+  </div>
+</div>
+<script src="/kit/titlebar.js"></script>
+<script src="/kit/studio-ui.js"></script>
+<script type="module" src="csv.js"></script>
+<script type="module" src="formula.js"></script>
+<script type="module" src="workbook.js"></script>
+<script type="module" src="charts.js"></script>
+<script type="module" src="commands.js"></script>
+<script type="module" src="grid.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

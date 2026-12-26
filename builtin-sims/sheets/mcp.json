@@ -1,0 +1,103 @@
+{
+  "format": "phygineer-session-mcp@1",
+  "enabled": true,
+  "instructions": "Sheets is a workbook editor. Read commands return data. Write commands (propose_sheet, set_range, add_chart, import_csvs) return a proposal with operations {id,kind,path,baseRevision,content} and a summary; they do not save. Apply happens only after the person reviews. Prefer propose_sheet when asked to build a second sheet from CSVs.",
+  "tools": [
+    {
+      "name": "list_sheets",
+      "title": "List sheets",
+      "description": "Sheet names, sizes and the active sheet.",
+      "method": "list_sheets",
+      "args": ["$"],
+      "inputSchema": { "type": "object", "properties": {} },
+      "readOnly": true
+    },
+    {
+      "name": "read_range",
+      "title": "Read a range",
+      "description": "Values and formulas for an A1 range (at most 4000 cells).",
+      "method": "read_range",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sheet": { "type": "string", "description": "Sheet name" },
+          "range": { "type": "string", "description": "A1 range such as A1:C20" }
+        },
+        "required": ["range"]
+      },
+      "readOnly": true
+    },
+    {
+      "name": "propose_sheet",
+      "title": "Propose a new sheet",
+      "description": "Propose adding a sheet from rows or CSV. Does not save.",
+      "method": "propose_sheet",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "rows": { "type": "array", "items": { "type": "array" } },
+          "csv": { "type": "string" }
+        }
+      }
+    },
+    {
+      "name": "set_range",
+      "title": "Set a range",
+      "description": "Propose writing a grid of values into a range. Does not save.",
+      "method": "set_range",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sheet": { "type": "string" },
+          "range": { "type": "string" },
+          "values": { "type": "array", "items": { "type": "array" } }
+        },
+        "required": ["range", "values"]
+      }
+    },
+    {
+      "name": "add_chart",
+      "title": "Add a chart",
+      "description": "Propose a bar or line chart bound to ranges. Does not save.",
+      "method": "add_chart",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "type": { "type": "string", "enum": ["bar", "line"] },
+          "sheet": { "type": "string" },
+          "title": { "type": "string" },
+          "categories": { "type": "string" },
+          "series": { "type": "array" },
+          "xLabel": { "type": "string" },
+          "yLabel": { "type": "string" }
+        },
+        "required": ["categories", "series"]
+      }
+    },
+    {
+      "name": "import_csvs",
+      "title": "Import CSVs as sheets",
+      "description": "Propose importing one or more CSV files as sheets. Does not save.",
+      "method": "import_csvs",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "name": { "type": "string" }, "text": { "type": "string" } }
+            }
+          }
+        },
+        "required": ["files"]
+      }
+    }
+  ]
+}

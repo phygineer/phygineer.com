@@ -34,6 +34,12 @@ export const BUILTIN_FILE_HANDLERS = Object.freeze([
     mimeTypes: ['text/markdown', 'text/plain'],
     extensions: ['.md', '.markdown', '.txt'],
   },
+  {
+    appId: 'sheets',
+    title: 'Sheets',
+    mimeTypes: ['text/csv', 'text/tab-separated-values', 'application/vnd.phygineer.workbook+json'],
+    extensions: ['.csv', '.tsv', '.physheet'],
+  },
 ]);
 
 export function createDocError(code, message, extra = {}) {
@@ -379,6 +385,7 @@ export function createDocuments({
     const instanceId = requireString(appInstanceId, 'appInstanceId');
     const canonical = canonicalPath(path);
     const bytes = toBytes(data);
+    const stored = typeof data === 'string' ? data : bytes;
     const nextMime = typeof mime === 'string' && mime.trim() ? mime.trim() : guessMime(canonical);
     let meta;
     try {
@@ -387,9 +394,9 @@ export function createDocuments({
         throw err;
       });
       if (!existing) {
-        meta = await docStore.write(canonical, bytes, { expectedRev: null, mime: nextMime });
+        meta = await docStore.write(canonical, stored, { expectedRev: null, mime: nextMime });
       } else {
-        meta = await docStore.write(canonical, bytes, { expectedRev: existing.rev, mime: nextMime });
+        meta = await docStore.write(canonical, stored, { expectedRev: existing.rev, mime: nextMime });
       }
     } catch (err) {
       throw mapStoreError(err);

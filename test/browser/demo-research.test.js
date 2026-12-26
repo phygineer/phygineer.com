@@ -57,10 +57,7 @@ describe('Research demo', { skip: chromePath ? false : 'set CHROME_PATH to run b
   }));
 
   it('saves only the project’s file, and shows a change made elsewhere', () => researchProject(async (desktop, notes, root) => {
-    const write = (name, text) => desktop.run(async (file, content) => {
-      const [{ openStorage }, { createFs }] = await Promise.all([import('/os/storage.js'), import('/os/fs.js')]);
-      await createFs(await openStorage()).writeFile(file, content);
-    }, `${root}/${name}`, text);
+    const write = (name, text) => desktop.writeElsewhere(`${root}/${name}`, text);
     await notes.type('.cm-content', ' Written here.');
     await until(async () => /Written here/.test(await desktop.fileText(`${root}/brief.md`)), 'autosave');
     assert.equal(await desktop.fileText('/apps/notes/brief.md'), null, 'no copy in the Notes folder');
@@ -69,6 +66,10 @@ describe('Research demo', { skip: chromePath ? false : 'set CHROME_PATH to run b
     await desktop.click('New document');
     await desktop.click('brief.md');
     await notes.sees('Written here.');
+
+    // The same file changes in another browser tab while nothing is edited here: it shows.
+    await write('brief.md', 'From the other tab.\n');
+    await notes.sees('From the other tab.');
 
     // The same file changes elsewhere while there are edits here: both versions are kept.
     await notes.type('.cm-content', ' Mine.');

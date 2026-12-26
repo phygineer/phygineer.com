@@ -247,7 +247,17 @@ async function boot() {
   const blobs = store && navigator.locks ? await openOpfsBlobStore().catch(() => null) : null;
   if (blobs) await recoverBlobs({ store, blobs }).catch((err) => console.warn('Could not recover file storage', err));
   const disk = store ? createDiskFolder({ store, base: createFs(store, { blobs }), onChange: onDiskChange }) : null;
-  const fs = disk ? watchFs(disk.fs, notifyFilesChanged) : null;
+  // The desktop can be open in more than one browser tab over the same files.
+  const otherTabs = typeof BroadcastChannel === 'function' ? new BroadcastChannel('phygineer-files') : null;
+  const fs = disk ? watchFs(disk.fs, () => {
+    notifyFilesChanged();
+    otherTabs?.postMessage('changed');
+  }) : null;
+  otherTabs?.addEventListener('message', () => {
+    notifyFilesChanged();
+    void shell?.refreshProject();
+    wmRef?.getWindow(FILES_WINDOW_ID)?.refresh?.();
+  });
   await disk?.load().catch((err) => console.warn('Could not open the folder on disk', err));
   const docStore = fs ? createDocStore(fs, { blobs, store }) : null;
   const documents = docStore ? createDocuments({ docStore }) : null;
@@ -613,12 +623,17 @@ async function boot() {
         return path ? { path } : null;
       },
       onChooseSaveAs: async ({ suggestedName }) => {
-        const root = workspaces.getActive()?.roots[0] || '/';
+        const root = (workspaces.get(workspaceId) ?? workspaces.getActive())?.roots[0] || '/';
         const path = await showPromptDialog({
           title: 'Save document as', label: 'File path',
           initialValue: root.replace(/\/$/, '') + '/' + (suggestedName || 'Untitled.md'),
         });
-        return path ? { path } : null;
+        if (!path) return null;
+        const taken = await fs.stat(path).catch(() => null);
+        if (taken && !(await showConfirmDialog({
+          title: `Replace ${taken.name}?`, message: `${path} already exists. Its contents will be replaced.`, confirmLabel: 'Replace', danger: true,
+        }))) return null;
+        return { path };
       },
       onHostRequest: (type, data) => appRequests(type, data, workspaceId),
       confirmDiscard: (title) => showConfirmDialog({

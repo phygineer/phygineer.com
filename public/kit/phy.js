@@ -281,6 +281,7 @@
     save(handle, data, options = {}) {
       const payload = { handle, data };
       if (options && options.expectedRev !== undefined) payload.expectedRev = options.expectedRev;
+      else if (options && options.expected !== undefined) payload.expectedRev = options.expected;
       return sendFsRequest('documents.save', payload, 15000);
     },
     saveAs(data, options = {}) {

@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "sheets",
+  "name": "TOO-08",
+  "title": "Sheets",
+  "category": "tools",
+  "summary": "Edit workbooks with a grid, formulas, charts, and CSV import. Files stay on this device as .physheet workbooks or CSV/TSV sheets.",
+  "icon": "chart",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 8,
+  "enabled": true
+}

@@ -1,0 +1,94 @@
+/* Release demo 2, Data: two CSVs become a workbook with a formula and a chart, through the visible desktop. */
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, it } from 'node:test';
+import { findChrome, sleep, until } from './chrome.mjs';
+import { openDesktop } from './desktop.mjs';
+
+const chromePath = findChrome();
+const fixture = (name) => fileURLToPath(new URL(`../fixtures/demo/${name}`, import.meta.url));
+const shot = (desktop, name) => process.env.WEBOS_SHOTS && desktop.screenshot(path.join(process.env.WEBOS_SHOTS, name));
+
+async function dataProject(use) {
+  const desktop = await openDesktop(chromePath);
+  try {
+    await desktop.skipIntro();
+    await desktop.click('New document');
+    await (await desktop.app('notes')).sees('New research note');
+    await desktop.chooseFiles('Add files to this project', [fixture('sites.csv'), fixture('readings.csv')]);
+    const root = await desktop.run(async () => {
+      const { openStorage } = await import('/os/storage.js');
+      const { createWorkspaces } = await import('/os/workspaces.js');
+      return (await createWorkspaces({ store: await openStorage(), broadcast: null })).getActive().roots[0];
+    });
+    await desktop.click('sites.csv');
+    const sheets = await desktop.app('sheets');
+    await until(() => sheets.run(() => globalThis.SheetsApp?.session().handle && SheetsApp.state().get(1, 1)?.v === 'North, upper'), 'the CSV in Sheets');
+    const write = (name, text) => desktop.writeElsewhere(`${root}/${name}`, text);
+    /** Put something in a cell the way a person does: select it, then use the formula bar. */
+    const enter = async (cell, value) => {
+      await sheets.run((name, text) => {
+        const spec = SheetsCharts.parseRangeA1(name);
+        SheetsApp.select(spec.c0, spec.r0);
+        const bar = document.getElementById('formula');
+        bar.focus();
+        bar.value = text;
+        bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      }, cell, value);
+    };
+    await use({ desktop, sheets, root, write, enter, text: (name) => desktop.fileText(`${root}/${name}`) });
+  } catch (error) {
+    if (process.env.WEBOS_SHOTS) await desktop.screenshot(path.join(process.env.WEBOS_SHOTS, 'failed-data.png'));
+    throw error;
+  } finally {
+    await desktop.close();
+  }
+}
+
+describe('Data demo', { skip: chromePath ? false : 'set CHROME_PATH to run browser tests', concurrency: 2 }, () => {
+  it('keeps a CSV a CSV, and saves what it cannot hold as a workbook beside it', () => dataProject(async ({ desktop, sheets, root, enter, text }) => {
+    const original = await text('sites.csv');
+    await enter('D5', '15');
+    const saved = await until(async () => { const now = await text('sites.csv'); return now !== original && now; }, 'autosave');
+    assert.match(saved, /^site_id,site,region,depth_m\r?\nS1,"North, upper",North,12\.5\r?\n/, 'still a CSV, with its quoting');
+    assert.match(saved, /S4,West,West,15/);
+
+    await enter('D6', '=SUM(D2:D5)');
+    await sheets.run(() => SheetsApp.state().addChart({ type: 'bar', title: 'Depth by site', sheet: SheetsApp.state().active().id, categories: 'A2:A5', series: [{ name: 'Depth', range: 'D2:D5' }] }) && SheetsApp.markDirty());
+    await sleep(1800);
+    assert.equal(await text('sites.csv'), saved, 'autosave neither writes a formula into the CSV nor asks anything');
+    assert.equal(await desktop.has('Cancel'), false);
+
+    await desktop.click('Save workbook');
+    await desktop.click('Save', { scope: 'dialog, [role="dialog"]' });
+    const workbook = JSON.parse(await until(() => text('sites.physheet'), 'the workbook'));
+    assert.equal(workbook.charts.length, 1);
+    assert.equal(workbook.sheets[0].cells['3:5'].f, '=SUM(D2:D5)');
+    assert.equal(workbook.sheets[0].cells['3:5'].v, 55.75);
+    assert.equal(await text('sites.csv'), saved);
+    assert.equal(root.startsWith('/'), true);
+    await shot(desktop, 'data-workbook.png');
+  }));
+
+  it('keeps both versions when the file changes elsewhere during an edit', () => dataProject(async ({ desktop, sheets, write, enter, text }) => {
+    await write('sites.csv', 'site_id,depth_m\nS1,1\n');
+    await until(() => sheets.run(() => SheetsApp.state().get(1, 1)?.v === 1), 'the outside change, as nothing was edited here');
+
+    await enter('B2', '42');
+    await write('sites.csv', 'site_id,depth_m\nS1,2\n');
+    await until(() => sheets.run(() => !document.getElementById('conflict').hidden), 'the conflict message');
+    await enter('B2', '43');
+    await sleep(1800);
+    await desktop.click('Save workbook');
+    await sleep(300);
+    assert.equal(await text('sites.csv'), 'site_id,depth_m\nS1,2\n', 'neither autosave nor Save replaces the other version');
+
+    await sheets.click('Keep both…');
+    await desktop.click('Save', { scope: 'dialog, [role="dialog"]' });
+    const mine = JSON.parse(await until(() => text('sites-mine.physheet'), 'my copy'));
+    assert.equal(mine.sheets[0].cells['1:1'].v, 43);
+    await until(() => sheets.run(() => SheetsApp.state().get(1, 1)?.v === 2), 'the other version in the open file');
+    assert.equal(await text('sites.csv'), 'site_id,depth_m\nS1,2\n');
+  }));
+});

@@ -147,7 +147,7 @@ export function defaultAppForFile(record) {
   if (mime.startsWith('image/') || /\.(jpe?g|png|webp|gif|avif|bmp|heic)$/.test(name)) return 'image-studio';
   if (mime.startsWith('audio/') || /\.(mp3|m4a|aac|wav|flac|ogg|opus)$/.test(name)) return 'audio-studio';
   if (mime.startsWith('video/') || /\.(mp4|mov|m4v|webm|mkv)$/.test(name)) return 'video-studio';
-  if (mime === 'text/csv' || /\.(csv|tsv)$/.test(name)) return 'sheets';
+  if (mime === 'text/csv' || /\.(csv|tsv|physheet)$/.test(name)) return 'sheets';
   if (/\.(html?|css|js|mjs|ts|tsx|jsx)$/.test(name)) return 'code-studio';
   if (mime === 'text/markdown' || /\.(md|markdown|txt)$/.test(name)) return 'notes';
   return null;

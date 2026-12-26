@@ -94,6 +94,14 @@ export function driver(page, desktopChrome) {
       const [{ openStorage }, { createFs }] = await Promise.all([import('/os/storage.js'), import('/os/fs.js')]);
       return (await createFs(await openStorage()).readFile(name, { as: 'blob' }).catch(() => null))?.content.text() ?? null;
     }, file),
+    /** Write a file as the desktop in another browser tab does: the same storage, then a notice. */
+    writeElsewhere: (file, text) => run(async (name, content) => {
+      const [{ openStorage }, { createFs }] = await Promise.all([import('/os/storage.js'), import('/os/fs.js')]);
+      await createFs(await openStorage()).writeFile(name, content);
+      const tabs = new BroadcastChannel('phygineer-files');
+      tabs.postMessage('changed');
+      tabs.close();
+    }, file, text),
     async key(key, { code = key, modifiers = 0, text } = {}) {
       const windowsVirtualKeyCode = { Enter: 13, Escape: 27, Tab: 9, ' ': 32, ArrowDown: 40, ArrowUp: 38 }[key] ?? key.toUpperCase().charCodeAt(0);
       await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, modifiers, windowsVirtualKeyCode, text: text ?? (key === 'Enter' ? '\r' : undefined) });

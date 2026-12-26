@@ -495,7 +495,7 @@ export function createAppMessageHandler({
 
         if (type === 'documents.save') {
           const record = await documents.save(instanceId, data.handle, data.data, {
-            expectedRev: data.expectedRev,
+            expectedRev: data.expectedRev ?? data.expected,
           });
           onFilesChanged?.();
           replyDoc(data.id, true, record);

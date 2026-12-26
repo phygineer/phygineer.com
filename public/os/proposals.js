@@ -120,6 +120,9 @@ export function createProposalStore({
     throw new TypeError('createProposalStore() needs storage, docStore, fs, grants and workspaces.');
   }
   const listeners = new Set();
+  let lastStamp = 0;
+  /** Later proposals always sort after earlier ones, also within one millisecond. */
+  const stamp = () => (lastStamp = Math.max(now(), lastStamp + 1));
   const cancels = new Map(); // proposal id -> reason, seen by an approval that is running
 
   const keyFor = (id) => PROPOSAL_PREFIX + id;
@@ -505,7 +508,7 @@ export function createProposalStore({
       workspaceId,
       ops: [],
       status: 'pending',
-      createdAt: new Date(now()).toISOString(),
+      createdAt: new Date(stamp()).toISOString(),
       ...(summary ? { summary: String(summary).slice(0, 500) } : {}),
       ...(origin ? { origin: { kind: String(origin.kind ?? 'agent'), name: String(origin.name ?? '').slice(0, 80) } } : {}),
     };

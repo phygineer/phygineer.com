@@ -1,0 +1,10 @@
+{
+  "cells": 50000,
+  "recalcMs": 174,
+  "hardware": {
+    "platform": "darwin arm64 27.2.0",
+    "model": "Apple M4 Pro",
+    "cores": 12,
+    "totalMemGiB": 24
+  }
+}

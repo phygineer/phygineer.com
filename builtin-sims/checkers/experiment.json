@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "checkers",
+  "name": "GAM-24",
+  "title": "Checkers",
+  "category": "games",
+  "summary": "English draughts for two players. Slide your discs forward, jump to capture, and crown kings on the far row — against a friend or a computer that thinks ahead.",
+  "icon": "gamepad",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 24,
+  "enabled": true
+}

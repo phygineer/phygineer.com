@@ -33,7 +33,7 @@ html[data-desk] :is(.setup, .menu-card) h1{position:absolute;width:1px;height:1p
 .gh-dots i.on{background:var(--action,var(--accent))}
 .gh-foot{display:flex;gap:8px;padding:6px 16px 16px}
 .gh .gh-foot button{min-height:40px;padding:0 16px;border-radius:11px;border:1px solid var(--border);background:none;color:var(--text);font-size:14px;font-weight:600;cursor:pointer}
-.gh .gh-foot .gh-next{margin-left:auto;background:var(--action,var(--accent));color:var(--on-action,#1c1b19);border-color:transparent}
+.gh .gh-foot .gh-next{margin-left:auto;background:var(--action,var(--accent));color:var(--accent-ink,#1c1b19);border-color:transparent}
 .gh .gh-foot button[hidden]{display:none}`;
 
   function init(content, { storeKey = 'help-seen' } = {}) {

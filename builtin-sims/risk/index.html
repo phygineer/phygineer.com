@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en" data-app="risk" data-group="games">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Risk</title>
+<style>
+:root {
+  --bg: #eeeae0;
+  --pane: #fffdf7;
+  --ink: #203932;
+  --mut: #586762;
+  --line: #20393220;
+  --line2: #20393245;
+  --accent: #195c47;
+  --contrast: white;
+  --sea: #9eb8b0;
+  --turn: #c4473a;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #181d1b;
+    --pane: #262c29;
+    --ink: #fff9ea;
+    --mut: #b9c5bf;
+    --line: #fff9ea1f;
+    --line2: #fff9ea40;
+    --accent: #ffca80;
+    --contrast: #231908;
+    --sea: #1c2a28;
+  }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  font: 15px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--ink);
+  background: radial-gradient(var(--line) .7px, transparent 1px) 0 0 / 18px 18px, var(--bg);
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .45; }
+button:focus-visible, input:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+.screen { display: none; min-height: 100dvh; }
+.screen.active { display: grid; }
+.btn { border: 1px solid var(--line2); background: rgba(255,255,255,.05); border-radius: 11px; padding: 8px 13px; min-height: 40px; white-space: nowrap; }
+.btn:hover { border-color: var(--accent); }
+.icon-btn { width: 40px; height: 40px; min-height: 40px; padding: 0; display: grid; place-items: center; }
+.cta {
+  border: 0; border-radius: 12px; padding: 14px; font-weight: 750; font-size: 16px;
+  color: var(--contrast); background: var(--accent); min-height: 48px;
+}
+.cta:hover { filter: brightness(1.06); }
+
+#screen-setup { overflow: auto; padding: clamp(12px, 3vw, 40px); }
+.setup { margin: auto; width: min(100%, 1120px); display: grid; grid-template-columns: 1fr minmax(380px, 46%); gap: 5%; align-items: center; }
+.hero svg { display: block; width: 100%; transform: rotate(-6deg); filter: drop-shadow(0 18px 16px #231d1638); }
+.setup h1 { margin: 0; font: bold clamp(42px, 6vw, 72px)/1 Georgia, serif; letter-spacing: -.05em; }
+.sub { color: var(--mut); margin: 8px 0 18px; }
+.card { background: var(--pane); border: 1px solid var(--line); border-radius: 22px; padding: clamp(14px, 2vw, 24px); box-shadow: 0 12px 32px #271e1110; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.label { font-size: 13px; font-weight: 650; margin: 0 0 7px; }
+.seg { display: flex; padding: 3px; border-radius: 11px; background: var(--bg); flex-wrap: wrap; }
+.seg button { flex: 1; border: 0; background: none; padding: 9px 4px; border-radius: 8px; color: var(--mut); font-size: 13px; font-weight: 650; min-height: 40px; }
+.seg button.on { background: var(--pane); color: var(--ink); box-shadow: 0 1px 5px #0002; }
+.seats { margin: 14px 0; }
+.seat { display: grid; grid-template-columns: auto 1fr 58%; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 9px 0; }
+.seat .pawn { width: 24px; height: 24px; border-radius: 50%; background: var(--c); border: 3px solid color-mix(in srgb, var(--c) 70%, black); box-shadow: inset 0 2px 0 #ffffff65; }
+.start-row { display: flex; gap: 10px; align-items: center; }
+.start-row .cta { flex: 1; }
+details { margin: 14px 4px; font-size: 14px; color: var(--mut); }
+summary { cursor: pointer; font-weight: 650; color: var(--ink); }
+.house label, .house .hr { display: flex; align-items: center; gap: 9px; padding: 6px 0; font-size: 14px; cursor: pointer; color: var(--ink); }
+.house select { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-height: 40px; }
+
+#screen-game { grid-template-rows: auto minmax(0, 1fr); height: 100dvh; overflow: hidden; }
+.bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--pane); flex-wrap: wrap; }
+.turn-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--turn) 60%, transparent); background: color-mix(in srgb, var(--turn) 14%, transparent); font-size: 13px; font-weight: 600; min-width: 0; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.turn-pill i { width: 9px; height: 9px; border-radius: 50%; background: var(--turn); flex: none; }
+.grow { flex: 1; }
+.game { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; padding: 10px; min-height: 0; height: 100%; width: min(100%, 1600px); margin: 0 auto; }
+.stage { position: relative; min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+#board-wrap { position: relative; overflow: hidden; border-radius: 18px; background: linear-gradient(#c5d4ce, var(--sea)); box-shadow: 0 12px 28px #231d1630; touch-action: pan-y; width: 100%; height: 100%; min-height: 220px; }
+#board { width: 100%; height: 100%; display: block; transform-origin: 0 0; }
+.toast {
+  position: absolute; left: 50%; top: 18%; transform: translate(-50%, 0) scale(.9);
+  padding: 10px 16px; border-radius: 14px; font-weight: 750; background: var(--pane);
+  border: 1px solid var(--line2); box-shadow: 0 16px 40px #0004; opacity: 0; pointer-events: none; z-index: 5; max-width: 90%; text-align: center;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); transition: .25s; }
+.zoom-tools { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 6px; z-index: 4; }
+.phases { display: flex; gap: 4px; padding: 6px; background: var(--pane); border-radius: 12px; border: 1px solid var(--line); margin: 8px 0 0; }
+.phases span { flex: 1; text-align: center; font-size: 11px; font-weight: 700; padding: 6px 4px; border-radius: 8px; color: var(--mut); }
+.phases span.on { background: var(--accent); color: var(--contrast); }
+
+.side { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 10px; min-height: 0; }
+.players { display: grid; gap: 6px; overflow: auto; max-height: 38vh; }
+.player { display: grid; grid-template-columns: 36px 1fr auto; gap: 2px 8px; align-items: center; padding: 8px 10px; border-radius: 14px; background: var(--pane); border: 1px solid var(--line); }
+.player.on { border-color: var(--c); box-shadow: 0 0 0 1px var(--c); }
+.player .pawn { width: 34px; height: 34px; border-radius: 50%; background: var(--c); display: grid; place-items: center; color: #fff; font-size: 12px; grid-row: span 2; text-shadow: 0 1px 0 #0006; }
+.player small { color: var(--mut); font-size: 11px; }
+.player.out { opacity: .45; }
+.tray { padding: 12px; border-radius: 16px; background: var(--pane); border: 1px solid var(--line); }
+.tray b { display: block; }
+.tray small { color: var(--mut); }
+[hidden] { display: none !important; }
+.qty { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.qty button { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg); }
+.qty output { min-width: 2.2em; text-align: center; font-weight: 800; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.actions .btn, .actions .cta { flex: 1; min-width: 90px; }
+.dice-row { display: flex; gap: 8px; margin: 8px 0; flex-wrap: wrap; align-items: center; }
+.die { width: 36px; height: 36px; border-radius: 8px; background: #fff; color: #203932; display: grid; place-items: center; font-weight: 800; box-shadow: 0 2px 0 #0002; }
+.die.win { outline: 2px solid var(--accent); }
+.die.lose { opacity: .55; }
+.log { overflow: auto; min-height: 0; background: var(--pane); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
+.log ol { margin: 0; padding-left: 18px; font-size: 12px; color: var(--mut); }
+.log li { margin: 4px 0; }
+
+.overlay { position: fixed; inset: 0; background: #0006; display: none; place-items: center; z-index: 20; padding: 16px; }
+.overlay.open { display: grid; }
+.result, .pass-card { background: var(--pane); border-radius: 22px; padding: 24px; width: min(420px, 100%); box-shadow: 0 20px 50px #0005; text-align: center; }
+.result h2 { font-family: Georgia, serif; margin: 8px 0; }
+.row-btns { display: flex; gap: 10px; margin-top: 16px; }
+.row-btns .cta, .row-btns .btn { flex: 1; }
+#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 31; }
+.cards-hand { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.card-pip { width: 54px; height: 72px; border-radius: 8px; border: 1px solid var(--line2); background: var(--bg); display: grid; place-items: center; font-size: 11px; text-align: center; padding: 4px; cursor: pointer; }
+.card-pip.on { outline: 2px solid var(--accent); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+.seg.mini { padding: 2px; }
+.seg.mini button { min-height: 32px; padding: 4px 8px; }
+
+@media (max-width: 860px) {
+  .setup { display: block; }
+  .hero { width: 120px; float: right; margin: -8px 0 8px 8px; }
+  .game { grid-template-columns: 1fr; grid-template-rows: minmax(240px, 48vh) minmax(0, 1fr); height: auto; overflow: auto; }
+  #screen-game { height: auto; overflow: auto; }
+  .players { max-height: none; }
+}
+@media (max-width: 760px) {
+  .hero { width: 72px; }
+  .sub { max-width: calc(100% - 80px); }
+  .seat { grid-template-columns: auto 1fr auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+<link rel="stylesheet" href="/kit/app.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<main id="app">
+  <section id="screen-setup" class="screen active" aria-label="World campaign setup">
+    <div class="setup">
+      <div class="hero"><svg id="hero-board" viewBox="0 0 1100 620" aria-hidden="true"></svg></div>
+      <div>
+        <h1>Risk</h1>
+        <p class="sub">Command armies across 42 lands. Hold continents, trade supply, and outlast every rival.</p>
+        <div class="card">
+          <div class="row2">
+            <div>
+              <p class="label">Commanders</p>
+              <div class="seg" id="seg-count" role="group" aria-label="Number of players">
+                <button type="button" data-count="2" class="on">2</button>
+                <button type="button" data-count="3">3</button>
+                <button type="button" data-count="4">4</button>
+                <button type="button" data-count="5">5</button>
+                <button type="button" data-count="6">6</button>
+              </div>
+            </div>
+            <div>
+              <p class="label">Computer speed</p>
+              <div class="seg" id="seg-speed" role="group" aria-label="Computer speed">
+                <button type="button" data-speed="slow">Calm</button>
+                <button type="button" data-speed="normal" class="on">Normal</button>
+                <button type="button" data-speed="fast">Fast</button>
+              </div>
+            </div>
+          </div>
+          <div class="seats" id="seats"></div>
+          <div class="start-row">
+            <button id="btn-start" class="cta" type="button">Start campaign</button>
+            <button class="btn icon-btn" type="button" data-help aria-label="How to play">?</button>
+            <button id="btn-sound-setup" class="btn icon-btn" type="button" aria-label="Sound" aria-pressed="true">🔊</button>
+          </div>
+        </div>
+        <details class="house">
+          <summary>House rules</summary>
+          <div class="hr"><span>Deal lands</span>
+            <div class="seg" id="seg-place" role="group" aria-label="Placement">
+              <button type="button" data-place="auto" class="on">Random</button>
+              <button type="button" data-place="manual">Manual</button>
+            </div>
+          </div>
+          <label><input type="checkbox" id="rule-fixed"> Fixed set values (4 / 6 / 8 / 10)</label>
+          <label><input type="checkbox" id="rule-adj"> Fortify only into a neighbour</label>
+          <div class="hr"><span>Victory</span>
+            <select id="rule-win" aria-label="Victory condition">
+              <option value="conquest">World conquest</option>
+              <option value="majority">70% of the map</option>
+              <option value="rounds">Most lands after rounds</option>
+            </select>
+          </div>
+          <div class="hr" id="round-row" hidden>
+            <label for="rule-rounds">Rounds</label>
+            <select id="rule-rounds">
+              <option>8</option><option selected>15</option><option>20</option><option>30</option>
+            </select>
+          </div>
+          <div class="hr"><span>Computer skill</span>
+            <div class="seg" id="seg-skill" role="group" aria-label="Computer skill">
+              <button type="button" data-skill="scout">Scout</button>
+              <button type="button" data-skill="captain" class="on">Captain</button>
+              <button type="button" data-skill="general">General</button>
+            </div>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-game" class="screen" aria-label="World campaign">
+    <header class="bar">
+      <button id="btn-menu" class="btn" type="button">Menu</button>
+      <span id="turn-pill" class="turn-pill"><i></i><span id="status" aria-live="polite">Ready</span></span>
+      <span class="grow"></span>
+      <button id="speed-btn" class="btn" type="button">Speed · Normal</button>
+      <button id="btn-sound-game" class="btn icon-btn" type="button" aria-label="Sound" aria-pressed="true">🔊</button>
+      <button class="btn icon-btn" type="button" data-help aria-label="How to play">?</button>
+      <button id="btn-fs" data-phy-fullscreen class="btn icon-btn" type="button" aria-label="Full screen">⛶</button>
+    </header>
+    <div class="game">
+      <div class="stage">
+        <div id="board-wrap">
+          <svg id="board" viewBox="0 0 1100 620" role="img" aria-label="World map"></svg>
+          <div id="toast" class="toast" aria-hidden="true"></div>
+          <div class="zoom-tools">
+            <button type="button" class="btn icon-btn" id="btn-zoom-reset" aria-label="Reset map view">⌂</button>
+          </div>
+        </div>
+        <div class="phases" id="phases" aria-label="Turn phases">
+          <span data-ph="reinforce">Reinforce</span>
+          <span data-ph="attack">Attack</span>
+          <span data-ph="fortify">Fortify</span>
+        </div>
+      </div>
+      <aside class="side">
+        <div class="players" id="players"></div>
+        <div class="tray">
+          <b id="tray-title">Your move</b>
+          <small id="tray-sub">Choose a land</small>
+          <div class="dice-row" id="dice-row" hidden></div>
+          <div class="qty" id="qty" hidden>
+            <button type="button" id="qty-minus" aria-label="Fewer armies">−</button>
+            <output id="qty-val">1</output>
+            <button type="button" id="qty-plus" aria-label="More armies">+</button>
+            <button type="button" class="btn" id="qty-max">All but 1</button>
+          </div>
+          <div class="cards-hand" id="hand" hidden></div>
+          <div class="actions" id="actions"></div>
+        </div>
+        <div class="log"><p class="label">Chronicle</p><ol id="log"></ol></div>
+      </aside>
+    </div>
+    <div id="result" class="overlay" role="dialog" aria-modal="true" aria-labelledby="result-title">
+      <div class="result">
+        <div class="trophy" aria-hidden="true">🏆</div>
+        <h2 id="result-title">Campaign over</h2>
+        <p id="result-why"></p>
+        <ol id="result-list"></ol>
+        <div class="row-btns">
+          <button id="btn-again" class="cta" type="button">Play again</button>
+          <button id="btn-setup2" class="btn" type="button">New setup</button>
+        </div>
+      </div>
+    </div>
+    <div id="pass" class="overlay" role="dialog" aria-modal="true">
+      <div class="pass-card">
+        <h2>Pass the device</h2>
+        <p id="pass-text">Hand the table to the next commander so their supply cards stay private.</p>
+        <button id="btn-pass" class="cta" type="button">I am here</button>
+      </div>
+    </div>
+    <canvas id="confetti"></canvas>
+    <div class="sr" id="live" aria-live="polite"></div>
+  </section>
+</main>
+<script src="/kit/phy.js"></script>
+<script src="/kit/game-help.js"></script>
+<script src="map.js"></script>
+<script src="rules.js"></script>
+<script src="ai.js"></script>
+<script src="help.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

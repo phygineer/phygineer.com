@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en" data-app="backgammon" data-group="games">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Backgammon</title>
+<style>
+:root {
+  --bg: #eeeae0;
+  --pane: #fffdf7;
+  --ink: #203932;
+  --mut: #586762;
+  --accent: #195c47;
+  --line: #20393220;
+  --line2: #20393245;
+  --contrast: #fffdf7;
+  --ivory: #f4ead3;
+  --ebony: #2b2f33;
+  --turn: var(--accent);
+  --focus: #ffbf3c;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #181d1b;
+    --pane: #262c29;
+    --ink: #fff9ea;
+    --mut: #b9c5bf;
+    --accent: #ffca80;
+    --line: #fff9ea1f;
+    --line2: #fff9ea40;
+    --contrast: #231908;
+    --ebony: #4a5157;
+  }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; }
+body {
+  font: 15px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--ink);
+  background: radial-gradient(var(--line) .7px, transparent 1px) 0 0 / 18px 18px, var(--bg);
+  overflow: hidden;
+  user-select: none; -webkit-user-select: none;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { cursor: default; opacity: .45; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.screen { display: none; height: 100%; }
+.screen.active { display: grid; }
+.btn { border: 1px solid var(--line2); background: var(--pane); border-radius: 11px; padding: 8px 13px; min-height: 40px; white-space: nowrap; transition: border-color .15s, background .15s, transform .15s; }
+.btn:hover:not(:disabled) { border-color: var(--accent); }
+.icon-btn { width: 40px; height: 40px; padding: 0; display: grid; place-items: center; font-size: 17px; }
+.cta { border: 0; border-radius: 12px; padding: 13px 16px; min-height: 44px; font-weight: 750; font-size: 16px; color: var(--contrast); background: var(--accent); box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 30%, transparent); transition: transform .15s, filter .15s; }
+.cta:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.06); }
+kbd { font: 11px ui-monospace, monospace; opacity: .65; margin-left: 5px; }
+
+/* ---------- setup ---------- */
+#screen-setup { overflow: auto; padding: clamp(12px, 3vw, 40px); }
+.setup { margin: auto; width: min(100%, 1080px); display: grid; grid-template-columns: 1fr minmax(400px, 46%); gap: 6%; align-items: center; }
+.hero svg { display: block; width: 100%; transform: perspective(900px) rotateX(18deg) rotate(-7deg); filter: drop-shadow(0 22px 18px #231d1640); }
+.setup h1 { margin: 0; font: bold clamp(42px, 6vw, 74px)/1 Georgia, 'Times New Roman', serif; letter-spacing: -.05em; }
+.sub { color: var(--mut); margin: 8px 0 18px; }
+.card { background: var(--pane); border: 1px solid var(--line); border-radius: 22px; padding: clamp(14px, 2vw, 24px); box-shadow: 0 12px 32px #271e1112; }
+.label { font-size: 13px; font-weight: 650; margin: 0 0 6px; }
+.seg { display: flex; padding: 3px; border-radius: 11px; background: var(--bg); }
+.seg button { flex: 1; border: 0; background: none; padding: 8px 4px; min-height: 38px; border-radius: 8px; color: var(--mut); font-size: 13px; font-weight: 650; }
+.seg button:hover { color: var(--ink); }
+.seg button.on { background: var(--pane); color: var(--ink); box-shadow: 0 1px 5px #0002; }
+.seats { margin: 0 0 14px; }
+.seat { display: grid; grid-template-columns: 30px 1fr 52%; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); padding: 8px 0; }
+.seat b { font-size: 15px; }
+.seat small { display: block; color: var(--mut); font-size: 12px; }
+.mini { width: 28px; height: 28px; display: block; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; margin-bottom: 14px; }
+.grid2 .wide { grid-column: 1 / -1; }
+.start-row { display: flex; gap: 10px; align-items: center; }
+.start-row .cta { flex: 1; }
+.start-row .icon-btn { width: 48px; height: 48px; }
+details.house { margin: 14px 4px; font-size: 14px; color: var(--mut); }
+details.house summary { cursor: pointer; font-weight: 650; color: var(--ink); min-height: 32px; display: flex; align-items: center; }
+details.house summary::-webkit-details-marker { display: none; }
+details.house summary::before { content: '▸'; display: inline-block; width: 1.1em; transition: transform .2s; }
+details.house[open] summary::before { transform: rotate(90deg); }
+details.house label { display: flex; align-items: flex-start; gap: 9px; padding: 6px 0; cursor: pointer; }
+details.house input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--accent); flex: none; }
+details.house label.off { opacity: .5; cursor: default; }
+details.house small { display: block; font-size: 12px; }
+@media (max-width: 800px) {
+  .setup { display: block; max-width: 480px; }
+  .hero { width: 70%; margin: 0 auto 4px; }
+  .setup h1 { text-align: center; }
+  .sub { text-align: center; }
+}
+@media (max-width: 400px) {
+  .seat { grid-template-columns: 26px 1fr 50%; gap: 6px; }
+  .grid2 { grid-template-columns: 1fr; }
+  .seg button { font-size: 12px; }
+}
+
+/* ---------- game ---------- */
+#screen-game { grid-template-rows: auto minmax(0, 1fr); }
+.topbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--pane); min-width: 0; }
+.topbar .title { font: bold 20px Georgia, serif; letter-spacing: -.02em; }
+.turn-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--turn) 55%, transparent); background: color-mix(in srgb, var(--turn) 12%, transparent); font-size: 13px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.turn-pill svg { flex: none; width: 18px; height: 18px; }
+.grow { flex: 1; min-width: 0; }
+.game { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 18px; padding: 14px; min-height: 0; width: min(100%, 1500px); margin: 0 auto; }
+.stage { position: relative; min-width: 0; min-height: 0; display: grid; place-items: center; container-type: size; }
+#board-wrap { --ar: 1.383; width: min(100cqw, calc(100cqh * var(--ar))); aspect-ratio: var(--ar); position: relative; }
+#board { width: 100%; height: 100%; display: block; filter: drop-shadow(0 12px 18px #231d1648); touch-action: none; }
+#board .hit { fill: transparent; cursor: default; }
+#board .hit.src, #board .hit.dst { cursor: pointer; }
+#board .hit:focus { outline: none; }
+#board .hit:focus-visible { stroke: var(--focus); stroke-width: .07; stroke-dasharray: .14 .08; }
+.toast { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.85); padding: 12px 20px; border-radius: 16px; font-weight: 800; font-size: clamp(15px, 2.3vw, 21px); background: var(--pane); border: 1px solid var(--line2); box-shadow: 0 20px 50px #0005; opacity: 0; pointer-events: none; transition: .25s cubic-bezier(.2, 1.4, .4, 1); text-align: center; max-width: 86%; z-index: 5; }
+.toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+.side { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 12px; min-height: 0; }
+.players { display: grid; gap: 8px; }
+.player { display: grid; grid-template-columns: 40px 1fr auto; gap: 1px 10px; align-items: center; padding: 10px 12px; border-radius: 15px; background: var(--pane); border: 1px solid var(--line); transition: border-color .3s, box-shadow .3s; }
+.player.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 6px 16px #0001; }
+.player .mini { grid-row: span 2; width: 38px; height: 38px; }
+.player b { font-size: 14.5px; }
+.player small { color: var(--mut); font-size: 12px; }
+.player .score { grid-row: span 2; text-align: right; font: bold 22px Georgia, serif; }
+.player .score small { display: block; font: 600 11px ui-sans-serif, system-ui, sans-serif; }
+.player .stats { grid-column: 2; display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--mut); }
+.player .stats strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.match-line { font-size: 12px; color: var(--mut); text-align: center; }
+.badge { display: inline-block; padding: 1px 7px; border-radius: 99px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--ink); font-weight: 700; font-size: 11px; }
+
+.tray { padding: 14px; border-radius: 18px; background: var(--pane); border: 1px solid color-mix(in srgb, var(--turn) 45%, var(--line)); display: grid; gap: 8px; }
+.tray b#tray-title { font-size: 15.5px; }
+.tray #tray-sub { color: var(--mut); font-size: 13px; min-height: 1.4em; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.actions .btn, .actions .cta { flex: 1 1 auto; padding: 9px 12px; font-size: 14px; }
+.actions .cta { min-width: 110px; }
+.hint-text { font: 600 13px ui-monospace, monospace; color: var(--accent); }
+
+.log { background: var(--pane); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; overflow: auto; min-height: 0; }
+.log ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.log li { display: grid; grid-template-columns: 16px 1fr; gap: 8px; align-items: start; font-size: 12.5px; padding: 5px 6px; border-radius: 8px; animation: in .25s; }
+.log li:first-child { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.log li svg { width: 14px; height: 14px; margin-top: 2px; }
+.log li em { font: normal 700 12.5px ui-monospace, monospace; color: var(--ink); }
+.log li.big { font-weight: 700; }
+@keyframes in { from { opacity: 0; transform: translateY(-4px); } }
+
+/* results */
+.overlay { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: #0208049a; backdrop-filter: blur(5px); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .3s, visibility 0s .3s; padding: 16px; }
+.overlay.open { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .3s; }
+.result { width: min(430px, 100%); text-align: center; background: var(--pane); border: 1px solid var(--line2); border-radius: 22px; padding: 24px; box-shadow: 0 30px 80px #0007; transform: scale(.9); transition: transform .35s cubic-bezier(.2, 1.4, .4, 1); }
+.overlay.open .result { transform: none; }
+.result .trophy { width: 64px; height: 64px; margin: 0 auto; }
+.result h2 { margin: 8px 0 6px; font: bold 28px Georgia, serif; }
+.result p { color: var(--mut); margin: 0 0 14px; }
+.result .scoreboard { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; margin: 0 0 18px; padding: 12px; border-radius: 14px; background: var(--bg); }
+.result .scoreboard div { display: grid; justify-items: center; gap: 4px; font-size: 13px; }
+.result .scoreboard strong { font: bold 30px Georgia, serif; }
+.row-btns { display: flex; gap: 8px; }
+.row-btns > * { flex: 1; }
+#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 31; width: 100%; height: 100%; }
+
+/* ---------- tablet / phone ---------- */
+@media (max-width: 980px), (orientation: portrait) {
+  .game { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; padding: 8px; gap: 8px; }
+  .side { grid-template-rows: auto; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); align-items: stretch; }
+  .log { display: none; }
+  .players { gap: 6px; }
+  .player { grid-template-columns: 26px 1fr auto; padding: 6px 9px; gap: 0 7px; }
+  .player .mini { width: 26px; height: 26px; }
+  .player b { font-size: 13px; }
+  .player .stats { font-size: 11px; gap: 7px; }
+  .player .score { font-size: 17px; }
+  .player .who { display: none; }
+  .tray { padding: 9px 10px; gap: 6px; }
+}
+@media (max-width: 620px) {
+  .side { grid-template-columns: minmax(0, 1fr); }
+  .players { grid-template-columns: 1fr 1fr; }
+  .match-line { grid-column: 1 / -1; }
+  .topbar .title, #speed-btn, .turn-pill { display: none; }
+  .topbar { padding: 6px 8px; gap: 6px; }
+  .tray #tray-sub { font-size: 12px; }
+  .actions .btn, .actions .cta { padding: 8px 9px; font-size: 13px; }
+  .actions kbd { display: none; }
+  .player { grid-template-columns: 20px auto minmax(0, 1fr) auto; padding: 4px 8px; gap: 0 6px; }
+  .player .mini { grid-row: 1; width: 20px; height: 20px; }
+  .player b { grid-row: 1; font-size: 12.5px; }
+  .player .stats { grid-row: 1; grid-column: 3; white-space: nowrap; overflow: hidden; justify-content: flex-end; }
+  .player .stats .offc { display: none; }
+  .player .score { grid-row: 1; font-size: 16px; }
+  .player .score small { display: none; }
+  .match-line { font-size: 11px; line-height: 1.2; }
+  .side { gap: 6px; }
+  .tray { padding: 7px 9px; gap: 4px; }
+  .tray b#tray-title { font-size: 14px; }
+  .tray #tray-sub { font-size: 12px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 0; }
+  .actions { flex-wrap: nowrap; gap: 6px; }
+  .actions .btn, .actions .cta { flex: 1 1 0; min-width: 0; padding: 7px 4px; min-height: 40px; }
+  .game { gap: 6px; padding: 6px; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .game { grid-template-columns: minmax(0, 1fr) min(40vw, 290px); grid-template-rows: 1fr; padding: 6px; gap: 8px; }
+  .side { display: flex; flex-direction: column; overflow: auto; }
+  .tray { order: -1; }
+  .players { grid-template-columns: 1fr 1fr; }
+  .log { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ---------- help dialog ---------- */
+</style>
+<link rel="stylesheet" href="/kit/app.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<main id="app" style="height:100%">
+  <section id="screen-setup" class="screen active" aria-label="Backgammon setup">
+    <div class="setup">
+      <div class="hero"><svg id="hero-board" viewBox="0 0 15.35 11.1" aria-hidden="true"></svg></div>
+      <div>
+        <h1>Backgammon</h1>
+        <p class="sub">Race your fifteen checkers home and bear them off before your rival does.</p>
+        <div class="card">
+          <div class="seats" id="seats"></div>
+          <div class="grid2">
+            <div><p class="label" id="lbl-level">Computer level</p>
+              <div class="seg" id="seg-level" role="group" aria-labelledby="lbl-level">
+                <button type="button" data-v="easy">Easy</button><button type="button" data-v="medium">Medium</button><button type="button" data-v="hard">Hard</button>
+              </div>
+            </div>
+            <div><p class="label" id="lbl-speed">Computer speed</p>
+              <div class="seg" id="seg-speed" role="group" aria-labelledby="lbl-speed">
+                <button type="button" data-v="slow">Calm</button><button type="button" data-v="normal">Normal</button><button type="button" data-v="fast">Fast</button>
+              </div>
+            </div>
+            <div class="wide"><p class="label" id="lbl-length">Match</p>
+              <div class="seg" id="seg-length" role="group" aria-labelledby="lbl-length">
+                <button type="button" data-v="1">1 game</button><button type="button" data-v="3">To 3</button><button type="button" data-v="5">To 5</button><button type="button" data-v="7">To 7</button><button type="button" data-v="0" title="Unlimited money play">Money</button>
+              </div>
+            </div>
+          </div>
+          <div class="start-row">
+            <button id="btn-start" class="cta" type="button">Start game</button>
+            <button class="btn icon-btn" type="button" data-help aria-label="How to play">?</button>
+            <button class="btn icon-btn snd" type="button" aria-label="Sound" aria-pressed="true">🔊</button>
+          </div>
+        </div>
+        <details class="house" id="house">
+          <summary>House rules</summary>
+          <label><input type="checkbox" data-rule="cube"><span>Doubling cube<small>Raise the stakes before you roll.</small></span></label>
+          <label id="lab-crawford"><input type="checkbox" data-rule="crawford"><span>Crawford rule<small>No doubling in the game right after someone reaches one point short of the match.</small></span></label>
+          <label id="lab-jacoby"><input type="checkbox" data-rule="jacoby"><span>Jacoby rule<small>Money play only: gammons count as single unless the cube was turned.</small></span></label>
+          <label><input type="checkbox" data-rule="autoBearOff"><span>Automatic bear-off in a pure race<small>Plays your bear-off for you once contact is over.</small></span></label>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-game" class="screen" aria-label="Backgammon game">
+    <header class="topbar">
+      <button id="btn-menu" class="btn" type="button">← Menu</button>
+      <span class="title">Backgammon</span>
+      <span id="turn-pill" class="turn-pill"><svg viewBox="-1 -1 2 2" id="pill-chk" aria-hidden="true"></svg><span id="pill-text">Opening roll</span></span>
+      <span class="grow"></span>
+      <button id="speed-btn" class="btn" type="button" title="Computer speed">Speed · Normal</button>
+      <button class="btn icon-btn snd" type="button" aria-label="Sound" aria-pressed="true">🔊</button>
+      <button class="btn icon-btn" type="button" data-help aria-label="How to play">?</button>
+      <button id="btn-fs" data-phy-fullscreen class="btn icon-btn" type="button" aria-label="Full screen" title="Full screen">⛶</button>
+    </header>
+    <div class="game">
+      <div class="stage" id="stage">
+        <div id="board-wrap">
+          <svg id="board" viewBox="0 0 15.35 11.1" role="group" aria-label="Backgammon board"></svg>
+          <div id="toast" class="toast" aria-hidden="true"></div>
+        </div>
+      </div>
+      <aside class="side">
+        <div class="players" id="players"></div>
+        <div class="tray" id="tray">
+          <b id="tray-title">Opening roll</b>
+          <div id="tray-sub"></div>
+          <div class="actions" id="actions"></div>
+        </div>
+        <div class="log"><p class="label">Moves</p><ol id="log"></ol></div>
+      </aside>
+    </div>
+    <p id="live" class="sr" aria-live="polite"></p>
+    <div id="result" class="overlay" role="dialog" aria-modal="true" aria-labelledby="result-title">
+      <div class="result">
+        <svg class="trophy" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="tg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#c8891e"/></linearGradient></defs><path d="M18 8h28v10c0 10-6 18-14 18S18 28 18 18z" fill="url(#tg)"/><path d="M18 12H9c0 9 5 14 11 14M46 12h9c0 9-5 14-11 14" fill="none" stroke="#c8891e" stroke-width="3"/><rect x="28" y="36" width="8" height="10" fill="#c8891e"/><rect x="20" y="46" width="24" height="7" rx="2" fill="url(#tg)"/></svg>
+        <h2 id="result-title"></h2>
+        <p id="result-text"></p>
+        <div class="scoreboard" id="result-score"></div>
+        <div class="row-btns">
+          <button id="btn-again" class="cta" type="button">Play again</button>
+          <button id="btn-setup2" class="btn" type="button">New setup</button>
+        </div>
+      </div>
+    </div>
+    <canvas id="confetti" aria-hidden="true"></canvas>
+  </section>
+</main>
+<script src="/kit/phy.js"></script>
+<script src="/kit/game-help.js"></script>
+<script src="rules.js"></script>
+<script src="ai.js"></script>
+<script src="help.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

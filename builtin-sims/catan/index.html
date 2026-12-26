@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en" data-app="catan" data-group="games">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Catan</title>
+<style>
+:root {
+  --bg: #eeeae0;
+  --pane: #fffdf7;
+  --ink: #203932;
+  --mut: #586762;
+  --accent: #195c47;
+  --line: #20393220;
+  --line2: #20393245;
+  --contrast: #fff;
+  --rose: #c44536;
+  --sky: #2b6cb0;
+  --gold: #d69e2e;
+  --cream: #c4b49a;
+  --turn: #c44536;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #181d1b;
+    --pane: #262c29;
+    --ink: #fff9ea;
+    --mut: #b9c5bf;
+    --accent: #ffca80;
+    --line: #fff9ea1f;
+    --line2: #fff9ea40;
+    --contrast: #231908;
+  }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; }
+body {
+  font: 15px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--ink);
+  background: radial-gradient(var(--line) .7px, transparent 1px) 0 0 / 18px 18px, var(--bg);
+  overflow: hidden;
+  user-select: none;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { cursor: default; opacity: 0.45; }
+button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.screen { display: none; height: 100%; }
+.screen.active { display: grid; }
+.btn { border: 1px solid var(--line2); background: rgba(255,255,255,0.05); border-radius: 11px; padding: 8px 13px; white-space: nowrap; min-height: 40px; }
+.btn:hover { border-color: var(--accent); }
+.icon-btn { width: 40px; height: 40px; padding: 0; display: grid; place-items: center; }
+.cta { border: 0; border-radius: 12px; padding: 14px; font-weight: 750; font-size: 16px; color: var(--contrast); background: var(--accent); min-height: 48px; }
+.cta:hover { filter: brightness(1.06); }
+kbd { font: 11px ui-monospace, monospace; opacity: 0.65; }
+
+#screen-setup { overflow: auto; padding: clamp(12px, 3vw, 40px); }
+.setup { margin: auto; width: min(100%, 1080px); display: grid; grid-template-columns: 1fr minmax(390px, 46%); gap: 5%; align-items: center; }
+.hero svg { display: block; width: 96%; transform: rotate(-7deg); filter: drop-shadow(0 18px 16px #231d1638); }
+.setup h1 { margin: 0; font: bold clamp(44px, 6vw, 72px)/1 Georgia, serif; letter-spacing: -.05em; }
+.sub { color: var(--mut); margin: 8px 0 20px; }
+.card { background: var(--pane); border: 1px solid var(--line); border-radius: 22px; padding: clamp(14px, 2vw, 24px); box-shadow: 0 12px 32px #271e1110; }
+.row2 { display: grid; grid-template-columns: 2fr 3fr; gap: 14px; }
+.label { font-size: 13px; font-weight: 650; margin: 0 0 7px; }
+.seg { display: flex; padding: 3px; border-radius: 11px; background: var(--bg); }
+.seg button { flex: 1; border: 0; background: none; padding: 9px 4px; border-radius: 8px; color: var(--mut); font-size: 13px; font-weight: 650; min-height: 40px; }
+.seg button.on { background: var(--pane); color: var(--ink); box-shadow: 0 1px 5px #0002; }
+.seats { margin: 18px 0; border-bottom: 1px solid var(--line); }
+.seat { display: grid; grid-template-columns: auto 1fr 54%; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 9px 0; }
+.seat .pawn { width: 24px; height: 24px; border-radius: 50%; background: var(--c); box-shadow: inset 0 2px 0 #ffffff65, 0 2px 0 #0002; }
+.start-row { display: flex; gap: 10px; align-items: center; }
+.start-row .cta { flex: 1; }
+.house { margin: 14px 4px; font-size: 14px; color: var(--mut); }
+.house summary { cursor: pointer; font-weight: 650; color: var(--ink); }
+.house label { display: flex; align-items: center; gap: 9px; padding: 6px 0; cursor: pointer; color: var(--ink); }
+
+#screen-game { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+.bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--pane); }
+.bar .title { font-weight: 800; font-size: 17px; }
+.turn-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--turn) 60%, transparent); background: color-mix(in srgb, var(--turn) 14%, transparent); font-size: 13px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.turn-pill i { width: 9px; height: 9px; border-radius: 50%; background: var(--turn); flex: none; }
+.turn-pill > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.grow { flex: 1; }
+.game { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; padding: 12px; min-height: 0; width: min(100%, 1560px); margin: 0 auto; }
+.stage { position: relative; min-width: 0; min-height: 0; display: grid; place-items: center; container-type: size; }
+#board-wrap { width: min(100cqw, 100cqh * 1.12); aspect-ratio: 1.12 / 1; position: relative; }
+#board { width: 100%; height: 100%; display: block; filter: drop-shadow(0 10px 16px #231d1638); touch-action: manipulation; }
+.toast { position: absolute; left: 50%; top: 18%; transform: translate(-50%, 0) scale(.8); padding: 12px 18px; border-radius: 16px; font-weight: 800; background: var(--pane); border: 1px solid var(--line2); box-shadow: 0 20px 50px #0006; opacity: 0; pointer-events: none; z-index: 5; max-width: 90%; text-align: center; }
+.toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); transition: .25s cubic-bezier(.2, 1.4, .4, 1); }
+
+.side { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); gap: 10px; min-height: 0; }
+.players { display: grid; gap: 6px; }
+.player { display: grid; grid-template-columns: 36px 1fr auto; gap: 2px 8px; align-items: center; padding: 8px 10px; border-radius: 14px; background: var(--pane); border: 1px solid var(--line); position: relative; overflow: hidden; }
+.player.on { border-color: var(--c); box-shadow: 0 0 0 1px var(--c); }
+.player .pawn { width: 32px; height: 32px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0 8%, var(--c) 30%, color-mix(in srgb, var(--c) 55%, #000) 100%); grid-row: span 2; }
+.player b { font-size: 13px; }
+.player small { color: var(--mut); font-size: 11px; }
+.player .vp { font-weight: 800; }
+.hand { display: flex; gap: 3px; flex-wrap: wrap; }
+.chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 99px; background: var(--bg); font-size: 11px; font-weight: 700; }
+.chip i { width: 8px; height: 8px; border-radius: 2px; background: var(--rc); }
+
+.tray { padding: 12px; border-radius: 18px; background: var(--pane); border: 1px solid var(--line); }
+.tray b { display: block; }
+.tray small { color: var(--mut); }
+.dice-row { display: flex; gap: 8px; margin: 8px 0; }
+.die { width: 44px; height: 44px; border-radius: 10px; background: radial-gradient(circle at 30% 25%, #fff, #e4e8ef); box-shadow: inset 0 -3px 6px #0002; display: grid; place-items: center; font-weight: 800; font-size: 20px; }
+.die.spin { animation: pop .4s ease; }
+@keyframes pop { 50% { transform: rotate(12deg) scale(1.08); } }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.actions .btn, .actions .cta { min-height: 40px; padding: 8px 10px; font-size: 13px; }
+.costs { font-size: 11px; color: var(--mut); display: grid; gap: 3px; margin-top: 8px; }
+.costs span { display: flex; justify-content: space-between; gap: 8px; }
+
+.log { background: var(--pane); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; overflow: auto; min-height: 0; }
+.log ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.log li { font-size: 12.5px; padding: 4px 6px; border-radius: 8px; display: grid; grid-template-columns: 8px 1fr; gap: 8px; align-items: start; }
+.log li i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); margin-top: 5px; }
+
+.overlay { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(2, 4, 8, 0.6); opacity: 0; pointer-events: none; transition: opacity .3s; padding: 16px; }
+.overlay.open { opacity: 1; pointer-events: auto; }
+.result { width: min(440px, 100%); text-align: center; background: var(--pane); border: 1px solid var(--line2); border-radius: 22px; padding: 24px; box-shadow: 0 30px 80px #0006; }
+.result h2 { margin: 8px 0 14px; font: 700 28px Georgia, serif; }
+.result ol { list-style: none; padding: 0; margin: 0 0 18px; display: grid; gap: 6px; text-align: left; }
+.result li { display: grid; grid-template-columns: 26px 14px 1fr auto; gap: 10px; align-items: center; padding: 9px 12px; border-radius: 12px; background: rgba(255,255,255,0.04); }
+.row-btns { display: flex; gap: 8px; }
+.row-btns > * { flex: 1; }
+#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 31; }
+.pass h2 { font: 700 26px Georgia, serif; margin: 0 0 8px; }
+.picker { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 12px 0; }
+.picker button { min-width: 72px; min-height: 52px; border-radius: 12px; border: 1px solid var(--line2); background: var(--bg); }
+.trade-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: left; }
+.hidden { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+
+@media (max-width: 900px), (orientation: portrait) {
+  .game { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; padding: 8px; gap: 8px; }
+  .side { max-height: 42vh; overflow: auto; border-radius: 18px 18px 0 0; background: color-mix(in srgb, var(--pane) 88%, transparent); padding: 8px; }
+  .log { display: none; }
+  .players { grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); }
+  .player { grid-template-columns: 1fr; text-align: center; padding: 6px; }
+  .player .pawn { display: none; }
+  .stage { justify-items: center; }
+}
+@media (max-width: 760px) {
+  .setup { display: block; max-width: 460px; position: relative; }
+  .hero { position: absolute; right: 8px; top: 0; width: 88px; }
+  .setup h1 { font-size: 42px; }
+  .sub { max-width: calc(100% - 96px); }
+  .bar .title { display: none; }
+}
+@media (max-width: 520px) {
+  .bar { padding: 6px; gap: 6px; }
+  #speed-btn { display: none; }
+}
+@media (max-width: 390px) {
+  .row2 { grid-template-columns: 1fr; }
+  .seat { grid-template-columns: auto 1fr auto; }
+}
+.pulse { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+<link rel="stylesheet" href="/kit/app.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<main id="app" style="height:100%">
+  <section id="screen-setup" class="screen active" aria-label="Setup">
+    <div class="setup">
+      <div class="hero"><svg id="hero-board" viewBox="-7.2 -6.2 14.4 12.6" aria-hidden="true"></svg></div>
+      <div>
+        <h1>Catan</h1>
+        <p class="sub">Settle the island, trade, and raise cities before anyone else.</p>
+        <div class="card">
+          <div class="row2">
+            <div>
+              <p class="label">Players</p>
+              <div class="seg" id="seg-count" role="group" aria-label="Number of players">
+                <button type="button" data-count="3" class="on">3</button>
+                <button type="button" data-count="4">4</button>
+              </div>
+            </div>
+            <div>
+              <p class="label">Computer speed</p>
+              <div class="seg" id="seg-speed" role="group" aria-label="Computer speed">
+                <button type="button" data-speed="slow">Calm</button>
+                <button type="button" data-speed="normal" class="on">Normal</button>
+                <button type="button" data-speed="fast">Fast</button>
+              </div>
+            </div>
+          </div>
+          <div class="seats" id="seats"></div>
+          <div class="start-row">
+            <button id="btn-start" class="cta" type="button">Start game</button>
+            <button class="btn icon-btn" type="button" data-help aria-label="How to play">?</button>
+            <button id="btn-sound-setup" class="btn icon-btn" type="button" aria-label="Sound" aria-pressed="true">🔊</button>
+          </div>
+        </div>
+        <details class="house">
+          <summary>House rules</summary>
+          <p class="label">Island</p>
+          <div class="seg" id="seg-board" role="group" aria-label="Board layout">
+            <button type="button" data-board="beginner" class="on">Beginner</button>
+            <button type="button" data-board="random">Random</button>
+          </div>
+          <p class="label" style="margin-top:10px">Victory</p>
+          <div class="seg" id="seg-vp" role="group" aria-label="Victory points">
+            <button type="button" data-vp="8">8</button>
+            <button type="button" data-vp="10" class="on">10</button>
+            <button type="button" data-vp="12">12</button>
+          </div>
+          <label><input type="checkbox" id="rule-friendly"> Friendly robber (leave 2-point settlers alone)</label>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-game" class="screen" aria-label="Game">
+    <header class="bar">
+      <button id="btn-menu" class="btn" type="button">Menu</button>
+      <span id="turn-pill" class="turn-pill"><i></i><span id="status">Rose to place</span></span>
+      <span class="grow"></span>
+      <button id="speed-btn" class="btn" type="button">Speed · Normal</button>
+      <button id="btn-sound-game" class="btn icon-btn" type="button" aria-label="Sound" aria-pressed="true">🔊</button>
+      <button class="btn icon-btn" type="button" data-help aria-label="How to play">?</button>
+      <button id="btn-fs" data-phy-fullscreen class="btn icon-btn" type="button" aria-label="Full screen">⛶</button>
+    </header>
+    <div class="game">
+      <div class="stage">
+        <div id="board-wrap">
+          <svg id="board" viewBox="-7.2 -6.2 14.4 12.6" role="img" aria-label="Catan island"></svg>
+          <div id="toast" class="toast" aria-hidden="true"></div>
+        </div>
+      </div>
+      <aside class="side">
+        <div class="players" id="players"></div>
+        <div class="tray">
+          <b id="tray-title">Your turn</b>
+          <small id="tray-sub">Place a settlement</small>
+          <div class="dice-row" id="dice-row" aria-hidden="true">
+            <div class="die" id="die1">·</div>
+            <div class="die" id="die2">·</div>
+          </div>
+          <div class="actions" id="actions"></div>
+          <div class="costs" id="costs"></div>
+        </div>
+        <div class="log"><p class="label">Moves</p><ol id="log"></ol></div>
+      </aside>
+    </div>
+    <div id="live" class="sr" aria-live="polite"></div>
+
+    <div id="pass" class="overlay" role="dialog" aria-modal="true">
+      <div class="result pass">
+        <h2 id="pass-title">Pass the device</h2>
+        <p id="pass-sub" style="color:var(--mut)">Hands stay covered until you are ready.</p>
+        <button id="btn-pass" class="cta" type="button">I am this player</button>
+      </div>
+    </div>
+    <div id="modal" class="overlay" role="dialog" aria-modal="true">
+      <div class="result" id="modal-body"></div>
+    </div>
+    <div id="result" class="overlay" role="dialog" aria-modal="true" aria-labelledby="result-title">
+      <div class="result">
+        <div style="font-size:54px">🏆</div>
+        <h2 id="result-title">Winner</h2>
+        <ol id="result-list"></ol>
+        <div class="row-btns">
+          <button id="btn-again" class="cta" type="button">Play again</button>
+          <button id="btn-setup2" class="btn" type="button">New setup</button>
+        </div>
+      </div>
+    </div>
+    <canvas id="confetti"></canvas>
+  </section>
+</main>
+<script src="/kit/phy.js"></script>
+<script src="/kit/game-help.js"></script>
+<script src="rules.js"></script>
+<script src="ai.js"></script>
+<script src="help.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

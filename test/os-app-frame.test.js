@@ -511,10 +511,13 @@ test('app-frame: all published catalog apps resolve and serve sandboxed HTML at 
   try {
     const { items: enabled } = await repo.listExperiments({ limit: 50 });
     const slugs = category => enabled.filter(app => app.category_slug === category).map(app => app.slug).sort();
-    assert.deepEqual(slugs('games'), ['cup-and-ball-shuffle', 'jigsaw-studio', 'ludo', 'snakes-and-ladders']);
+    assert.deepEqual(slugs('games'), [
+      'backgammon', 'battleship', 'catan', 'checkers', 'chess', 'cluedo', 'cup-and-ball-shuffle', 'go', 'jigsaw-studio',
+      'ludo', 'monopoly', 'risk', 'scrabble', 'snakes-and-ladders',
+    ]);
     assert.deepEqual(slugs('simulators'), ['face-designer', 'humanoid-simulator']);
     assert.equal(slugs('tools').length, 6);
-    assert.equal(enabled.length, 12);
+    assert.equal(enabled.length, 22);
 
     const results = await Promise.all(
       enabled.map(async (exp) => {

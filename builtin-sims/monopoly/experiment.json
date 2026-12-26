@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "monopoly",
+  "name": "GAM-22",
+  "title": "Monopoly",
+  "category": "games",
+  "summary": "A property-trading board game for 2 to 8 players. Buy streets, railways and utilities around a world-city board, raise houses, trade, and be the last solvent merchant.",
+  "icon": "gamepad",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": null,
+  "sort_order": 22,
+  "enabled": true
+}

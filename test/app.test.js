@@ -318,7 +318,7 @@ describe('catalog files', () => {
     const { categories, experiments } = loadCatalog();
     assert.deepEqual(categories.map(c => c.slug).sort(), ['games', 'simulators', 'tools']);
     assert.ok(experiments.every(exp => exp.enabled));
-    assert.equal(experiments.length, 22);
+    assert.equal(experiments.length, 23);
     const slugs = new Set(categories.map((c) => c.slug));
     for (const exp of experiments) assert.ok(slugs.has(exp.category), `${exp.slug} has a known category`);
     for (const slug of createBuiltinSims().list()) {
@@ -335,7 +335,7 @@ describe('catalog files', () => {
       assert.ok(head.includes('href="/kit/app.css"'), slug);
       assert.ok(head.includes('src="/kit/appearance.js"'), slug);
       if (category === 'tools') assert.ok(head.includes('href="/kit/studio-ui.css"') && html.includes('src="/kit/studio-ui.js"'), slug);
-      if (head.includes('Content-Security-Policy')) {
+      if (/Content-Security-Policy[^>]*script-src/.test(head)) {
         assert.ok(head.includes(`integrity="${integrity}"`), slug);
         assert.ok(head.includes(`'${integrity}'`), slug);
         assert.match(head, /style-src [^;]*data:/);

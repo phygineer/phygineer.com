@@ -17,7 +17,8 @@ import { APP_LOG_MAX, USER_APP_ALLOW, USER_APP_SANDBOX, normalizeLogEntry } from
 export const APP_SANDBOX =
   'allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads';
 // Camera and microphone still ask the person first (QR scanning, audio recording).
-export const APP_ALLOW = 'fullscreen; accelerometer; gyroscope; camera; microphone; clipboard-write; web-share; gamepad';
+// focus-without-user-activation: a guide that opens by itself still takes the keyboard.
+export const APP_ALLOW = 'fullscreen; accelerometer; gyroscope; camera; microphone; clipboard-write; web-share; gamepad; focus-without-user-activation';
 const SIM_PROBE_METHOD = '__phygineer_ping';
 
 const HANDLED_MESSAGES = new Set([

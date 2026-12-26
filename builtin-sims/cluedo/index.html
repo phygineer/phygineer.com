@@ -158,7 +158,7 @@ summary { cursor: pointer; font-weight: 700; color: var(--ink); padding: 4px 0; 
 .mobile-tabs button.on { background: var(--accent); color: var(--contrast); border-color: var(--accent); }
 
 .game {
-  display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 16px;
+  display: grid; grid-template-columns: minmax(0, 1fr) clamp(260px, 40%, 390px); gap: 16px;
   padding: 12px; min-height: 0; width: min(100%, 1520px); margin: 0 auto;
 }
 .stage {
@@ -187,7 +187,7 @@ summary { cursor: pointer; font-weight: 700; color: var(--ink); padding: 4px 0; 
 .toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 
 /* Side panel */
-.side { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 10px; min-height: 0; }
+.side { display: grid; grid-template-rows: auto auto minmax(220px, 1fr); gap: 10px; min-height: 0; overflow: auto; }
 .players { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; }
 .player {
   display: flex; align-items: center; gap: 7px; padding: 7px 9px;
@@ -323,7 +323,7 @@ summary { cursor: pointer; font-weight: 700; color: var(--ink); padding: 4px 0; 
 #confetti { position: fixed; inset: 0; pointer-events: none; z-index: 50; }
 
 /* Mobile / Tablet */
-@media (max-width: 980px), (orientation: portrait) {
+@media (max-aspect-ratio: 9/10) {
   .mobile-tabs { display: flex; }
   .game { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; padding: 8px; gap: 8px; }
   .side { grid-template-rows: auto auto; }

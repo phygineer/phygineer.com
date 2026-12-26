@@ -42,6 +42,9 @@ body {
 button { font: inherit; color: inherit; cursor: pointer; }
 button:disabled { cursor: default; opacity: .45; }
 button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The board is 13 units wide, so an outline in px would cover whole spaces. */
+#board .space:focus-visible { outline: none; }
+#board .space:focus-visible > rect:first-child { stroke: #1d4ed8; stroke-width: .14; }
 .screen { display: none; height: 100%; }
 .screen.active { display: grid; }
 .btn { border: 1px solid var(--line2); background: rgba(255,255,255,.05); border-radius: 11px; padding: 8px 13px; white-space: nowrap; min-height: 40px; }
@@ -82,7 +85,7 @@ select { font: inherit; color: inherit; background: var(--bg); border: 1px solid
 .turn-pill i { width: 9px; height: 9px; border-radius: 50%; background: var(--turn); flex: none; animation: blink 1.4s infinite; }
 @keyframes blink { 50% { opacity: .35; } }
 .grow { flex: 1; }
-.game { display: grid; grid-template-columns: minmax(0, 1fr) min(340px, 36vw); gap: 16px; padding: 12px; min-height: 0; width: min(100%, 1500px); margin: 0 auto; }
+.game { display: grid; grid-template-columns: minmax(0, 1fr) clamp(250px, 36%, 340px); gap: 16px; padding: 12px; min-height: 0; width: min(100%, 1500px); margin: 0 auto; }
 .stage { position: relative; min-width: 0; min-height: 0; display: grid; place-items: center; container-type: size; }
 #board-wrap { width: min(100cqw, 100cqh); aspect-ratio: 1; position: relative; }
 #board { width: 100%; height: 100%; display: block; filter: drop-shadow(0 10px 16px #231d1638); touch-action: manipulation; }
@@ -93,7 +96,7 @@ select { font: inherit; color: inherit; background: var(--bg); border: 1px solid
 }
 .toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 
-.side { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 10px; min-height: 0; }
+.side { display: grid; grid-template-rows: auto auto minmax(80px, 1fr); gap: 10px; min-height: 0; overflow: auto; }
 .players { display: grid; gap: 6px; grid-template-columns: 1fr 1fr; }
 .player { display: grid; grid-template-columns: 28px 1fr auto; gap: 2px 8px; align-items: center; padding: 8px 10px; border-radius: 12px; background: var(--pane); border: 1px solid var(--line); position: relative; overflow: hidden; }
 .player.on { border-color: var(--c); box-shadow: 0 0 0 1px var(--c); }
@@ -138,7 +141,7 @@ select { font: inherit; color: inherit; background: var(--bg); border: 1px solid
 #confetti { position: fixed; inset: 0; pointer-events: none; z-index: 31; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
 
-@media (max-width: 980px), (orientation: portrait) {
+@media (max-aspect-ratio: 9/10) {
   .game { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; padding: 8px; gap: 8px; }
   .log { display: none; }
   .side { grid-template-rows: auto auto; }

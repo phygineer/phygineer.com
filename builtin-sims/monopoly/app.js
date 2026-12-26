@@ -155,8 +155,8 @@ function drawBoard(svg, interactive) {
   el('text', { x: 6.5, y: 7.55, 'text-anchor': 'middle', 'font-size': 0.28, fill: '#586762' }, svg).textContent = 'Open Wharf pays $200';
 
   const spacesG = el('g', { id: svg.id + '-spaces' }, svg);
-  const marks = el('g', { id: svg.id + '-marks' }, svg);
-  const tokens = el('g', { id: svg.id + '-tokens' }, svg);
+  const marks = el('g', { id: svg.id + '-marks', 'pointer-events': 'none' }, svg);
+  const tokens = el('g', { id: svg.id + '-tokens', 'pointer-events': 'none' }, svg);
 
   for (const sp of Rules.BOARD) {
     const pt = Rules.spacePoint(sp.id);

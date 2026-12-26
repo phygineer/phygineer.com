@@ -131,7 +131,7 @@ details.house summary { cursor: pointer; font-weight: 650; color: var(--ink); pa
 .grow { flex: 1; }
 
 .game {
-  display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px;
+  display: grid; grid-template-columns: minmax(0, 1fr) clamp(260px, 40%, 360px); gap: 16px;
   padding: 12px; min-height: 0; width: min(100%, 1460px); margin: 0 auto;
 }
 .stage { position: relative; min-width: 0; min-height: 0; display: grid; place-items: center; container-type: size; overflow: hidden; }
@@ -149,7 +149,7 @@ details.house summary { cursor: pointer; font-weight: 650; color: var(--ink); pa
 }
 .toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 
-.side { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 10px; min-height: 0; }
+.side { display: grid; grid-template-rows: auto auto minmax(80px, 1fr); gap: 10px; min-height: 0; overflow: auto; }
 .players { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
 .player {
   display: grid; grid-template-columns: 10px 1fr auto; gap: 2px 8px; align-items: center;
@@ -246,7 +246,7 @@ details.house summary { cursor: pointer; font-weight: 650; color: var(--ink); pa
 #confetti { position: fixed; inset: 0; pointer-events: none; z-index: 35; }
 
 /* ---------- tablet / phone ---------- */
-@media (max-width: 960px), (orientation: portrait) {
+@media (max-aspect-ratio: 9/10) {
   .game { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; padding: 8px; gap: 8px; }
   .side { grid-template-rows: auto auto; gap: 7px; }
   .log { display: none; }

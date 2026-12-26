@@ -82,40 +82,41 @@ kbd { font: 11px ui-monospace, monospace; opacity: 0.65; }
 .turn-pill i { width: 9px; height: 9px; border-radius: 50%; background: var(--turn); flex: none; }
 .turn-pill > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .grow { flex: 1; }
-.game { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; padding: 12px; min-height: 0; width: min(100%, 1560px); margin: 0 auto; }
+.game { display: grid; grid-template-columns: minmax(0, 1fr) clamp(250px, 36%, 340px); gap: 16px; padding: 12px; min-height: 0; width: min(100%, 1560px); margin: 0 auto; }
 .stage { position: relative; min-width: 0; min-height: 0; display: grid; place-items: center; container-type: size; }
-#board-wrap { width: min(100cqw, 100cqh * 1.12); aspect-ratio: 1.12 / 1; position: relative; }
+#board-wrap { width: min(100cqw, 100cqh * 1.138); aspect-ratio: 1.138 / 1; position: relative; }
 #board { width: 100%; height: 100%; display: block; filter: drop-shadow(0 10px 16px #231d1638); touch-action: manipulation; }
-.toast { position: absolute; left: 50%; top: 18%; transform: translate(-50%, 0) scale(.8); padding: 12px 18px; border-radius: 16px; font-weight: 800; background: var(--pane); border: 1px solid var(--line2); box-shadow: 0 20px 50px #0006; opacity: 0; pointer-events: none; z-index: 5; max-width: 90%; text-align: center; }
+.toast { position: absolute; left: 50%; top: 6px; transform: translate(-50%, 0) scale(.8); padding: 8px 14px; border-radius: 16px; font-weight: 800; background: var(--pane); border: 1px solid var(--line2); box-shadow: 0 20px 50px #0006; opacity: 0; pointer-events: none; z-index: 5; max-width: 90%; text-align: center; }
 .toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); transition: .25s cubic-bezier(.2, 1.4, .4, 1); }
 
-.side { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); gap: 10px; min-height: 0; }
+.side { display: grid; grid-template-rows: auto auto auto minmax(80px, 1fr); gap: 10px; min-height: 0; overflow: auto; }
 .players { display: grid; gap: 6px; }
 .player { display: grid; grid-template-columns: 36px 1fr auto; gap: 2px 8px; align-items: center; padding: 8px 10px; border-radius: 14px; background: var(--pane); border: 1px solid var(--line); position: relative; overflow: hidden; }
 .player.on { border-color: var(--c); box-shadow: 0 0 0 1px var(--c); }
 .player .pawn { width: 32px; height: 32px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0 8%, var(--c) 30%, color-mix(in srgb, var(--c) 55%, #000) 100%); grid-row: span 2; }
-.player b { font-size: 13px; }
-.player small { color: var(--mut); font-size: 11px; }
-.player .vp { font-weight: 800; }
+.player b { font-size: 15px; }
+.player small { color: var(--mut); font-size: 13px; }
+.player .vp { font-weight: 800; font-size: 18px; }
 .hand { display: flex; gap: 3px; flex-wrap: wrap; }
-.chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 99px; background: var(--bg); font-size: 11px; font-weight: 700; }
+.chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 99px; background: var(--bg); font-size: 13px; font-weight: 700; }
 .chip i { width: 8px; height: 8px; border-radius: 2px; background: var(--rc); }
 
 .tray { padding: 12px; border-radius: 18px; background: var(--pane); border: 1px solid var(--line); }
 .tray b { display: block; }
-.tray small { color: var(--mut); }
+#tray-title { font-size: 17px; }
+.tray small { color: var(--mut); font-size: 14px; }
 .dice-row { display: flex; gap: 8px; margin: 8px 0; }
-.die { width: 44px; height: 44px; border-radius: 10px; background: radial-gradient(circle at 30% 25%, #fff, #e4e8ef); box-shadow: inset 0 -3px 6px #0002; display: grid; place-items: center; font-weight: 800; font-size: 20px; }
+.die { width: 44px; height: 44px; border-radius: 10px; background: radial-gradient(circle at 30% 25%, #fff, #e4e8ef); box-shadow: inset 0 -3px 6px #0002; display: grid; place-items: center; color: #203932; font-weight: 800; font-size: 24px; }
 .die.spin { animation: pop .4s ease; }
 @keyframes pop { 50% { transform: rotate(12deg) scale(1.08); } }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.actions .btn, .actions .cta { min-height: 40px; padding: 8px 10px; font-size: 13px; }
-.costs { font-size: 11px; color: var(--mut); display: grid; gap: 3px; margin-top: 8px; }
+.actions .btn, .actions .cta { min-height: 40px; padding: 8px 12px; font-size: 14px; }
+.costs { font-size: 13px; color: var(--mut); display: grid; gap: 3px; margin-top: 8px; }
 .costs span { display: flex; justify-content: space-between; gap: 8px; }
 
 .log { background: var(--pane); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; overflow: auto; min-height: 0; }
 .log ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.log li { font-size: 12.5px; padding: 4px 6px; border-radius: 8px; display: grid; grid-template-columns: 8px 1fr; gap: 8px; align-items: start; }
+.log li { font-size: 13.5px; padding: 4px 6px; border-radius: 8px; display: grid; grid-template-columns: 8px 1fr; gap: 8px; align-items: start; }
 .log li i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); margin-top: 5px; }
 
 .overlay { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(2, 4, 8, 0.6); opacity: 0; pointer-events: none; transition: opacity .3s; padding: 16px; }
@@ -134,7 +135,7 @@ kbd { font: 11px ui-monospace, monospace; opacity: 0.65; }
 .hidden { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
 
-@media (max-width: 900px), (orientation: portrait) {
+@media (max-aspect-ratio: 9/10) {
   .game { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; padding: 8px; gap: 8px; }
   .side { max-height: 42vh; overflow: auto; border-radius: 18px 18px 0 0; background: color-mix(in srgb, var(--pane) 88%, transparent); padding: 8px; }
   .log { display: none; }
@@ -171,7 +172,7 @@ kbd { font: 11px ui-monospace, monospace; opacity: 0.65; }
 <main id="app" style="height:100%">
   <section id="screen-setup" class="screen active" aria-label="Setup">
     <div class="setup">
-      <div class="hero"><svg id="hero-board" viewBox="-7.2 -6.2 14.4 12.6" aria-hidden="true"></svg></div>
+      <div class="hero"><svg id="hero-board" viewBox="-5.75 -5.05 11.5 10.1" aria-hidden="true"></svg></div>
       <div>
         <h1>Catan</h1>
         <p class="sub">Settle the island, trade, and raise cities before anyone else.</p>
@@ -232,7 +233,7 @@ kbd { font: 11px ui-monospace, monospace; opacity: 0.65; }
     <div class="game">
       <div class="stage">
         <div id="board-wrap">
-          <svg id="board" viewBox="-7.2 -6.2 14.4 12.6" role="img" aria-label="Catan island"></svg>
+          <svg id="board" viewBox="-5.75 -5.05 11.5 10.1" role="img" aria-label="Catan island"></svg>
           <div id="toast" class="toast" aria-hidden="true"></div>
         </div>
       </div>

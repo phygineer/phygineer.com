@@ -77,7 +77,7 @@ test('app-frame: APP_SANDBOX matches required tokens and never allows same-origi
   );
   const tokens = APP_SANDBOX.split(/\s+/);
   assert.equal(tokens.includes('allow-same-origin'), false);
-  assert.equal(APP_ALLOW, 'fullscreen; accelerometer; gyroscope; camera; microphone; clipboard-write; web-share; gamepad');
+  assert.equal(APP_ALLOW, 'fullscreen; accelerometer; gyroscope; camera; microphone; clipboard-write; web-share; gamepad; focus-without-user-activation');
 });
 
 test('app-frame: buildAppUrl builds encoded sim URLs and rejects invalid slugs', () => {

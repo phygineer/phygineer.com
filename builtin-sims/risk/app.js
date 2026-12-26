@@ -94,7 +94,7 @@
     el('stop', { offset: 1, 'stop-color': '#7fa39a' }, sea);
     const sh = el('filter', { id: svg.id + '-sh' }, defs);
     el('feDropShadow', { dx: 0, dy: 2, stdDeviation: 2, 'flood-opacity': 0.25 }, sh);
-    el('rect', { x: 0, y: 0, width: RM.VIEW.w, height: RM.VIEW.h, rx: 18, fill: `url(#${svg.id}-sea)` }, svg);
+    if (mini) el('rect', { x: 0, y: 0, width: RM.VIEW.w, height: RM.VIEW.h, rx: 18, fill: `url(#${svg.id}-sea)` }, svg);
     const gSea = el('g', { 'stroke-dasharray': '6 8', fill: 'none', stroke: '#fff', 'stroke-width': 1.6, opacity: 0.55 }, svg);
     for (const [a, b] of RM.SEA_LINKS) {
       const A = RM.byId[a], B = RM.byId[b];
@@ -127,7 +127,7 @@
         });
       }
       const tx = el('text', {
-        x: t.cx, y: t.cy - 8, 'text-anchor': 'middle', 'font-size': mini ? 9 : 11,
+        x: t.cx, y: t.cy - 7, 'text-anchor': 'middle', 'font-size': mini ? 9 : 17,
         fill: '#10231c', 'font-weight': 700, 'paint-order': 'stroke', stroke: '#fffdf7aa', 'stroke-width': 3,
       }, labels);
       tx.textContent = t.short;
@@ -165,10 +165,10 @@
       if (cell.owner && cell.armies) {
         const p = R.playerById(S, cell.owner);
         const g = el('g', { 'pointer-events': 'none' }, L.marks);
-        el('circle', { cx: t.cx, cy: t.cy + 10, r: 11, fill: '#111c18ee', stroke: '#fff9ea', 'stroke-width': 1.2 }, g);
-        const num = el('text', { x: t.cx, y: t.cy + 14, 'text-anchor': 'middle', 'font-size': 11, fill: '#fff', 'font-weight': 800 }, g);
+        el('circle', { cx: t.cx, cy: t.cy + 12, r: 15, fill: '#111c18ee', stroke: '#fff9ea', 'stroke-width': 1.2 }, g);
+        const num = el('text', { x: t.cx, y: t.cy + 18.5, 'text-anchor': 'middle', 'font-size': 18, fill: '#fff', 'font-weight': 800 }, g);
         num.textContent = cell.armies;
-        const sy = el('text', { x: t.cx + 14, y: t.cy + 4, 'font-size': 10, fill: '#111c18' }, g);
+        const sy = el('text', { x: t.cx + 17, y: t.cy + 17, 'font-size': 14, fill: '#111c18' }, g);
         sy.textContent = SYM[p.symbol] || '●';
       }
     }

@@ -357,3 +357,24 @@ test('2, 3 and 6 computer players finish without getting stuck', () => {
     assertBoard(st);
   }
 });
+
+test('no two lands cover the same ground', () => {
+  const inside = (pts, x, y) => {
+    let hit = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i, i += 1) {
+      const [ax, ay] = pts[i];
+      const [bx, by] = pts[j];
+      if ((ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) hit = !hit;
+    }
+    return hit;
+  };
+  const shared = new Set();
+  for (let x = 0.5; x < Map.VIEW.w; x += 3) {
+    for (let y = 0.5; y < Map.VIEW.h; y += 3) {
+      const here = Map.TERRITORIES.filter((t) => inside(t.pts, x, y)).map((t) => t.id);
+      if (here.length > 1) shared.add(here.join(' + '));
+    }
+  }
+  assert.deepEqual([...shared], []);
+  for (const t of Map.TERRITORIES) assert.ok(inside(t.pts, t.cx, t.cy), `${t.id} carries its own label`);
+});

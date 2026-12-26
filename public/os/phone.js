@@ -447,6 +447,11 @@ function createNavIcon(kind) {
           'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z',
         );
       });
+    case 'alerts':
+      return makeSvg((svg) => {
+        addPath(svg, 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15Z');
+        addPath(svg, 'M10 20.5a2.2 2.2 0 0 0 4 0');
+      });
     case 'recents':
       return makeSvg((svg) => {
         addRect(svg, 4.5, 5.5, 11, 13, 2);
@@ -493,6 +498,7 @@ export function createPhoneShell({
   onToggleStore = null,
   onToggleFiles = null,
   onToggleSettings = null,
+  onSearch = null,
   breakpoint = PHONE_BREAKPOINT,
 } = {}) {
   const host = root || document.body;
@@ -557,7 +563,14 @@ export function createPhoneShell({
   newFolderBtn.title = 'New folder';
   newFolderBtn.append(createNavIcon('plus'));
 
-  homeHeader.append(brandWrap, newFolderBtn);
+  const alertsBtn = document.createElement('button');
+  alertsBtn.type = 'button';
+  alertsBtn.className = 'os-phone-icon-btn';
+  alertsBtn.title = 'Notifications';
+  alertsBtn.setAttribute('aria-label', 'Notifications');
+  alertsBtn.append(createNavIcon('alerts'));
+
+  homeHeader.append(brandWrap, alertsBtn, newFolderBtn);
 
   const searchWrap = document.createElement('div');
   searchWrap.className = 'os-search-field os-phone-search';
@@ -569,6 +582,17 @@ export function createPhoneShell({
   searchInput.placeholder = 'Search apps';
   searchInput.setAttribute('aria-label', 'Search subscribed apps');
   searchWrap.append(searchInput);
+
+  if (onSearch) {
+    // One search for everything: tapping the box opens it.
+    searchInput.readOnly = true;
+    searchInput.placeholder = 'Search apps, files and settings';
+    searchInput.setAttribute('aria-label', 'Search everything');
+    searchInput.addEventListener('click', onSearch);
+    searchInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') onSearch();
+    });
+  }
 
   const gridHost = document.createElement('div');
   gridHost.className = 'os-phone-grid-scroll';
@@ -1582,6 +1606,7 @@ export function createPhoneShell({
         closeActionSheet();
         closeSwitcher();
       }
+      syncBodyAttributes(); // The window manager reads the layout from the page.
       wm?.syncLayout?.();
     }
     syncBodyAttributes();
@@ -1682,6 +1707,7 @@ export function createPhoneShell({
 
   return {
     element: home,
+    alertsBtn,
     bar,
     switcher: switcherOverlay,
     getMode: () => mode,

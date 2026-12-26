@@ -129,6 +129,8 @@
   let toastEl, toastTimer;
   // toast('Deleted', null, { label: 'Undo', run }) adds a button.
   function toast(msg, kind, action) {
+    // The desktop passes this on only when this window is not in front.
+    if (kind === 'error' && typeof msg === 'string') notify({ title: msg, kind: 'error' });
     toastEl ||= document.body.appendChild(h('div', { class: 'toast', role: 'status' }));
     toastEl.replaceChildren(msg);
     if (action) toastEl.append(h('button', { type: 'button', onclick: () => { toastEl.classList.remove('show'); action.run(); } }, action.label));
@@ -137,8 +139,19 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), action ? 7000 : kind === 'error' ? 4000 : 2200);
   }
+  // Tell the desktop, for its notifications: { title, body, kind: 'info' | 'saved' | 'error', path }.
+  function notify(notice) { if (embedded) parent.postMessage({ ...notice, phy: 'notify' }, '*'); }
+  let jobAt = 0, jobOn = false;
+  function tellJob(value) {
+    const on = value != null && value !== false;
+    if (!embedded || (!on && !jobOn) || (on && jobOn && performance.now() - jobAt < 250)) return;
+    jobOn = on;
+    jobAt = performance.now();
+    parent.postMessage({ phy: 'job', value: on ? value : null }, '*');
+  }
   // progress(null) hides, progress(true) is indeterminate, progress(0..1) is a fraction.
   function progress(value) {
+    tellJob(value);
     // On the page, not in the header: on the desktop the header moves into the window's title bar.
     let el = $('body > .progress');
     if (!el) el = document.body.appendChild(h('div', { class: 'progress' }, h('i')));
@@ -329,6 +342,7 @@
     try {
       const path = window.Studio.library ? await window.Studio.library.save(blob, name, { isDoc }) : await saveToFiles(blob, name);
       if (isDoc) unsaved(false);
+      notify({ title: `Saved ${path.split('/').pop()}`, body: fmtBytes(blob.size), kind: 'saved', path });
       toast(`Saved ${path.split('/').pop()} · ${fmtBytes(blob.size)}`);
       return { name, path, size: blob.size };
     } catch (err) {
@@ -431,7 +445,7 @@
 
   window.Studio = {
     $, $$, h, icon, hydrateIcons, fmtBytes, fmtTime, baseName, extOf,
-    toast, progress, task, unsaved, needsDoc, pick, onDrop, accepts, host, download, saveToFiles, output,
+    toast, notify, progress, task, unsaved, needsDoc, pick, onDrop, accepts, host, download, saveToFiles, output,
     asset, workerFromAsset, tools, sharedTools, fileArg, saveResult, blobToDataUrl, seg, b64ToBytes,
   };
   document.readyState === 'loading' ? addEventListener('DOMContentLoaded', () => hydrateIcons()) : hydrateIcons();

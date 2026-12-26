@@ -2483,7 +2483,7 @@ body {
   gap: var(--space-2);
 }
 
-.os-files-toolbar-actions .os-btn {
+.os-files-toolbar-actions .os-btn:not([hidden]) {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -2731,6 +2731,19 @@ body {
   gap: 0.25rem;
 }
 
+/* With the preview open there is no room for everything: the name matters most. */
+.os-files-list-wrap {
+  container-type: inline-size;
+}
+@container (max-width: 26rem) {
+  .os-files-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .os-files-row :is(.os-files-row-size, .os-files-row-date) {
+    display: none;
+  }
+}
+
 .os-files-empty {
   padding: var(--space-6) var(--space-4);
   color: var(--color-text-muted);
@@ -2786,7 +2799,11 @@ body {
   color: var(--color-danger);
 }
 
-.os-files-preview {
+.os-files-preview[hidden] {
+  display: none;
+}
+
+.os-files-preview:not([hidden]) {
   display: flex;
   flex-direction: column;
   width: 18rem;

@@ -3,6 +3,7 @@
  * Pure export, validation, summary, and import logic does not touch DOM or
  * IndexedDB at import time so node:test can import it directly.
  */
+import { NOTIFICATIONS_KEY } from './notifications.js';
 import { DESKTOP, FILES, KV, SETTINGS, STORES } from './keys.js';
 import { DISK_FOLDER_KEY } from './disk-fs.js';
 import { USER_SETTINGS_KEY, loadState } from './state.js';
@@ -43,7 +44,7 @@ const AGENT_GRANTS_KEY = 'desktop:agent-grants';
 function isLocalOnlyKey(storeName, key) {
   return (
     (storeName === SETTINGS && (key === BACKUP_DIR_HANDLE_KEY || key === DISK_FOLDER_KEY)) ||
-    (storeName === DESKTOP && key === AGENT_GRANTS_KEY)
+    (storeName === DESKTOP && (key === AGENT_GRANTS_KEY || key === NOTIFICATIONS_KEY))
   );
 }
 

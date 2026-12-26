@@ -64,6 +64,7 @@ import {
 } from './dock.js';
 import { createDrawer } from './drawer.js';
 import { createPhoneShell, resolveLayoutMode } from './phone.js';
+import { createDesktopTools } from './desktop-tools.js';
 import { maybePlayIntro, replayIntro as playIntroReplay } from './intro.js';
 import {
   buildDocumentTitle,
@@ -82,6 +83,7 @@ const initialStoreCategory = parseStoreCategory(window.location.search);
 let note = null;
 
 function setNote(text) {
+  if (!text) return clearNote();
   if (!note) {
     note = document.createElement('div');
     note.className = 'os-note';
@@ -239,9 +241,11 @@ async function boot() {
     for (const win of wmRef?.getWindows() ?? []) wmRef.getWindow(win.id)?.notifyFilesChanged?.();
   }
   let runAgentCall = null;
+  let tools = null; // Search, shortcuts and notifications; made once the desktop is.
   const agent = createAgentBridge({
     store,
     onPairRequest(req) {
+      tools?.askOutside(`${req.agent_name || 'An agent'} wants to connect`, 'Open Phygineer to answer.');
       showPairingDialog({
         agentName: req.agent_name,
         onApprove: ({ code, accessLevel }) => agent.approvePairing({ code, accessLevel }),
@@ -419,6 +423,9 @@ async function boot() {
       startMaximized: state.get().settings.appearance?.maximizeApps !== false,
       onFilesChanged: () => wm.getWindow(FILES_WINDOW_ID)?.refresh?.(),
       onOpenIn: (slug, record) => openFileInApp(slug, record),
+      onShortcut: (id) => tools?.run(id),
+      onNotice: (notice) => tools?.appNotice(app.slug, notice),
+      onJob: (value, info) => tools?.appJob(app.slug, value, info),
       disk,
       confirmDiscard: (title) => showConfirmDialog({
         title: `Close ${title}?`,
@@ -674,6 +681,8 @@ async function boot() {
     onToggleFiles: toggleFiles,
     onToggleStore: () => toggleStore(),
     onToggleSettings: () => toggleSettings(),
+    onGoToDesktop: (n) => tools?.changeDesktop(n),
+    onMoveToDesktop: (id, n) => tools?.sendWindow(n, id),
   });
 
   phone = createPhoneShell({
@@ -685,12 +694,40 @@ async function boot() {
     onToggleStore: () => toggleStore(),
     onToggleFiles: toggleFiles,
     onToggleSettings: () => toggleSettings(),
+    onSearch: () => tools?.run('search'),
   });
 
   const widgetHandlers = createWidgets({
     root: desktopRoot, state, catalog, store, wm, openApp,
     personalize: () => toggleSettings('personalization'),
     getAppLoader,
+  });
+
+  /** Bring a system window to the front. The dock's buttons also put it away again. */
+  const show = (id, toggle) => (wm.getFocusedId() === id && !wm.getWindow(id)?.isMinimized() ? wm.getWindow(id) : toggle());
+  const setTheme = async (theme) => {
+    const next = await state.update((draft) => {
+      draft.settings = applyThemeSetting(draft.settings, theme);
+    });
+    applyThemeToDocument(next.settings.theme);
+    return next.settings.theme;
+  };
+  tools = createDesktopTools({
+    wm, state, store, fs, catalog, dockEl, phone,
+    desktopActions: {
+      openApp,
+      openFileInApp,
+      showFiles: () => show(FILES_WINDOW_ID, toggleFiles),
+      showStore: () => show(STORE_WINDOW_ID, toggleStore),
+      showSettings: (section) => (section ? toggleSettings(section) : show(SETTINGS_WINDOW_ID, toggleSettings)),
+      setTheme,
+      addWidget: () => dockEl.querySelector('.widget-add')?.click(),
+      goToDesktop: (n) => {
+        historyMode = 'replace';
+        wm.goToDesktop(n);
+      },
+      note: setNote,
+    },
   });
 
   const onPopState = () => {
@@ -707,7 +744,7 @@ async function boot() {
       } else if (route.name === 'home') {
         clearNote();
         for (const win of wm.getWindows()) {
-          if (!win.minimized && catalogSlugs.has(win.slug)) {
+          if (!win.minimized && !win.away && catalogSlugs.has(win.slug)) {
             wm.minimize(win.id);
           }
         }
@@ -771,8 +808,12 @@ async function boot() {
 
   runAgentCall = createAgentCallRunner({
     getSettings: () => state.get().settings,
-    confirmFn: ({ title, message, confirmLabel, danger, signal }) =>
-      showConfirmDialog({ title, message, confirmLabel, danger, signal }),
+    confirmFn: async ({ title, message, confirmLabel, danger, signal }) => {
+      tools.askOutside(title, message);
+      const allowed = await showConfirmDialog({ title, message, confirmLabel, danger, signal });
+      if (!signal?.aborted) tools.add({ title, body: allowed ? 'You allowed this.' : 'You did not allow this.', kind: 'agent' }, true);
+      return allowed;
+    },
     // Don't ask about calls that would change nothing: their handler fails or does nothing.
     skipConfirmation: (toolName, input) => {
       if (toolName === 'store.unsubscribe') return !state.get().subscribed.includes(String(input?.slug ?? ''));
@@ -795,6 +836,7 @@ async function boot() {
     },
     handlers: {
       ...widgetHandlers,
+      ...tools.handlers,
       'desktop.get': () => {
         const s = state.get();
         return { icons: s.icons, folders: s.folders, subscribed: s.subscribed };
@@ -845,7 +887,7 @@ async function boot() {
         return { pinned: next.pinned };
       },
 
-      'windows.list': () => ({ windows: wm.getWindows() }),
+      'windows.list': () => ({ desktop: wm.getDesktop(), windows: wm.getWindows().map(({ away, ...win }) => win) }),
       'windows.open': ({ slug }) => {
         const win = openWindowBySlug(slug);
         if (!win) throw new Error(`Unknown window or app "${slug}".`);
@@ -871,6 +913,12 @@ async function boot() {
         const ok = zone === 'none' ? wm.unsnap(targetId) : wm.snap(targetId, zone);
         if (!ok) throw new Error(`Window "${id}" is not open.`);
         return { id: targetId, zone };
+      },
+      'windows.move_to_desktop': ({ id, desktop }) => {
+        const targetId = resolveWindowId(id);
+        if (!wm.getWindow(targetId)) throw new Error(`Window "${id}" is not open.`);
+        if (!wm.moveToDesktop(targetId, desktop)) throw new Error('There is no such desktop here. The phone layout has none.');
+        return { id: targetId, desktop };
       },
       'windows.close': ({ id }) => {
         const ok = wm.close(resolveWindowId(id));
@@ -999,13 +1047,7 @@ async function boot() {
         await state.update({ settings: { appearance } });
         return appearance;
       },
-      'settings.set_theme': async ({ theme }) => {
-        const next = await state.update((draft) => {
-          draft.settings = applyThemeSetting(draft.settings, theme);
-        });
-        applyThemeToDocument(next.settings.theme);
-        return { theme: next.settings.theme };
-      },
+      'settings.set_theme': async ({ theme }) => ({ theme: await setTheme(theme) }),
 
       'backup.info': async () => getLastBackupInfo(requireStore()),
       'backup.export': async () => exportBackup(requireStore()),

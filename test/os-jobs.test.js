@@ -410,3 +410,15 @@ test('pdf pages: accepts the page list contract and the older text result', asyn
   assert.deepEqual(await readPdfPages(async () => ({ pages: 2, text: 'one two', pageTexts: list })), list);
   assert.deepEqual(await readPdfPages(async (bytes, { fromPage }) => ({ pages: 2, text: list[fromPage - 1].text })), list);
 });
+
+test('a review that would be too large says so before any work', async () => {
+  const proposals = createProposalStore();
+  const { open } = await project({ proposals });
+  const jobs = open();
+  const files = Array.from({ length: 101 }, (_, i) => `/P/${i}.csv`);
+  const { id } = await startWorkflow(jobs, { workflow: findWorkflow('csv-clean'), workspaceId: 'w', root: '/P', files, options: { mode: 'replace' } });
+  const job = await run(jobs, id);
+  assert.equal(job.state, 'failed');
+  assert.match(job.error.message, /up to 100 files/);
+  assert.equal(proposals.list().length, 0);
+});

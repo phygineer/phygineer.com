@@ -365,6 +365,9 @@ export function cleanRows(rows, { trim = true, dropEmpty = true, dedupe = true }
   return { header, rows: body, removed: rows.length - start - 1 - body.length };
 }
 
+/** The proposal store accepts this many changes at once. */
+const REVIEW_MAX = 100;
+
 function csvRunner({ fs, getProposals }) {
   return async ({ params, checkpoint, signal, saveCheckpoint, report }) => {
     const state = checkpoint ?? { step: 'read', items: null };
@@ -373,6 +376,7 @@ function csvRunner({ fs, getProposals }) {
     const proposals = getProposals();
     if (replace && !proposals) throw new JobError('unavailable', 'Reviewed changes are not available in this version. Save to new files instead.');
     const total = params.files.length;
+    if (replace && total > REVIEW_MAX) throw new JobError('too_many', `One review can hold up to ${REVIEW_MAX} files. Choose fewer files, or save to new files instead.`);
     if (!state.items) {
       const names = outputNames(params.files, (name) => `${splitName(name)[0]}.csv`);
       state.items = params.files.map((path, i) => ({ path, name: names[i], status: 'waiting' }));

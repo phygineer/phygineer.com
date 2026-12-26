@@ -1,8 +1,8 @@
 /*
- * Made the release-28ca6bc.* files next to this script, from synthetic data only.
+ * Made test/fixtures/w09/release-28ca6bc.*, from synthetic data only.
  * It must run against the modules of that release, not the current ones:
  *   git worktree add ../rel 28ca6bc
- *   node test/fixtures/w09/make-release-fixture.mjs ../rel
+ *   node scripts/w09-release-fixture.mjs ../rel
  */
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -53,7 +53,7 @@ await store.set('kv', `workbench:state:${project.id}`, {
   runs: [{ id: 'run_1', workspaceId: project.id, task: 'Summarize', status: 'done', createdAt: '2026-12-20T00:00:00.000Z' }],
 });
 
-const out = (name) => new URL(name, import.meta.url);
+const out = (name) => new URL(`../test/fixtures/w09/${name}`, import.meta.url);
 const packed = await collectBackupStream(exportBackupStream(store, { blobs, now }));
 await writeFile(out('release-28ca6bc.phybackup'), packed);
 await writeFile(out('release-28ca6bc.json'), serializeBackup(await exportBackup(store, { blobs, now })));

@@ -39,6 +39,21 @@ const problems = (desktop, where) => desktop.run((place) => {
   return found;
 }, where);
 
+/** Controls of the view in front that stay covered, by the dock for example, however far one scrolls. */
+const covered = (desktop, where) => desktop.run(async (place) => {
+  const found = [];
+  const roots = [...document.querySelectorAll('.os-shell-pane, .os-pane-window')].filter((el) => el.checkVisibility());
+  for (const el of roots.flatMap((root) => [...root.querySelectorAll('button, a[href], input, select, textarea')])) {
+    if (!el.checkVisibility({ visibilityProperty: true }) || el.disabled || el.closest('[inert]') || el.type === 'file') continue;
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    await new Promise((done) => requestAnimationFrame(done));
+    const box = el.getBoundingClientRect();
+    const at = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    if (at?.closest('.os-dock, .os-shell-nav') || !at) found.push(`${place}: ${(el.getAttribute('aria-label') || el.textContent).trim().slice(0, 40)} is out of reach`);
+  }
+  return found;
+}, where);
+
 async function openFromHome(desktop, title, bar) {
   await desktop.click('Home', { scope: bar });
   await desktop.click(title, { scope: '.os-home' });
@@ -82,6 +97,22 @@ describe('Release matrix', { skip: chromePath ? false : 'set CHROME_PATH to run 
     }
     assert.deepEqual(found, []);
   }));
+
+  for (const [size, options, bar] of [['a small laptop', { width: 1280, height: 720 }, '.os-dock'], ['a phone', { width: 390, height: 844, mobile: true }, '.os-shell-nav']]) {
+    it(`keeps every control within reach on ${size}`, () => withProject(options, async (desktop) => {
+      const found = [];
+      for (const name of ['Home', 'Agent']) {
+        await desktop.click(name, { scope: bar });
+        await sleep(400);
+        found.push(...await covered(desktop, name));
+      }
+      for (const name of ['Jobs', 'Storage and recovery', 'App Library']) {
+        await openFromHome(desktop, name, bar === '.os-dock' ? bar : null);
+        found.push(...await covered(desktop, name));
+      }
+      assert.deepEqual(found, []);
+    }));
+  }
 
   it('goes everywhere with the keyboard alone', () => withProject({}, async (desktop) => {
     /** Press Tab until the control with this name has the focus. */

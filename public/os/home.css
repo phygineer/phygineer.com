@@ -9,7 +9,7 @@
   background: var(--color-bg);
   color: var(--color-text);
   overflow: auto;
-  padding: var(--space-6) var(--space-6) 6rem;
+  padding: var(--space-6) var(--space-6) 7.5rem;
 }
 
 .os-shell[hidden] {
@@ -23,6 +23,8 @@
   min-height: 0;
 }
 .os-shell-pane[hidden] { display: none; }
+/* Home is as tall as its contents, so that the last row can be scrolled clear of the dock. */
+.os-shell[data-shell-pane="home"] .os-shell-pane { flex-shrink: 0; min-height: auto; }
 .os-shell[data-shell-pane="project"] { padding: var(--space-2) var(--space-2) 7.5rem; overflow: hidden; }
 .os-shell[data-shell-pane="project"] .os-shell-pane,
 .os-shell[data-shell-pane="files"] .os-shell-pane { width: 100%; }

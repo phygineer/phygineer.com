@@ -79,17 +79,17 @@ try {
   for (const n of [3, 250, 500, 750, 999]) {
     await desktop.click('Search', { scope: '.os-dock' });
     await until(() => desktop.run(() => document.activeElement?.matches('.os-search-box') && document.activeElement.value === ''), 'an empty search field');
-    const waiting = desktop.run((name) => new Promise((done, reject) => {
-      let start = 0;
-      document.addEventListener('input', () => { start = performance.now(); }, { once: true, capture: true });
+    // Chrome may deliver typing before a script sent earlier, so the clock is in place before the typing.
+    await desktop.run(() => { globalThis.typedAt = 0; document.addEventListener('input', () => { globalThis.typedAt = performance.now(); }, { once: true, capture: true }); });
+    await desktop.page.send('Input.insertText', { text: `marker${n}x` });
+    search.push(await desktop.run((name) => new Promise((done, reject) => {
       const limit = setTimeout(() => reject(new Error(`${name} was not found`)), 20_000);
       const look = () => {
-        if (start && [...document.querySelectorAll('.os-search-row')].some((row) => row.textContent.includes(name))) { clearTimeout(limit); done(performance.now() - start); } else requestAnimationFrame(look);
+        const row = [...document.querySelectorAll('.os-search-row')].some((item) => item.textContent.includes(name));
+        if (row) { clearTimeout(limit); done(performance.now() - globalThis.typedAt); } else requestAnimationFrame(look);
       };
       look();
-    }), `note ${n}.md`);
-    await desktop.page.send('Input.insertText', { text: `marker${n}x` });
-    search.push(await waiting);
+    }), `note ${n}.md`));
     await desktop.key('Escape');
     await until(() => desktop.run(() => !document.querySelector('.os-search-overlay')), 'search to close');
   }

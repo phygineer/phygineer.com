@@ -158,6 +158,17 @@ describe('Release matrix', { skip: chromePath ? false : 'set CHROME_PATH to run 
     await until(() => desktop.run(() => !document.querySelector('.os-search-row')?.checkVisibility()), 'Escape to close it');
   }));
 
+  it('does what was pressed in the dock before the desktop had started', () => withProject({}, async (desktop) => {
+    // Deferred scripts have run by DOMContentLoaded, and the desktop is still reading its storage.
+    await desktop.page.send('Page.enable'); // Without it Chrome does not run the script below.
+    const { identifier } = await desktop.page.send('Page.addScriptToEvaluateOnNewDocument', { source: `document.addEventListener('DOMContentLoaded', () => {
+      if (self === top) document.querySelector('[data-dock-action="search"]').click();
+    })` });
+    await desktop.goto('/');
+    await until(() => desktop.run(() => document.activeElement?.matches('.os-search-box')), 'search');
+    await desktop.page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  }));
+
   it('keeps typing in search while an app behind it finishes loading', () => withProject({}, async (desktop) => {
     await (await desktop.app('notes')).sees('New research note');
     await desktop.click('Search', { scope: '.os-dock' });

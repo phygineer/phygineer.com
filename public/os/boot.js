@@ -116,6 +116,27 @@ const initialRoute = parseRoute(window.location.pathname);
 const initialStoreCategory = parseStoreCategory(window.location.search);
 let note = null;
 
+/**
+ * The dock is on the page before the desktop has started. Keep the last press made until then, and do it
+ * once everything behind the buttons is there. Returns the function to call at that point.
+ */
+function holdEarlyDockClicks(dockEl) {
+  let pressed = null;
+  const hold = (event) => {
+    const button = event.target.closest?.('[data-dock-action]');
+    if (!button) return;
+    event.stopPropagation();
+    pressed = button;
+  };
+  dockEl?.addEventListener('click', hold, true);
+  return () => {
+    dockEl?.removeEventListener('click', hold, true);
+    if (pressed?.isConnected) pressed.click();
+    pressed = null;
+  };
+}
+const releaseDockClicks = holdEarlyDockClicks(document.querySelector('.os-dock'));
+
 const wantsScriptedAgent = () => {
   try { return localStorage.getItem('phygineer-agent-demo') === '1'; } catch { return false; }
 };
@@ -1685,6 +1706,7 @@ async function boot() {
   });
 
   booted = true;
+  releaseDockClicks();
   if (storageProblems.length) setNote(`${storageProblems[0].title}. Open Storage and recovery from search.`, { stay: true });
   const intro = await maybePlayIntro({
     store,
@@ -1717,4 +1739,7 @@ async function boot() {
   };
 }
 
-boot();
+boot().catch((err) => {
+  releaseDockClicks(); // Some buttons may work even so.
+  throw err;
+});

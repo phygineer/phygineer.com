@@ -51,9 +51,12 @@ export function createLibraryPane({ platform, catalog, openApp, favorites, getWo
       notice, el('div', { class: 'os-lib-body' }, nav, content));
 
     /** Run one change at a time and say how it went. */
+    let idle = Promise.resolve(); // Settles when the change that is running is done.
     async function act(work) {
       if (busy) return;
       busy = true;
+      let done;
+      idle = new Promise((resolve) => { done = resolve; });
       shell.setAttribute('aria-busy', 'true');
       try {
         const text = await work();
@@ -64,10 +67,12 @@ export function createLibraryPane({ platform, catalog, openApp, favorites, getWo
         busy = false;
         shell.removeAttribute('aria-busy');
         render();
+        done();
       }
     }
 
     async function installFile(file) {
+      while (busy) await idle; // Do not lose a file chosen while something else finishes.
       await act(async () => {
         say('');
         if (/\.json$/i.test(file.name) && importMadeApp) return importMadeApp(file);

@@ -12,3 +12,16 @@ export function withStorageLock(name, operation) {
     if (pending.get(name) === settled) pending.delete(name);
   });
 }
+
+/**
+ * Run the operation only if nobody holds the lock now. Resolves to `{ran: false}` when it is taken.
+ * Without Web Locks this only sees locks held in this tab.
+ */
+export function tryStorageLock(name, operation, { locks = globalThis.navigator?.locks } = {}) {
+  if (locks) {
+    return locks.request('phygineer:' + name, { ifAvailable: true }, async (lock) =>
+      lock ? { ran: true, value: await operation() } : { ran: false });
+  }
+  if (pending.has(name)) return Promise.resolve({ ran: false });
+  return withStorageLock(name, async () => ({ ran: true, value: await operation() }));
+}

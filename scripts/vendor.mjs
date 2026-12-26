@@ -57,6 +57,17 @@ await build({
 });
 await copy('../public/os', 'speech/ort.wasm', 'onnxruntime-web/dist/ort-wasm-simd-threaded.wasm');
 
+// The on-device language model for the Agent (same libraries, on WebGPU). Loaded only when someone
+// downloads the model. When onnxruntime-web changes, update ENGINE in public/os/providers/local-model.js.
+await build({
+  entryPoints: [path.join(root, 'scripts/local-model-worker.js')],
+  bundle: true, minify: true, format: 'iife', target: 'es2022', legalComments: 'none', logLevel: 'warning',
+  outfile: path.join(root, 'public/os/providers/local-worker.js'),
+  define: { 'import.meta.url': '"https://localhost/worker.js"' },
+  alias: { '@huggingface/transformers/web': mod('@huggingface/transformers/dist/transformers.web.js'), 'onnxruntime-web/webgpu': mod('onnxruntime-web/dist/ort.webgpu.bundle.min.mjs') },
+});
+await copy('../public/os', 'providers/ort-webgpu.wasm', 'onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.wasm');
+
 // QR Studio: generators plus the ZXing reader (WebAssembly).
 await bundle('qr-studio', 'vendor/codes.js', `
   import qrcode from 'qrcode-generator';

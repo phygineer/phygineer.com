@@ -75,6 +75,43 @@ describe('Data demo', { skip: chromePath ? false : 'set CHROME_PATH to run brows
     await shot(desktop, 'data-workbook.png');
   }));
 
+  it('gets a second sheet proposed, and keeps both versions when the workbook was edited meanwhile', () => dataProject(async ({ desktop, sheets, enter, text }) => {
+    await enter('D6', '=SUM(D2:D5)'); // A CSV cannot hold this, so Save makes a workbook.
+    await desktop.click('Save workbook');
+    await desktop.click('Save', { scope: 'dialog, [role="dialog"]' });
+    await until(() => text('sites.physheet'), 'the workbook');
+    await desktop.claude([
+      [{ use: 'workspace_read_file', args: { path: 'sites.physheet' } }, { use: 'workspace_read_file', args: { path: 'readings.csv' } }],
+      (body) => {
+        const read = JSON.parse(body.messages.at(-1).content[0].content);
+        const book = JSON.parse(read.text ?? read.content);
+        const sheet = { ...structuredClone(book.sheets[0]), id: 'by-region', name: 'By region', cells: { '0:0': { v: 'region' }, '1:0': { v: 'wells' }, '0:1': { v: 'North' }, '1:1': { v: 1 } } };
+        return [{ use: 'workspace_write_file', args: { path: 'sites.physheet', content: JSON.stringify({ ...book, sheets: [...book.sheets, sheet] }) } }];
+      },
+      [{ text: 'I propose a second sheet, By region.' }],
+    ]);
+    await desktop.click('Agent', { scope: ':has(> .os-ws-agent-btn)' });
+    await desktop.askAgent('Add a second sheet that counts wells by region.');
+    await desktop.click('Review', { loose: true, scope: '.wb-tabs' });
+    await until(() => desktop.has('Apply', { loose: true, scope: '.wb-root' }), 'the proposal');
+
+    await enter('D2', '99');
+    await until(async () => /"v":\s*99\b/.test(await text('sites.physheet')), 'my edit to be saved first');
+    await desktop.click('Apply', { loose: true, scope: '.wb-root' });
+    await until(() => desktop.has('Save as a copy', { scope: '.wb-root' }), 'the conflict');
+    await shot(desktop, 'data-conflict.png');
+    assert.equal(JSON.parse(await text('sites.physheet')).sheets.length, 1, 'my version was not replaced');
+    await desktop.click('Save as a copy', { scope: '.wb-root' });
+    const copy = await until(() => desktop.run(async () => {
+      const [{ openStorage }, { createFs }] = await Promise.all([import('/os/storage.js'), import('/os/fs.js')]);
+      const fs = createFs(await openStorage());
+      for (const folder of await fs.list('/Projects')) for (const file of await fs.list(folder.path)) if (/^sites.+\.physheet$/.test(file.name)) return (await fs.readFile(file.path, { as: 'blob' })).content.text();
+      return null;
+    }), 'the copy');
+    assert.deepEqual(JSON.parse(copy).sheets.map((sheet) => sheet.name).slice(1), ['By region']);
+    assert.match(await text('sites.physheet'), /"v":\s*99\b/);
+  }));
+
   it('keeps both versions when the file changes elsewhere during an edit', () => dataProject(async ({ desktop, sheets, write, enter, text }) => {
     await write('sites.csv', 'site_id,depth_m\nS1,1\n');
     await until(() => sheets.run(() => SheetsApp.state().get(1, 1)?.v === 1), 'the outside change, as nothing was edited here');

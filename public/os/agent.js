@@ -989,7 +989,8 @@ export function describeProposalForReview(proposal) {
 /**
  * Ask about each proposal from an outside agent as it arrives, one at a time. The answer covers
  * all of its changes; a review panel can offer them one by one with proposals.approve().
- * `ask({ title, message, confirmLabel, signal })` resolves to true for yes.
+ * `ask({ title, message, confirmLabel, signal, proposal })` resolves to true for yes, or to undefined
+ * when it has settled the proposal itself.
  */
 export function createProposalPrompt({ proposals, ask, onError = () => {} }) {
   let queue = Promise.resolve();
@@ -1007,8 +1008,9 @@ export function createProposalPrompt({ proposals, ask, onError = () => {} }) {
         message: describeProposalForReview(current),
         confirmLabel: 'Allow',
         signal: abort.signal,
+        proposal: current,
       });
-      if (abort.signal.aborted) return;
+      if (abort.signal.aborted || yes === undefined) return;
       const ids = current.ops.map((op) => op.id);
       await (yes === true ? proposals.approve(current.id, ids) : proposals.decline(current.id, ids));
     } finally {

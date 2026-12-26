@@ -64,7 +64,7 @@ export async function showHistory({ history, fs, path }) {
  * Review a proposal, change by change. Changes already made can be undone here.
  * `authorize(proposal)` renews the access its run was given, which does not survive a reload.
  */
-export async function reviewChanges({ proposals, id, readText, authorize = () => {} }) {
+export async function reviewChanges({ proposals, id, readText, authorize = () => {}, signal = null }) {
   const proposal = await proposals.get(id);
   if (!proposal) throw new Error('That proposal is no longer kept.');
   const picks = new Map();
@@ -97,8 +97,10 @@ export async function reviewChanges({ proposals, id, readText, authorize = () =>
     }
     return card;
   }));
+  const count = `${picks.size} ${picks.size === 1 ? 'change' : 'changes'}`;
   const answer = await openDialog({
-    title: picks.size ? `Review ${picks.size} ${picks.size === 1 ? 'change' : 'changes'}` : 'Reviewed changes',
+    signal: picks.size ? signal : null,
+    title: picks.size ? (proposal.origin?.name ? `${proposal.origin.name} proposes ${count}` : `Review ${count}`) : 'Reviewed changes',
     wide: true,
     body: [proposal.summary ? el('p', { class: 'os-modal-desc' }, proposal.summary) : null, ...cards],
     actions: picks.size ? [['Later', null], ['Decline all', async () => { after = await proposals.decline(id, [...picks.keys()]); return true; }], ['Apply', async () => {

@@ -39,6 +39,7 @@ test('Projects runs a reviewed PDF brief and restores its Notes tab offline', {
       const store = await openStorage();
       await createFs(store).writeFile('/Research/source.pdf', Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0)));
       await (await createWorkspaces({ store })).create({ name: 'Research', roots: ['/Research'] });
+      localStorage.setItem('phygineer-agent-demo', '1'); // Offer the scripted provider.
     }, pdf.toString('base64'));
     await page.send('Page.navigate', { url: origin + '/?store=tools' });
     await until(() => evaluate(() => Boolean(document.querySelector('.os-store'))), 'reloaded desktop');
@@ -66,18 +67,31 @@ test('Projects runs a reviewed PDF brief and restores its Notes tab offline', {
     }, 'scoped MCP resource');
     const denied = await client.callTool({ name: 'files.read', arguments: { path: '/Research/source.pdf' } });
     assert.equal(denied.isError, true);
-    await click('Workbench demo');
-    await until(() => evaluate(() => Boolean(document.querySelector('.wb-context-item input'))), 'PDF context');
+    await click('Agent');
+    await until(() => evaluate(() => {
+      const model = document.querySelector('select[aria-label="Model"]');
+      if (model) { model.value = 'demo|scripted'; model.dispatchEvent(new Event('change')); }
+      return Boolean(model);
+    }), 'Agent pane');
+    await click('Add files');
+    await until(() => evaluate(() => {
+      const box = document.querySelector('.wb-file input');
+      box?.click();
+      return Boolean(box);
+    }), 'PDF to pick');
+    await click('Done');
     await evaluate(() => {
-      document.querySelector('.wb-context-item input').click();
-      document.querySelector('.wb-textarea').value = 'Summarize the selected PDF.';
+      const task = document.querySelector('.wb-textarea');
+      task.value = 'Summarize the selected PDF.';
+      task.dispatchEvent(new Event('input'));
     });
-    await click('Run Task');
-    await click('Approve & Apply');
-    await until(() => evaluate(() => ['applied', 'failed', 'conflict', 'partial'].includes(document.querySelector('.wb-header [aria-live]')?.textContent)), 'proposal outcome');
+    await click('Run');
+    await click('Review 2 changes');
+    await click('Apply');
+    await until(() => evaluate(() => document.querySelector('.wb-change')?.dataset.status !== 'pending'), 'proposal outcome');
     const outcome = await evaluate(() => ({
-      status: document.querySelector('.wb-header [aria-live]')?.textContent,
-      details: document.querySelector('.wb-root')?.innerText,
+      status: document.querySelector('.wb-change').dataset.status,
+      details: document.querySelector('.wb-root').innerText,
     }));
     assert.equal(outcome.status, 'applied', outcome.details);
 

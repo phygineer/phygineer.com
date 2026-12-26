@@ -77,6 +77,7 @@ export async function launchChrome(executable, { extension = null, args = [] } =
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data);
     const entry = waiting.get(message.id);
+    if (!message.id) for (const listen of listeners) listen(message);
     if (!entry) return;
     waiting.delete(message.id);
     if (message.error) entry.reject(new Error(message.error.message));
@@ -86,6 +87,7 @@ export async function launchChrome(executable, { extension = null, args = [] } =
     for (const entry of waiting.values()) entry.reject(new Error('Chrome closed the connection'));
     waiting.clear();
   };
+  const listeners = new Set();
   const send = (method, params = {}, sessionId) =>
     new Promise((resolve, reject) => {
       const id = ++seq;
@@ -121,6 +123,8 @@ export async function launchChrome(executable, { extension = null, args = [] } =
       await send('Page.navigate', { url }, sessionId);
       return {
         send: (method, params) => send(method, params, sessionId),
+        /** Call `fn(params)` for each event of this page. */
+        on: (method, fn) => listeners.add((message) => { if (message.sessionId === sessionId && message.method === method) fn(message.params); }),
         close: () => send('Target.closeTarget', { targetId }),
         async evaluate(expression) {
           const { result, exceptionDetails } = await send(

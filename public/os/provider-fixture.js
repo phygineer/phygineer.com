@@ -1,228 +1,112 @@
 /*
- * Deterministic provider fixture for the Phygineer Agent Workbench (A08).
- * Implements provider.stream({ messages, tools, signal }) -> async iterable of:
- *   { type: 'text', text }
- *   { type: 'tool_call', id, name, args }
- *   { type: 'done' }
+ * A scripted stand-in for a model. It follows the provider contract, always does the same thing,
+ * and needs no key, download or connection. Used by the tests and offered as a demo.
  *
- * Providers never execute tools; they only emit tool_call requests and consume
- * tool results passed back in messages.
+ * With files picked it reads them, then proposes a brief, a checklist and, for the first text file
+ * among them, a short addition to that file. It copies text; it does not understand it.
  */
+import { abortError, throwIfAborted } from './providers/shared.js';
 
-function createAbortError() {
-  const err = new Error('The operation was aborted.');
-  err.name = 'AbortError';
-  return err;
+const MAX_SOURCES = 3;
+const baseName = (path) => path.split('/').pop().replace(/\.[^.]+$/, '');
+const folder = (path) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/') + 1) : '');
+const link = (path, page) => `[${path.split('/').pop()}](phy-doc:${path.split('/').map(encodeURIComponent).join('/')}${page ? `#page=${page}` : ''})`;
+
+function pause(ms, signal) {
+  return new Promise((resolve, reject) => {
+    const stop = () => { clearTimeout(timer); reject(abortError()); };
+    const timer = setTimeout(() => { signal?.removeEventListener('abort', stop); resolve(); }, ms);
+    signal?.addEventListener('abort', stop, { once: true });
+    if (signal?.aborted) stop();
+  });
 }
 
-function throwIfAborted(signal) {
-  if (signal?.aborted) {
-    throw createAbortError();
+/** The first lines of what was read, without the page markers. */
+const excerpt = (text) => String(text ?? '').replace(/^\[Page \d+\]$/gm, '').split('\n')
+  .map((line) => line.trim()).filter(Boolean).slice(0, 6).join('\n').slice(0, 800);
+
+function script(messages) {
+  const user = messages.findLast((message) => message.role === 'user');
+  const sources = (user?.contextPaths ?? []).slice(0, MAX_SOURCES);
+  const results = messages.filter((message) => message.role === 'tool');
+  const task = String(user?.content ?? '').split('\n')[0];
+  const plan = (reading, writing) => ({
+    name: 'plan.update',
+    args: { steps: [{ text: 'Read the picked files', status: reading }, { text: 'Prepare a brief and a checklist', status: writing }] },
+  });
+
+  if (!sources.length) return { text: 'This demo works on files you pick. Add a file and run it again.' };
+  if (!results.length) {
+    return {
+      text: `Reading ${sources.length === 1 ? sources[0] : `${sources.length} files`}.`,
+      note: true,
+      calls: [plan('active', 'pending'), ...sources.map((path) => (/\.pdf$/i.test(path)
+        ? { name: 'workspace.read_pdf', args: { path, fromPage: 1, toPage: 3 } }
+        : { name: 'workspace.read_file', args: { path } }))],
+    };
   }
-}
+  const reads = results.filter(({ name }) => name === 'workspace.read_pdf' || name === 'workspace.read_file');
+  const good = reads.map((result, i) => ({ path: sources[i], ...result })).filter(({ ok }) => ok);
+  if (!good.length) return { text: `Could not read ${sources[0]}: ${reads[0]?.error?.message ?? 'no answer'}` };
 
-async function yieldTick(signal, delayMs = 0) {
-  throwIfAborted(signal);
-  if (delayMs > 0) {
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        signal?.removeEventListener?.('abort', onAbort);
-        resolve();
-      }, delayMs);
-      function onAbort() {
-        clearTimeout(timer);
-        reject(createAbortError());
-      }
-      signal?.addEventListener?.('abort', onAbort, { once: true });
-    });
-  } else {
-    await Promise.resolve();
-    throwIfAborted(signal);
+  const writes = results.filter(({ name }) => /write_file|edit_file/.test(name));
+  if (!writes.length) {
+    const [first] = good;
+    const at = folder(first.path);
+    const brief = `# Research Brief: ${baseName(first.path)}\n\nTask: ${task}\n\n${good.map(({ path, result }) =>
+      `## ${path}\n\n${excerpt(result.text) || '(No text was found.)'}\n`).join('\n')}`;
+    const note = good.find(({ path, result }) => !/\.pdf$/i.test(path) && !result.nextStart);
+    return {
+      text: 'Preparing the changes.',
+      note: true,
+      calls: [
+        plan('done', 'active'),
+        { name: 'workspace.write_file', args: { path: `${at}${baseName(first.path)}-brief.md`, content: brief } },
+        { name: 'workspace.write_file', args: { path: `${at}${baseName(first.path)}-checklist.md`, content: `# Checklist\n\n${good.map(({ path }) => `- [ ] Check the brief against ${path}`).join('\n')}\n` } },
+        ...(note ? [{ name: 'workspace.write_file', args: { path: note.path, content: `${note.result.text.trimEnd()}\n\nSee also: ${baseName(first.path)}-brief.md\n` } }] : []),
+      ],
+    };
   }
-}
-
-function extractContextPaths(messages) {
-  const paths = [];
-  for (const msg of messages) {
-    if (msg.role === 'user' && Array.isArray(msg.contextPaths)) {
-      for (const p of msg.contextPaths) {
-        if (typeof p === 'string' && p.trim() && !paths.includes(p.trim())) {
-          paths.push(p.trim());
-        }
-      }
-    }
-  }
-  return paths;
-}
-
-function deriveBriefPath(sourcePath) {
-  if (!sourcePath) return 'brief.md';
-  const clean = sourcePath.replace(/\.[^./]+$/, '');
-  const base = clean.split('/').pop() || 'research';
-  const dir = clean.includes('/') ? clean.slice(0, clean.lastIndexOf('/') + 1) : '';
-  return `${dir}${base}-brief.md`;
-}
-
-function buildBriefMarkdown({ sourcePath, excerpt, task, pages }) {
-  const lines = [
-    `# Research Brief: ${sourcePath || 'Workspace Notes'}`,
-    '',
-    `> Task: ${task || 'Summarize selected source'}`,
-    '',
-  ];
-  if (pages) {
-    lines.push(`- Source: \`${sourcePath}\` (pages ${pages})`, '');
-  } else if (sourcePath) {
-    lines.push(`- Source: \`${sourcePath}\``, '');
-  }
-  lines.push('## Key Excerpt', '');
-  const trimmed = String(excerpt || '').trim();
-  if (trimmed) {
-    for (const line of trimmed.split(/\r?\n/)) {
-      lines.push(line);
-    }
-  } else {
-    lines.push('_No excerpt content was returned._');
-  }
-  lines.push('', '## Next Steps', '', '- Review the extracted findings above.', '- Confirm accuracy against the source document.');
-  return lines.join('\n') + '\n';
-}
-
-/**
- * Create a deterministic provider fixture.
- *
- * Scenarios:
- * - If a PDF is in contextPaths (or mentioned in the task), reads its excerpt
- *   via `workspace.read_pdf` and proposes a Markdown brief via `workspace.write_file`.
- * - If a non-PDF file is in contextPaths, reads it via `workspace.read_file`
- *   and proposes a Markdown brief via `workspace.write_file`.
- * - If no context file is provided, lists workspace files via `workspace.list_files`
- *   and proposes `brief.md`.
- */
-export function createFixtureProvider({ stepDelayMs = 0, targetPath = null, expectedRev = null } = {}) {
+  const refused = writes.filter(({ ok }) => !ok);
+  const page = /\.pdf$/i.test(good[0].path) ? 1 : null;
   return {
-    id: 'fixture-deterministic',
-    name: 'Deterministic Fixture Provider',
+    text: `I propose ${writes.length - refused.length} changes, based on ${link(good[0].path, page)}. ${refused.length
+      ? `One could not be prepared: ${refused[0].error?.message}` : 'Review each one before it is saved.'}`,
+    calls: [plan('done', 'done')],
+  };
+}
+
+export function createFixtureProvider({ stepDelayMs = 0 } = {}) {
+  return {
+    describe: () => ({
+      id: 'demo',
+      label: 'Scripted demo (not a model)',
+      kind: 'local',
+      destination: 'this device',
+      models: [{ id: 'scripted', label: 'Scripted demo' }],
+      capabilities: { tools: true, streaming: true, plan: true },
+    }),
+    status: async () => ({ state: 'ready' }),
 
     async *stream({ messages = [], signal } = {}) {
       throwIfAborted(signal);
-
-      const userMsg = [...messages].reverse().find((m) => m.role === 'user');
-      const task = typeof userMsg?.content === 'string' ? userMsg.content : '';
-      const contextPaths = extractContextPaths(messages);
-      const toolResults = messages.filter((m) => m.role === 'tool');
-
-      const pdfPath = contextPaths.find((p) => p.toLowerCase().endsWith('.pdf')) || null;
-      const textPath = contextPaths.find((p) => !p.toLowerCase().endsWith('.pdf')) || null;
-      const primaryPath = pdfPath || textPath;
-
-      // Turn 0: No tool results yet -> request read
-      if (toolResults.length === 0) {
-        if (pdfPath) {
-          yield { type: 'text', text: `Inspecting PDF "${pdfPath}" to extract an excerpt...\n` };
-          await yieldTick(signal, stepDelayMs);
-          yield {
-            type: 'tool_call',
-            id: 'call_read_1',
-            name: 'workspace.read_pdf',
-            args: { path: pdfPath, fromPage: 1, toPage: 3 },
-          };
-          yield { type: 'done' };
-          return;
-        }
-
-        if (textPath) {
-          yield { type: 'text', text: `Reading "${textPath}"...\n` };
-          await yieldTick(signal, stepDelayMs);
-          yield {
-            type: 'tool_call',
-            id: 'call_read_1',
-            name: 'workspace.read_file',
-            args: { path: textPath, start: 0, end: 4000 },
-          };
-          yield { type: 'done' };
-          return;
-        }
-
-        yield { type: 'text', text: 'Listing workspace files to locate context...\n' };
-        await yieldTick(signal, stepDelayMs);
-        yield {
-          type: 'tool_call',
-          id: 'call_list_1',
-          name: 'workspace.list_files',
-          args: { path: '', limit: 20 },
-        };
+      const turn = messages.filter((message) => message.role === 'assistant').length;
+      // The closing words came with a plan update, so the turn after it has nothing to add.
+      if (messages.at(-1)?.role === 'tool' && messages.at(-1).name === 'plan.update') {
+        yield { type: 'usage', input: 0, output: 0 };
         yield { type: 'done' };
         return;
       }
-
-      // Turn 1: Have read/list result, haven't staged write yet
-      const writeResult = toolResults.find((r) => r.name === 'workspace.write_file');
-      if (!writeResult) {
-        const readResult = toolResults.find(
-          (r) => r.name === 'workspace.read_pdf' || r.name === 'workspace.read_file',
-        );
-        const listResult = toolResults.find((r) => r.name === 'workspace.list_files');
-
-        if (readResult && readResult.ok === false) {
-          const errMsg = readResult.error?.message || 'Access failed';
-          yield {
-            type: 'text',
-            text: `Could not read "${primaryPath}": ${errMsg} (${readResult.error?.code || 'error'}).\n`,
-          };
-          yield { type: 'done' };
-          return;
-        }
-
-        if (listResult && listResult.ok === false) {
-          const errMsg = listResult.error?.message || 'Access failed';
-          yield {
-            type: 'text',
-            text: `Could not list files: ${errMsg} (${listResult.error?.code || 'error'}).\n`,
-          };
-          yield { type: 'done' };
-          return;
-        }
-
-        const excerpt = readResult?.result?.text || '';
-        const pages = readResult?.result?.pages
-          ? (Array.isArray(readResult.result.pages)
-            ? readResult.result.pages.join(', ')
-            : String(readResult.result.pages))
-          : null;
-        const outPath = targetPath || deriveBriefPath(primaryPath);
-        const content = buildBriefMarkdown({
-          sourcePath: primaryPath || 'workspace',
-          excerpt,
-          task,
-          pages,
-        });
-
-        yield {
-          type: 'text',
-          text: `Prepared a Markdown brief for "${outPath}". Staging proposal for review...\n`,
-        };
-        await yieldTick(signal, stepDelayMs);
-        yield {
-          type: 'tool_call',
-          id: 'call_write_1',
-          name: 'workspace.write_file',
-          args: {
-            path: outPath,
-            content,
-            expectedRev,
-            summary: `Propose Markdown brief at ${outPath}`,
-          },
-        };
-        yield { type: 'done' };
-        return;
+      const { text, note, calls = [] } = script(messages);
+      for (const word of text.match(/\S+\s*/g) ?? []) {
+        if (stepDelayMs) await pause(stepDelayMs / 10, signal);
+        throwIfAborted(signal);
+        yield { type: 'text', text: word, ...(note ? { note: true } : {}) };
       }
-
-      // Turn 2: Write was staged -> summarize and finish
-      yield {
-        type: 'text',
-        text: 'Proposal staged. Review the diff and approve to apply changes.',
-      };
+      if (stepDelayMs) await pause(stepDelayMs, signal);
+      throwIfAborted(signal);
+      yield { type: 'usage', input: 100 * (turn + 1), output: 50 };
+      for (const [i, call] of calls.entries()) yield { type: 'tool_call', id: `call_${turn}_${i}`, ...call };
       yield { type: 'done' };
     },
   };

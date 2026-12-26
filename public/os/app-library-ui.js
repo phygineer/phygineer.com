@@ -30,7 +30,7 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([di
  * A modal dialog. `actions` are [label, value, kind]; a function value runs first and may refuse to
  * close by returning undefined. Resolves to the value, or null when it is dismissed.
  */
-export function openDialog({ title, body = [], actions = [], wide = false, host = document.body } = {}) {
+export function openDialog({ title, body = [], actions = [], wide = false, host = document.body, signal = null } = {}) {
   return new Promise((resolve) => {
     const before = document.activeElement;
     const heading = el('h2', { class: 'os-modal-title', id: `os-lib-dialog-${Math.random().toString(36).slice(2, 8)}` }, title);
@@ -69,8 +69,10 @@ export function openDialog({ title, body = [], actions = [], wide = false, host 
       const at = items.indexOf(document.activeElement);
       if (event.shiftKey ? at <= 0 : at === items.length - 1) { event.preventDefault(); items.at(event.shiftKey ? -1 : 0)?.focus(); }
     };
+    if (signal?.aborted) return resolve(null);
+    signal?.addEventListener('abort', () => { if (backdrop.isConnected) finish(null); }, { once: true });
     document.addEventListener('keydown', onKey, true);
     host.append(backdrop);
-    (dialog.querySelector('[data-autofocus]') ?? buttons[0])?.focus();
+    return void (dialog.querySelector('[data-autofocus]') ?? buttons[0])?.focus();
   });
 }

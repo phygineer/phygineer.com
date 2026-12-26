@@ -107,7 +107,8 @@ describe('Documents and Research (w03)', {
     await shot('conflict-view.png');
   });
 
-  // The PDF beside the document, its citation and the page it opens run in a real project in demo-research.test.js.
+  // The PDF beside the document, its citation, the page it opens and the excerpt in the agent run in a real
+  // project in demo-research.test.js.
   it('refuses to add an excerpt to the agent when no project is open', async () => {
     await openApp('PDF Studio', 'pdf-studio');
     const pdf = await appFrame('pdf-studio');
@@ -118,6 +119,4 @@ describe('Documents and Research (w03)', {
     })()`);
     assert.match(message, /Open a project first/);
   });
-
-  it.todo('adds an excerpt with its page to the agent of the open project (needs the agent from w06)');
 });

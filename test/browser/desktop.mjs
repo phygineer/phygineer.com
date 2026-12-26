@@ -102,6 +102,53 @@ export function driver(page, desktopChrome) {
       tabs.postMessage('changed');
       tabs.close();
     }, file, text),
+    /**
+     * Answer the desktop's requests to the Claude API, so the real provider runs without a key or a bill.
+     * Each turn is a list of { text } and { use, args }, or a function of the request body that returns one.
+     * Returns the request bodies as they come in.
+     */
+    async claude(turns) {
+      const requests = [];
+      const cors = [['access-control-allow-origin', '*'], ['access-control-allow-headers', '*'], ['access-control-allow-methods', '*']];
+      const answer = (requestId, type, body, responseCode = 200) => page.send('Fetch.fulfillRequest', {
+        requestId, responseCode, body: Buffer.from(body).toString('base64'),
+        responseHeaders: [['content-type', type], ...cors].map(([name, value]) => ({ name, value })),
+      });
+      page.on('Fetch.requestPaused', ({ requestId, request }) => {
+        if (request.method !== 'POST' || !request.url.endsWith('/messages')) return void answer(requestId, 'application/json', '{}');
+        const body = JSON.parse(request.postData);
+        const turn = turns[requests.length] ?? [{ text: 'Nothing more to do.' }];
+        requests.push(body);
+        const blocks = typeof turn === 'function' ? turn(body) : turn;
+        const events = [{ type: 'message_start', message: { usage: { input_tokens: 100, output_tokens: 1 } } }];
+        blocks.forEach((block, index) => events.push(
+          { type: 'content_block_start', index, content_block: block.use ? { type: 'tool_use', id: `toolu_${requests.length}_${index}`, name: block.use, input: {} } : { type: 'text', text: '' } },
+          { type: 'content_block_delta', index, delta: block.use ? { type: 'input_json_delta', partial_json: JSON.stringify(block.args) } : { type: 'text_delta', text: block.text } },
+          { type: 'content_block_stop', index },
+        ));
+        events.push({ type: 'message_delta', delta: { stop_reason: blocks.some((block) => block.use) ? 'tool_use' : 'end_turn' }, usage: { output_tokens: 20 } }, { type: 'message_stop' });
+        return void answer(requestId, 'text/event-stream', events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''));
+      });
+      await page.send('Fetch.enable', { patterns: [{ urlPattern: 'https://api.anthropic.com/*' }] });
+      return requests;
+    },
+    /** In the open Agent: connect with a made-up key, give it a task over the whole project, and wait for the end. */
+    async askAgent(task) {
+      if (await until(() => self.has('Check and save'), 'the question for a key', 3000).catch(() => false)) {
+        await run(() => document.querySelector('.wb-root input[type=password]').focus());
+        await page.send('Input.insertText', { text: 'sk-ant-made-up-for-this-test' });
+        await self.click('Check and save');
+        await until(async () => !(await self.has('Check and save')), 'the key to be accepted');
+      }
+      await run(() => {
+        const scope = document.querySelector('.wb-root [data-key=scope]');
+        scope.value = 'project';
+        scope.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await self.fill('Task', task, { scope: '.wb-root' });
+      await self.click('Run', { scope: '.wb-root' });
+      if (await until(async () => (await self.has('Send and start')) ? 'ask' : (await self.has('Stop', { scope: '.wb-root' })) || (await self.has('Apply', { loose: true, scope: '.wb-root' })), 'the run') === 'ask') await self.click('Send and start');
+    },
     async key(key, { code = key, modifiers = 0, text } = {}) {
       const windowsVirtualKeyCode = { Enter: 13, Escape: 27, Tab: 9, ' ': 32, ArrowDown: 40, ArrowUp: 38 }[key] ?? key.toUpperCase().charCodeAt(0);
       await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, modifiers, windowsVirtualKeyCode, text: text ?? (key === 'Enter' ? '\r' : undefined) });

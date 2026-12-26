@@ -43,7 +43,8 @@ import { createAppRequests } from './app-requests.js';
 import { createProposalStore } from './proposals.js';
 import { openProjects } from './project-window.js';
 import { startShell } from './shell-host.js';
-import { mount as mountWorkbench } from './workbench.js';
+import { createAgentPane } from './workbench.js';
+import { createProviderRegistry } from './providers/index.js';
 import { createFixtureProvider } from './provider-fixture.js';
 import { buildPackageSandboxDocument } from './packages.js';
 import { MADE_APP_LIMITS } from './agent-tools.js';
@@ -114,6 +115,10 @@ document.documentElement.dataset.ready = 'true';
 const initialRoute = parseRoute(window.location.pathname);
 const initialStoreCategory = parseStoreCategory(window.location.search);
 let note = null;
+
+const wantsScriptedAgent = () => {
+  try { return localStorage.getItem('phygineer-agent-demo') === '1'; } catch { return false; }
+};
 
 let noteTimer = null;
 /** A short message over the desktop. It goes away by itself, unless it has to `stay`. */
@@ -353,10 +358,17 @@ async function boot() {
     void proposals.reconcile().catch((err) => console.warn('Could not check interrupted changes', err));
     createProposalPrompt({
       proposals,
-      ask: showConfirmDialog,
+      // The review shows every change; its answer settles the proposal. "Later" leaves it in the Agent's Review tab.
+      ask: ({ proposal, signal }) => reviewProposed(proposal.id, { signal }).then(() => undefined),
       onError: (err) => setNote(err?.message || 'The change could not be made.'),
     });
   }
+  const agentPane = proposals ? createAgentPane({
+    storage: store, dispatcher, workspaces, grants, proposals,
+    // The scripted provider is for tests and demos. Nobody meets it by accident.
+    providers: createProviderRegistry({ store, extra: wantsScriptedAgent() ? [createFixtureProvider({ stepDelayMs: 300 })] : [] }),
+    openDocument,
+  }) : null;
 
   const platform = createAppPlatform({
     store, catalog, documents, docStore, fileHandlers, grants, dispatcher, workspaces,
@@ -391,6 +403,14 @@ async function boot() {
     const roots = workspaces.get(workspaceId)?.roots ?? [];
     grants.sync({ callerId: runId, workspaceId, roots, access: 'write' });
   };
+  function reviewProposed(id, { signal } = {}) {
+    return reviewChanges({
+      proposals, id, signal,
+      // An outside agent keeps the access it was paired with, and nothing more.
+      authorize: (proposal) => { if (proposal.origin?.kind !== 'mcp') authorizeRun(proposal); },
+      readText: async (path) => new TextDecoder().decode((await docStore.read(path)).bytes),
+    });
+  }
   const jobProposals = proposals && {
     list: proposals.list,
     create(input) {
@@ -759,8 +779,11 @@ async function boot() {
   const appRequests = createAppRequests({
     fs, workspaces, openDocument,
     insertText: (workspaceId, text) => shell?.insertText(workspaceId, text) || Boolean(wm.getWindow('notes')?.insertText(text) ?? false),
-    addAgentContext(item) {
-      throw Object.assign(new Error('The agent is not available.'), { code: 'unavailable', item });
+    async addAgentContext(item) {
+      if (!agentPane) throw Object.assign(new Error('The agent is not available.'), { code: 'unavailable' });
+      await agentPane.addContext(item);
+      if (shell?.nav.getPane() === 'project') shell.nav.navigate('project', { workspaceId: item.workspaceId, agent: true });
+      return { ok: true };
     },
   });
 
@@ -979,9 +1002,7 @@ async function boot() {
 
   const jobsPane = jobs && createJobsPane({
     jobs, workspaces, fs, note: setNote, hasProposals: () => Boolean(getProposals()),
-    openProposal: (id) => reviewChanges({
-      proposals, id, authorize: authorizeRun, readText: async (path) => new TextDecoder().decode((await docStore.read(path)).bytes),
-    }),
+    openProposal: reviewProposed,
     openPath: (path, { kind }) => (kind === 'folder' ? show(FILES_WINDOW_ID, toggleFiles)?.reveal(path) : tools.openPath(path)),
   });
   const storagePane = store && createStoragePane({
@@ -1148,30 +1169,14 @@ async function boot() {
   }
 
   function openWorkbench(project) {
+    if (shell) return shell.nav.navigate('agent', { workspaceId: project.id });
     const id = 'agent-workbench';
     const existing = wm.getWindow(id);
     if (existing) { existing.focus(); return existing; }
     const content = document.createElement('div');
     content.className = 'os-workbench-content';
-    const demoDispatcher = {
-      dispatch(request) {
-        if (tabProject.get()?.id !== project.id) {
-          return { ok: false, error: { code: 'denied', message: 'The project is not active.' } };
-        }
-        // The demo only sends a write after its own Approve button, so that write is the user's.
-        const kind = request.tool === 'workspace.write_file' ? 'ui' : 'workbench';
-        const caller = { id, kind, workspaceId: project.id };
-        for (const root of project.roots) grants.grant({ callerId: id, workspaceId: project.id, root, access: 'write' });
-        return dispatcher.dispatch({ ...request, caller });
-      },
-    };
-    const workbench = mountWorkbench({
-      container: content, workspace: project, storage: store, dispatcher: demoDispatcher, provider: createFixtureProvider(),
-    });
-    return wm.open({
-      id, title: 'Agent Workbench demo', icon: 'bolt', content, width: 1000, height: 650, showShare: false,
-      onClose() { grants.revoke(id); workbench.destroy(); },
-    });
+    const unmount = agentPane.mount(content, { workspaceId: project.id });
+    return wm.open({ id, title: 'Agent', icon: 'bolt', content, width: 1000, height: 700, showShare: false, onClose: unmount });
   }
 
   function pairWorkspace(workspace) {
@@ -1324,6 +1329,15 @@ async function boot() {
             initialPath: ctx.params.path || workspaces.getActive()?.roots[0] || '/',
           });
           return view.mount(el);
+        },
+      },
+      agent: agentPane && {
+        title: agentPane.title,
+        icon: agentPane.icon,
+        mount(el, ctx) {
+          const workspaceId = ctx.workspaceId ?? ctx.params?.workspaceId ?? workspaces.getActive()?.id;
+          // What a model cites can only be opened inside its own project.
+          return agentPane.mount(el, { ...ctx, workspaceId, openDocument: (input) => openDocument({ ...input, workspaceId }) });
         },
       },
       jobs: jobsPane,

@@ -37,7 +37,7 @@ export function openProjects({ wm, workspaces, fs, activate, openWorkbench, pair
       if (active?.id === project.id) {
         row.append(
           button('Open folder', () => showFiles()?.reveal(project.roots[0])),
-          button('Workbench demo', () => openWorkbench(project)),
+          button('Agent', () => openWorkbench(project)),
           button('Pair workspace agent', () => pair(project)),
         );
       }

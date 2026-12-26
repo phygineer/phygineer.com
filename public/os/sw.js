@@ -87,6 +87,16 @@ export const SHELL_ASSETS = Object.freeze([
   '/os/workbench-core.js',
   '/os/workbench.js',
   '/os/provider-fixture.js',
+  '/os/agent-markdown.js',
+  '/os/agent-citations.js',
+  '/os/providers/index.js',
+  '/os/providers/shared.js',
+  '/os/providers/sse.js',
+  '/os/providers/anthropic.js',
+  '/os/providers/local.js',
+  '/os/providers/local-model.js',
+  '/os/providers/local-worker.js',
+  '/os/providers/qwen-text.js',
   '/os/packages.js',
   '/os/app-commands.js',
   '/os/app-handlers.js',
@@ -249,6 +259,11 @@ export function classifyRequest(
   // Never cache the service worker script itself so updates are always discovered.
   if (pathname === '/os/sw.js') {
     return { strategy: 'network-only' };
+  }
+
+  // The on-device model's engine is kept with the model, not in the desktop's own cache.
+  if (pathname === '/os/providers/ort-webgpu.wasm') {
+    return { strategy: 'ignore' };
   }
 
   // Live MCP endpoints, bridge streams, session routes, and health checks stay live.

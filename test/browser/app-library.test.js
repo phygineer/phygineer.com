@@ -61,7 +61,7 @@ describe('App Library, offline', { skip: chromePath ? false : 'set CHROME_PATH t
   }, file);
   const start = async (origin) => {
     await page.send('Page.navigate', { url: `${origin}/?store=tools` });
-    await wait(() => document.readyState === 'complete' && Boolean(document.querySelector('.os-store')), 'the desktop');
+    await wait(() => document.documentElement.dataset.started === 'true' && Boolean(document.querySelector('.os-store')), 'the desktop');
   };
 
   before(async () => {
@@ -70,7 +70,7 @@ describe('App Library, offline', { skip: chromePath ? false : 'set CHROME_PATH t
     const origin = `http://127.0.0.1:${server.address().port}`;
     chrome = await launchChrome(chromePath);
     page = await chrome.open(`${origin}/?store=tools`);
-    await wait(() => Boolean(document.querySelector('.os-store')), 'the desktop');
+    await wait(() => document.documentElement.dataset.started === 'true' && Boolean(document.querySelector('.os-store')), 'the desktop');
     await evaluate(async () => {
       const { openStorage } = await import('/os/storage.js');
       const { createFs } = await import('/os/fs.js');

@@ -38,7 +38,7 @@ test('shell Home boots, launches a project from the keyboard, restores, and fits
     const evaluate = (fn, ...args) => page.evaluate('(' + fn + ')(...' + JSON.stringify(args) + ')');
 
     await until(() => evaluate(() => Boolean(document.querySelector('.os-home') || document.querySelector('[data-dock-action="home"]'))), 'shell home');
-    await until(() => evaluate(() => document.documentElement.dataset.ready === 'true'), 'desktop ready');
+    await until(() => evaluate(() => document.documentElement.dataset.started === 'true'), 'desktop ready');
     await shot(page, 'fresh-desktop.png');
 
     await evaluate(() => document.querySelector('[data-home-action="sample-research"]')?.click());
@@ -66,7 +66,7 @@ test('shell Home boots, launches a project from the keyboard, restores, and fits
     await evaluate(() => { document.documentElement.dataset.before = 'reload'; });
     await page.send('Page.reload', { ignoreCache: false });
     // The old page can still answer, or be replaced while it is asked: wait for the new one.
-    await until(() => evaluate(() => !document.documentElement.dataset.before && Boolean(document.querySelector('.os-home, .os-workspace'))).catch(() => false), 'reload restore');
+    await until(() => evaluate(() => document.documentElement.dataset.started === 'true' && !document.documentElement.dataset.before && Boolean(document.querySelector('.os-home, .os-workspace'))).catch(() => false), 'reload restore');
     const restored = await evaluate(() => ({
       pane: document.documentElement.dataset.shellPane || document.querySelector('.os-shell')?.dataset.shellPane,
       home: Boolean(document.querySelector('.os-home')),

@@ -436,6 +436,9 @@ export function createAppMessageHandler({
               code: payload?.code || 'unavailable',
               message: payload?.message || 'Document error',
               current: payload?.current,
+              path: payload?.path,
+              expected: payload?.expected,
+              actual: payload?.actual,
             },
           });
         }
@@ -474,7 +477,9 @@ export function createAppMessageHandler({
         }
 
         if (type === 'documents.save') {
-          const record = await documents.save(instanceId, data.handle, data.data);
+          const record = await documents.save(instanceId, data.handle, data.data, {
+            expectedRev: data.expectedRev ?? data.expected,
+          });
           onFilesChanged?.();
           replyDoc(data.id, true, record);
           return true;

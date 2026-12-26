@@ -198,6 +198,9 @@
         const err = new Error(errInfo.message || 'File system error');
         if (errInfo.code) err.code = errInfo.code;
         if (errInfo.current) err.current = errInfo.current;
+        if (errInfo.path) err.path = errInfo.path;
+        if (errInfo.expected != null) err.expected = errInfo.expected;
+        if (errInfo.actual != null) err.actual = errInfo.actual;
         pending.reject(err);
       }
       return;
@@ -245,8 +248,13 @@
     read(handle) {
       return sendFsRequest('documents.read', { handle });
     },
-    save(handle, data) {
-      return sendFsRequest('documents.save', { handle, data }, 15000);
+    save(handle, data, options = {}) {
+      const payload = { handle, data };
+      if (options && typeof options === 'object') {
+        if (options.expected != null) payload.expected = options.expected;
+        if (options.expectedRev != null) payload.expectedRev = options.expectedRev;
+      }
+      return sendFsRequest('documents.save', payload, 15000);
     },
     saveAs(data, options = {}) {
       const payload = { data };

@@ -34,6 +34,12 @@ export const BUILTIN_FILE_HANDLERS = Object.freeze([
     mimeTypes: ['text/markdown', 'text/plain'],
     extensions: ['.md', '.markdown', '.txt'],
   },
+  {
+    appId: 'sheets',
+    title: 'Sheets',
+    mimeTypes: ['text/csv', 'text/tab-separated-values', 'application/vnd.phygineer.workbook+json'],
+    extensions: ['.csv', '.tsv', '.physheet'],
+  },
 ]);
 
 export function createDocError(code, message, extra = {}) {
@@ -41,6 +47,9 @@ export function createDocError(code, message, extra = {}) {
   err.name = 'DocError';
   err.code = code;
   if (extra.current) err.current = extra.current;
+  if (extra.path) err.path = extra.path;
+  if (extra.expected != null) err.expected = extra.expected;
+  if (extra.actual != null) err.actual = extra.actual;
   return err;
 }
 
@@ -304,17 +313,27 @@ export function createDocuments({
     };
   }
 
-  async function save(appInstanceId, handle, data) {
+  async function save(appInstanceId, handle, data, opts = {}) {
     const entry = lookup(appInstanceId, handle);
     if (entry.mode !== 'readwrite') {
       throw createDocError('denied', 'This document is open as read-only');
     }
     const bytes = toBytes(data);
+    const expectedRev = opts.expectedRev !== undefined ? opts.expectedRev : opts.expected !== undefined ? opts.expected : entry.rev;
     let meta;
     try {
-      meta = await docStore.write(entry.path, bytes, { expectedRev: entry.rev, mime: entry.mime });
+      meta = await docStore.write(entry.path, bytes, { expectedRev, mime: entry.mime });
     } catch (err) {
-      throw mapStoreError(err);
+      const mapped = mapStoreError(err);
+      if (mapped.code === 'conflict') {
+        throw createDocError('conflict', mapped.message, {
+          current: mapped.current,
+          path: entry.path,
+          expected: expectedRev,
+          actual: mapped.current?.rev ?? err.actual,
+        });
+      }
+      throw mapped;
     }
     entry.rev = meta.rev;
     entry.size = meta.size ?? bytes.byteLength;

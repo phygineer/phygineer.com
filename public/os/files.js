@@ -118,6 +118,14 @@ export function suggestAppForFile(record) {
   if (mime.startsWith('audio/') || /\.(mp3|m4a|aac|wav|flac|ogg|opus)$/.test(name)) return 'audio-studio';
   if (mime.startsWith('video/') || /\.(mp4|mov|m4v|webm|mkv)$/.test(name)) return 'video-studio';
   if (mime === 'text/markdown' || /\.(md|markdown|txt)$/.test(name)) return 'notes';
+  if (
+    mime === 'text/csv' ||
+    mime === 'text/tab-separated-values' ||
+    mime === 'application/vnd.phygineer.workbook+json' ||
+    /\.(csv|tsv|physheet)$/.test(name)
+  ) {
+    return 'sheets';
+  }
   return null;
 }
 

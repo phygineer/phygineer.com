@@ -27,6 +27,7 @@ const MIME_BY_EXT = Object.freeze({
   json: 'application/json',
   csv: 'text/csv',
   tsv: 'text/tab-separated-values',
+  physheet: 'application/vnd.phygineer.workbook+json',
   js: 'text/javascript',
   mjs: 'text/javascript',
   css: 'text/css',

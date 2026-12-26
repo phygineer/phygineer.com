@@ -492,6 +492,8 @@ test('files helpers and dock system-window exclusion', () => {
   assert.equal(suggestAppForFile({ name: 'song.m4a' }), 'audio-studio');
   assert.equal(suggestAppForFile({ name: 'clip.mov' }), 'video-studio');
   assert.equal(suggestAppForFile({ name: 'todo.md' }), 'notes');
+  assert.equal(suggestAppForFile({ name: 'sales.csv' }), 'sheets');
+  assert.equal(suggestAppForFile({ name: 'book.physheet' }), 'sheets');
   assert.equal(suggestAppForFile({ name: 'data.bin' }), null);
 
   const dockItems = getDockItems(

@@ -137,6 +137,9 @@ test('documents: two apps can open the same file; a stale save reports conflict'
   await assert.rejects(() => docs.save('pdf-win', pdf.handle, 'stale'), (err) => {
     assert.equal(err.code, 'conflict');
     assert.equal(err.current.rev, saved.rev);
+    assert.equal(err.path, '/research/brief.md');
+    assert.equal(err.expected, pdf.rev);
+    assert.equal(err.actual, saved.rev);
     return true;
   });
 
@@ -201,10 +204,13 @@ test('file handlers: packaged apps can register; Open With ranks matches first',
     ],
     extraHandlers: registry.list(),
   });
-  assert.equal(apps[0].slug, 'csv-studio');
+  assert.equal(apps[0].slug, 'sheets');
+  assert.equal(apps.find((app) => app.slug === 'csv-studio').handler, true);
   assert.equal(apps.find((app) => app.slug === 'orbit-golf').handler, false);
   assert.equal(suggestAppForFile({ name: 'todo.md' }), 'notes');
+  assert.equal(suggestAppForFile({ name: 'data.csv' }), 'sheets');
   assert.equal(matchFileHandlers({ name: 'x.pdf', mime: 'application/pdf' }, BUILTIN_FILE_HANDLERS)[0].appId, 'pdf-studio');
+  assert.equal(matchFileHandlers({ name: 'data.csv', mime: 'text/csv' }, BUILTIN_FILE_HANDLERS)[0].appId, 'sheets');
 
   registry.unregister('csv-studio');
   assert.equal(registry.match(csv).some((h) => h.appId === 'csv-studio'), false);

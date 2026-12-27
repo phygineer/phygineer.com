@@ -40,6 +40,7 @@ export const SHELL_ASSETS = Object.freeze([
   '/os/fonts/inter.woff2',
   '/os/fonts/geist.woff2',
   '/os/manifest.webmanifest',
+  '/os/recover.js',
   '/os/boot.js',
   '/os/storage-lock.js',
   '/os/opfs-blobs.js',
@@ -339,16 +340,17 @@ export async function precacheShell({
   caches: cacheStorage,
   assets = SHELL_ASSETS,
   cacheName = SHELL_CACHE,
+  toRequest = (url) => url,
 } = {}) {
   const cache = await cacheStorage.open(cacheName);
-  await cache.addAll(Array.from(assets));
+  await cache.addAll(Array.from(assets, (url) => toRequest(url)));
   return cacheName;
 }
 
 // Installation only succeeds once the entire release can run without a server.
 // Keep the previous worker active if a download fails or storage fills up.
-export async function installDesktop({ caches, fetch }) {
-  await precacheShell({ caches });
+export async function installDesktop({ caches, fetch, toRequest }) {
+  await precacheShell({ caches, toRequest });
   const api = await caches.open(API_CACHE);
   const apps = await caches.open(APPS_CACHE);
   const catalog = await fetchCatalog({
@@ -516,7 +518,12 @@ const isServiceWorkerScope =
 if (isServiceWorkerScope) {
   self.addEventListener('install', (event) => {
     event.waitUntil(
-      installDesktop({ caches: self.caches, fetch: url => self.fetch(url, { cache: 'no-store' }) }).then(() => self.skipWaiting()),
+      installDesktop({
+        caches: self.caches,
+        fetch: url => self.fetch(url, { cache: 'no-store' }),
+        // The browser's own HTTP cache can still hold files of an earlier release. Skip it, and refresh it.
+        toRequest: url => new Request(url, { cache: 'reload' }),
+      }).then(() => self.skipWaiting()),
     );
   });
 

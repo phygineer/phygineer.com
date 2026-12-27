@@ -209,7 +209,7 @@ function createPwaController() {
       notify();
     }
     navigator.serviceWorker.addEventListener('controllerchange', checkOffline);
-    navigator.serviceWorker.register('/os/sw.js', { scope: '/', type: 'module' })
+    navigator.serviceWorker.register('/os/sw.js', { scope: '/', type: 'module', updateViaCache: 'none' })
       .then(registration => {
         const worker = registration.installing || registration.waiting;
         if (!worker) return checkOffline();

@@ -1,0 +1,6 @@
+# Static hosts (Apache/LiteSpeed) skip src/app.js. Check for a newer copy every time, as in ../os/.htaccess.
+<IfModule mod_headers.c>
+  <FilesMatch "\.(js|css)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>

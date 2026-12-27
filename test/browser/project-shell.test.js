@@ -245,6 +245,9 @@ describe('Desktop and projects', { skip: chromePath ? false : 'set CHROME_PATH t
     await desktop.sees('Nothing found');
     await desktop.click('Samples');
     await desktop.sees('Reset samples');
+    // From the open project, “All projects” shows the projects and not the samples again.
+    await desktop.run(() => document.querySelector('.os-ws-all').click());
+    await until(() => desktop.has('Open project Sample Research'), 'the projects');
   }));
 
   it('scrolls to the end of Jobs and Storage in a small window', () => fresh({ width: 1100, height: 560 }, async (desktop) => {

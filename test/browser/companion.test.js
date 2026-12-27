@@ -87,7 +87,8 @@ async function newProject(page, name) {
   await run(page, (value) => { const input = document.querySelector('.os-modal input'); input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); }, name);
   await button('Continue');
   await button('Create project');
-  await wait(page, () => !document.querySelector('.os-modal'), 'the project');
+  // The dialog closes first. The project is only there once its window has its name.
+  await wait(page, (text) => !document.querySelector('.os-modal') && document.querySelector('.os-window[data-window-id="project"]')?.textContent.includes(text), 'the project', name);
 }
 
 async function openCompanion(page) {
@@ -150,8 +151,14 @@ describe('Companion, current extension', options, () => {
   it('asks when two tabs have different projects, and routes each clip as chosen', async () => {
     second = await t.openDesktop();
     await newProject(second, 'Beta');
-    popup = await openPopup();
-    const at = await until(async () => { const now = await where(popup); return /Several/.test(now.note) && now; }, 'the question');
+    // A popup shows what was open when it opened, and the desktop tells the extension about Beta a moment later.
+    const at = await until(async () => {
+      popup = await openPopup();
+      const now = await where(popup);
+      if (/Several/.test(now.note)) return now;
+      await popup.close();
+      return null;
+    }, 'the question');
     assert.deepEqual([at.value, at.disabled], ['', true]);
     await shot(popup, 'popup-ask', { width: 372, height: 470 });
     await choose(popup, 'Beta');

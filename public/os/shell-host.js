@@ -25,6 +25,7 @@ export function createShell({
 }) {
   let view = null; // The mounted project, while its window is open.
   let shownId = null; // The project in it.
+  let projectsEl = null; // The content of the Projects window.
   let agent = null; // { workspaceId, content, unmount }, while the Agent's window is open.
 
   const content = (className) => Object.assign(document.createElement('div'), { className: `os-pane-window ${className}` });
@@ -52,8 +53,13 @@ export function createShell({
 
   /* Projects */
   function openProjects() {
-    if (wm.getWindow(PROJECTS_WINDOW_ID)) return show(PROJECTS_WINDOW_ID);
+    const open = wm.getWindow(PROJECTS_WINDOW_ID);
+    if (open) {
+      projectsEl.querySelector('[data-view="projects"]').click(); // It may still show the samples.
+      return show(PROJECTS_WINDOW_ID);
+    }
     const el = content('is-projects');
+    projectsEl = el;
     const unmount = mountHome(el, ctx);
     return wm.open({ id: PROJECTS_WINDOW_ID, title: 'Projects', icon: 'folder', content: el, width: 980, height: 700, showShare: false, onClose: unmount });
   }

@@ -70,6 +70,7 @@ export const SHELL_ASSETS = Object.freeze([
   '/os/workspaces.js',
   '/os/workspace-session.js',
   '/os/pane-divider.js',
+  '/os/typing-guard.js',
   '/os/workspace-view.js',
   '/os/shell-host.js',
   '/os/home.js',

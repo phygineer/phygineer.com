@@ -211,7 +211,8 @@ describe('Agent pane', { skip: !chromePath && 'set CHROME_PATH to run browser te
       return Boolean(box);
     }), 'notes.md');
     await click('Done');
-    assert.equal(await run(() => [...document.querySelectorAll('.wb-chip span')].map((node) => node.textContent).join()), 'notes.md', 'the PDF went with the message before');
+    // Only this one: the PDF went with the message before.
+    await until(() => run(() => [...document.querySelectorAll('.wb-chip span')].map((node) => node.textContent).join() === 'notes.md'), 'the file with the message');
     await click('Attach files');
     await until(() => run(() => {
       const box = [...document.querySelectorAll('.wb-file')].find((node) => node.textContent === 'paper.pdf')?.querySelector('input');
@@ -298,8 +299,8 @@ describe('Agent pane', { skip: !chromePath && 'set CHROME_PATH to run browser te
       document.querySelector('.wb-root').dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
     });
     await shows('.wb-chip img');
-    assert.deepEqual(await run(() => [...document.querySelectorAll('.wb-chip span')].map((node) => node.textContent)), ['Attachments/image.png', 'Attachments/table.csv']);
-    assert.match(await text('.wb-notice'), /slides\.pptx cannot be read here/);
+    await until(() => run(() => [...document.querySelectorAll('.wb-chip span')].map((node) => node.textContent).join() === 'Attachments/image.png,Attachments/table.csv'), 'both files');
+    await until(async () => /slides\.pptx cannot be read here/.test(await text('.wb-notice')), 'the file that cannot be read');
     assert.equal(await file('/Research/Attachments/table.csv'), 'a,b');
     await shoot('attachments');
     await click('New chat');

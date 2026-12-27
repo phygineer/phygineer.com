@@ -202,6 +202,24 @@ describe('Release matrix', { skip: chromePath ? false : 'set CHROME_PATH to run 
     assert.equal(await desktop.run(() => document.querySelector('.os-search-box').value), 'Jobs');
   }));
 
+  it('keeps typing to the Agent while an app finishes loading, until the app is clicked', () => withProject({}, async (desktop) => {
+    await (await desktop.app('notes')).sees('New research note');
+    await desktop.click('Agent', { scope: '.os-ws-tab-tools' });
+    const typing = () => desktop.run(() => document.activeElement?.matches('.wb-textarea'));
+    await until(() => desktop.run(() => { const field = document.querySelector('.wb-textarea'); field?.focus(); return document.activeElement === field && Boolean(field); }), 'the message field');
+    await sleep(5500); // Looking inside the app counts as a click in it for five seconds.
+    await desktop.run(() => document.querySelector('.os-app-frame').focus());
+    await until(typing, 'the message field to have the focus again');
+    await desktop.page.send('Input.insertText', { text: 'Write' });
+    assert.equal(await desktop.run(() => document.querySelector('.wb-textarea').value), 'Write');
+    const at = await desktop.run(() => { const r = document.querySelector('.os-app-frame').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    await desktop.page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
+    for (const type of ['mousePressed', 'mouseReleased']) await desktop.page.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
+    await until(async () => !(await typing()), 'the app to take the keyboard');
+    await sleep(300);
+    assert.equal(await typing(), false, 'and keep it');
+  }));
+
   it('plays built-in games from their links without a network', async () => {
     const desktop = await openDesktop(chromePath);
     try {

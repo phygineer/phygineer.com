@@ -100,6 +100,7 @@ import {
 import { createDrawer } from './drawer.js';
 import { createPhoneShell, resolveLayoutMode } from './phone.js';
 import { createDesktopTools } from './desktop-tools.js';
+import { guardTyping } from './typing-guard.js';
 import { maybePlayIntro, replayIntro as playIntroReplay } from './intro.js';
 import {
   buildDocumentTitle,
@@ -658,6 +659,7 @@ async function boot() {
     return captureLayout(layout);
   }
 
+  guardTyping();
   const wm = createWindowManager({
     root: desktopRoot,
     state,

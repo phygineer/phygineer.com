@@ -11,6 +11,11 @@ window.addEventListener('message', event => {
 // Desktop shortcuts pressed inside an app. The desktop cannot see these key presses, so the app's
 // page sends the shortcut's id. Same keys as os/shortcuts.js.
 if (window.parent !== window) {
+  // An app that puts the cursor in itself, for example when it has loaded, takes the keyboard from
+  // what the person is typing in the desktop. It says so when nobody clicked or typed in it.
+  window.addEventListener('focus', () => {
+    if (navigator.userActivation?.isActive === false) window.parent.postMessage({ phy: 'focus-taken' }, '*');
+  });
   const mac = /Mac|iPhone|iPad/.test(navigator.platform || '');
   const codes = {
     KeyF: 'search', Backquote: 'switch', IntlBackslash: 'switch', KeyB: 'alerts', KeyG: 'dock', Slash: 'help',

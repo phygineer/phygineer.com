@@ -286,7 +286,7 @@ describe('Desktop and projects', { skip: chromePath ? false : 'set CHROME_PATH t
       return true;
     }), 'the scripted model');
     assert.match(await run(() => document.querySelector('.wb-chips')?.innerText ?? ''), /brief\.md/, 'the open document goes with the message');
-    await run(() => document.querySelector('.wb-textarea').focus());
+    await until(() => run(() => { const field = document.querySelector('.wb-textarea'); field.focus(); return document.activeElement === field; }), 'the message field');
     await desktop.page.send('Input.insertText', { text: 'Summarize the brief' });
     await click('Send', { scope: '.wb-root' });
     await until(() => run(() => document.querySelector('.wb-run')?.dataset.status === 'completed'), 'the answer');

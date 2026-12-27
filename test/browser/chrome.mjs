@@ -22,7 +22,8 @@ const PATIENCE = process.env.CI ? 3 : 1;
 export async function until(check, what, timeoutMs = 10_000) {
   const deadline = Date.now() + timeoutMs * PATIENCE;
   for (;;) {
-    const value = await check();
+    // A page that is being replaced cannot answer: ask the next one.
+    const value = await Promise.resolve(check()).catch((err) => { if (!/navigated or closed|context was destroyed|Cannot find context/.test(err.message)) throw err; });
     if (value) return value;
     if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}`);
     await sleep(50);

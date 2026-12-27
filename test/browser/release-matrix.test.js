@@ -178,6 +178,14 @@ describe('Release matrix', { skip: chromePath ? false : 'set CHROME_PATH to run 
     await desktop.page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   }));
 
+  it('keeps typing in Apps while an app behind it finishes loading', () => withProject({}, async (desktop) => {
+    const typing = () => desktop.run(() => document.activeElement?.matches('.os-drawer .os-search-input'));
+    await desktop.click('Apps', { scope: '.os-dock' });
+    assert.ok(await typing(), 'the cursor is in the search at once');
+    await desktop.run(() => document.querySelector('.os-app-frame').focus());
+    await until(typing, 'the search to have the focus again');
+  }));
+
   it('keeps typing in search while an app behind it finishes loading', () => withProject({}, async (desktop) => {
     await (await desktop.app('notes')).sees('New research note');
     await desktop.click('Search', { scope: '.os-dock' });

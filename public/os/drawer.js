@@ -210,10 +210,8 @@ export function createDrawer({
       fit();
       render();
       body.scrollTop = 0;
-      requestAnimationFrame(() => {
-        overlay.classList.add('is-open');
-        searchInput.focus();
-      });
+      searchInput.focus();
+      requestAnimationFrame(() => overlay.classList.toggle('is-open', isOpen));
     } else {
       overlay.classList.remove('is-open');
       if (panel.contains(document.activeElement)) returnTo?.focus?.();
@@ -541,6 +539,11 @@ export function createDrawer({
     if (menu) closeMenu();
     else setOpen(false);
   };
+  // An app that finishes loading behind the launcher may take the focus, and what is typed with it.
+  const keepFocus = () => setTimeout(() => {
+    if (isOpen && document.activeElement?.tagName === 'IFRAME') searchInput.focus();
+  });
+  window.addEventListener('blur', keepFocus);
   const onResize = () => { if (isOpen) fit(); };
   document.addEventListener('keydown', onDocKeyDown);
   window.addEventListener('resize', onResize);
@@ -558,6 +561,7 @@ export function createDrawer({
     render,
     destroy() {
       document.removeEventListener('keydown', onDocKeyDown);
+      window.removeEventListener('blur', keepFocus);
       window.removeEventListener('resize', onResize);
       unsubscribeState?.();
       overlay.remove();

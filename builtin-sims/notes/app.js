@@ -298,7 +298,7 @@
     goto: (p) => open(p),
     setProp: (p, k, v) => task('Could not change it', () => { const n = vault.notes.get(p), props = { ...n.props }, key = Object.keys(props).find((x) => x.toLowerCase() === k.toLowerCase()) || k; if (v === '') delete props[key]; else props[key] = v; replace(p, Vault.setProperties(n.text, props)); }),
     add: (w, group) => { const tag = /#([\p{L}\p{N}_/-]+)/u.exec(w.from)?.[1], dir = /path:"?([^"\s]+)/.exec(w.from)?.[1], props = {}; if (group) props[w.group] = group; if (tag) props.tags = [tag]; create({ dir: dir && folders.has(dir) ? dir : undefined, text: Object.keys(props).length ? Vault.setProperties('', props) : '' }); },
-    resolve: (target) => vault.resolve(target, path()),
+    resolve: (target) => vault.resolve(target, path()) || (shared.has(path()) && FILE.test(target) ? target : null), // A project's files are not known here.
     open: (target, heading, beside) => follow(target, heading, path(), beside),
     tag: (tag) => searchFor(`#${tag}`),
     embed: (el, target, heading, size, depth) => embed(el, target, heading, size, depth, path()),
@@ -456,8 +456,22 @@
   }
   function beside(path = active?.path) { if (panes.length > 2) return toast('Three notes side by side is the most'); const p = makePane(); show(p, path || null); }
   const open = (path, o) => { if (o?.beside) beside(path); else show(active || panes[0], path, o); };
+  const FILE = /\.(pdf|canvas|csv|tsv|xlsx?|docx?|json|zip|html?|png|jpe?g|gif|webp|avif|svg|bmp|mp3|wav|m4a|ogg|flac|mp4|webm|mov)$/i; // A link to one of these never makes a note.
+  /** Open a file of the project beside this note. False when the project has no such file. */
+  async function openInProject(target) {
+    if (!target || typeof Phy?.openDocument !== 'function') return false;
+    for (const path of NOTE.test(target) || FILE.test(target) ? [target] : [`${target}.md`, target]) {
+      try { await Phy.openDocument({ path, mode: 'readwrite', placement: 'split' }); return true; } catch (err) {
+        if (!['not_found', 'not-found', 'unavailable'].includes(err.code)) { toast(err.message || `Could not open ${nameOf(target)}`, 'error'); return true; }
+      }
+    }
+    return false;
+  }
   async function follow(target, heading, from, side) {
+    // A note opened from a project links to that project's files. Those come first: Notes' own folder may hold a namesake.
+    if (shared.has(from) && await openInProject(target)) return;
     let path = vault.resolve(target, from);
+    if (!path && FILE.test(target)) return toast(`${nameOf(target)} was not found`, 'error');
     if (isCanvas(path)) return open(path, { beside: side });
     if (path && !vault.notes.has(path)) { const file = await store.file(path); return download(file, nameOf(path)); }
     if (!path) path = await make(join(target.includes('/') ? folderOf(target) : folderOf(from || ''), `${Vault.fileName(nameOf(target).replace(NOTE, ''))}.md`), '');

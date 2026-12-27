@@ -40,6 +40,34 @@ describe('Home and projects', { skip: chromePath ? false : 'set CHROME_PATH to r
     assert.deepEqual((await started(desktop, 2)).map((t) => t.name), ['brief.md', 'sample.pdf']);
   }));
 
+  it('opens the project’s PDF from the link in its note, and makes no note of that name', () => fresh({}, async (desktop) => {
+    await desktop.click('Start sample research project');
+    await started(desktop, 2);
+    await desktop.click('Close sample.pdf');
+    const notes = await desktop.app('notes');
+    const press = () => until(() => notes.run(() => {
+      const link = [...document.querySelectorAll('.wiki')].find((el) => el.dataset.note === 'sources/sample.pdf' && el.checkVisibility());
+      link?.scrollIntoView();
+      const box = link?.getBoundingClientRect();
+      if (!box?.width) return false;
+      for (const type of ['mousedown', 'mouseup', 'click']) link.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window, clientX: box.x + 5, clientY: box.y + 5 }));
+      return link.className;
+    }), 'the link');
+    assert.doesNotMatch(await press(), /missing/);
+    const open = await started(desktop, 2);
+    assert.deepEqual(open.map((t) => [t.side, t.name]), [['primary', 'brief.md'], ['secondary', 'sample.pdf']]);
+    await shot(desktop, 'note-link-to-pdf');
+    await press(); // The PDF is open already: it stays the only one.
+    await sleep(500);
+    assert.equal((await tabs(desktop)).length, 2);
+    const made = await desktop.run(async () => {
+      const { openStorage } = await import('/os/storage.js');
+      const { createFs } = await import('/os/fs.js');
+      return (await createFs(await openStorage()).search('sample.pdf')).map((entry) => entry.path);
+    });
+    assert.deepEqual(made, ['/Projects/Research/sources/sample.pdf']);
+  }));
+
   it('reaches a used project from Home with the keyboard in two actions', () => fresh({}, async (desktop) => {
     await desktop.click('Start sample research project');
     await started(desktop, 2);

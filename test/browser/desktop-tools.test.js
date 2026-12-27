@@ -45,6 +45,16 @@ describe('Search, shortcuts and notifications', { skip: chromePath ? false : 'se
       const { createFs } = await import('/os/fs.js');
       await createFs(await openStorage()).writeFile('/apps/notes/trip.md', 'pack the blue umbrella', { createParents: true });
     });
+    // Search opens only apps that were added. The others it shows in the Store.
+    for (const [text, title] of [['qr', 'QR Studio'], ['image', 'Image Studio']]) {
+      await inPage(() => document.querySelector('[data-dock-action="search"]').click());
+      await type(text);
+      await press('Enter', 'Enter', 0, '\r');
+      const button = () => inPage((name) => (document.querySelector('.os-store-detail')?.innerText.includes(name) ? document.querySelector('.os-store-detail-actions .os-btn-primary')?.textContent.trim() : null), title);
+      await until(async () => (await button()) === 'Subscribe', `${title} in the Store`);
+      await inPage(() => document.querySelector('.os-store-detail-actions .os-btn-primary').click());
+      await until(async () => (await button()) === 'Open', `${title} to be added`);
+    }
   });
   after(async () => {
     await chrome?.close();

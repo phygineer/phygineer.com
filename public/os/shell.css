@@ -1857,6 +1857,8 @@ body {
   font-size: var(--text-base);
 }
 
+.os-drawer-empty { display: grid; justify-items: start; gap: var(--space-3); }
+
 .os-drawer-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));

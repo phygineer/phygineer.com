@@ -880,6 +880,22 @@
   $('#new').onclick = () => create(); $('#find').onclick = switcher; $('#palette').onclick = palette; $('#split').onclick = () => beside(); $('#template').onclick = insertTemplate; $('#history').onclick = () => task('Could not read the versions', versions);
   $('#graph').onclick = () => open(GRAPH); $('#today').onclick = () => task('Could not open the day', async () => open(await daily())); $('#new-folder').onclick = newFolder; $('#new-canvas').onclick = () => newCanvas(); $('#delete').onclick = () => current() && askTrash({ path: active.path });
   const side = (name) => { const w = $('#work'); if (innerWidth <= 760) { w.classList.remove(name === 'left' ? 'right-on' : 'left-on'); w.classList.toggle(`${name}-on`); } else w.classList.toggle(`${name}-off`); drawFacts(); remember(); };
+  // The edges of the side panes: drag to resize, far in to fold away, double-click for the usual width.
+  const USUAL = { left: 250, right: 260 }, wide = { ...USUAL };
+  function widen(name, px, keep = true) {
+    const other = name === 'left' ? 'right' : 'left', work = $('#work');
+    const room = work.clientWidth - (work.classList.contains(`${other}-off`) ? 0 : wide[other]) - 280;
+    wide[name] = Math.round(Math.max(170, Math.min(Math.max(170, room), px))); work.style.setProperty(`--${name}`, `${wide[name]}px`);
+    if (keep) remember();
+  }
+  for (const edge of $$('.edge')) {
+    const name = edge.dataset.side, out = name === 'left' ? 1 : -1; let from = null;
+    edge.onpointerdown = (e) => { if (e.button) return; e.preventDefault(); edge.setPointerCapture(e.pointerId); from = { x: e.clientX, w: wide[name], now: wide[name] }; edge.classList.add('drag'); };
+    edge.onpointermove = (e) => { if (from) { from.now = from.w + (e.clientX - from.x) * out; widen(name, from.now, false); } };
+    edge.onpointerup = edge.onpointercancel = () => { if (!from) return; const { w, now } = from; from = null; edge.classList.remove('drag'); if (now < 85) { widen(name, w); side(name); } else remember(); };
+    edge.ondblclick = () => widen(name, USUAL[name]);
+    edge.onkeydown = (e) => { const d = { ArrowRight: 16, ArrowLeft: -16 }[e.key]; if (d) widen(name, wide[name] + d * out); else if (e.key === 'Enter') side(name); else return; e.preventDefault(); e.stopPropagation(); };
+  }
   $('#toggle-left').onclick = () => side('left'); $('#toggle-right').onclick = () => side('right');
   for (const b of $$('#facts button')) b.onclick = () => { fact = b.dataset.f; for (const x of $$('#facts button')) x.setAttribute('aria-pressed', String(x === b)); drawFacts(); };
   $('#search').oninput = drawTree; $('#search').onkeydown = (e) => { if (e.key === 'Escape') { e.target.value = ''; drawTree(); } if (e.key === 'Enter') $('#tree .hit')?.click(); };
@@ -896,7 +912,7 @@
 
   // What was open is remembered by the desktop.
   let saving = 0;
-  const setup = () => JSON.stringify({ panes: panes.map((p) => ({ tabs: p.tabs, path: p.path })), mode, closed: [...closed], off: ['left', 'right'].filter((s) => $('#work').classList.contains(`${s}-off`)) });
+  const setup = () => JSON.stringify({ panes: panes.map((p) => ({ tabs: p.tabs, path: p.path })), mode, closed: [...closed], wide, off: ['left', 'right'].filter((s) => $('#work').classList.contains(`${s}-off`)) });
   function remember() { if (!started) return; clearTimeout(saving); saving = setTimeout(() => parent !== window && parent.postMessage({ phy: 'store-set', key: 'workspace', value: setup() }, '*'), 400); }
   const recall = () => new Promise((ok) => { if (parent === window) return ok(null); const id = 'workspace', on = (e) => { if (e.source === parent && e.data?.phy === 'store-value' && e.data.id === id) { removeEventListener('message', on); try { ok(JSON.parse(e.data.value)); } catch { ok(null); } } }; addEventListener('message', on); parent.postMessage({ phy: 'store-get', id, key: 'workspace' }, '*'); setTimeout(() => ok(null), 1500); });
   let started = false;
@@ -907,7 +923,7 @@
     await reload();
     if (!vault.notes.size) await make('Welcome to Notes.md', WELCOME);
     const was = await recall();
-    if (was) { for (const f of was.closed || []) closed.add(f); for (const s of was.off || []) $('#work').classList.add(`${s}-off`); }
+    if (was) { for (const f of was.closed || []) closed.add(f); for (const s of was.off || []) $('#work').classList.add(`${s}-off`); for (const s of ['left', 'right']) if (Number.isFinite(was.wide?.[s])) widen(s, was.wide[s], false); }
     await loadDrafts();
     if (['live', 'source', 'read', 'split'].includes(was?.mode) && was.mode !== 'live') view.set(was.mode); else setMode('live');
     const good = (x) => x === GRAPH || vault.notes.has(x) || (isCanvas(x) && vault.files.has(x)), left = (was?.panes || []).slice(0, 3).map((p) => ({ tabs: (p.tabs || []).filter(good), path: p.path })).filter((p) => p.tabs.length);

@@ -46,7 +46,7 @@ describe('paths, tools and arguments', () => {
     const names = (info, scope) => toolsFor(info, scope).map(({ name }) => name.replace('workspace.', ''));
     assert.ok(!names({ kind: 'remote', capabilities: { plan: true } }, 'picked').some((n) => ['list_files', 'search'].includes(n)));
     assert.ok(names({ kind: 'remote', capabilities: { plan: true } }, 'project').includes('search'));
-    assert.deepEqual(names({ kind: 'local', capabilities: {} }, 'project'), ['list_files', 'read_file', 'read_pdf', 'write_file']);
+    assert.deepEqual(names({ kind: 'local', capabilities: {} }, 'project'), ['list_files', 'read_file', 'read_pdf', 'write_file', 'append_file']);
   });
   it('checks arguments', () => {
     const { inputSchema } = toolsFor({ capabilities: { plan: true } }, 'picked').find(({ name }) => name === 'plan.update');
@@ -375,13 +375,13 @@ describe('history', () => {
     assert.ok(!everything.includes(KEY));
   });
 
-  it('keeps 50 runs, but never drops one with changes to review', async () => {
+  it('keeps 200 runs, but never drops one with changes to review', async () => {
     const store = createStore(createMemoryBackend());
-    for (let i = 0; i < 60; i++) {
-      await store.set('kv', `workbench:run:ws1:r${i}`, { id: `r${i}`, workspaceId: 'ws1', task: 'T', status: 'completed', createdAt: `2026-01-01T00:00:${String(i).padStart(2, '0')}Z` });
+    for (let i = 0; i < 210; i++) {
+      await store.set('kv', `workbench:run:ws1:r${i}`, { id: `r${i}`, workspaceId: 'ws1', task: 'T', status: 'completed', createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString() });
     }
     const p = await project({ store });
-    assert.equal(p.agent.getState().runs.length, 50);
+    assert.equal(p.agent.getState().runs.length, 200);
     p.access.grant('r11', 'write');
     await p.proposals.create({ runId: 'r11', workspaceId: 'ws1', ops: [{ kind: 'create', path: '/Research/n.md', baseRevision: null, content: 'x' }] });
     await p.run();
@@ -403,6 +403,99 @@ describe('history', () => {
   });
 });
 
+describe('a conversation', () => {
+  const later = () => { let at = Date.UTC(2026, 0, 1); return () => (at += 1000); };
+  const text = (request) => request.messages.map((message) => `${message.role}: ${message.content}`).join('\n');
+
+  it('remembers what was said, and starts fresh without a thread', async () => {
+    const p = await project({ now: later(), turns: [[say('An essay about tides.')], [say('Added.')], [say('Hello.')]] });
+    const first = await p.agent.start({ task: 'Write an essay' });
+    await first.finished;
+    const second = await p.agent.start({ task: 'just add it', threadId: first.threadId });
+    await second.finished;
+    assert.deepEqual(p.provider.requests[1].messages.map(({ role }) => role), ['system', 'user', 'assistant', 'user']);
+    assert.match(text(p.provider.requests[1]), /user: Write an essay\nassistant: An essay about tides\./);
+    await (await p.agent.start({ task: 'hi' })).finished;
+    assert.ok(!text(p.provider.requests[2]).includes('tides'));
+    assert.deepEqual(p.agent.threads().map(({ title, turns }) => [title, turns.length]), [['hi', 1], ['Write an essay', 2]]);
+    assert.equal(p.agent.getState({ threadId: first.threadId }).thread.length, 2);
+    await p.agent.deleteThread(first.threadId);
+    assert.deepEqual(p.agent.threads().map(({ title }) => title), ['hi']);
+  });
+
+  it('knows the document on the screen, and can add to it', async () => {
+    const p = await project({
+      files: { '/Research/Untitled.md': '# Untitled\n', '/Research/b.md': 'other' },
+      turns: [[use('append_file', { path: 'Untitled.md', content: '# Untitled\n\nTides rise.' })], [say('Proposed.')]],
+    });
+    let open = ['/Research/Untitled.md', '/Elsewhere/x.md'];
+    const agent = p.make({ openPaths: () => open });
+    await agent.ready;
+    assert.deepEqual(agent.getState().open.map(({ label }) => label), ['Untitled.md']);
+    await (await agent.start({ task: 'add an essay', withOpen: true })).finished;
+    assert.match(p.provider.requests[0].messages.at(-1).content, /open now is Untitled\.md[\s\S]*# Untitled/);
+    const [{ ops: [op] }] = agent.getState().reviews;
+    assert.deepEqual([op.kind, op.content], ['write', '# Untitled\n\nTides rise.\n']);
+    agent.hideOpen('/Research/Untitled.md');
+    assert.deepEqual(agent.getState().open, []);
+    open = ['/Research/b.md'];
+    assert.deepEqual(agent.getState().open.map(({ label }) => label), ['b.md']);
+    agent.destroy();
+  });
+
+  it('asks once for the change when a model only describes it', async () => {
+    const p = await project({
+      files: { '/Research/a.md': 'A\n' },
+      turns: [[say('I propose adding this to `a.md`: Tides.')], [use('append_file', { path: 'a.md', content: 'Tides.' })], [say('Done.')],
+        [say('I could add it to a.md if you like.')], [say('OK')]],
+    });
+    const run = await p.run({ context: [file('/Research/a.md')] });
+    assert.equal(p.agent.getState().reviews[0].ops[0].content, 'A\n\nTides.\n');
+    assert.equal(run.status, 'completed');
+    const other = await p.run({ context: [file('/Research/a.md')] });
+    assert.deepEqual(other.steps.map((step) => step.text), ['I could add it to a.md if you like.'], 'the question behind it is not shown');
+  });
+
+  it('goes on with a draft that was not approved, and replaces it', async () => {
+    const p = await project({
+      now: later(),
+      turns: [[use('write_file', { path: 'essay.md', content: '# Essay\n' })], [say('Proposed.')], [use('append_file', { path: 'essay.md', content: 'More.' })], [say('Longer now.')]],
+    });
+    const first = await p.agent.start({ task: 'essay' });
+    await first.finished;
+    await (await p.agent.start({ task: 'longer', threadId: first.threadId })).finished;
+    assert.match(p.provider.requests[2].messages.at(-1).content, /You proposed essay\.md earlier/);
+    const { reviews, kept } = p.agent.getState();
+    const [next, old] = reviews[0].ops[0].status === 'pending' ? reviews : reviews.toReversed();
+    assert.deepEqual([next.ops[0].kind, next.ops[0].content, old.ops[0].status, kept[old.ops[0].id]], ['create', '# Essay\n\nMore.\n', 'declined', 'newer']);
+  });
+
+  it('puts an answer in a document when the person asks, and can undo it', async () => {
+    const p = await project({ files: { '/Research/a.md': 'A\n' }, turns: [[say('## Tides\n\nThey rise.')]] });
+    const run = await p.run();
+    const { op } = await p.agent.keepAnswer(run.id, '/Research/a.md');
+    assert.equal(op.status, 'applied');
+    assert.equal(await p.read('/Research/a.md'), 'A\n\n## Tides\n\nThey rise.\n');
+    assert.equal((await p.agent.keepAnswer(run.id)).path, '/Research/Tides.md');
+    assert.equal(await p.read('/Research/Tides.md'), '## Tides\n\nThey rise.\n');
+    await p.agent.undo(p.agent.getState().reviews.find(({ ops }) => ops[0].path === '/Research/a.md').id, op.id);
+    assert.equal(await p.read('/Research/a.md'), 'A\n');
+    assert.deepEqual(p.grants.list(), []);
+  });
+
+  it('shows pictures to models that can see them, and says when one cannot', async () => {
+    const files = { '/Research/a.png': 'x' };
+    const p = await project({ files, turns: [[say('A cat.')]] });
+    const agent = p.make({ readPicture: async (path) => ({ mime: 'image/png', data: path }) });
+    await agent.ready;
+    await (await agent.start({ task: 'What is it?', context: [file('/Research/a.png')] })).finished;
+    assert.deepEqual(p.provider.requests[0].messages.at(-1).pictures, [{ mime: 'image/png', data: '/Research/a.png' }]);
+    agent.destroy();
+    const blind = await project({ files, info: { capabilities: { tools: true, plan: true, pictures: false } } });
+    await assert.rejects(blind.agent.start({ task: 'What is it?', context: [file('/Research/a.png')] }), /cannot look at pictures/);
+  });
+});
+
 describe('sending', () => {
   it('asks before the first remote request, per destination and scope', async () => {
     const p = await project({ turns: [[say('a')], [say('b')], [say('c')]], info: { kind: 'remote', destination: 'api.example.com' } });
@@ -410,8 +503,9 @@ describe('sending', () => {
     const asked = await p.agent.start({ task: 'Do it' });
     assert.equal(p.provider.requests.length, 0);
     assert.equal(asked.needsConsent.destination, 'api.example.com');
-    assert.deepEqual(asked.needsConsent.items, ['Your task', 'a.md']);
+    assert.deepEqual(asked.needsConsent.items, ['Your message', 'a.md']);
     await (await p.agent.start({ task: 'Do it', consent: true })).finished;
+    assert.deepEqual(p.agent.getState().context, [], 'what was attached went with the message');
     await (await p.agent.start({ task: 'Again' })).finished;
     assert.equal(p.provider.requests.length, 2);
     const wider = await p.agent.start({ task: 'Do it', scope: 'project' });

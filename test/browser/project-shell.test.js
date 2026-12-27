@@ -45,8 +45,17 @@ describe('Desktop and projects', { skip: chromePath ? false : 'set CHROME_PATH t
 
     await desktop.click('Apps', { scope: '.os-dock' });
     await until(() => desktop.run(() => document.querySelector('.os-drawer-body').getBoundingClientRect().bottom <= document.querySelector('.os-dock').getBoundingClientRect().top + 1), 'the launcher clear of the dock');
-    const listed = await desktop.run(() => document.querySelectorAll('.os-drawer-app').length);
-    assert.ok(listed > 30, `every app is listed, not ${listed}`);
+    assert.equal(await desktop.has('Open Chess'), false, 'only what was added from the Store is listed');
+    await shot(desktop, 'apps-first-visit');
+    for (const title of ['Chess', 'Checkers']) {
+      await until(() => desktop.run(() => Boolean(document.querySelector('.os-drawer-overlay:not([hidden]) .os-search-input:focus'))), 'the search in Apps');
+      await desktop.page.send('Input.insertText', { text: title });
+      await desktop.click(`See ${title} in the Store`);
+      await desktop.click('Subscribe', { scope: '.os-store-detail-actions' });
+      await until(() => desktop.has('Open', { scope: '.os-store-detail-actions' }), `${title} to be added`);
+      assert.equal(await desktop.run((name) => Boolean(document.querySelector(`.os-window[data-window-id="${name}"]`)), title.toLowerCase()), false, 'finding an app does not open it');
+      await desktop.click('Apps', { scope: '.os-dock' });
+    }
     await shot(desktop, 'apps');
     await desktop.click('Open Chess');
     await seen('chess');
@@ -195,6 +204,97 @@ describe('Desktop and projects', { skip: chromePath ? false : 'set CHROME_PATH t
     await desktop.click('Look in Files');
     await until(() => desktop.run(() => Boolean(document.querySelector('.os-window .os-files')?.checkVisibility())), 'Files');
     await shot(desktop, 'files-pane');
+  }));
+
+  it('resizes and folds the panes, and keeps that', () => fresh({}, async (desktop) => {
+    const { run, click } = desktop;
+    const width = (selector) => run((s) => { const node = document.querySelector(s); return node ? Math.round(node.getBoundingClientRect().width) : 0; }, selector);
+    const drag = async (label, by) => {
+      const at = await run((name) => { const r = document.querySelector(`.os-divider[aria-label="${name}"]`).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, label);
+      const mouse = (type, x) => desktop.page.send('Input.dispatchMouseEvent', { type, x, y: at.y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+      await mouse('mousePressed', at.x);
+      await sleep(100); // A frame later the documents let the pointer through.
+      for (const part of [0.5, 1]) await mouse('mouseMoved', at.x + by * part);
+      await mouse('mouseReleased', at.x + by);
+    };
+    await desktop.projects();
+    await click('Start sample research project');
+    await started(desktop, 2);
+    const files = await width('.os-ws-sidebar');
+    await drag('Width of the file list', 80);
+    assert.equal(await width('.os-ws-sidebar'), files + 80);
+    if (!(await width('.os-ws-detail'))) await click('Agent', { scope: '.os-ws-tab-tools' });
+    await until(async () => (await width('.os-ws-detail')) > 0, 'the agent');
+    const agent = await width('.os-ws-detail');
+    await drag('Width of the agent', -60); // Over the frames of the documents.
+    assert.equal(await width('.os-ws-detail'), agent + 60);
+    await drag('Width of the file list', -(files + 60));
+    await until(async () => (await width('.os-ws-sidebar')) === 0, 'the files folded away');
+    await shot(desktop, 'panes-folded');
+    await click('Show files');
+    assert.equal(await width('.os-ws-sidebar'), files + 80, 'it comes back as wide as it was');
+    await drag('Width of the agent', agent + 40);
+    await until(async () => (await width('.os-ws-detail')) === 0, 'the agent folded away');
+    assert.deepEqual(await run(() => JSON.parse(localStorage.getItem('phygineer:project-panes'))), { files: files + 80, agent: agent + 60, filesOff: false });
+  }));
+
+  it('resizes and folds the panes of Notes', () => fresh({}, async (desktop) => {
+    await desktop.page.send('Page.navigate', { url: `${await desktop.run(() => location.origin)}/apps/notes` });
+    const notes = await desktop.app('notes');
+    await until(() => notes.run(() => document.querySelector('.edge[data-side="left"]')?.getClientRects().length && document.querySelector('.left')?.offsetWidth > 0), 'the panes');
+    const width = (side) => notes.run((name) => document.querySelector(`.${name}`).offsetWidth, side);
+    const before = await width('left');
+    const drag = (side, by) => notes.run((name, dx) => {
+      const bar = document.querySelector(`.edge[data-side="${name}"]`);
+      bar.setPointerCapture = () => {}; // There is no real pointer behind these events.
+      const { x } = bar.getBoundingClientRect();
+      const send = (type, clientX) => bar.dispatchEvent(new PointerEvent(type, { clientX, pointerId: 1, button: 0, bubbles: true, cancelable: true }));
+      send('pointerdown', x);
+      send('pointermove', x + dx);
+      send('pointerup', x + dx);
+    }, side, by);
+    await drag('left', 50);
+    assert.equal(await width('left'), before + 50);
+    await drag('left', -400);
+    assert.equal(await width('left'), 0, 'folded away');
+    await notes.run(() => document.querySelector('#toggle-left').click());
+    assert.equal(await width('left'), before + 50, 'it comes back as wide as it was');
+    if (await width('right')) {
+      const right = await width('right');
+      await drag('right', -40);
+      assert.equal(await width('right'), right + 40);
+    }
+    await shot(desktop, 'notes-panes');
+  }));
+
+  it('starts a new chat when the project is closed', () => fresh({}, async (desktop) => {
+    const { run, click } = desktop;
+    await run(() => localStorage.setItem('phygineer-agent-demo', '1')); // Offer the scripted provider.
+    await desktop.page.send('Page.reload');
+    await sleep(500);
+    await until(() => run(() => Boolean(document.querySelector('.os-dock'))), 'the desktop');
+    await desktop.projects();
+    await click('Start sample research project');
+    await started(desktop, 2);
+    await click('Agent', { scope: '.os-dock' });
+    await until(() => run(() => {
+      const list = document.querySelector('.os-window .wb-root [aria-label="Model"]');
+      const demo = [...(list?.options ?? [])].find((option) => option.value.startsWith('demo|'));
+      if (!demo) return false;
+      list.value = demo.value;
+      list.dispatchEvent(new Event('change'));
+      return true;
+    }), 'the scripted model');
+    assert.match(await run(() => document.querySelector('.wb-chips')?.innerText ?? ''), /brief\.md/, 'the open document goes with the message');
+    await run(() => document.querySelector('.wb-textarea').focus());
+    await desktop.page.send('Input.insertText', { text: 'Summarize the brief' });
+    await click('Send', { scope: '.wb-root' });
+    await until(() => run(() => document.querySelector('.wb-run')?.dataset.status === 'completed'), 'the answer');
+    await shot(desktop, 'agent-window');
+    await run(() => document.querySelector('.os-window[data-window-id="project"] .os-window-btn-close, .os-window[data-window-id="project"] [aria-label^="Close"]').click());
+    await until(() => run(() => !document.querySelector('.os-window[data-window-id="project"]') && !document.querySelector('.wb-run') && document.querySelector('.wb-recent')), 'a new chat, with the earlier one to go back to');
+    assert.equal(await run(() => document.querySelector('.wb-chips')), null, 'and nothing attached');
+    await shot(desktop, 'agent-after-close');
   }));
 
   it('works on a phone, one view at a time', () => fresh({ width: 390, height: 844, mobile: true }, async (desktop) => {

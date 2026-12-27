@@ -336,7 +336,7 @@ export function createLocalProvider({
       models: [{
         id: LOCAL_MODEL.id, label: LOCAL_MODEL.label, contextTokens: LOCAL_MODEL.contextTokens, maxOutput: LOCAL_MODEL.maxOutput,
       }],
-      capabilities: { tools: true, streaming: true, plan: false },
+      capabilities: { tools: true, streaming: true, plan: false, pictures: false },
     }),
 
     async *stream(options = {}) {

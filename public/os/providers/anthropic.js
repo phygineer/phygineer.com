@@ -65,7 +65,11 @@ export function toApiMessages(messages, wire, replay = () => null) {
   for (const message of messages) {
     if (message.role === 'system') continue;
     if (message.role === 'user') {
-      out.push({ role: 'user', content: String(message.content ?? '') });
+      const text = String(message.content ?? '');
+      out.push({
+        role: 'user',
+        content: message.pictures?.length ? [...message.pictures.map(({ mime, data }) => ({ type: 'image', source: { type: 'base64', media_type: mime, data } })), { type: 'text', text }] : text,
+      });
     } else if (message.role === 'assistant') {
       const calls = message.tool_calls ?? [];
       const content = replay(calls.map((call) => call.id)) ?? [

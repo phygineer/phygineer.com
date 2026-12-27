@@ -184,10 +184,10 @@ export function driver(page, desktopChrome) {
         scope.value = 'project';
         scope.dispatchEvent(new Event('change', { bubbles: true }));
       });
-      // “Task” is also the name of the tab above it. A window that is still closing keeps the focus away.
+      // A window that is still closing keeps the focus away.
       await until(() => run(() => { const field = document.querySelector('.wb-textarea'); field.focus(); return document.activeElement === field; }), 'the field for the task');
       await page.send('Input.insertText', { text: task });
-      await self.click('Run', { scope: '.wb-root' });
+      await self.click('Send', { scope: '.wb-root' });
       if (await until(async () => (await self.has('Send and start')) ? 'ask' : (await self.has('Stop', { scope: '.wb-root' })) || (await self.has('Apply', { loose: true, scope: '.wb-root' })), 'the run') === 'ask') await self.click('Send and start');
     },
     async key(key, { code = key, modifiers = 0, text } = {}) {

@@ -22,7 +22,7 @@ test('Projects runs a reviewed PDF brief and restores its Notes tab offline', {
     const page = await chrome.open(origin + '/?store=tools');
     const evaluate = (fn, ...args) => page.evaluate('(' + fn + ')(...' + JSON.stringify(args) + ')');
     const click = (label) => until(() => evaluate((text) => {
-      const button = [...document.querySelectorAll('button')].find((el) => el.textContent.trim() === text && !el.disabled && el.getClientRects().length);
+      const button = [...document.querySelectorAll('button')].find((el) => (el.textContent.trim() || el.getAttribute('aria-label')) === text && !el.disabled && el.getClientRects().length);
       button?.click();
       return Boolean(button);
     }, label), label);
@@ -76,7 +76,7 @@ test('Projects runs a reviewed PDF brief and restores its Notes tab offline', {
       model.dispatchEvent(new Event('change'));
       return true;
     }), 'Agent pane');
-    await click('Add files');
+    await click('Attach files');
     await until(() => evaluate(() => {
       const box = document.querySelector('.wb-file input');
       box?.click();
@@ -88,7 +88,7 @@ test('Projects runs a reviewed PDF brief and restores its Notes tab offline', {
       task.value = 'Summarize the selected PDF.';
       task.dispatchEvent(new Event('input'));
     });
-    await click('Run');
+    await click('Send');
     await click('Review 2 changes');
     await click('Apply');
     await until(() => evaluate(() => document.querySelector('.wb-change')?.dataset.status !== 'pending'), 'proposal outcome');

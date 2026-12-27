@@ -5,12 +5,25 @@
  * It stays mounted while its window is open (see shell-host.js), so unsaved work survives minimizing it and
  * switching projects. Saved tabs name a file and an app, never a frame.
  */
+import { createIconNode } from './catalog.js';
 import { importFiles } from './files.js';
 import { isWithinPath, parentPath } from './fs.js';
+import { createDivider } from './pane-divider.js';
 import { createTabHost } from './tab-host.js';
 import { applyKnownPathMove, fileNameFromPath, planTabRestore } from './workspace-session.js';
 
 const RECENT_MAX = 20;
+const PANES_KEY = 'phygineer:project-panes'; // How wide the panes are and whether the files are folded away, on this device.
+const USUAL = { files: 240, agent: 384 };
+const NARROWEST = { files: 160, agent: 288 };
+const ROOM = 320; // What the documents keep.
+
+function savedPanes() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(PANES_KEY)); } catch { /* None, or not readable. */ }
+  const width = (id) => (Number.isFinite(saved?.[id]) ? Math.max(NARROWEST[id], saved[id]) : USUAL[id]);
+  return { files: width('files'), agent: width('agent'), filesOff: saved?.filesOff === true };
+}
 
 function el(tag, className, attrs = {}) {
   const node = document.createElement(tag);
@@ -65,9 +78,44 @@ export function mountProjectPane(root, ctx) {
   const layer = el('div', 'os-ws-stages');
   const detail = el('aside', 'os-ws-detail', { 'aria-label': 'Agent', hidden: true });
   const mobileNav = el('div', 'os-ws-mobile-nav', { role: 'toolbar', 'aria-label': 'Project views' });
-  tabBar.append(tablist, tabTools);
+  const filesBtn = button('os-ws-files-btn', '', () => foldFiles(!panes.filesOff));
+  filesBtn.append(createIconNode('sidebar', 'os-ws-files-icon'));
+  tabBar.append(filesBtn, tablist, tabTools);
   main.append(tabBar, layer);
-  shell.append(sidebar, main, detail, mobileNav);
+
+  /* The panes at the sides: drag their edge, or fold them away */
+  const panes = savedPanes();
+  const keepPanes = () => { try { localStorage.setItem(PANES_KEY, JSON.stringify(panes)); } catch { /* It lasts until the window closes. */ } };
+  function sizePanes() {
+    shell.style.setProperty('--files', `${panes.files}px`);
+    shell.style.setProperty('--agent', `${panes.agent}px`);
+    shell.classList.toggle('files-off', panes.filesOff);
+    const label = panes.filesOff ? 'Show files' : 'Hide files';
+    filesBtn.title = label;
+    filesBtn.setAttribute('aria-label', label);
+    filesBtn.setAttribute('aria-expanded', String(!panes.filesOff));
+  }
+  function foldFiles(off) {
+    panes.filesOff = off;
+    sizePanes();
+    keepPanes();
+    if (off && shell.contains(document.activeElement)) filesBtn.focus();
+  }
+  const divider = (id, side, label, pane, fold) => createDivider({
+    side, label, fold,
+    get: () => pane.getBoundingClientRect().width,
+    set(width, done) { panes[id] = width; sizePanes(); if (done) keepPanes(); },
+    limits() {
+      const over = getComputedStyle(pane).position === 'absolute'; // In a small window the agent lies over the documents.
+      const other = over ? 0 : id === 'files' ? (agentOpen && getComputedStyle(detail).position !== 'absolute' ? detail.offsetWidth : 0) : panes.filesOff ? 0 : sidebar.offsetWidth;
+      return [NARROWEST[id], Math.max(NARROWEST[id], shell.clientWidth - other - (over ? 24 : ROOM))];
+    },
+    reset() { panes[id] = USUAL[id]; sizePanes(); keepPanes(); },
+  });
+  const filesEdge = divider('files', 'left', 'Width of the file list', sidebar, () => foldFiles(true));
+  const agentEdge = divider('agent', 'right', 'Width of the agent', detail, () => showAgent(false));
+  shell.append(sidebar, filesEdge, main, agentEdge, detail, mobileNav);
+  sizePanes();
   root.replaceChildren(shell);
 
   const project = (id = workspaceId) => (id ? workspaces.get(id) : null);
@@ -439,6 +487,13 @@ export function mountProjectPane(root, ctx) {
       if (!tab) return false;
       host.get(keyOf(id, tab)).insertText(text);
       return true;
+    },
+    /** The documents on the screen, the one in use first. */
+    openPaths() {
+      const current = project();
+      const split = isPhone() ? null : current?.split;
+      const ids = [...new Set([current?.activeTabId, split?.primaryId, split?.secondaryId].filter(Boolean))];
+      return ids.map((id) => current.tabs.find((tab) => tab.id === id)?.path).filter(Boolean);
     },
     forEachFrame: host.forEach,
     /** Close every document, asking about unsaved work. The project keeps its tabs. */

@@ -140,6 +140,15 @@ describe('Service errors, models and keys', () => {
     for (const key of [KEY, 'sk-or-v1-0123456789abcdef', `xai-${'a'.repeat(40)}`, `gsk_${'b'.repeat(40)}`, `AIza${'c'.repeat(35)}`]) assert.equal(redactSecrets(`(${key})`), '([key removed])');
     assert.equal(redactSecrets('task-list and risk-sharing'), 'task-list and risk-sharing');
   });
+  it('leaves out Ollama models that cannot chat with tools, and knows which see pictures', async () => {
+    const { provider, requests } = make('ollama', [
+      () => Response.json({ data: [{ id: 'gemma4:e4b' }, { id: 'speech:1' }, { id: 'qwen-coder' }] }),
+      () => Response.json({ models: [{ name: 'gemma4:e4b', capabilities: ['completion', 'tools', 'vision'] }, { name: 'speech:1', capabilities: ['speech'] }, { name: 'qwen-coder', capabilities: ['completion', 'tools'] }] }),
+    ], { secrets: memory(), saved: memory() });
+    await provider.saveKey(await provider.checkKey(''));
+    assert.equal(requests[1].url, 'http://localhost:11434/api/tags');
+    assert.deepEqual(provider.describe().models.map((m) => [m.id, m.pictures]).sort(), [['gemma4:e4b', true], ['qwen-coder', false]]);
+  });
   it('tells Ollama’s own models from its cloud models, and asks nothing before it is connected', async () => {
     const { provider, requests } = make('ollama', [() => Response.json({ data: [{ id: 'qwen3:8b' }] })], { secrets: memory(), saved: memory() });
     assert.deepEqual(await provider.status(), { state: 'needs_key' });

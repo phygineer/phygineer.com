@@ -56,6 +56,12 @@ describe('Documents and Research (w03)', {
       row?.click();
       return Boolean(row);
     }, title), `${title} search result`);
+    // Not added yet: search shows it in the Store.
+    await until(() => inPage((s) => {
+      if (document.querySelector(`.os-window[data-slug="${s}"] iframe`)) return true;
+      document.querySelector('.os-store-detail-actions .os-btn-primary')?.click(); // Subscribe, then Open.
+      return false;
+    }, slug), `${title} to be added and opened`);
     await until(() => inPage((s) => Boolean(document.querySelector(`.os-window[data-slug="${s}"] iframe`)), slug), `${slug} window`);
     await until(() => inPage((s) => document.querySelector(`.os-window[data-slug="${s}"] iframe`)?.dataset.phyKit === 'true', slug), `${slug} kit`);
     await sleep(400);

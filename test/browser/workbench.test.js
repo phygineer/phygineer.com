@@ -67,6 +67,7 @@ window.providers = createProviderRegistry({
 });
 window.pane = createAgentPane({
   storage: store, dispatcher, workspaces, grants, proposals: createProposalStore({ storage: store, docStore, fs, grants, workspaces }), providers,
+  fs, getOpenPaths: () => window.onScreen ?? [],
 });
 const settings = document.getElementById('settings');
 settings.append(createProvidersPane({ providers, confirm: async (question) => { window.asked = question; return true; } }).element);
@@ -98,6 +99,15 @@ describe('Agent pane', { skip: !chromePath && 'set CHROME_PATH to run browser te
     select.value = v;
     select.dispatchEvent(new Event('change'));
   }, value);
+  const pick = async (name) => {
+    await click('Attach files');
+    await until(() => run((wanted) => {
+      const box = [...document.querySelectorAll('.wb-file')].find((node) => node.textContent === wanted)?.querySelector('input');
+      if (box && !box.checked) box.click();
+      return Boolean(box);
+    }, name), name);
+    await click('Done');
+  };
   const file = (at) => run(async (p) => { try { return (await window.api.fs.readFile(p)).content; } catch { return null; } }, at);
   const settings = (open) => run((show) => { document.getElementById('settings').hidden = !show; }, open);
   const row = (id) => `[data-provider="${id}"]`;
@@ -158,7 +168,7 @@ describe('Agent pane', { skip: !chromePath && 'set CHROME_PATH to run browser te
     await badge('anthropic', 'Connected');
     await settings(false);
     await until(() => run(() => !document.querySelector('.wb-panel')), 'connected');
-    await click('Add files');
+    await click('Attach files');
     await until(() => run(() => {
       const box = [...document.querySelectorAll('.wb-file')].find((node) => node.textContent === 'paper.pdf')?.querySelector('input');
       box?.click();
@@ -166,9 +176,9 @@ describe('Agent pane', { skip: !chromePath && 'set CHROME_PATH to run browser te
     }), 'paper.pdf');
     await click('Done');
     await type('Compare my notes with the paper');
-    await until(async () => (await text('.wb-sending summary')).includes('Sent to api.anthropic.com: Your task, paper.pdf'), 'what is sent');
+    await until(async () => (await text('.wb-sending summary')).includes('Sent to api.anthropic.com: Your message, paper.pdf'), 'what is sent');
     const before = await run(() => window.requests.length);
-    await click('Run');
+    await click('Send');
     await shows('.wb-consent');
     assert.equal(await run(() => window.requests.length), before);
     await shoot('before-sending');
@@ -194,16 +204,15 @@ describe('Agent pane', { skip: !chromePath && 'set CHROME_PATH to run browser te
 
   it('runs a task and proposes several files, writing none', async () => {
     await model('demo|scripted');
-    await click('Add files');
+    await click('Attach files');
     await until(() => run(() => {
       const box = [...document.querySelectorAll('.wb-file')].find((node) => node.textContent === 'notes.md')?.querySelector('input');
       box?.click();
       return Boolean(box);
     }), 'notes.md');
     await click('Done');
-    await click('Remove paper.pdf');
-    await until(async () => (await text('.wb-chips')).trim().startsWith('notes.md'), 'chip removed');
-    await click('Add files');
+    assert.equal(await run(() => [...document.querySelectorAll('.wb-chip span')].map((node) => node.textContent).join()), 'notes.md', 'the PDF went with the message before');
+    await click('Attach files');
     await until(() => run(() => {
       const box = [...document.querySelectorAll('.wb-file')].find((node) => node.textContent === 'paper.pdf')?.querySelector('input');
       if (box && !box.checked) box.click();
@@ -212,10 +221,11 @@ describe('Agent pane', { skip: !chromePath && 'set CHROME_PATH to run browser te
     await click('Done');
     await type('Write a brief of these two');
     await shoot('composer');
-    await click('Run');
-    await until(() => run(() => document.querySelector('.wb-run')?.dataset.status === 'completed' && document.querySelector('.wb-task').innerText.includes('Write a brief')), 'finished run');
+    await click('Send');
+    await until(() => run(() => document.querySelector('.wb-run:last-child')?.dataset.status === 'completed' && document.querySelector('.wb-run:last-child .wb-task').innerText.includes('Write a brief')), 'finished run');
     assert.equal(await file('/Research/notes-brief.md'), null);
     await click('notes.md', '.wb-say');
+    await run(() => document.querySelector('.wb-run:last-child .wb-work summary').click());
     await click('paper.pdf', '.wb-step');
     assert.deepEqual(await run(() => window.opened), [{ workspaceId: 'ws', path: '/Research/notes.md', placement: 'split' }, { workspaceId: 'ws', path: '/Research/paper.pdf', page: 1, placement: 'split' }]);
     await shoot('finished');
@@ -250,38 +260,83 @@ describe('Agent pane', { skip: !chromePath && 'set CHROME_PATH to run browser te
 
   it('stops a run, and marks one that a reload cut off', async () => {
     await load('?slow=600');
-    await until(() => run(() => document.querySelector('.wb-chips')), 'saved context');
+    await until(() => run(() => document.querySelector('.wb-recent')), 'a new chat, with the earlier ones to go back to');
+    assert.equal(await run(() => document.querySelector('.wb-chips')), null);
+    await pick('paper.pdf');
     await type('A slow one');
-    await click('Run');
+    await click('Send');
     await shows('.wb-step');
     await click('Stop');
-    await until(() => run(() => document.querySelector('.wb-run')?.dataset.status === 'cancelled'), 'stopped run');
+    await until(() => run(() => document.querySelector('.wb-run:last-child')?.dataset.status === 'cancelled'), 'stopped run');
     assert.match(await text(), /You stopped this/);
+    await pick('paper.pdf');
     await type('Cut off');
-    await click('Run');
-    await until(() => run(() => document.querySelector('.wb-run')?.dataset.status === 'running' && document.querySelector('.wb-step')), 'running');
+    await click('Send');
+    await until(() => run(() => document.querySelector('.wb-run:last-child')?.dataset.status === 'running' && document.querySelector('.wb-run:last-child .wb-step')), 'running');
     // Closing the pane does not stop the run.
     await run(() => { window.unmount(); window.unmount = window.pane.mount(document.getElementById('app'), { workspaceId: 'ws' }); });
-    await until(() => run(() => document.querySelector('.wb-run')?.dataset.status === 'running'), 'still running');
+    await until(() => run(() => document.querySelector('.wb-run:last-child')?.dataset.status === 'running'), 'still running');
     await load();
     await click('History');
     await shows('.wb-history-row[data-status="interrupted"]');
     const rows = await run(() => [...document.querySelectorAll('.wb-history-row')].map((node) => node.dataset.status));
-    assert.deepEqual(rows, ['interrupted', 'cancelled', 'completed', 'failed']);
+    assert.deepEqual(rows, ['interrupted', 'completed']);
     await shoot('history');
     await run(() => document.querySelector('.wb-history-row').click());
     await until(async () => (await text()).includes('closed or reloaded before this finished'), 'explanation');
   });
 
+  it('takes files from the computer, and pictures that are pasted', async () => {
+    await load();
+    await run(async () => {
+      const canvas = new OffscreenCanvas(40, 30);
+      canvas.getContext('2d').fillRect(0, 0, 40, 30);
+      const data = new DataTransfer();
+      data.items.add(new File([await canvas.convertToBlob()], 'image.png', { type: 'image/png' }));
+      data.items.add(new File(['a,b'], 'table.csv', { type: 'text/csv' }));
+      data.items.add(new File(['PK'], 'slides.pptx'));
+      document.querySelector('.wb-root').dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+    });
+    await shows('.wb-chip img');
+    assert.deepEqual(await run(() => [...document.querySelectorAll('.wb-chip span')].map((node) => node.textContent)), ['Attachments/image.png', 'Attachments/table.csv']);
+    assert.match(await text('.wb-notice'), /slides\.pptx cannot be read here/);
+    assert.equal(await file('/Research/Attachments/table.csv'), 'a,b');
+    await shoot('attachments');
+    await click('New chat');
+    await until(() => run(() => !document.querySelector('.wb-chips')), 'nothing attached');
+  });
+
+  it('shows the open document as context, and works with Enter', async () => {
+    await run(() => { window.onScreen = ['/Research/notes.md']; window.pane.refreshOpen('ws'); });
+    await until(async () => /notes\.md/.test(await text('.wb-chip.is-open')), 'the open document');
+    await until(async () => /Working on notes\.md/.test(await text()), 'the welcome');
+    await run(async () => { for (let i = 0; i < 3; i++) { window.pane.refreshOpen('ws'); await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); } });
+    assert.match(await text('.wb-thread'), /Working on notes\.md/, 'still there after it is drawn again');
+    await shoot('open-document');
+    await model('demo|scripted');
+    await run(() => document.querySelector('.wb-textarea').focus());
+    await page.send('Input.insertText', { text: 'Work on it' });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await until(() => run(() => document.querySelector('.wb-run:last-child')?.dataset.status === 'completed' && document.querySelectorAll('.wb-run').length === 1), 'the answer');
+    await click('Review 3 changes');
+    await click('Chat');
+    await click('Apply notes-checklist.md', '.wb-run');
+    await until(async () => (await file('/Research/notes-checklist.md')) !== null, 'the change, applied from the chat');
+    await shoot('chat-changes');
+    await run(() => { window.onScreen = []; window.pane.startOver('ws'); });
+    await until(() => run(() => !document.querySelector('.wb-run') && !document.querySelector('.wb-chips')), 'a new chat after the project was closed');
+  });
+
   it('fits a phone and a narrow side panel', async () => {
     for (const width of [390, 320]) {
       await size(width, 780, true);
-      for (const tab of ['Task', 'History']) {
+      for (const tab of ['Chat', 'History']) {
         await click(tab);
         const wide = await run(() => [...document.querySelectorAll('.wb-root *')].filter((node) => node.getBoundingClientRect().right > innerWidth + 1 && !node.closest('.wb-diff, .wb-plain, .wb-live')).map((node) => node.className));
         assert.deepEqual(wide, [], `${tab} at ${width}`);
       }
-      await click('Task');
+      await click('Chat');
       if (width === 390) await shoot('phone');
     }
     await run(() => [...document.querySelectorAll('.wb-tab')][1].click());
@@ -312,7 +367,7 @@ describe('Agent pane', { skip: !chromePath && 'set CHROME_PATH to run browser te
     assert.equal(await run(() => document.querySelector('optgroup[label^="Gemini"]')), null, 'only what is connected is offered');
     await type('Say hello');
     await until(async () => (await text('.wb-sending summary')).includes('Sent to api.openai.com'), 'where it goes');
-    await click('Run');
+    await click('Send');
     await shows('.wb-consent');
     await click('Send and start');
     await until(async () => (await text()).includes('Hello from the other service.'), 'the answer');

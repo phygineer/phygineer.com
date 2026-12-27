@@ -238,7 +238,7 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
     const typed = query.trim() !== '';
     const system = [
       ['files', FILES_WINDOW_ID, 'Files', 'Your files, folders and Trash', 'folder documents upload trash bin', 'database', showFiles],
-      ['store', STORE_WINDOW_ID, 'Store', 'Add apps', 'apps install get more', 'compass', showStore],
+      ['store', STORE_WINDOW_ID, 'Store', 'Add apps', 'apps install get more', 'compass', () => showStore()],
       ['settings', SETTINGS_WINDOW_ID, 'Settings', 'Theme, storage, backup and agents', 'preferences options', 'gear', () => showSettings()],
     ];
     if (showProjects) system.push(['projects', 'projects', 'Projects', 'Your projects, recent documents and templates', 'workspace folder home', 'folder', showProjects]);
@@ -252,9 +252,9 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
       if (!typed && !running && !mine.has(app.slug)) continue;
       items.push({
         id: `app:${app.slug}`, group: running && !typed ? 'Open now' : 'Apps', title: app.title, icon: app.icon,
-        subtitle: running ? elsewhere.get(app.slug) ?? (typed ? 'Open now' : '') : mine.has(app.slug) ? app.summary : `Not added yet · ${app.summary || app.categoryName}`,
+        subtitle: running ? elsewhere.get(app.slug) ?? (typed ? 'Open now' : '') : mine.has(app.slug) ? app.summary : `In the Store · ${app.summary || app.categoryName}`,
         keywords: `${app.categoryName} ${app.summary}`, boost: running ? 4 : mine.has(app.slug) ? 2 : 0,
-        run: () => (running ? focusWindow(app.slug) : openApp(app.slug)),
+        run: () => (running ? focusWindow(app.slug) : mine.has(app.slug) ? openApp(app.slug) : showStore(app.slug)),
       });
     }
     for (const [id, winId, title, subtitle, keywords, icon, run] of system) {

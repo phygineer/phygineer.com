@@ -83,6 +83,7 @@ export function createShell({
       onClose() {
         mounted.unmount();
         if (view === mounted) view = null;
+        agentPane?.startOver?.(shownId); // Its chat ends with it. History keeps it.
       },
     });
   }
@@ -137,6 +138,7 @@ export function createShell({
   workspaces.subscribe(() => {
     const id = workspaces.getActive()?.id;
     if (view) wm.setTitle(PROJECT_WINDOW_ID, workspaces.get(shownId)?.name);
+    if (shownId) agentPane?.refreshOpen?.(shownId);
     if (agent && !agent.workspaceId && id) mountAgent(id); // It was waiting for a project.
   });
 
@@ -159,6 +161,8 @@ export function createShell({
     /** Open the agent beside the project's documents. */
     showProjectAgent: () => view?.showAgent(),
     insertText: (workspaceId, text) => view?.insertText(workspaceId, text) ?? false,
+    /** The documents on the person's screen, for the agent. */
+    openPaths: (workspaceId) => (view && shownId === workspaceId && !wm.getWindow(PROJECT_WINDOW_ID)?.isMinimized() ? view.openPaths() : []),
     refreshProject: () => view?.refresh(),
     closeAppTabs: (slug) => view?.closeApp(slug) ?? true,
     refreshAppTabs: (slug) => view?.refreshApp(slug),

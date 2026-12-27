@@ -72,7 +72,7 @@ try {
     await desktop.run(() => document.querySelector('.wb-textarea').focus());
     await desktop.page.send('Input.insertText', { text: TASK });
     await timed(name, async () => {
-      await desktop.click('Run', { scope: '.wb-root', timeout: 60_000 });
+      await desktop.click('Send', { scope: '.wb-root', timeout: 60_000 });
       if (await until(() => desktop.has('Send and start'), 'a question', 3000).catch(() => false)) await desktop.click('Send and start');
       await until(() => desktop.has('Stop', { scope: '.wb-root' }), 'the run', 30_000);
       await until(async () => !(await desktop.has('Stop', { scope: '.wb-root' })), 'the end of the run', 300_000);

@@ -1,5 +1,5 @@
 /*
- * The app launcher: every app on one screen over the desktop, with search, and the folders
+ * The app launcher: the desktop's own apps and those added from the Store, on one screen over the desktop, with search, and the folders
  * people make for the apps on their desktop.
  * Pure sorting/search helpers do not touch DOM or IndexedDB at import time.
  */
@@ -126,9 +126,10 @@ export function getDrawerView(state, catalogApps = [], query = '') {
   };
 }
 
-/** Every app by category, in the catalog's order: [{ id, title, apps }]. Empty groups are left out. */
-export function groupApps(catalog, query = '') {
-  const apps = searchApps(sortAppsAlphabetically(catalog?.apps), query);
+/** The apps the person has, by category in the catalog's order: [{ id, title, apps }]. Empty groups are left out. */
+export function groupApps(catalog, query = '', subscribed = []) {
+  const mine = new Set(subscribed);
+  const apps = searchApps(sortAppsAlphabetically(catalog?.apps).filter((app) => mine.has(app.slug)), query);
   const groups = new Map((catalog?.categories ?? []).map((category) => [category.slug, { id: category.slug, title: category.name, apps: [] }]));
   for (const app of apps) {
     if (!groups.has(app.category)) groups.set(app.category, { id: app.category, title: app.categoryName || app.category || 'More', apps: [] });
@@ -156,6 +157,7 @@ function el(tag, className, props = {}, ...children) {
 
 /**
  * systemApps   [{ slug, title, icon, keywords, open }]: the desktop's own apps, shown first
+ * openStore    (slug) => shows the Store, at that app when one is named
  */
 export function createDrawer({
   root,
@@ -163,6 +165,7 @@ export function createDrawer({
   catalog,
   systemApps = [],
   openApp = null,
+  openStore = null,
   onOpenChange = null,
   getWorkArea = null,
 } = {}) {
@@ -230,7 +233,7 @@ export function createDrawer({
   }
   function openMenu(app, at) {
     closeMenu();
-    const { subscribed, pinned } = state.get();
+    const { pinned } = state.get();
     const item = (label, change) => {
       const btn = el('button', 'os-context-item', { type: 'button', role: 'menuitem', textContent: label });
       btn.addEventListener('click', () => {
@@ -243,7 +246,6 @@ export function createDrawer({
     menu = el('div', 'os-context-menu', { role: 'menu', 'aria-label': `${app.title} actions` },
       item('Open'),
       item(pinned.includes(app.slug) ? 'Unpin from dock' : 'Pin to dock', (draft) => togglePin(applySubscribe(draft, app.slug), app.slug)));
-    if (!subscribed.includes(app.slug)) menu.append(item('Add to desktop', (draft) => applySubscribe(draft, app.slug)));
     overlay.append(menu);
     const box = menu.getBoundingClientRect();
     Object.assign(menu.style, {
@@ -256,7 +258,7 @@ export function createDrawer({
 
   function appTile(app) {
     const label = iconLabel(app);
-    const btn = el('button', 'os-drawer-app', { type: 'button', title: app.summary || app.title, 'aria-label': app.open ? app.title : `Open ${app.title}` },
+    const btn = el('button', 'os-drawer-app', { type: 'button', title: app.summary || app.title, 'aria-label': app.label ?? (app.open ? app.title : `Open ${app.title}`) },
       createTile(app, 'os-drawer-tile'), el('span', 'os-drawer-app-label', { textContent: label }));
     btn.dataset.slug = app.slug;
     btn.addEventListener('click', () => {
@@ -476,17 +478,31 @@ export function createDrawer({
     return section;
   }
 
+  /** Nothing was added from the Store yet. */
+  function renderEmpty() {
+    const btn = el('button', 'os-btn os-btn-primary', { type: 'button', textContent: 'Open the Store' });
+    btn.addEventListener('click', () => { setOpen(false); openStore?.(); });
+    return el('section', 'os-drawer-section os-drawer-empty', { 'aria-label': 'Your apps' },
+      el('p', 'os-drawer-hint', { textContent: 'Apps and games you add from the Store appear here.' }), btn);
+  }
+
   function render() {
     closeMenu();
     const slug = document.activeElement?.closest?.('.os-drawer-app')?.dataset.slug;
     const view = getDrawerView(state?.get?.() ?? {}, catalog?.apps, searchQuery);
     const system = searchApps(systemApps.map((app) => ({ ...app, summary: app.keywords })), searchQuery).map((app) => ({ ...app, summary: '' }));
-    const groups = groupApps(catalog, searchQuery);
+    const subscribed = state?.get?.()?.subscribed ?? [];
+    const groups = groupApps(catalog, searchQuery, subscribed);
+    // Searching also finds what is not added yet. That opens the Store, not the app.
+    const inStore = searchQuery.trim() && openStore ? searchApps(sortAppsAlphabetically(catalog?.apps), searchQuery).filter((app) => !subscribed.includes(app.slug))
+      .map((app) => ({ ...app, label: `See ${app.title} in the Store`, open: () => openStore(app.slug) })) : [];
     const folderSection = view.totalSubscribed ? renderFoldersSection(view) : null;
     body.replaceChildren(
       ...(system.length ? [appSection('Phygineer', system)] : []),
       ...groups.map((group) => appSection(group.title, group.apps)),
-      ...(system.length || groups.length ? [] : [el('p', 'os-drawer-none', { textContent: `No app matches “${searchQuery.trim()}”.` })]),
+      ...(!searchQuery.trim() && !groups.length ? [renderEmpty()] : []),
+      ...(inStore.length ? [appSection('In the Store', inStore)] : []),
+      ...(system.length || groups.length || inStore.length ? [] : [el('p', 'os-drawer-none', { textContent: `No app matches “${searchQuery.trim()}”.` })]),
       ...(folderSection ? [folderSection] : []),
     );
     if (slug) [...body.querySelectorAll('.os-drawer-app')].find((node) => node.dataset.slug === slug)?.focus();

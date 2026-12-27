@@ -390,6 +390,8 @@ async function boot() {
     storage: store, dispatcher, workspaces, grants, proposals,
     providers,
     openDocument,
+    fs,
+    getOpenPaths: (workspaceId) => shell?.openPaths(workspaceId) ?? [],
   }) : null;
 
   const platform = createAppPlatform({
@@ -1026,6 +1028,13 @@ async function boot() {
   const showJobs = jobsPane && (() => openPaneWindow(wm, jobsPane));
   const showStorage = storagePane && (() => openPaneWindow(wm, storagePane));
 
+  /** Bring the Store to the front, at one app when it is named. */
+  const showStore = (slug = null) => {
+    const win = show(STORE_WINDOW_ID, toggleStore);
+    if (slug) win?.showApp?.(slug);
+    return win;
+  };
+
   const toggleSettings = (initialSection = null) => {
     drawer?.close();
     const existing = wm.getWindow(SETTINGS_WINDOW_ID);
@@ -1068,7 +1077,7 @@ async function boot() {
     { slug: 'projects', title: 'Projects', icon: 'folder', keywords: 'workspace folder documents home templates', open: () => shell?.openProjects() },
     agentPane && { slug: 'agent', title: 'Agent', icon: 'sparkles', keywords: 'ai model claude chatgpt gemini assistant', open: () => shell?.openAgent() },
     fs && { slug: 'files', title: 'Files', icon: 'database', keywords: 'folders documents upload trash', open: () => show(FILES_WINDOW_ID, toggleFiles) },
-    { slug: 'store', title: 'Store', icon: 'store', keywords: 'apps add get', open: () => show(STORE_WINDOW_ID, toggleStore) },
+    { slug: 'store', title: 'Store', icon: 'store', keywords: 'apps add get', open: () => showStore() },
     store && { slug: 'library', title: 'App Library', icon: 'puzzle', keywords: 'install update packages permissions', open: () => showLibrary() },
     showJobs && { slug: 'jobs', title: 'Jobs', icon: 'clock', keywords: 'workflow queue batch background', open: showJobs },
     showStorage && { slug: 'storage', title: 'Storage', icon: 'archive', keywords: 'recovery backup restore export quota', open: showStorage },
@@ -1081,6 +1090,7 @@ async function boot() {
     catalog,
     systemApps,
     openApp,
+    openStore: showStore,
     onOpenChange: (open) => dock?.setAppsExpanded(open),
     getWorkArea: () => wm.getWorkArea(),
   });
@@ -1263,7 +1273,7 @@ async function boot() {
       defaultAppFor: platform.defaults.resolve,
       showJobs,
       showStorage,
-      showStore: () => show(STORE_WINDOW_ID, toggleStore),
+      showStore,
       showSettings: (section) => (section ? toggleSettings(section) : show(SETTINGS_WINDOW_ID, toggleSettings)),
       setTheme,
       addWidget: () => dockEl.querySelector('.widget-add')?.click(),
@@ -1542,7 +1552,7 @@ async function boot() {
         return { ...app, subscribed, open };
       },
       'apps.open': ({ slug }) => {
-        const win = openApp(slug);
+        const win = openApp(slug, { fromRoute: true }); // An app that was not added is open for this visit, like from a link.
         if (!win) throw new Error(`App "${slug}" not found.`);
         return { id: win.id, slug: win.slug, title: win.title };
       },

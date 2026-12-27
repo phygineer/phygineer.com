@@ -101,7 +101,7 @@ describe('Research demo', { skip: chromePath ? false : 'set CHROME_PATH to run b
     assert.equal(requests.length, 3);
     assert.match(JSON.stringify(requests[0].messages[0]), /east well is the deepest at 20\.25 m/, 'the excerpt was sent');
 
-    await desktop.click('Task', { scope: '.wb-tabs' });
+    await desktop.click('Chat', { scope: '.wb-tabs' });
     await desktop.click('Survey, page 2', { scope: '.wb-main' });
     await until(async () => (await desktop.app('pdf-studio')).run(() => globalThis.PdfResearch?.currentPageNumber() === 2), 'page 2 of the PDF');
 

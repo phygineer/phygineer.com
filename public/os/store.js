@@ -993,6 +993,7 @@ export function openStoreWindow({
   if (handle) {
     handle.setCategory = (category) => view.setCategory(category);
     handle.refresh = () => view.refresh();
+    handle.showApp = (slug) => view.openDetails(slug);
   }
   return handle;
 }

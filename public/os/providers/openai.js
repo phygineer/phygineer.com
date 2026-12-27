@@ -11,7 +11,8 @@
 import { INVALID_JSON, ProviderError, SECRET_PREFIX, toolResultText, wireTools } from './shared.js';
 import { answer, cleanKey, createHttp, createReplay } from './http.js';
 
-const DAY = 24 * 60 * 60_000;
+const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
 const NOT_CHAT = /embed|image|audio|realtime|tts|transcri|speech|whisper|moderation|guard|ocr|live|veo|imagen|robotics|instruct|search|dall|sora|aqa/i;
 
 /**
@@ -51,7 +52,7 @@ export const SERVICES = Object.freeze([
   },
   {
     id: 'deepseek', label: 'DeepSeek', name: 'DeepSeek', company: 'DeepSeek', api: 'chat', base: 'https://api.deepseek.com',
-    keys: 'https://platform.deepseek.com/api_keys', billing: 'https://platform.deepseek.com/top_up', hint: 'sk-…', maxOutput: 32_000, echo: ['reasoning_content'],
+    keys: 'https://platform.deepseek.com/api_keys', billing: 'https://platform.deepseek.com/top_up', hint: 'sk-…', maxOutput: 32_000, echo: ['reasoning_content'], pictures: false,
     first: [['deepseek-v4-pro', 'DeepSeek V4 Pro'], ['deepseek-flash', 'DeepSeek Flash']],
   },
   {
@@ -97,6 +98,7 @@ function readArgs(text) {
 const CUT_OFF = () => new ProviderError('network', 'The connection closed before the answer was complete.');
 const TOO_LONG = () => new ProviderError('max_tokens', 'The answer was cut off at its length limit.');
 const DECLINED = (why) => new ProviderError('refusal', why || 'The request was declined by a safety check.');
+const pictureUrl = ({ mime, data }) => `data:${mime};base64,${data}`;
 const newCallId = () => `call_${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}`;
 
 /* ---------------------------- Chat Completions ---------------------------- */
@@ -112,7 +114,10 @@ function chatBody(service, { messages, model, maxTokens }, wire, replay) {
     } : {}),
     messages: messages.map((message) => {
       if (message.role === 'tool') return { role: 'tool', tool_call_id: message.tool_call_id, content: toolResultText(message) };
-      if (message.role !== 'assistant') return { role: message.role, content: String(message.content ?? '') };
+      if (message.role !== 'assistant') {
+        const text = String(message.content ?? '');
+        return { role: message.role, content: message.pictures?.length ? [...message.pictures.map((picture) => ({ type: 'image_url', image_url: { url: pictureUrl(picture) } })), { type: 'text', text }] : text };
+      }
       const calls = message.tool_calls ?? [];
       return replay.get(calls[0]?.id) ?? {
         role: 'assistant', content: message.content ?? '',
@@ -196,7 +201,10 @@ function responsesBody(service, { messages, model, maxTokens }, wire, replay) {
   for (const message of messages) {
     if (message.role === 'system') continue;
     if (message.role === 'tool') input.push({ type: 'function_call_output', call_id: message.tool_call_id, output: toolResultText(message) });
-    else if (message.role === 'user') input.push({ role: 'user', content: String(message.content ?? '') });
+    else if (message.role === 'user') {
+      const text = String(message.content ?? '');
+      input.push({ role: 'user', content: message.pictures?.length ? [...message.pictures.map((picture) => ({ type: 'input_image', image_url: pictureUrl(picture) })), { type: 'input_text', text }] : text });
+    }
     else {
       const calls = message.tool_calls ?? [];
       input.push(...(replay.get(calls[0]?.id) ?? [
@@ -299,9 +307,21 @@ export function createServiceProvider(service, { secrets, saved = null, fetch, i
     emit();
   }).catch(() => {});
 
+  /** Ollama also says what each model can do. Without that, every model is offered. */
+  async function withAbilities(list) {
+    const known = await http.json(`${new URL(service.base).origin}/api/tags`, {}).then((body) => new Map((body?.models ?? []).map((model) => [model.name, model.capabilities]))).catch(() => new Map());
+    const able = list.flatMap((model) => {
+      const can = known.get(model.id);
+      if (!Array.isArray(can)) return [model];
+      return can.includes('completion') && can.includes('tools') ? [{ ...model, pictures: can.includes('vision') }] : [];
+    });
+    return able.length ? able : list;
+  }
+
   /** `named` is a model the service does not list by itself, such as a cloud model of Ollama. */
   async function fetchModels(key, named = models?.find((model) => model.named)?.id) {
-    const next = readModels(service, await http.json(`${service.base}/models`, { headers: headers(key), key }));
+    let next = readModels(service, await http.json(`${service.base}/models`, { headers: headers(key), key }));
+    if (service.keyless && next.length) next = await withAbilities(next);
     if (named && !next.some((model) => model.id === named)) next.unshift({ id: named, label: named, contextTokens: null, maxOutput: service.maxOutput, named: true });
     if (next.length) {
       models = next;
@@ -340,7 +360,7 @@ export function createServiceProvider(service, { secrets, saved = null, fetch, i
   return {
     describe: () => ({
       id: service.id, label: service.label, kind: 'remote', destination: hostOf(service),
-      models: describeModels(), capabilities: { tools: true, streaming: true, plan: true },
+      models: describeModels(), capabilities: { tools: true, streaming: true, plan: true, ...(service.pictures === false ? { pictures: false } : {}) },
     }),
     /** What the connect card says. */
     setup: () => ({ name: service.name, company: service.company, keys: service.keys, billing: service.billing, hint: service.hint, keyless: Boolean(service.keyless), host: hostOf(service) }),
@@ -359,7 +379,13 @@ export function createServiceProvider(service, { secrets, saved = null, fetch, i
       const key = await secrets.get();
       if (!key) return { state: 'needs_key' };
       await loaded;
-      if (service.keyless) return { state: models?.length ? 'ready' : 'needs_key' };
+      if (service.keyless) {
+        if (models?.length && now() - readAt > HOUR) { // Models are added and removed there all the time.
+          readAt = now();
+          void fetchModels(key).catch(() => {});
+        }
+        return { state: models?.length ? 'ready' : 'needs_key' };
+      }
       if (!http.isOnline()) return { state: 'offline' };
       if (now() - readAt > DAY) {
         readAt = now(); // Once, however often the state is asked for.

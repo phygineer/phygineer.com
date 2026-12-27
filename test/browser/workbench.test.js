@@ -226,7 +226,7 @@ describe('Agent pane', { skip: !chromePath && 'set CHROME_PATH to run browser te
     await until(() => run(() => document.querySelector('.wb-run:last-child')?.dataset.status === 'completed' && document.querySelector('.wb-run:last-child .wb-task').innerText.includes('Write a brief')), 'finished run');
     assert.equal(await file('/Research/notes-brief.md'), null);
     await click('notes.md', '.wb-say');
-    await run(() => document.querySelector('.wb-run:last-child .wb-work summary').click());
+    await until(() => run(() => { const more = document.querySelector('.wb-run:last-child .wb-work summary'); more?.click(); return Boolean(more); }), 'what it did');
     await click('paper.pdf', '.wb-step');
     assert.deepEqual(await run(() => window.opened), [{ workspaceId: 'ws', path: '/Research/notes.md', placement: 'split' }, { workspaceId: 'ws', path: '/Research/paper.pdf', page: 1, placement: 'split' }]);
     await shoot('finished');

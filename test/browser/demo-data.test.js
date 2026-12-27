@@ -140,6 +140,7 @@ describe('Data demo', { skip: chromePath ? false : 'set CHROME_PATH to run brows
 
     await enter('D2', '99');
     await until(async () => /"v":\s*99\b/.test(await text('sites.physheet')), 'my edit to be saved first');
+    await until(() => desktop.run(() => Boolean(document.querySelector('.wb-diff'))), 'the diff'); // It moves the button down.
     await desktop.click('Apply', { loose: true, scope: '.wb-root' });
     await until(() => desktop.has('Save as a copy', { scope: '.wb-root' }), 'the conflict');
     await shot(desktop, 'data-conflict.png');

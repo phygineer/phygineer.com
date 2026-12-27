@@ -31,6 +31,11 @@ async function buildProject(files, use) {
     await desktop.close();
   }
 }
+/** Code Studio by itself. The project's may be open too, and counts as "own" for a moment while it starts, so choose until it has settled. */
+const ownStudio = (desktop, atLeast) => until(async () => {
+  const own = await desktop.app('code-studio', () => globalThis.CodeStudio?.home()?.kind === 'own');
+  return await own.run((n) => CodeStudio.home()?.kind === 'own' && CodeStudio.activePath() === 'index.html' && CodeStudio.files.size >= n, atLeast) && own;
+}, 'Code Studio with its own site');
 const SITE = ['code-bundle/index.html', 'code-bundle/style.css', 'code-bundle/app.js'];
 
 describe('Build demo', { skip: chromePath ? false : 'set CHROME_PATH to run browser tests', concurrency: 3 }, () => {
@@ -191,7 +196,7 @@ describe('Build demo', { skip: chromePath ? false : 'set CHROME_PATH to run brow
     const at = (name) => `/apps/code-studio/${name}`;
     const open = async (count) => {
       await desktop.goto('/apps/code-studio');
-      const own = await desktop.app('code-studio');
+      const own = await desktop.app('code-studio', () => globalThis.CodeStudio?.home()?.kind === 'own'); // The project's may be open too.
       await until(() => own.run((n) => globalThis.CodeStudio?.home()?.kind === 'own' && CodeStudio.activePath() && CodeStudio.files.size === n, count), `${count} files`);
     };
     await desktop.run(async () => {
@@ -228,8 +233,7 @@ describe('Build demo', { skip: chromePath ? false : 'set CHROME_PATH to run brow
     // Code Studio by itself keeps its own site between visits.
     for (const visit of [1, 2]) {
       await desktop.goto('/apps/code-studio');
-      const own = await desktop.app('code-studio');
-      await until(() => own.run(() => globalThis.CodeStudio?.home()?.kind === 'own' && CodeStudio.files.size >= 3), 'its own site');
+      const own = await ownStudio(desktop, 3);
       if (visit === 1) {
         await own.type('.cm-content', '\n<!-- kept -->');
         await own.run(() => CodeStudio.saveAll());

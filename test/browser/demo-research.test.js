@@ -95,6 +95,7 @@ describe('Research demo', { skip: chromePath ? false : 'set CHROME_PATH to run b
     assert.match(before, /New research note/, 'nothing is written before the review');
     await until(() => desktop.has('Apply', { loose: true, scope: '.wb-root' }), 'the proposal');
     if (process.env.WEBOS_SHOTS) await desktop.screenshot(path.join(process.env.WEBOS_SHOTS, 'research-review.png'));
+    await until(() => desktop.run(() => Boolean(document.querySelector('.wb-diff'))), 'the diff'); // It moves the button down.
     await desktop.click('Apply', { loose: true, scope: '.wb-root' });
     await until(async () => /deepest at 20\.25 m \[Survey/.test(await desktop.fileText(`${root}/brief.md`)), 'the applied brief');
     await until(() => notes.run(() => document.body.innerText.includes('Well survey brief')), 'the open document to show it');
@@ -156,6 +157,7 @@ describe('Research demo', { skip: chromePath ? false : 'set CHROME_PATH to run b
         await desktop.click('Agent', { scope: ':has(> .os-ws-agent-btn)' });
         await desktop.askAgent('Draft a brief from the clip and the survey, with citations.');
         await desktop.click('Review', { loose: true, scope: '.wb-tabs' });
+        await until(() => desktop.run(() => Boolean(document.querySelector('.wb-diff'))), 'the diff'); // It moves the button down.
         await desktop.click('Apply', { loose: true, scope: '.wb-root' });
         await until(async () => /41 mm of rain \[Rainfall/.test(await desktop.fileText(`${root}/brief.md`)), 'the applied brief');
         await desktop.click('Read');

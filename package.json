@@ -11,7 +11,8 @@
     "build": "node src/check-catalog.js",
     "dev": "node --watch --env-file-if-exists=.env server.js",
     "test": "node --test \"**/*.test.{js,mjs}\"",
-    "vendor": "node scripts/vendor.mjs"
+    "vendor": "node scripts/vendor.mjs",
+    "docs": "node scripts/docs-content.mjs"
   },
   "engines": {
     "node": ">=24"

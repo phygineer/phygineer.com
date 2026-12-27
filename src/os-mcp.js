@@ -1188,6 +1188,9 @@ const APP_CALL_TOOL = {
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
 };
 
+/** The tools the server answers itself, for the documentation. */
+export const CONNECTION_TOOLS = Object.freeze([PAIR_TOOL, STATUS_TOOL, APP_TOOLS_TOOL, APP_CALL_TOOL]);
+
 /**
  * Mount the /mcp Streamable HTTP endpoint, the /mcp/bridge SSE/POST bridge,
  * /mcp/bridge/windows open-app updates, and /mcp/pair/{approve,revoke}.

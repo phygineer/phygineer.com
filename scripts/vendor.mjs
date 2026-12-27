@@ -115,6 +115,11 @@ await bundle('notes', 'vendor/editor.js', `
   export { default as DOMPurify } from 'dompurify';
   export { default as MiniSearch } from 'minisearch';
 `, 'Editor');
+// Docs: Markdown with sanitizing.
+await bundle('docs', 'vendor/markdown.js', `
+  export { marked } from 'marked';
+  export { default as DOMPurify } from 'dompurify';
+`, 'Markdown');
 // Notes: loaded only when a note has maths or a diagram, or the map is opened (all MIT).
 await bundle('notes', 'assets/katex.js', `export { default } from 'katex';`, 'Katex');
 await bundle('notes', 'assets/mermaid.js', `export { default } from 'mermaid';`, 'Mermaid');

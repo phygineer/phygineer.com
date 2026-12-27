@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "docs",
+  "name": "TOO-11",
+  "title": "Docs",
+  "category": "tools",
+  "summary": "The guide to this desktop: how to use it, how to connect an AI agent, and every MCP tool with its parameters and an example. Search it offline, and add pages of your own.",
+  "icon": "book",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 11,
+  "enabled": true
+}

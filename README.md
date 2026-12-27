@@ -2,7 +2,8 @@
 
 A personal browser desktop with offline tools, games and MCP-enabled simulators.
 
-[Phygineer Web OS](https://phygineer.com) ships with seven tools (PDF, Image, QR, Notes, Audio and Video Studio, and Browser),
+[Phygineer Web OS](https://phygineer.com) ships with eleven tools (PDF, Image, QR, Audio, Video and Code Studio, Notes, Sheets, Project Board, Archive Manager and
+Browser), Docs,
 14 games and two simulators.
 This repository is the whole site: a small Node.js/Express server that serves the Web OS shell,
 a catalog kept as JSON files in the repo, built-in simulations in sandboxed iframes, and a paired
@@ -175,6 +176,13 @@ Press the red button (or Enter in Play), perform, and press it again. The take o
 where you can move, add and remove moves, choose cameras, trim and change the speed. **Make video**
 saves an MP4 under `/apps/humanoid-simulator/` in this browser, and the message that follows can
 open it in Video Studio. Agents do the same with the `takes` tool. The file limit is 16 MiB.
+
+## Docs
+
+The **Docs** app holds the guide to the desktop and a reference of every MCP tool, with parameters and an example. People
+and agents can search it, and add pages of their own (Markdown files in `/apps/docs`). The guide is in `content/docs/`.
+The tool reference comes from the definitions the server uses. After changing a tool, an app or a guide page, run
+`npm run docs`; a test fails when `builtin-sims/docs/content.js` is out of date.
 
 ## Content
 

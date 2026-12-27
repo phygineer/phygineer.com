@@ -41,26 +41,25 @@ try {
   await desktop.chooseFiles('Add files to this project', [pdf]);
   await desktop.sees('survey\\.pdf');
   await desktop.click('Agent', { scope: ':has(> .os-ws-agent-btn)' });
-  await until(() => desktop.has('Check and save'), 'the Agent');
+  await until(() => desktop.has('Set up AI providers'), 'the Agent');
   if (mode === 'claude') {
-    await desktop.run(() => document.querySelector('.wb-root input[type=password]').focus());
-    await desktop.page.send('Input.insertText', { text: key });
-    await timed('connect', async () => {
-      await desktop.click('Check and save');
-      await until(async () => !(await desktop.has('Check and save')), 'the key to be accepted', 30_000);
-    });
+    await timed('connect', () => desktop.connectClaude(key));
   } else {
-    await desktop.click('Use a model on this device');
+    await desktop.click('Set up AI providers');
+    await desktop.click('On this device', { loose: true, scope: '.os-ai-list' });
     await timed('download', async () => {
-      await desktop.click('Download', { loose: true, scope: '.wb-root' });
-      await until(async () => (await desktop.has('Stop download')) || (await desktop.run(() => document.querySelector('.wb-error, .wb-notice')?.innerText)), 'the download to start', 60_000);
+      await desktop.click('Download', { loose: true, scope: '[data-provider="local"] .os-ai-body' });
+      await until(async () => (await desktop.has('Stop download')) || (await desktop.run(() => document.querySelector('.os-ai-error:not(:empty)')?.innerText)), 'the download to start', 60_000);
       let told = 0;
       await until(async () => {
-        const text = await desktop.run(() => document.querySelector('.wb-panel .wb-note')?.innerText ?? '');
+        const text = await desktop.run(() => document.querySelector('[data-provider="local"] .os-ai-note')?.innerText ?? '');
         if (Date.now() - told > 20_000) { told = Date.now(); console.log(text.slice(0, 80)); }
         return !(await desktop.has('Stop download'));
       }, 'the model', 900_000);
     });
+    await desktop.click('Close', { loose: true, scope: '.os-window[data-window-id="os-settings"]' });
+    await until(() => desktop.has('Use the model on this device'), 'the model in the Agent');
+    await desktop.click('Use the model on this device');
   }
   /** One task, up to the proposal. Returns the steps and the proposed text. */
   const ask = async (name) => {

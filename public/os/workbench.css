@@ -293,7 +293,3 @@
 }
 
 /* Projects window */
-
-.wb-setup { list-style: decimal; margin: 0; padding-left: 1.25rem; display: grid; gap: .4rem; font-size: var(--text-sm); }
-.wb-setup code { display: block; margin-top: .25rem; padding: .4rem .6rem; border-radius: .4rem; background: var(--color-bg); overflow-wrap: anywhere; user-select: all; }
-.wb-setup code.is-short { display: inline; padding: .1rem .35rem; }

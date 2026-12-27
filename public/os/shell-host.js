@@ -18,11 +18,10 @@ const DESKTOP = 'desktop';
 /**
  * agentPane   { mount(el, ctx) } or null
  * showFiles   (path) => show a folder in Files
- * more        [{ id, label, open }] listed at the end of Projects
  */
 export function createShell({
   wm, workspaces, fs, note, openDocument, openTabApp, openSettings, showFiles, showLibrary, pairProject = null,
-  activateProject, inspectPath, agentPane = null, startMaximized = () => true, getApps = () => [], more = [],
+  activateProject, inspectPath, agentPane = null, startMaximized = () => true, getApps = () => [],
 }) {
   let view = null; // The mounted project, while its window is open.
   let shownId = null; // The project in it.
@@ -45,10 +44,10 @@ export function createShell({
   }
 
   const ctx = {
-    workspaces, fs, note, getApps, openDocument, openTabApp, openSettings, inspectPath, createDocument, more,
+    workspaces, fs, note, getApps, openDocument, openTabApp, openSettings, inspectPath, createDocument,
     openProject, openProjects, openAgent, showFiles, showLibrary, pairProject,
     getInboxCount: () => (fs ? countInboxItems(fs, workspaces) : 0),
-    mountAgent: (el, workspaceId) => agentPane?.mount(el, { workspaceId, openProjects, compact: true, openDocument: (input) => openDocument({ ...input, workspaceId }) }),
+    mountAgent: (el, workspaceId) => agentPane?.mount(el, { workspaceId, openProjects, openSettings, compact: true, openDocument: (input) => openDocument({ ...input, workspaceId }) }),
   };
 
   /* Projects */

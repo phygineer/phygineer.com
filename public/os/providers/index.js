@@ -16,8 +16,11 @@ export function createSecret(store, key) {
   };
 }
 
+const DEFAULT_MODEL = 'ai:default';
+
 /**
- * `extra` adds providers, such as the scripted demo. Returns { list(), get(id), subscribe(fn) }.
+ * `extra` adds providers, such as the scripted demo. Returns { list(), get(id), getDefault(), setDefault(choice), changed(), subscribe(fn) }.
+ * The default, { providerId, modelId }, is what a project uses until a person chooses for it.
  */
 export function createProviderRegistry({ store, extra = [], anthropic, local, services } = {}) {
   const listeners = new Set();
@@ -31,7 +34,19 @@ export function createProviderRegistry({ store, extra = [], anthropic, local, se
     ...extra,
   ];
   for (const provider of providers) provider.subscribe?.(emit);
+  let chosen = null;
+  void Promise.resolve(store?.get(KV, DEFAULT_MODEL)).then((saved) => {
+    if (chosen || typeof saved?.providerId !== 'string') return;
+    chosen = saved;
+    emit();
+  }).catch(() => {});
   return {
+    getDefault: () => chosen,
+    async setDefault({ providerId, modelId = null }) {
+      chosen = { providerId, modelId };
+      emit();
+      await store?.set(KV, DEFAULT_MODEL, chosen);
+    },
     list: () => [...providers],
     get: (id) => providers.find((provider) => provider.describe().id === id) ?? null,
     changed: emit,

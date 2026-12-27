@@ -15,13 +15,13 @@ Everything opens in a window: apps, Projects, the Agent, Files and the Library. 
 
 ## Projects
 
-A project is a folder with its open apps and documents. Choose **Projects** to create or reopen one: the desktop remembers its windows and tabs. With a project open, **Projects** in the dock goes back to it, and **All projects** shows the list. A project is also the smallest thing you can share with an agent, see [Work in one project](#workspace).
+A project is a folder with its open apps and documents. Choose **Projects** to create or reopen one: the desktop remembers its windows and tabs. With a project open, **Projects** in the dock goes back to it, and **All projects** shows the list. The **⋯** menu of a project pins, renames or removes it. Removing takes it off the list and keeps its files. A project is also the smallest thing you can share with an agent, see [Work in one project](#workspace).
 
 ## The Agent
 
-The Agent works on the files of a project with a model you choose. It proposes changes, and nothing is saved until you approve it. These services work with your own API key: Claude, ChatGPT, Gemini, Grok, OpenRouter, Mistral, Groq and DeepSeek. **Connect another service…** in the list of models adds one. A smaller model can also run on this device.
+The Agent works on the files of a project with a model you choose. It proposes changes, and nothing is saved until you approve it. These services work with your own API key: Claude, ChatGPT, Gemini, Grok, OpenRouter, Mistral, Groq and DeepSeek. Connect them once in **Settings → AI providers** and pick a default model there. Every project can use them, and each project can choose another model in its Agent. A smaller model can also run on this device.
 
-**Ollama** works too, without a key. It runs on your computer, and its app has to allow this site: the Agent shows the command. Models of Ollama Cloud run through the same app, after `ollama signin`.
+**Ollama** works too, without a key. It runs on your computer, and its app has to allow this site: **AI providers** shows the command. Models of Ollama Cloud run through the same app, after `ollama signin`.
 
 ## Search
 

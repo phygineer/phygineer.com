@@ -13,8 +13,8 @@ const KEY = 'sk-ant-api03-BROWSERTESTNOTAREALKEY';
 const shots = process.env.AGENT_SHOTS; // A folder for screenshots, when wanted.
 
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/os/theme.css"><link rel="stylesheet" href="/os/workbench.css">
-<style>html, body, #app { height: 100%; margin: 0; }</style></head><body><main id="app"></main><script type="module">
+<title>Agent</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/os/theme.css"><link rel="stylesheet" href="/os/workbench.css"><link rel="stylesheet" href="/os/providers-pane.css">
+<style>html, body, #app { height: 100%; margin: 0; }</style></head><body><main id="app"></main><aside id="settings" hidden style="position:fixed;inset:0;background:#fff;z-index:9;overflow:auto"></aside><script type="module">
 import { openStorage } from '/os/storage.js';
 import { createFs, watchFs } from '/os/fs.js';
 import { createDocStore } from '/os/doc-store.js';
@@ -27,6 +27,7 @@ import { checkDevice, createLocalProvider } from '/os/providers/local.js';
 import { createProviderRegistry, createSecret } from '/os/providers/index.js';
 import { SERVICES, createServiceProvider, serviceKey } from '/os/providers/openai.js';
 import { createAgentPane } from '/os/workbench.js';
+import { createProvidersPane } from '/os/providers-pane.js';
 
 const store = await openStorage();
 const fs = watchFs(createFs(store), () => {});
@@ -58,16 +59,19 @@ const openai = async (url, init) => {
 };
 window.opened = [];
 window.api = { store, fs };
-window.pane = createAgentPane({
-  storage: store, dispatcher, workspaces, grants, proposals: createProposalStore({ storage: store, docStore, fs, grants, workspaces }),
-  providers: createProviderRegistry({
-    store, anthropic: createAnthropicProvider({ secrets: createSecret(store, ANTHROPIC_KEY), fetch }),
-    services: SERVICES.map((service) => createServiceProvider(service, { secrets: createSecret(store, serviceKey(service.id)), fetch: service.id === 'openai' ? openai : () => { throw new Error('no ' + service.id); } })),
-    local: createLocalProvider({ checkDevice: () => checkDevice({ navigator: {}, isSecure: true, caches }) }),
-    extra: [createFixtureProvider({ stepDelayMs: Number(new URLSearchParams(location.search).get('slow') ?? 0) })],
-  }),
+window.providers = createProviderRegistry({
+  store, anthropic: createAnthropicProvider({ secrets: createSecret(store, ANTHROPIC_KEY), fetch }),
+  services: SERVICES.map((service) => createServiceProvider(service, { secrets: createSecret(store, serviceKey(service.id)), fetch: service.id === 'openai' ? openai : () => { throw new Error('no ' + service.id); } })),
+  local: createLocalProvider({ checkDevice: () => checkDevice({ navigator: {}, isSecure: true, caches }) }),
+  extra: [createFixtureProvider({ stepDelayMs: Number(new URLSearchParams(location.search).get('slow') ?? 0) })],
 });
-window.unmount = pane.mount(document.getElementById('app'), { workspaceId: 'ws', openDocument: async (at) => { opened.push(at); } });
+window.pane = createAgentPane({
+  storage: store, dispatcher, workspaces, grants, proposals: createProposalStore({ storage: store, docStore, fs, grants, workspaces }), providers,
+});
+const settings = document.getElementById('settings');
+settings.append(createProvidersPane({ providers, confirm: async (question) => { window.asked = question; return true; } }).element);
+const openSettings = (section) => { settings.hidden = section !== 'ai'; };
+window.unmount = pane.mount(document.getElementById('app'), { workspaceId: 'ws', openSettings, openDocument: async (at) => { opened.push(at); } });
 </script></body></html>`;
 
 describe('Agent pane', { skip: !chromePath && 'set CHROME_PATH to run browser tests', timeout: 60_000 }, () => {
@@ -95,6 +99,16 @@ describe('Agent pane', { skip: !chromePath && 'set CHROME_PATH to run browser te
     select.dispatchEvent(new Event('change'));
   }, value);
   const file = (at) => run(async (p) => { try { return (await window.api.fs.readFile(p)).content; } catch { return null; } }, at);
+  const settings = (open) => run((show) => { document.getElementById('settings').hidden = !show; }, open);
+  const row = (id) => `[data-provider="${id}"]`;
+  /** Open a provider in Settings and enter a key. */
+  const enterKey = async (id, key) => {
+    if (await run((s) => document.querySelector(`${s} .os-ai-head`).getAttribute('aria-expanded') !== 'true', row(id))) await run((s) => document.querySelector(`${s} .os-ai-head`).click(), row(id));
+    await shows(`${row(id)} input`);
+    await run((s, value) => { document.querySelector(`${s} input`).value = value; }, row(id), key);
+    await click('Check and save', row(id));
+  };
+  const badge = (id, words) => until(async () => (await text(`${row(id)} .os-settings-badge`)) === words, `${id}: ${words}`);
   const load = async (query = '') => {
     await page.send('Page.navigate', { url: `${origin}/${query}` });
     await shows('select[aria-label="Model"]');
@@ -131,17 +145,18 @@ describe('Agent pane', { skip: !chromePath && 'set CHROME_PATH to run browser te
   });
 
   it('starts by asking for a key, and refuses a wrong one without keeping it', async () => {
-    await shows('.wb-panel input[type=password]');
-    await run(() => { document.querySelector('.wb-panel input').value = 'sk-ant-wrong-key-000'; });
-    await click('Check and save');
-    await until(async () => (await text('.wb-panel')).includes('did not accept this key'), 'bad key message');
+    await click('Set up AI providers', '.wb-panel');
+    await shows('#settings');
+    await enterKey('anthropic', 'sk-ant-wrong-key-000');
+    await until(async () => (await text('.os-ai-error')).includes('did not accept this key'), 'bad key message');
     assert.equal(await run(() => window.api.store.get('kv', 'secret:anthropic-api-key').then((v) => v ?? null)), null);
     await shoot('no-key');
   });
 
   it('says what is sent and where before the first request, and explains an empty account', async () => {
-    await run((key) => { document.querySelector('.wb-panel input').value = key; }, KEY);
-    await click('Check and save');
+    await enterKey('anthropic', KEY);
+    await badge('anthropic', 'Connected');
+    await settings(false);
     await until(() => run(() => !document.querySelector('.wb-panel')), 'connected');
     await click('Add files');
     await until(() => run(() => {
@@ -160,18 +175,21 @@ describe('Agent pane', { skip: !chromePath && 'set CHROME_PATH to run browser te
     await click('Send and start');
     await shows('[data-error="quota"]');
     assert.match(await text(), /out of credit/);
-    const everything = await run(async () => JSON.stringify([document.getElementById('app').innerHTML, await Promise.all(
+    const everything = await run(async () => JSON.stringify([document.getElementById('app').innerHTML, document.getElementById('settings').innerHTML, await Promise.all(
       (await window.api.store.keys('kv')).filter((k) => !k.startsWith('secret:')).map((k) => window.api.store.get('kv', k)))]));
     assert.ok(!everything.includes(KEY), 'the key is only in its own place');
     assert.ok(!(await run(() => JSON.stringify(window.requests.map((r) => r.body)))).includes(KEY));
   });
 
   it('explains a device that cannot run the local model', async () => {
-    await model('local|qwen3.5-2b-q4f16');
-    await shows('[data-state="unsupported"]');
-    assert.match(await text('[data-state="unsupported"]'), /WebGPU/);
-    assert.ok(await run(() => [...document.querySelectorAll('.wb-controls button')].find((b) => b.textContent === 'Run').disabled));
+    assert.equal(await run(() => document.querySelector('option[value^="local|"]')), null, 'the Agent does not offer it');
+    await model('providers');
+    await shows('#settings');
+    await run((s) => document.querySelector(`${s} .os-ai-head`).click(), row('local'));
+    await until(async () => /WebGPU/.test(await text(`${row('local')} .os-ai-body`)), 'the reason');
     await shoot('unsupported-device');
+    await settings(false);
+    assert.equal(await run(() => document.querySelector('select[aria-label="Model"]').value.split('|')[0]), 'anthropic', 'the model in use stays');
   });
 
   it('runs a task and proposes several files, writing none', async () => {
@@ -271,25 +289,27 @@ describe('Agent pane', { skip: !chromePath && 'set CHROME_PATH to run browser te
     await shoot('phone-review');
   });
 
-  it('connects another service with its own key, lists its models and says where the task goes', async () => {
+  it('connects another service once, makes it the default, and uses it after the other is removed', async () => {
     await load();
-    await run(() => {
-      const select = document.querySelector('select[aria-label="Model"]');
-      select.value = 'connect';
-      select.dispatchEvent(new Event('change'));
-    });
-    await shows('[data-key=service]');
-    await run(() => {
-      const select = document.querySelector('[data-key=service]');
-      select.value = 'openai';
-      select.dispatchEvent(new Event('change'));
-    });
-    await until(async () => (await text('.wb-panel')).includes('sent only to api.openai.com'), 'the card of OpenAI');
-    await run(() => { document.querySelector('.wb-panel input').value = 'sk-proj-made-up-for-this-test'; });
-    await click('Check and save');
-    await until(() => run(() => !document.querySelector('.wb-panel')), 'connected');
-    assert.deepEqual(await run(() => [...document.querySelector('optgroup[label="ChatGPT (OpenAI)"]').children].map((option) => option.textContent)), ['GPT-6.3 Astra', 'GPT-6 Luna']);
+    await model('providers');
+    await shows('#settings');
+    await enterKey('openai', 'sk-proj-made-up-for-this-test');
+    await badge('openai', 'Connected');
+    assert.equal(await text(`${row('openai')} .os-ai-detail`), '2 models');
     assert.equal(await run(() => window.api.store.get('kv', 'secret:openai-api-key')), 'sk-proj-made-up-for-this-test');
+    assert.deepEqual(await run(() => window.api.store.get('kv', 'ai:default').then((at) => at.providerId)), 'anthropic', 'the first one stays the default');
+    await run(() => { const select = document.querySelector('[aria-label="Default model"]'); select.value = 'openai|gpt-6-luna'; select.dispatchEvent(new Event('change')); });
+    await until(() => run(() => window.api.store.get('kv', 'ai:default').then((at) => at.modelId === 'gpt-6-luna')), 'the new default');
+    await model('anthropic|' + await run(() => window.providers.get('anthropic').describe().models[0].id));
+    await run((s) => document.querySelector(`${s} .os-ai-head`).click(), row('anthropic'));
+    await shoot('providers');
+    await click('Remove key', row('anthropic'));
+    await badge('anthropic', 'Not connected');
+    assert.match(await run(() => window.asked.title), /Disconnect Claude/);
+    await settings(false);
+    await until(() => run(() => document.querySelector('select[aria-label="Model"]').value === 'openai|gpt-6-luna'), 'the default in the project');
+    assert.deepEqual(await run(() => [...document.querySelector('optgroup[label="ChatGPT (OpenAI)"]').children].map((option) => option.textContent)), ['GPT-6.3 Astra', 'GPT-6 Luna']);
+    assert.equal(await run(() => document.querySelector('optgroup[label^="Gemini"]')), null, 'only what is connected is offered');
     await type('Say hello');
     await until(async () => (await text('.wb-sending summary')).includes('Sent to api.openai.com'), 'where it goes');
     await click('Run');
@@ -297,6 +317,6 @@ describe('Agent pane', { skip: !chromePath && 'set CHROME_PATH to run browser te
     await click('Send and start');
     await until(async () => (await text()).includes('Hello from the other service.'), 'the answer');
     const sent = await run(() => window.openaiRequests.at(-1));
-    assert.deepEqual([sent.url, sent.auth, sent.body.model], ['https://api.openai.com/v1/responses', 'Bearer sk-proj-made-up-for-this-test', 'gpt-6.3-astra']);
+    assert.deepEqual([sent.url, sent.auth, sent.body.model], ['https://api.openai.com/v1/responses', 'Bearer sk-proj-made-up-for-this-test', 'gpt-6-luna']);
   });
 });

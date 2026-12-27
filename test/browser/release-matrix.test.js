@@ -55,9 +55,15 @@ const covered = (desktop, where) => desktop.run(async (place) => {
   return found;
 }, where);
 
-async function openFromHome(desktop, title) {
-  await desktop.projects();
-  await desktop.click(title, { scope: '.os-home' });
+/** Open one of the desktop's own apps the way a person does: from Apps, or the phone's home screen. */
+async function openSystemApp(desktop, title) {
+  if (await desktop.run(() => document.documentElement.dataset.layout === 'phone')) {
+    await desktop.click('Home', { scope: '.os-phone-bar' });
+    await desktop.click(`Open ${title}`);
+  } else {
+    await desktop.click('Apps', { scope: '.os-dock' });
+    await desktop.click(title, { scope: '.os-drawer' });
+  }
   await sleep(400);
 }
 
@@ -69,7 +75,7 @@ describe('Release matrix', { skip: chromePath ? false : 'set CHROME_PATH to run 
     await desktop.chooseFiles('Add files to this project', [fixture('sites.csv'), fixture('survey.pdf')]);
     const found = await problems(desktop, 'project');
     await desktop.click('Agent', { scope: ':has(> .os-ws-agent-btn)' });
-    await until(() => desktop.has('Check and save'), 'the agent drawer');
+    await until(() => desktop.has('Set up AI providers'), 'the agent drawer');
     found.push(...await problems(desktop, 'project with agent'));
     for (const name of ['Projects', 'Agent', 'Files', 'Library', 'Apps']) {
       if (name === 'Projects') await desktop.projects();
@@ -79,8 +85,8 @@ describe('Release matrix', { skip: chromePath ? false : 'set CHROME_PATH to run 
       await shot(desktop, name.toLowerCase());
     }
     await desktop.click('Close Apps');
-    for (const name of ['Jobs', 'Storage and recovery', 'Settings']) {
-      await openFromHome(desktop, name);
+    for (const name of ['Jobs', 'Storage', 'Settings']) {
+      await openSystemApp(desktop, name);
       found.push(...await problems(desktop, name));
       await shot(desktop, name.toLowerCase().replaceAll(' ', '-'));
     }
@@ -97,8 +103,8 @@ describe('Release matrix', { skip: chromePath ? false : 'set CHROME_PATH to run 
       found.push(...await problems(desktop, name));
       await shot(desktop, `phone-${name.toLowerCase()}`);
     }
-    for (const name of ['Jobs', 'App Library', 'Storage and recovery', 'Settings', 'Search everything']) {
-      await openFromHome(desktop, name);
+    for (const name of ['Jobs', 'App Library', 'Storage', 'Settings']) {
+      await openSystemApp(desktop, name);
       found.push(...await problems(desktop, name));
       await shot(desktop, `phone-${name.toLowerCase().replaceAll(' ', '-')}`);
     }
@@ -118,8 +124,8 @@ describe('Release matrix', { skip: chromePath ? false : 'set CHROME_PATH to run 
         await sleep(400);
         found.push(...await covered(desktop, name));
       }
-      for (const name of ['Jobs', 'Storage and recovery', 'App Library']) {
-        await openFromHome(desktop, name);
+      for (const name of ['Jobs', 'Storage', 'App Library']) {
+        await openSystemApp(desktop, name);
         found.push(...await covered(desktop, name));
       }
       assert.deepEqual(found, []);
@@ -150,7 +156,7 @@ describe('Release matrix', { skip: chromePath ? false : 'set CHROME_PATH to run 
     await desktop.key('g', { code: 'KeyG', modifiers: 3 }); // Past the many apps of the library.
     await tabTo('Agent');
     await desktop.key('Enter');
-    await until(() => desktop.has('Check and save'), 'the Agent');
+    await until(() => desktop.has('Set up AI providers'), 'the Agent');
     await desktop.key('g', { code: 'KeyG', modifiers: 3 });
     await tabTo('Projects');
     await desktop.key('Enter');

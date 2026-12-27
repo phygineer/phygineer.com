@@ -3,6 +3,7 @@
  * Pure constants and helpers are exported at the top so node:test can import
  * this module without a DOM or IndexedDB.
  */
+import { createProvidersPane } from './providers-pane.js';
 import {
   ACCESS_LEVELS,
   DEFAULT_ACCESS_LEVEL,
@@ -89,6 +90,7 @@ const SETTINGS_SECTIONS = Object.freeze([
   Object.freeze({ id: 'personalization', label: 'Personalization', icon: 'palette' }),
   Object.freeze({ id: 'storage', label: 'Storage', icon: 'database' }),
   Object.freeze({ id: 'backup', label: 'Backup', icon: 'archive' }),
+  Object.freeze({ id: 'ai', label: 'AI providers', icon: 'spark' }),
   Object.freeze({ id: 'agents', label: 'Agents', icon: 'shield' }),
 ]);
 
@@ -325,6 +327,8 @@ function createSectionIcon(kind) {
         svgPath(svg, 'M6 10v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-8');
         svgPath(svg, 'M10 14h4');
       });
+    case 'spark':
+      return makeSvgIcon((svg) => svgPath(svg, 'M12 3.5 14 10l6.5 2-6.5 2-2 6.5-2-6.5-6.5-2L10 10Z'));
     case 'shield':
       return makeSvgIcon((svg) => {
         svgPath(svg, 'M12 3l7 3v5c0 5-3.1 8.6-7 10-3.9-1.4-7-5-7-10V6l7-3Z');
@@ -368,6 +372,7 @@ export function createSettingsView({
   confirmFn = null,
   onAfterImport = null,
   onOpenRecovery = null,
+  providers = null,
 } = {}) {
   if (!state || typeof state.get !== 'function' || typeof state.update !== 'function') {
     throw new TypeError('createSettingsView() requires a state manager');
@@ -1475,6 +1480,19 @@ export function createSettingsView({
   agentsPanel.append(agentsTitle, pairingCard, confirmCard, activityCard);
   panels.set('agents', agentsPanel);
 
+  /* --------------------------- AI providers --------------------------- */
+  const aiPanel = document.createElement('div');
+  aiPanel.className = 'os-settings-panel';
+  aiPanel.id = 'os-settings-panel-ai';
+  aiPanel.setAttribute('role', 'tabpanel');
+  aiPanel.setAttribute('aria-labelledby', 'os-settings-tab-ai');
+  const aiTitle = document.createElement('h2');
+  aiTitle.className = 'os-settings-heading';
+  aiTitle.textContent = 'AI providers';
+  const aiPane = providers ? createProvidersPane({ providers, confirm: confirmDialog }) : null;
+  aiPanel.append(aiTitle, aiPane?.element ?? makeCard(null, 'Models need this browser’s storage, which is not available.'));
+  panels.set('ai', aiPanel);
+
   /* ----------------------------- Tab wiring ---------------------------- */
   function selectSection(id, { focusTab = false } = {}) {
     if (!validSectionIds.has(id)) return;
@@ -1664,6 +1682,7 @@ export function createSettingsView({
     refresh: () => loadAsyncInfo(),
     shouldConfirmOverwritingImports: () => shouldConfirmOverwritingImports(state.get().settings),
     destroy() {
+      aiPane?.destroy();
       if (typeof unsubscribeState === 'function') unsubscribeState();
       if (typeof unsubscribeAgent === 'function') unsubscribeAgent();
       if (typeof unsubscribeActivity === 'function') unsubscribeActivity();
@@ -1689,6 +1708,7 @@ export function openSettingsWindow({
   persistencePromise = null,
   onAfterImport = null,
   onOpenRecovery = null,
+  providers = null,
   onClose = null,
 } = {}) {
   if (!wm || typeof wm.open !== 'function') {
@@ -1714,6 +1734,7 @@ export function openSettingsWindow({
     persistencePromise,
     onAfterImport,
     onOpenRecovery,
+    providers,
   });
 
   const handle = wm.open({

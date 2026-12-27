@@ -213,4 +213,46 @@ describe('Desktop and projects', { skip: chromePath ? false : 'set CHROME_PATH t
     await desktop.click('Files', { scope: '.os-phone-bar' });
     await until(() => desktop.run(() => Boolean(document.querySelector('.os-window .os-files')?.checkVisibility())), 'Files');
   }));
+
+  it('reaches everything in Projects, in a small window and with many projects', () => fresh({ width: 1100, height: 640 }, async (desktop) => {
+    await desktop.projects();
+    await desktop.click('Start sample research project');
+    await started(desktop, 2); // Its project is saved by then.
+    await desktop.run(async () => {
+      const [{ openStorage }, { createWorkspaces }] = await Promise.all([import('/os/storage.js'), import('/os/workspaces.js')]);
+      const workspaces = await createWorkspaces({ store: await openStorage() });
+      for (let n = 1; n <= 24; n += 1) await workspaces.create({ name: `Project ${n}`, roots: [`/Projects/P${n}`] });
+    });
+    await desktop.projects();
+    await until(() => desktop.has('Open project Project 1'), 'the new projects');
+    const inside = await desktop.run(() => {
+      const list = document.querySelector('.os-home-scroll');
+      list.scrollTop = list.scrollHeight;
+      const end = [...list.querySelectorAll('.os-home-card')].at(-1).getBoundingClientRect();
+      return { scrolls: list.scrollHeight > list.clientHeight, end: end.bottom, window: list.closest('.os-window').getBoundingClientRect().bottom };
+    });
+    assert.ok(inside.scrolls && inside.end <= inside.window, JSON.stringify(inside));
+    await desktop.fill('Search projects', 'project 17');
+    await until(() => desktop.run(() => document.querySelectorAll('.os-home-card').length === 1), 'the match alone');
+    await desktop.click('More for Project 17');
+    await desktop.click('Rename…');
+    await desktop.fill('Project name', 'Garden project 17');
+    await desktop.click('Rename');
+    await until(() => desktop.has('Open project Garden project 17'), 'the new name');
+    await desktop.click('More for Garden project 17');
+    await desktop.click('Remove from list…');
+    await desktop.click('Remove');
+    await desktop.sees('Nothing found');
+    await desktop.click('Samples');
+    await desktop.sees('Reset samples');
+  }));
+
+  it('scrolls to the end of Jobs and Storage in a small window', () => fresh({ width: 1100, height: 560 }, async (desktop) => {
+    await desktop.click('Apps', { scope: '.os-dock' });
+    await desktop.click('Storage', { scope: '.os-drawer' });
+    await until(() => desktop.run(() => {
+      const pane = document.querySelector('.os-window.is-focused .os-pane-window');
+      return pane && pane.clientHeight <= pane.closest('.os-window-body').clientHeight && pane.scrollHeight > pane.clientHeight;
+    }), 'a pane that scrolls');
+  }));
 });

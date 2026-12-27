@@ -384,10 +384,11 @@ async function boot() {
       onError: (err) => setNote(err?.message || 'The change could not be made.'),
     });
   }
+  // The scripted provider is for tests and demos. Nobody meets it by accident.
+  const providers = proposals ? createProviderRegistry({ store, extra: wantsScriptedAgent() ? [createFixtureProvider({ stepDelayMs: 300 })] : [] }) : null;
   const agentPane = proposals ? createAgentPane({
     storage: store, dispatcher, workspaces, grants, proposals,
-    // The scripted provider is for tests and demos. Nobody meets it by accident.
-    providers: createProviderRegistry({ store, extra: wantsScriptedAgent() ? [createFixtureProvider({ stepDelayMs: 300 })] : [] }),
+    providers,
     openDocument,
   }) : null;
 
@@ -1058,6 +1059,7 @@ async function boot() {
       persistencePromise,
       onAfterImport: afterRestore,
       onOpenRecovery: showStorage,
+      providers,
     });
   };
 
@@ -1318,13 +1320,6 @@ async function boot() {
       return { exists: Boolean(record), mounted: !record?.offline };
     },
     getApps: () => [...catalogSlugs],
-    more: [
-      ...(showJobs ? [{ id: 'jobs', label: 'Jobs', open: showJobs }] : []),
-      ...(store ? [{ id: 'library', label: 'App Library', open: showLibrary }] : []),
-      ...(showStorage ? [{ id: 'storage', label: 'Storage and recovery', open: showStorage }] : []),
-      { id: 'settings', label: 'Settings', open: () => toggleSettings() },
-      { id: 'search', label: 'Search everything', open: () => tools.run('search') },
-    ],
   });
 
   if (!connectRequest) {

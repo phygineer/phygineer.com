@@ -19,6 +19,7 @@ const SETTINGS_PAGES = [
   ['personalization', 'Windows and motion', 'maximize corners opacity shadow animation', 'palette'],
   ['storage', 'Storage and offline use', 'space disk folder computer install offline quota', 'database'],
   ['backup', 'Backup and restore', 'export import save copy', 'lock'],
+  ['ai', 'AI providers', 'model api key chatgpt openai claude anthropic gemini grok ollama mistral groq deepseek openrouter', 'sparkles'],
   ['agents', 'Agents and permissions', 'ai mcp claude connect pair confirm activity log', 'shield'],
 ];
 

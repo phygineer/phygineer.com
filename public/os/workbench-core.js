@@ -594,8 +594,12 @@ export function createAgentController({
   const saveRun = (run) => (runs.has(run.id) ? storage.set(KV, runKey(run.id), clean(run)) : Promise.resolve());
   const savePrefs = () => storage.set(KV, PREFS_PREFIX + wsId, clean(prefs)).catch(() => {});
 
-  const provider = () => providers.get(prefs.providerId) ?? providers.list()[0];
-  const modelOf = (info) => info.models.find(({ id }) => id === prefs.models[info.id]) ?? info.models[0];
+  const provider = () => providers.get(prefs.providerId) ?? providers.get(providers.getDefault?.()?.providerId) ?? providers.list()[0];
+  function modelOf(info) {
+    const preset = providers.getDefault?.();
+    const wanted = [prefs.models[info.id], preset?.providerId === info.id ? preset.modelId : null];
+    return wanted.map((id) => id && info.models.find((model) => model.id === id)).find(Boolean) ?? info.models[0];
+  }
   const isOurs = (proposal) => runs.has(proposal.runId) || proposal.origin?.kind === 'workbench';
 
   /** Give `id` access for as long as `work` takes. */

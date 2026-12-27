@@ -6,7 +6,7 @@ An agent limited to a project gets only workspace tools. It cannot see other fil
 ## Set it up
 
 - **With sign-in:** open the project first. When the agent asks to connect, keep **Limit access to** that project selected.
-- **With a code:** choose **Pair workspace agent** in Projects.
+- **With a code:** open the **⋯** menu of the project in Projects and choose **Pair workspace agent**.
 
 ## Reading
 

@@ -1,7 +1,7 @@
 /* The job center (jobs-pane.js) and Storage and recovery (storage-pane.js). */
 .os-pane-window {
-  flex: 1;
-  min-height: 0;
+  box-sizing: border-box;
+  height: 100%; /* Or the end of a long page is cut off by the window. */
   overflow: auto;
 }
 

@@ -6,6 +6,7 @@
  * shown as text (agent-markdown.js builds the formatting), never as HTML.
  */
 import { renderMarkdown } from './agent-markdown.js';
+import { explain } from './providers/errors.js';
 import { computeLineDiff, createAgentController } from './workbench-core.js';
 
 const CONTEXT_LINES = 3;
@@ -49,44 +50,6 @@ const OP_STATUS = { pending: 'To review', applied: 'Applied', declined: 'Decline
 const OP_TONE = { pending: 'accent', applied: 'ok', declined: 'neutral', conflict: 'warn', failed: 'danger', undone: 'neutral' };
 const KEPT_LABEL = { kept: 'Kept the current file', replaced: 'Used the proposed version', copied: 'Saved as a copy' };
 
-/** What a stopped run means and what to do about it. */
-const ERRORS = {
-  no_key: ['{name} is not connected.', 'key'],
-  bad_key: ['{company} did not accept your key. It may have been removed or mistyped.', 'key'],
-  permission: ['Your key does not allow this.', 'key'],
-  quota: ['Your {company} account is out of credit or has reached its spending limit.', 'billing'],
-  rate_limited: ['Too many requests in a short time. Wait a minute, then try again.', 'retry'],
-  overloaded: ['{company} is busy right now. Try again in a moment.', 'retry'],
-  server: ['{company} had a problem. Try again in a moment.', 'retry'],
-  network: ['The connection failed before the answer was complete.', 'retry'],
-  offline: ['You are offline. {name} needs a connection.', 'retry'],
-  context_too_long: ['The files are too long for this model. Pick fewer files, or shorter excerpts.'],
-  max_tokens: ['The answer was longer than the model may write at once. Ask for something smaller.'],
-  refusal: ['The model declined this request.'],
-  unsupported: ['This device cannot run the on-device model.'],
-  not_downloaded: ['The on-device model is not downloaded.'],
-  busy: ['The model is still working on another project.', 'retry'],
-  local_failed: ['The on-device model stopped.', 'retry'],
-  stuck: ['The model kept repeating a step that does not work. Try again, or word the task differently.', 'retry'],
-  access: ['Access to this project ended while the task was running. Nothing was changed.'],
-  denied: ['The changes were not allowed in this project.'],
-};
-/** The words for an error code, about the service that gave it: [text, action]. */
-function explain(code, service) {
-  const [text, action] = ERRORS[code] ?? [null];
-  return text ? [text.replaceAll('{name}', service?.name ?? 'The model').replaceAll('{company}', service?.company ?? 'The service'), action] : null;
-}
-
-/** How to let this site talk to the Ollama app, which refuses pages it does not know. */
-function ollamaSteps() {
-  const { origin, hostname } = location;
-  if (['localhost', '127.0.0.1'].includes(hostname)) return null;
-  const where = `${navigator.userAgentData?.platform ?? ''} ${navigator.userAgent}`;
-  if (/mac/i.test(where)) return ['In Terminal, run this. Then quit Ollama and open it again.', `launchctl setenv OLLAMA_ORIGINS "${origin}"`];
-  if (/win/i.test(where)) return ['Quit Ollama, run this in a terminal, then start Ollama again.', `setx OLLAMA_ORIGINS "${origin}"`];
-  return ['Start Ollama like this, or set the variable for its service.', `OLLAMA_ORIGINS="${origin}" ollama serve`];
-}
-
 const SHOW_DETAIL = new Set(['permission', 'refusal', 'unsupported', 'local_failed', 'denied']);
 
 const STEP = {
@@ -116,8 +79,9 @@ let seq = 0;
  *   agent         from createAgentController()
  *   providers     from createProviderRegistry()
  *   openDocument  ({ workspaceId, path, page, placement }) => opens a cited file
+ *   openProviders () => shows Settings, AI providers, where services are connected
  */
-export function mountAgentView({ container, agent, providers, openDocument = null }) {
+export function mountAgentView({ container, agent, providers, openDocument = null, openProviders = null }) {
   const uid = `wb${++seq}`;
   const status = new Map(); // provider id -> its status()
   const expanded = new Map(); // change id -> shown or not
@@ -126,8 +90,6 @@ export function mountAgentView({ container, agent, providers, openDocument = nul
   let shownRun = null; // The run open in History.
   let picker = null; // { path, items, cursor, error }
   let consent = null; // { sending, go }
-  let setup = null; // Provider whose settings are open.
-  let keyState = { busy: false, error: null };
   let notice = null;
   let armed = null; // A delete button that was pressed once.
   let gone = false;
@@ -239,119 +201,50 @@ export function mountAgentView({ container, agent, providers, openDocument = nul
     schedule();
   }
 
-  async function connect(provider, input) {
-    keyState = { busy: true, error: null };
-    schedule();
-    try {
-      await provider.saveKey(await provider.checkKey(input.value));
-      input.value = '';
-      keyState = { busy: false, error: null };
-      setup = null;
-      await refreshStatus();
-      textarea.focus();
-    } catch (err) {
-      keyState = { busy: false, error: ['permission', 'bad_key', 'network'].includes(err.code) ? err.message : explain(err.code, provider.setup())?.[0] ?? err.message };
-      schedule();
-    }
-  }
-
   async function refreshStatus() {
     await Promise.all(providers.list().map(async (provider) => {
       const { id } = provider.describe();
       try { status.set(id, await provider.status()); } catch { status.set(id, { state: 'unsupported', message: 'This model is not available in this browser.' }); }
     }));
+    await agent.ready.catch(() => {});
+    if (gone) return;
+    // The project's service is not connected, but another one is: use that.
+    const { provider, running } = agent.getState();
+    if (!running && status.get(provider.id)?.state === 'needs_key') {
+      const other = connected();
+      if (other) agent.choose({ providerId: other });
+    }
     schedule();
   }
 
-  /* ---- setup of a model ---- */
-  function useOther(id, label) {
-    const other = providers.get(id);
-    return other && status.get(id)?.state !== 'unsupported'
-      ? button(label, () => { setup = null; agent.choose({ providerId: id }); }) : null;
+  /* ---- when the model cannot be used yet ---- */
+  /** A service that can be used right away: the default one if possible. */
+  function connected() {
+    const usable = providers.list().filter((provider) => provider.setup && status.get(provider.describe().id)?.state === 'ready').map((provider) => provider.describe().id);
+    const preferred = providers.getDefault?.()?.providerId;
+    return usable.includes(preferred) ? preferred : usable[0] ?? null;
   }
-
-  /** A service that can be used right away. */
-  const connected = () => providers.list().find((provider) => provider.setup && status.get(provider.describe().id)?.state === 'ready')?.describe().id;
+  const useOther = (id, label) => (id && status.get(id)?.state === 'ready' ? button(label, () => agent.choose({ providerId: id })) : null);
 
   function setupPanel(state) {
     const { id } = state.provider;
     const now = status.get(id);
-    const wanted = setup === id;
-    if (!now || (now.state === 'ready' && !wanted)) return null;
-    const close = now.state === 'ready' ? button('Close', () => { setup = null; schedule(); }) : null;
-
+    if (!now || now.state === 'ready') return null;
     const service = providers.get(id).setup?.();
-    if (service && (now.state === 'needs_key' || wanted)) {
-      const fresh = now.state === 'needs_key';
-      const steps = service.keyless ? ollamaSteps() : null;
-      const input = h('input.wb-input', {
-        id: `${uid}-key`, type: service.keyless ? 'text' : 'password', autocomplete: 'off', spellcheck: false, 'data-key': `key-${id}`, placeholder: service.hint || (service.keyless ? 'gemma4:cloud' : ''), disabled: keyState.busy,
-        'aria-describedby': `${uid}-key-note`,
-      });
-      return h('form.wb-panel', { 'aria-label': `Connect ${service.name}`, onsubmit: (event) => { event.preventDefault(); void connect(providers.get(id), input); } },
-        h('h3', null, fresh ? `Connect ${service.name}` : `${service.name} is connected`),
-        h('label', { htmlFor: `${uid}-service` }, 'Service'),
-        h('select.wb-select', { id: `${uid}-service`, 'data-key': 'service', disabled: keyState.busy, onchange: ({ target }) => {
-          keyState = { busy: false, error: null };
-          setup = target.value;
-          agent.choose({ providerId: target.value });
-        } }, providers.list().filter((provider) => provider.setup || provider.info).map((provider) => {
-          const info = provider.describe();
-          return h('option', { value: info.id, selected: info.id === id }, `${info.label}${provider.setup && status.get(info.id)?.state !== 'needs_key' ? ' (connected)' : ''}`);
-        })),
-        service.keyless ? h('ol.wb-setup', null,
-          h('li', null, 'Install ', h('a', { href: 'https://ollama.com/download', target: '_blank', rel: 'noopener noreferrer' }, 'Ollama'), ' on this computer and add a model to it.'),
-          steps ? h('li', null, `Let this site use it. ${steps[0]}`, h('code', null, steps[1])) : null,
-          h('li', null, 'For Ollama Cloud, also run ', h('code.is-short', null, 'ollama signin'), ' and give the name of a cloud model below.')) : null,
-        h('label', { htmlFor: `${uid}-key` }, service.keyless ? 'Cloud model (optional)' : fresh ? `Your ${service.company} API key` : 'Replace the key'),
-        h('div.wb-row', null, input, h('button.wb-btn.is-primary', { type: 'submit', disabled: keyState.busy, 'data-key': 'connect' }, keyState.busy ? 'Checking…' : service.keyless ? 'Connect' : 'Check and save')),
-        keyState.error ? h('p.wb-error', { role: 'alert' }, keyState.error) : null,
-        service.keyless
-          ? h('p.wb-note', { id: `${uid}-key-note` }, 'The browser may ask whether this site may reach your computer’s network. Safari may refuse: use Chrome, Edge or Firefox there.')
-          : h('p.wb-note', { id: `${uid}-key-note` }, `The key is kept in this browser and sent only to ${service.host}. Use of it is billed to you. `,
-            h('a', { href: service.keys, target: '_blank', rel: 'noopener noreferrer' }, 'Get a key')),
-        h('div.wb-row', null,
-          fresh ? useOther('local', 'Use a model on this device') : button(armed === 'key' ? (service.keyless ? 'Disconnect Ollama?' : 'Remove the key?') : service.keyless ? 'Disconnect' : 'Remove key', () => {
-            if (armed !== 'key') { armed = 'key'; schedule(); return; }
-            armed = null;
-            void attempt(async () => { await providers.get(id).removeKey(); setup = null; await refreshStatus(); });
-          }, { kind: 'danger', 'data-key': 'remove-key' }), close));
-    }
+    const info = providers.get(id).info?.();
+    const settings = (label, kind) => (openProviders ? button(label, () => openProviders(), { kind, 'data-key': 'providers' }) : null);
+    const panel = (title, text, ...actions) => h('div.wb-panel', { 'data-state': now.state }, h('h3', null, title), h('p', null, text), h('div.wb-row', null, ...actions));
     if (now.state === 'offline') {
-      return h('div.wb-panel', null, h('h3', null, 'You are offline'),
-        h('p', null, `${service?.name ?? 'This model'} needs a connection. You can still review changes and read earlier tasks.`),
-        h('div.wb-row', null, status.get('local')?.state === 'ready' ? useOther('local', 'Use the model on this device') : null));
+      return panel('You are offline', `${service?.name ?? 'This model'} needs a connection. You can still review changes and read earlier tasks.`, useOther('local', 'Use the model on this device'));
     }
-    if (now.state === 'unsupported') {
-      return h('div.wb-panel', { 'data-state': 'unsupported' }, h('h3', null, 'This device cannot run the model'), h('p', null, now.message), h('div.wb-row', null, useOther('anthropic', 'Use another model')));
-    }
-    const model = providers.get(id);
-    const info = model.info?.();
-    if (!info) return null;
     if (now.state === 'downloading') {
-      const part = now.total ? now.loaded / now.total : 0;
-      return h('div.wb-panel', null, h('h3', null, `Downloading ${info.label}`),
-        h('progress', { max: 1, value: part, 'aria-label': 'Download' }),
-        h('p.wb-note', null, `${bytes(now.loaded)} of ${bytes(now.total)}. You can keep using the desktop. If it stops, it carries on from where it was.`),
-        h('div.wb-row', null, button('Stop download', () => model.cancelDownload())));
+      return h('div.wb-panel', { 'data-state': now.state }, h('h3', null, `Downloading ${info?.label ?? 'the model'}`),
+        h('progress', { max: 1, value: now.total ? now.loaded / now.total : 0, 'aria-label': 'Download' }),
+        h('div.wb-row', null, settings('AI providers')));
     }
-    const some = now.stored > 0;
-    return h('div.wb-panel', null,
-      h('h3', null, now.state === 'ready' ? `${info.label} is on this device` : `Run ${info.label} on this device`),
-      h('p', null, now.state === 'ready'
-        ? `It uses ${bytes(now.stored)} of this browser's storage and works without a connection.`
-        : `A ${bytes(info.downloadBytes)} download from ${info.source}, kept in this browser until you delete it. After that it works without a connection, and your files stay on this device.`),
-      h('p.wb-note', null, 'It is a small model: good for short summaries and drafts, slower and less exact than the large models. Check what it writes.'),
-      h('div.wb-row', null,
-        now.state === 'ready' ? null : button(some ? `Continue download (${bytes(now.stored)} done)` : `Download ${bytes(info.downloadBytes)}`,
-          () => void attempt(() => model.download()), { kind: 'primary', 'data-key': 'download' }),
-        some ? button(armed === 'model' ? 'Delete the model?' : 'Delete model', () => {
-          if (armed !== 'model') { armed = 'model'; schedule(); return; }
-          armed = null;
-          setup = null;
-          void attempt(() => model.remove());
-        }, { kind: 'danger', 'data-key': 'delete-model' }) : null,
-        now.state === 'needs_download' ? useOther(connected() ?? 'anthropic', 'Use another model') : null, close));
+    if (now.state === 'unsupported') return panel('This device cannot run the model', now.message, useOther(connected(), 'Use another model'), settings('AI providers'));
+    return panel('Connect an AI provider', 'The Agent works with Claude, ChatGPT, Gemini, Grok, Ollama and others, or with a small model on this device. Set one up once, and every project can use it.',
+      settings('Set up AI providers', 'primary'), useOther('local', 'Use the model on this device'));
   }
 
   /* ---- composer ---- */
@@ -404,27 +297,25 @@ export function mountAgentView({ container, agent, providers, openDocument = nul
     const model = h('select.wb-select', {
       'aria-label': 'Model', 'data-key': 'model',
       onchange: ({ target }) => {
-        if (target.value === 'connect') {
-          setup = providers.get(state.provider.id).setup ? state.provider.id : 'anthropic';
-          agent.choose({ providerId: setup });
+        if (target.value === 'providers') {
+          target.value = now === 'needs_key' ? '' : `${state.provider.id}|${state.model.id}`; // Back to the model in use.
+          openProviders();
           return;
         }
         const [providerId, modelId] = target.value.split('|');
-        setup = null;
         consent = null;
-        keyState = { busy: false, error: null };
         agent.choose({ providerId, modelId });
       },
-    }, providers.list().filter((provider) => {
-      // Services that are not connected are on the connect card, so this list stays short.
+    }, now === 'needs_key' ? h('option', { value: '', disabled: true, selected: true }, 'No model connected') : null, providers.list().filter((provider) => {
+      // The others are in Settings, so this list has only what works.
       const { id } = provider.describe();
-      return id === state.provider.id || id === 'anthropic' || !provider.setup || !['needs_key', undefined].includes(status.get(id)?.state);
+      return (id === state.provider.id && now !== 'needs_key') || !['needs_key', 'needs_download', 'unsupported', undefined].includes(status.get(id)?.state);
     }).map((provider) => {
       const info = provider.describe();
       return h('optgroup', { label: info.label }, info.models.map((entry) => h('option', {
         value: `${info.id}|${entry.id}`, selected: info.id === state.provider.id && entry.id === state.model.id,
       }, entry.label)));
-    }), providers.list().filter((provider) => provider.setup).length > 1 ? h('option', { value: 'connect' }, 'Connect another service…') : null);
+    }), openProviders ? h('option', { value: 'providers' }, 'AI providers…') : null);
     const scope = h('select.wb-select', { 'aria-label': 'What the agent may read', 'data-key': 'scope', onchange: ({ target }) => agent.choose({ scope: target.value }) },
       h('option', { value: 'picked', selected: state.scope === 'picked' }, 'Only picked files'),
       h('option', { value: 'project', selected: state.scope === 'project' }, 'Any file in project'));
@@ -438,15 +329,14 @@ export function mountAgentView({ container, agent, providers, openDocument = nul
         model, scope,
         state.running ? button('Stop', () => agent.cancel(state.running.id), { kind: 'danger' })
           : button('Run', submit, { kind: 'primary', disabled: !hasTask || now !== 'ready' || Boolean(consent) })),
-      h('details.wb-sending', { 'data-key': 'sending' },
+      now === 'needs_key' ? null : h('details.wb-sending', { 'data-key': 'sending' },
         h('summary', null, h(`span.wb-dot.${sending.remote ? 'is-remote' : 'is-local'}`), `${sending.headline}: ${sending.items.length > 4
           ? `${sending.items.slice(0, 3).join(', ')} and ${sending.items.length - 3} more` : sending.items.join(', ')}`),
         sending.items.length > 4 ? h('ul', null, sending.items.map((item) => h('li', null, item))) : null,
         sending.notes.map((note) => h('p.wb-note', null, note)),
         h('div.wb-row', null,
           limit('Steps', 'steps', [6, 12, 25, 50]), limit('Tokens', 'tokens', [100_000, 300_000, 1_000_000]), limit('Minutes', 'minutes', [5, 15, 60]),
-          (state.provider.id === 'local' || providers.get(state.provider.id).setup) && now === 'ready'
-            ? button(state.provider.id === 'local' ? 'Manage model' : providers.get(state.provider.id).setup().keyless ? 'Manage Ollama' : 'Manage key', () => { setup = state.provider.id; schedule(); }) : null)),
+          openProviders ? button('AI providers', () => openProviders()) : null)),
     ];
   }
 
@@ -486,9 +376,9 @@ export function mountAgentView({ container, agent, providers, openDocument = nul
       isLive ? h('p.wb-working', null, { loading: 'Starting the model…', reading: 'The model is reading…', thinking: 'Thinking…', writing: 'Writing…' }[phase] ?? 'Working…') : null,
       run.incomplete ? h('p.wb-status', null, `${run.incomplete}${run.proposalIds.length ? ' What it had prepared is ready to review, but may be incomplete.' : ''}`) : null,
       run.error ? h('div.wb-panel.is-error', { role: 'alert', 'data-error': run.error.code }, h('p', null, words),
-        SHOW_DETAIL.has(run.error.code) || !ERRORS[run.error.code] ? h('p.wb-note', null, run.error.message) : null,
+        SHOW_DETAIL.has(run.error.code) || !explain(run.error.code) ? h('p.wb-note', null, run.error.message) : null,
         action === 'billing' && service?.billing ? h('a', { href: service.billing, target: '_blank', rel: 'noopener noreferrer' }, 'Add credit') : null,
-        action === 'key' ? button('Change key', () => { agent.choose({ providerId: run.provider.id }); setup = run.provider.id; go('task'); above.querySelector('input')?.focus(); }) : null) : null,
+        action === 'key' && openProviders ? button('Change key', () => openProviders()) : null) : null,
       over ? h('div.wb-row', null,
         waiting ? button(`Review ${count(waiting, 'change')}`, () => go('review'), { kind: 'primary', 'data-key': 'review' }) : null,
         run.status === 'running' || state.running ? null : button('Try again', () => again(run)),
@@ -675,11 +565,11 @@ export function mountAgentView({ container, agent, providers, openDocument = nul
 
     const now = status.get(state.provider.id);
     const loaded = now?.loaded ? Math.round(now.loaded / 2e6) : 0;
-    part(above, [picker, picker && state.context, Boolean(consent), consent?.sending, state.provider.id, statuses, now?.stored, now?.message, loaded, setup, keyState, armed],
+    part(above, [picker, picker && state.context, Boolean(consent), consent?.sending, state.provider.id, statuses, now?.message, loaded],
       () => [setupPanel(state), pickerPanel(state), consentPanel()]);
     part(chips, state.context, () => chipRow(state));
     const hasTask = Boolean(textarea.value.trim());
-    part(controls, [state.provider.id, state.model.id, state.scope, state.budget, state.sending, state.running?.id, now?.state, hasTask, Boolean(consent), Boolean(picker)],
+    part(controls, [state.provider.id, state.model.id, state.scope, state.budget, state.sending, state.running?.id, statuses, hasTask, Boolean(consent), Boolean(picker)],
       () => controlRow(state, hasTask));
   }
   function schedule() { if (!frame && !gone) frame = requestAnimationFrame(render); }
@@ -762,7 +652,7 @@ export function createAgentPane({ storage, dispatcher, proposals, providers, wor
         el.replaceChildren(empty);
         return () => empty.remove();
       }
-      const view = mountAgentView({ container: el, agent, providers, openDocument: ctx.openDocument ?? openDocument });
+      const view = mountAgentView({ container: el, agent, providers, openDocument: ctx.openDocument ?? openDocument, openProviders: ctx.openSettings ? () => ctx.openSettings('ai') : null });
       if (ctx.params?.view === 'review') view.showReview();
       return () => view.destroy();
     },

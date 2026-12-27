@@ -50,6 +50,7 @@ test('Projects runs a reviewed PDF brief and restores its Notes tab offline', {
       row?.click();
       return Boolean(row);
     }), 'Projects search result');
+    await until(() => evaluate(() => { const more = document.querySelector('[aria-label="More for Research"]'); more?.click(); return Boolean(more); }), 'the menu of the project');
     await click('Pair workspace agent');
     client = new Client({ name: 'projects-test', version: '1' });
     await client.connect(new StreamableHTTPClientTransport(new URL(origin + '/mcp/code')));
@@ -70,8 +71,10 @@ test('Projects runs a reviewed PDF brief and restores its Notes tab offline', {
     await click('Agent');
     await until(() => evaluate(() => {
       const model = document.querySelector('select[aria-label="Model"]');
-      if (model) { model.value = 'demo|scripted'; model.dispatchEvent(new Event('change')); }
-      return Boolean(model);
+      if (!model?.querySelector('[value="demo|scripted"]')) return false; // The list is still being filled.
+      model.value = 'demo|scripted';
+      model.dispatchEvent(new Event('change'));
+      return true;
     }), 'Agent pane');
     await click('Add files');
     await until(() => evaluate(() => {

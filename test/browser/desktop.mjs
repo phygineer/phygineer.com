@@ -165,20 +165,27 @@ export function driver(page, desktopChrome) {
       await page.send('Fetch.enable', { patterns: [{ urlPattern: 'https://api.anthropic.com/*' }] });
       return requests;
     },
+    /** From the Agent: connect Claude in Settings, and come back. */
+    async connectClaude(key) {
+      await self.click('Set up AI providers');
+      await self.click('Claude', { loose: true, scope: '.os-ai-list' });
+      await until(() => run(() => { const field = document.querySelector('[data-provider="anthropic"] input'); field?.focus(); return document.activeElement === field && Boolean(field); }), 'the field for the key');
+      await page.send('Input.insertText', { text: key });
+      await self.click('Check and save');
+      await until(() => run(() => document.querySelector('[data-provider="anthropic"] .os-settings-badge').textContent === 'Connected'), 'the key to be accepted', 30_000);
+      await self.click('Close', { loose: true, scope: '.os-window[data-window-id="os-settings"]' });
+      await until(async () => !(await self.has('Set up AI providers')), 'the Agent to be ready');
+    },
     /** In the open Agent: connect with a made-up key, give it a task over the whole project, and wait for the end. */
     async askAgent(task) {
-      if (await until(() => self.has('Check and save'), 'the question for a key', 3000).catch(() => false)) {
-        await run(() => document.querySelector('.wb-root input[type=password]').focus());
-        await page.send('Input.insertText', { text: 'sk-ant-made-up-for-this-test' });
-        await self.click('Check and save');
-        await until(async () => !(await self.has('Check and save')), 'the key to be accepted');
-      }
+      if (await until(() => self.has('Set up AI providers'), 'the question for a provider', 3000).catch(() => false)) await self.connectClaude('sk-ant-made-up-for-this-test');
       await run(() => {
         const scope = document.querySelector('.wb-root [data-key=scope]');
         scope.value = 'project';
         scope.dispatchEvent(new Event('change', { bubbles: true }));
       });
-      await run(() => document.querySelector('.wb-textarea').focus()); // “Task” is also the name of the tab above it.
+      // “Task” is also the name of the tab above it. A window that is still closing keeps the focus away.
+      await until(() => run(() => { const field = document.querySelector('.wb-textarea'); field.focus(); return document.activeElement === field; }), 'the field for the task');
       await page.send('Input.insertText', { text: task });
       await self.click('Run', { scope: '.wb-root' });
       if (await until(async () => (await self.has('Send and start')) ? 'ask' : (await self.has('Stop', { scope: '.wb-root' })) || (await self.has('Apply', { loose: true, scope: '.wb-root' })), 'the run') === 'ask') await self.click('Send and start');

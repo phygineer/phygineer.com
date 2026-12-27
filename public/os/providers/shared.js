@@ -29,7 +29,8 @@ export function throwIfAborted(signal) {
   if (signal?.aborted) throw abortError();
 }
 
-const KEY_SHAPE = /sk-ant-[\w-]{6,}/g;
+// Anthropic, OpenAI, OpenRouter and DeepSeek; xAI; Groq; Google.
+const KEY_SHAPE = /\b(?:sk-(?:ant|proj|svcacct|or)-[\w-]{6,}|sk-[A-Za-z0-9]{20,}|xai-[\w-]{20,}|gsk_\w{20,}|AIza[\w-]{30,})/g;
 
 /** Take anything shaped like an API key, and the named secrets, out of text. */
 export function redactSecrets(text, secrets = []) {

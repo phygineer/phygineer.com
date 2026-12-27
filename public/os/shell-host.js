@@ -1,55 +1,41 @@
 /*
- * Wires Home, the project workspace, Files, the App Library, the agent and jobs into one shell above the
- * windowed desktop. A lane's pane is passed in `panes` as { title, icon, mount(el, ctx), keep }.
+ * The system windows for work on projects: Projects (the list), the open project with its tabs, and the Agent.
+ * They are windows like any app's. This file opens them and keeps them on the right project.
  */
 import { countInboxItems } from './demo-projects.js';
 import { mountHome } from './home.js';
-import { createShellNav } from './shell-nav.js';
-import { createProjectSwitcher } from './switcher.js';
 import { mountProjectPane } from './workspace-view.js';
 
-// What Home and projects cover. Sheets and the Apps drawer open above them, so they stay usable.
-const COVERED = '.os-windows, .os-desktop-icons, .os-phone-home, .os-phone-bar, .os-phone-switcher, .widget-layer';
+export const PROJECTS_WINDOW_ID = 'projects';
+export const PROJECT_WINDOW_ID = 'project';
+export const AGENT_WINDOW_ID = 'agent-workbench';
 
-const PHONE_PANES = [['home', 'Home'], ['project', 'Project'], ['files', 'Files'], ['agent', 'Agent'], ['desktop', 'Apps']];
+// Saved while the project window is open, so that it comes back after a reload. Earlier releases saved
+// the names of full-page views here ('home', 'project'…). Those now start on the desktop.
+const PROJECT_OPEN = 'project-window';
+const DESKTOP = 'desktop';
 
-export async function startShell({
-  host,
-  workspaces,
-  fs,
-  wm,
-  dock,
-  note,
-  openDocument,
-  openTabApp,
-  openSettings,
-  activateProject,
-  inspectPath,
-  getApps = () => [],
-  panes = {},
-  more = [],
-  initialRouteName = 'home',
-} = {}) {
-  const nav = createShellNav();
-  let view = null;
+/**
+ * agentPane   { mount(el, ctx) } or null
+ * showFiles   (path) => show a folder in Files
+ * more        [{ id, label, open }] listed at the end of Projects
+ */
+export function createShell({
+  wm, workspaces, fs, note, openDocument, openTabApp, openSettings, showFiles, showLibrary, pairProject = null,
+  activateProject, inspectPath, agentPane = null, startMaximized = () => true, getApps = () => [], more = [],
+}) {
+  let view = null; // The mounted project, while its window is open.
+  let shownId = null; // The project in it.
+  let agent = null; // { workspaceId, content, unmount }, while the Agent's window is open.
 
-  /** Make a project active, with its windows on the desktop, and show it. False when the person cancels. */
-  async function openProject(project) {
-    const id = project?.id || workspaces.getActive()?.id;
-    if (!id || !workspaces.get(id)) {
-      nav.navigate('home');
-      return false;
-    }
-    if (workspaces.getActive()?.id !== id && !await activateProject(workspaces.get(id))) return false;
-    nav.navigate('project', { workspaceId: id });
-    return true;
+  const content = (className) => Object.assign(document.createElement('div'), { className: `os-pane-window ${className}` });
+  /** Bring a window that is open to the front. */
+  function show(id) {
+    const win = wm.getWindow(id);
+    if (win?.isMinimized()) win.restore();
+    else win?.focus();
+    return win;
   }
-
-  const switcher = createProjectSwitcher({
-    workspaces,
-    host: document.body,
-    onPick: (project) => void openProject(project).catch((error) => note(error.message)),
-  });
 
   async function createDocument(folder) {
     const names = new Set((await fs.list(folder).catch(() => [])).map((entry) => entry.name));
@@ -59,68 +45,114 @@ export async function startShell({
   }
 
   const ctx = {
-    more: [
-      ...(panes.jobs ? [{ id: 'jobs', label: 'Jobs', open: () => nav.navigate('jobs') }] : []),
-      ...(panes.library ? [{ id: 'library', label: 'App Library', open: () => nav.navigate('library') }] : []),
-      ...more,
-    ],
-    workspaces, fs, wm, note, getApps, openDocument, openTabApp, openSettings, openProject, inspectPath, createDocument,
+    workspaces, fs, note, getApps, openDocument, openTabApp, openSettings, inspectPath, createDocument, more,
+    openProject, openProjects, openAgent, showFiles, showLibrary, pairProject,
     getInboxCount: () => (fs ? countInboxItems(fs, workspaces) : 0),
-    mountAgent: (el, workspaceId) => panes.agent?.mount(el, { ...ctx, workspaceId, navigate: nav.navigate, params: { workspaceId }, compact: true }),
+    mountAgent: (el, workspaceId) => agentPane?.mount(el, { workspaceId, openProjects, compact: true, openDocument: (input) => openDocument({ ...input, workspaceId }) }),
   };
 
-  const register = (id, title, icon, mount, keep = false) => nav.registerPane({
-    id, title, icon, keep, mount: (el, mountCtx) => mount(el, { ...ctx, ...mountCtx }),
-  });
-  register('home', 'Home', 'home', mountHome);
-  register('project', 'Project', 'folder', (el, mountCtx) => (view = mountProjectPane(el, mountCtx)), true);
-  register('desktop', 'Desktop', 'desktop', () => () => {});
-  for (const [id, pane] of Object.entries(panes)) if (pane) register(id, pane.title, pane.icon, pane.mount, pane.keep);
-
-  const phoneNav = document.createElement('nav');
-  phoneNav.className = 'os-shell-nav';
-  phoneNav.setAttribute('aria-label', 'Main');
-  for (const [id, label] of PHONE_PANES) {
-    if (id !== 'home' && id !== 'project' && id !== 'desktop' && !panes[id]) continue;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.dataset.pane = id;
-    button.textContent = label;
-    button.addEventListener('click', () => (id === 'project' ? void openProject() : nav.navigate(id)));
-    phoneNav.append(button);
+  /* Projects */
+  function openProjects() {
+    if (wm.getWindow(PROJECTS_WINDOW_ID)) return show(PROJECTS_WINDOW_ID);
+    const el = content('is-projects');
+    const unmount = mountHome(el, ctx);
+    return wm.open({ id: PROJECTS_WINDOW_ID, title: 'Projects', icon: 'folder', content: el, width: 980, height: 700, showShare: false, onClose: unmount });
   }
 
-  nav.subscribe(({ paneId, quiet }) => {
-    dock?.setShellPane?.(paneId);
-    wm?.setShellOverlay?.(paneId !== 'desktop');
-    for (const el of document.querySelectorAll(COVERED)) el.inert = paneId !== 'desktop';
-    for (const button of phoneNav.children) button.setAttribute('aria-current', button.dataset.pane === paneId ? 'page' : 'false');
-    if (!quiet) void workspaces.setShellPane(paneId).catch(() => {});
+  /* The open project */
+  function showProjectWindow(workspaceId) {
+    const { name } = workspaces.get(workspaceId);
+    shownId = workspaceId;
+    if (view) {
+      view.show(workspaceId);
+      wm.setTitle(PROJECT_WINDOW_ID, name);
+      return show(PROJECT_WINDOW_ID);
+    }
+    const el = content('is-project');
+    const mounted = mountProjectPane(el, { ...ctx, workspaceId });
+    view = mounted;
+    return wm.open({
+      id: PROJECT_WINDOW_ID, title: name, icon: 'folder', content: el, width: 1180, height: 760, showShare: false,
+      startMaximized: startMaximized() || undefined,
+      beforeClose: () => mounted.closeAll(),
+      onClose() {
+        mounted.unmount();
+        if (view === mounted) view = null;
+      },
+    });
+  }
+
+  /** Make a project active, with its windows on the desktop, and show it. False when the person cancels. */
+  async function openProject(project) {
+    const id = project?.id || workspaces.getActive()?.id;
+    if (!id || !workspaces.get(id)) {
+      openProjects();
+      return false;
+    }
+    if (workspaces.getActive()?.id !== id && !await activateProject(workspaces.get(id))) return false;
+    showProjectWindow(id);
+    if (agent && agent.workspaceId !== id) mountAgent(id);
+    return true;
+  }
+
+  /* The Agent */
+  function mountAgent(workspaceId) {
+    agent.unmount?.();
+    agent.workspaceId = workspaceId;
+    // What a model cites can only be opened inside its own project.
+    agent.unmount = agentPane.mount(agent.content, { ...ctx, workspaceId, openDocument: (input) => openDocument({ ...input, workspaceId }) });
+  }
+  function openAgent(workspaceId = workspaces.getActive()?.id ?? null) {
+    if (!agentPane) return note('The Agent is not available in this browser.');
+    if (agent) {
+      if (agent.workspaceId !== workspaceId) mountAgent(workspaceId);
+      return show(AGENT_WINDOW_ID);
+    }
+    const opened = { content: content('is-agent') };
+    agent = opened;
+    mountAgent(workspaceId);
+    return wm.open({
+      id: AGENT_WINDOW_ID, title: 'Agent', icon: 'sparkles', content: opened.content, width: 860, height: 720, showShare: false,
+      onClose() {
+        opened.unmount?.();
+        if (agent === opened) agent = null;
+      },
+    });
+  }
+
+  let saved = workspaces.getShellPane?.() === PROJECT_OPEN ? PROJECT_OPEN : DESKTOP;
+  /** Remember whether the project is open. Called whenever a window changes. */
+  function sync() {
+    const win = wm.getWindow(PROJECT_WINDOW_ID);
+    const now = win && !win.isMinimized() ? PROJECT_OPEN : DESKTOP;
+    if (now === saved) return;
+    saved = now;
+    void workspaces.setShellPane(now).catch(() => {});
+  }
+  workspaces.subscribe(() => {
+    const id = workspaces.getActive()?.id;
+    if (view) wm.setTitle(PROJECT_WINDOW_ID, workspaces.get(shownId)?.name);
+    if (agent && !agent.workspaceId && id) mountAgent(id); // It was waiting for a project.
   });
 
-  const saved = workspaces.getShellPane?.() || 'home';
-  const active = workspaces.getActive();
-  nav.attach(host, ctx);
-  host.append(phoneNav);
-  if (initialRouteName === 'app') nav.navigate('desktop', {}, { quiet: true });
-  else if (saved === 'project' && active) nav.navigate('project', { workspaceId: active.id });
-  else nav.navigate(nav.listPanes().some((pane) => pane.id === saved) && saved !== 'project' ? saved : 'home');
-
   return {
-    nav,
-    switcher,
+    openProjects,
     openProject,
-    openHome: () => nav.navigate('home'),
-    openDesktop: () => nav.navigate('desktop'),
-    openAgent: () => nav.navigate('agent'),
-    openSwitcher: () => switcher.open(),
+    openAgent,
+    sync,
+    /** Bring back the project window that was open at the last visit. */
+    restore() {
+      const active = workspaces.getActive();
+      return saved === PROJECT_OPEN && active ? showProjectWindow(active.id) : null;
+    },
     /** Show a file in its project's tabs, switching project first when needed. */
     async showDocument(request) {
-      const project = workspaces.get(request.workspaceId);
-      if (!await openProject(project)) return false;
+      if (!await openProject(workspaces.get(request.workspaceId))) return false;
       await view.showDocument(request);
       return true;
     },
+    /** Open the agent beside the project's documents. */
+    showProjectAgent: () => view?.showAgent(),
     insertText: (workspaceId, text) => view?.insertText(workspaceId, text) ?? false,
     refreshProject: () => view?.refresh(),
     closeAppTabs: (slug) => view?.closeApp(slug) ?? true,

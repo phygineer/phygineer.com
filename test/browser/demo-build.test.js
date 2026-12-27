@@ -14,6 +14,7 @@ async function buildProject(files, use) {
   const desktop = await openDesktop(chromePath);
   try {
     await desktop.skipIntro();
+    await desktop.projects();
     await desktop.click('New document');
     await (await desktop.app('notes')).sees('New research note');
     await desktop.chooseFiles('Add files to this project', files.map(fixture));

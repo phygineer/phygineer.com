@@ -12,7 +12,7 @@ const chromePath = findChrome()
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const shotDir = path.join(__dirname, '../../docs/webos/lanes/screenshots');
 
-test('shell Home boots, launches a project from the keyboard, restores, and fits a handheld view', {
+test('the desktop boots, launches a project from the keyboard, restores, and fits a handheld view', {
   skip: !chromePath && 'set CHROME_PATH to run browser tests',
   timeout: 90_000,
 }, async () => {
@@ -37,17 +37,21 @@ test('shell Home boots, launches a project from the keyboard, restores, and fits
     const page = await chrome.open(origin + '/');
     const evaluate = (fn, ...args) => page.evaluate('(' + fn + ')(...' + JSON.stringify(args) + ')');
 
-    await until(() => evaluate(() => Boolean(document.querySelector('.os-home') || document.querySelector('[data-dock-action="home"]'))), 'shell home');
+    await until(() => evaluate(() => Boolean(document.querySelector('.os-home') || document.querySelector('[data-dock-action="home"]'))), 'the desktop');
     await until(() => evaluate(() => document.documentElement?.dataset.started === 'true').catch(() => false), 'desktop ready');
     await shot(page, 'fresh-desktop.png');
 
+    const projects = async () => {
+      await evaluate(() => document.querySelector('[data-dock-action="projects"]').click());
+      await until(() => evaluate(() => { document.querySelector('.os-ws-all')?.click(); return Boolean(document.querySelector('.os-home')); }), 'Projects');
+    };
+    await projects();
     await evaluate(() => document.querySelector('[data-home-action="sample-research"]')?.click());
     await until(() => evaluate(() => Boolean(document.querySelector('.os-workspace'))), 'project workspace');
-    await evaluate(() => document.querySelector('[data-home-action="desktop"]'));
     await shot(page, 'split-project.png');
 
-    await evaluate(() => document.querySelector('[data-dock-action="home"]')?.click());
-    await until(() => evaluate(() => Boolean(document.querySelector('.os-home'))), 'back home');
+    await evaluate(() => { document.querySelector('.os-ws-all').click(); });
+    await until(() => evaluate(() => document.querySelector('.os-window.is-focused')?.dataset.windowId === 'projects'), 'the list of projects');
     await shot(page, 'populated-desktop.png');
 
     await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
@@ -66,13 +70,11 @@ test('shell Home boots, launches a project from the keyboard, restores, and fits
     await evaluate(() => { document.documentElement.dataset.before = 'reload'; });
     await page.send('Page.reload', { ignoreCache: false });
     // The old page can still answer, or be replaced while it is asked: wait for the new one.
-    await until(() => evaluate(() => document.documentElement?.dataset.started === 'true' && !document.documentElement.dataset.before && Boolean(document.querySelector('.os-home, .os-workspace'))).catch(() => false), 'reload restore');
+    await until(() => evaluate(() => document.documentElement?.dataset.started === 'true' && !document.documentElement.dataset.before && Boolean(document.querySelector('.os-workspace'))).catch(() => false), 'reload restore');
     const restored = await evaluate(() => ({
-      pane: document.documentElement.dataset.shellPane || document.querySelector('.os-shell')?.dataset.shellPane,
-      home: Boolean(document.querySelector('.os-home')),
       workspace: Boolean(document.querySelector('.os-workspace')),
     }));
-    assert.ok(restored.home || restored.workspace);
+    assert.ok(restored.workspace);
 
     await page.send('Emulation.setDeviceMetricsOverride', {
       width: 390,

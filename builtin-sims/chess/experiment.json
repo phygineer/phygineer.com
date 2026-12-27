@@ -5,7 +5,7 @@
   "title": "Chess",
   "category": "games",
   "summary": "The classic game of strategy for two. Play a friend on one device or the computer at three levels, with drag or tap moves, legal-move hints, clocks, draw claims, a reviewable move list and PGN export.",
-  "icon": "gamepad",
+  "icon": "chess",
   "status": "active",
   "difficulty": "intermediate",
   "equation": null,

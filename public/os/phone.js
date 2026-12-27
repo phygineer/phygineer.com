@@ -9,7 +9,7 @@
  *
  * Pure helpers do not touch DOM or IndexedDB at import time so node:test can import them.
  */
-import { iconLabel, createIconNode as createSharedIconNode } from './catalog.js';
+import { iconLabel, createIconNode as createSharedIconNode, createTile } from './catalog.js';
 import {
   addAppToFolder,
   createUserFolder,
@@ -499,6 +499,7 @@ export function createPhoneShell({
   onToggleFiles = null,
   onToggleSettings = null,
   onSearch = null,
+  systemApps = [],
   breakpoint = PHONE_BREAKPOINT,
 } = {}) {
   const host = root || document.body;
@@ -596,6 +597,29 @@ export function createPhoneShell({
 
   const gridHost = document.createElement('div');
   gridHost.className = 'os-phone-grid-scroll';
+
+  /** The desktop's own apps, above the person's. */
+  const systemGrid = document.createElement('div');
+  systemGrid.className = 'os-phone-grid is-system';
+  systemGrid.setAttribute('role', 'list');
+  for (const app of systemApps) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'os-phone-tile';
+    btn.setAttribute('role', 'listitem');
+    btn.setAttribute('aria-label', `Open ${app.title}`);
+    const label = document.createElement('span');
+    label.className = 'os-phone-tile-label';
+    label.textContent = app.title;
+    btn.append(createTile(app, 'os-phone-tile-icon'), label);
+    btn.addEventListener('click', () => {
+      closeFolderSheet();
+      closeActionSheet();
+      closeSwitcher();
+      app.open();
+    });
+    systemGrid.append(btn);
+  }
 
   home.append(homeHeader, searchWrap, gridHost);
 
@@ -1137,7 +1161,7 @@ export function createPhoneShell({
         btn.type = 'button';
         btn.className = 'os-phone-tile';
         btn.setAttribute('aria-label', `Open ${app.title}`);
-        btn.append(createAppIconNode(app.icon));
+        btn.append(createTile(app, 'os-phone-tile-icon'));
 
         const lbl = document.createElement('span');
         lbl.className = 'os-phone-tile-label';
@@ -1180,7 +1204,7 @@ export function createPhoneShell({
     countBadge.textContent =
       view.totalSubscribed === 1 ? '1 app' : `${view.totalSubscribed} apps`;
 
-    gridHost.replaceChildren();
+    gridHost.replaceChildren(systemGrid);
 
     if (view.totalSubscribed === 0 && view.folders.length === 0) {
       const empty = document.createElement('div');
@@ -1258,7 +1282,7 @@ export function createPhoneShell({
         btn.dataset.slug = app.slug;
         btn.setAttribute('aria-label', `Open ${app.title}`);
 
-        btn.append(createAppIconNode(app.icon));
+        btn.append(createTile(app, 'os-phone-tile-icon'));
 
         const label = document.createElement('span');
         label.className = 'os-phone-tile-label';

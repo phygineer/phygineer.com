@@ -13,6 +13,14 @@ In Chrome and Edge on a computer, **Settings → Storage** can keep the files of
 
 **Settings → Storage** exports and restores a backup. A backup does not include a connected disk folder, or the agents you signed in.
 
+## Export everything as a ZIP
+
+**Settings → Backup → Export data as ZIP** downloads your files as ordinary files, what each app saved, and a full backup that can bring the desktop back. API keys and sign-ins are left out.
+
+## Start fresh
+
+**Settings → Backup → Format** deletes everything Phygineer keeps in this browser: files, projects, app data, settings, keys, the on-device model and the offline copy. It cannot be undone, so export first. Files in a disk folder you connected stay on your disk. Agents cannot format the desktop.
+
 ## Deleted files
 
 Deleting moves a file to **Trash**, where it can be restored. Only emptying Trash is permanent.

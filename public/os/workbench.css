@@ -293,26 +293,7 @@
 }
 
 /* Projects window */
-.os-projects {
-  padding: 16px;
-  display: grid;
-  gap: 12px;
-  align-content: start;
-  overflow: auto;
-  min-height: 0;
-}
 
-.os-project-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-block: 8px;
-}
-
-/* The window that holds the Agent pane */
-.os-workbench-content {
-  flex: 1;
-  height: 100%;
-  min-height: 0;
-}
+.wb-setup { list-style: decimal; margin: 0; padding-left: 1.25rem; display: grid; gap: .4rem; font-size: var(--text-sm); }
+.wb-setup code { display: block; margin-top: .25rem; padding: .4rem .6rem; border-radius: .4rem; background: var(--color-bg); overflow-wrap: anywhere; user-select: all; }
+.wb-setup code.is-short { display: inline; padding: .1rem .35rem; }

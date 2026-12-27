@@ -195,7 +195,6 @@ export function createWindowManager({
   let focusedId = null;
   let destroyed = false;
   let desktop = 1;
-  let shellOverlay = false;
 
   /** On a desktop that is not the one shown. A phone shows one app at a time, so it has no desktops. */
   const isAway = (win) => !isPhoneLayout() && win.desktop !== desktop;
@@ -1226,6 +1225,17 @@ export function createWindowManager({
     return true;
   }
 
+  function setTitle(id, title) {
+    const win = windows.get(id);
+    if (!win || win.closing || !title || win.title === title) return;
+    win.title = title;
+    win.el.setAttribute('aria-label', title);
+    win.titlebar.querySelector('.os-win-title').textContent = title;
+    for (const [name, word] of [['minimize', 'Minimize'], ['close', 'Close']]) win.titlebar.querySelector(`.is-${name}`).setAttribute('aria-label', `${word} ${title}`);
+    syncWindowChrome(win);
+    emitChange();
+  }
+
   function getWindows() {
     return zOrder
       .map((id) => windows.get(id))
@@ -1291,18 +1301,12 @@ export function createWindowManager({
     getWorkArea,
     syncLayout,
     setDocumentPath,
+    setTitle,
     captureLayout: () => ({
       desktop,
       focusedId,
       windows: getWindows(),
     }),
-    setShellOverlay(active) {
-      shellOverlay = Boolean(active);
-      layer.classList.toggle('is-shell-overlay', shellOverlay);
-      host.classList.toggle('is-shell-overlay', shellOverlay);
-      emitChange();
-    },
-    isShellOverlay: () => shellOverlay,
     destroy,
   };
 }

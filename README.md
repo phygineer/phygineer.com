@@ -38,7 +38,7 @@ The shell lives under `public/os/` (`index.html`, `boot.js`, `theme.css`, `shell
 state/geometry/fs/routing/tool modules). Pure logic is kept separate from thin DOM modules so
 `node --test` can test it directly without a browser.
 
-- `GET /` — serves the Phygineer Web OS shell (desktop, dock, app drawer, Store, Files, Settings, and phone layout)
+- `GET /` — serves the Phygineer Web OS shell (desktop, dock, app launcher, Store, Files, Settings, and phone layout)
 - `GET /apps/:slug` — serves the shell with per-app `<title>` and `<meta name="description">`, opening that app directly
 - `GET /?store=:slug` — opens the shell with the Store filtered to that category
 - `GET /experiments/:slug` — redirects (`301`) to `/apps/:slug` (legacy links)

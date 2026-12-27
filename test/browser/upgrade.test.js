@@ -57,11 +57,12 @@ describe('Upgrade from the previous release', { skip }, () => {
       await until(() => desktop.run(async (release) => (await caches.keys()).some((key) => key.includes(`shell-${release}`)) && (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated' && !(await caches.keys()).some((key) => key.includes('shell-v19')), CACHE_VERSION).catch(() => false), 'the new release to be fetched', 40_000);
       t.diagnostic(`new release ready after ${Date.now() - started} ms`);
       await page.send('Page.navigate', { url: `${origin}/` });
-      await until(() => desktop.run(() => Boolean(document.querySelector('.os-dock') && document.querySelector('#os-shell'))).catch(() => false), 'the new desktop', 20_000);
+      await until(() => desktop.run(() => Boolean(document.querySelector('.os-dock') && document.documentElement.dataset.started)).catch(() => false), 'the new desktop', 20_000);
       await desktop.skipIntro();
+      await desktop.projects();
       await desktop.sees('Wells');
       assert.equal(await desktop.fileText('/Projects/Wells/notes.md'), '# Wells\n\nWritten in the old release.\n');
-      await desktop.click('Projects', { scope: '.os-dock' });
+      await desktop.click('Open project Wells');
       await desktop.click('notes.md');
       await (await desktop.app('notes')).sees('Written in the old release.');
       if (process.env.WEBOS_SHOTS) await desktop.screenshot(path.join(process.env.WEBOS_SHOTS, 'upgrade.png'));

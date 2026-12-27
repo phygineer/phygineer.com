@@ -6,7 +6,6 @@
   gap: var(--space-2);
 }
 .os-workspace.has-agent { grid-template-columns: 15rem minmax(0, 1fr) minmax(20rem, 26rem); }
-.os-shell-pane[data-pane="project"] { height: 100%; }
 
 .os-ws-sidebar,
 .os-ws-detail,
@@ -76,46 +75,23 @@
 .os-ws-start { display: grid; place-items: center; color: var(--color-text-muted); }
 .os-ws-mobile-nav { display: none; }
 
-.os-project-switcher {
-  position: fixed;
-  z-index: var(--z-menu);
-  left: 50%;
-  bottom: 5.5rem;
-  transform: translateX(-50%);
-  min-width: 18rem;
-  max-width: 24rem;
-  padding: var(--space-2);
-  background: var(--color-surface-solid);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-dock);
+/* In a small window the agent goes over the documents, and the list of files gets narrower. */
+.os-pane-window.is-project { container: project / inline-size; }
+@container project (max-width: 60rem) {
+  :root:not([data-layout="phone"]) .os-workspace { position: relative; grid-template-columns: 11rem minmax(0, 1fr); }
+  :root:not([data-layout="phone"]) .os-ws-detail { position: absolute; inset: 0 0 0 auto; width: min(24rem, 100%); z-index: 1; background: var(--color-surface-solid); box-shadow: var(--shadow-window-focused); }
+}
+@container project (max-width: 36rem) {
+  :root:not([data-layout="phone"]) .os-workspace { grid-template-columns: 8rem minmax(0, 1fr); }
 }
 
-.os-project-switcher-item {
-  display: block;
-  width: 100%;
-  text-align: left;
-  padding: 0.55rem 0.7rem;
-  border: 0;
-  border-radius: 0.4rem;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.os-project-switcher-item[aria-selected="true"],
-.os-project-switcher-item:hover,
-.os-project-switcher-item:focus-visible {
-  background: var(--color-surface-hover);
-}
-
-.os-project-switcher-item:focus-visible {
-  outline: 2px solid var(--color-accent-ring);
-}
+.os-ws-all { display: block; margin: 0 0 var(--space-2); padding: .2rem 0; border: 0; background: none; color: var(--color-text-muted); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.os-ws-all::before { content: "‹ "; }
+.os-ws-all:hover { color: var(--color-text); text-decoration: underline; }
+.os-ws-all:focus-visible { outline: 2px solid var(--color-accent-ring); outline-offset: 2px; border-radius: var(--radius-sm, .4rem); }
 
 /* One thing at a time on a phone; the agent slides up over it. */
-:root[data-layout="phone"] .os-workspace { display: flex; flex-direction: column; gap: 0; }
+:root[data-layout="phone"] .os-workspace { position: relative; display: flex; flex-direction: column; gap: 0; }
 :root[data-layout="phone"] :is(.os-ws-sidebar, .os-ws-main) { flex: 1; border: 0; border-radius: 0; }
 :root[data-layout="phone"] .os-ws-mobile-nav { display: flex; order: -1; flex: none; padding: var(--space-1); border-bottom: 1px solid var(--color-border); background: var(--color-surface-solid); }
 :root[data-layout="phone"] .os-ws-mobile-btn { flex: 1; min-height: 2.75rem; }
@@ -127,10 +103,10 @@
 :root[data-layout="phone"] .os-tab-frame[data-side="secondary"] { display: none; }
 :root[data-layout="phone"] .os-ws-tree-btn { min-height: 2.75rem; }
 :root[data-layout="phone"] .os-ws-detail {
-  position: fixed;
-  inset: auto 0 3.5rem;
+  position: absolute;
+  inset: auto 0 0;
   z-index: 1;
-  height: 70dvh;
+  height: 78%;
   background: var(--color-surface-solid);
   border-radius: var(--radius-md) var(--radius-md) 0 0;
 }

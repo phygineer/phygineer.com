@@ -5,17 +5,12 @@
  *
  * The key is kept under ANTHROPIC_KEY and sent only to API_ORIGIN, in a header.
  */
-import { createSseParser } from './sse.js';
-import {
-  INVALID_JSON, ProviderError, SECRET_PREFIX, abortError, redactSecrets, throwIfAborted, toolResultText, wireTools,
-} from './shared.js';
+import { INVALID_JSON, ProviderError, SECRET_PREFIX, toolResultText, wireTools } from './shared.js';
+import { answer, cleanKey, createHttp, createReplay } from './http.js';
 
 export const ANTHROPIC_KEY = `${SECRET_PREFIX}anthropic-api-key`;
 export const API_ORIGIN = 'https://api.anthropic.com';
 const API_VERSION = '2026-10-21';
-const IDLE_MS = 120_000;
-const RETRY_STATUS = new Set([429, 500, 502, 503, 504, 529]);
-const MAX_RETRIES = 2;
 
 const SERVERS = "Runs on Anthropic's servers and is billed to your own key.";
 const OTHER_MODEL = 'If a safety check declines a request, another Claude model may finish it.';
@@ -181,25 +176,16 @@ export function createMessageReader(wire) {
   };
 }
 
-function wait(ms, signal) {
-  return new Promise((resolve, reject) => {
-    const done = () => {
-      clearTimeout(timer);
-      signal?.removeEventListener('abort', stop);
-    };
-    const stop = () => { done(); reject(abortError()); };
-    const timer = setTimeout(() => { done(); resolve(); }, ms);
-    signal?.addEventListener('abort', stop, { once: true });
-  });
-}
-
 /**
  * `secrets` is { get(), set(key), clear() } for the one stored key.
  */
 export function createAnthropicProvider({
-  secrets, fetch = globalThis.fetch?.bind(globalThis), isOnline = () => globalThis.navigator?.onLine !== false, idleMs = IDLE_MS, retryDelayMs = 1000,
+  secrets, fetch, isOnline, idleMs, retryDelayMs,
 } = {}) {
-  const turns = new Map(); // The first tool call id of a turn -> the blocks the API sent.
+  const http = createHttp({
+    name: 'Anthropic', classify: (status, body) => classifyApiError(status, body?.error?.type, body?.error?.message), fetch, isOnline, idleMs, retryDelayMs,
+  });
+  const turns = createReplay();
 
   const headers = (key, extra = {}) => ({
     'x-api-key': key,
@@ -208,30 +194,11 @@ export function createAnthropicProvider({
     ...extra,
   });
 
-  async function readError(response, key) {
-    let body = null;
-    try { body = await response.json(); } catch { /* Not JSON: the status says enough. */ }
-    return classifyApiError(response.status, body?.error?.type, redactSecrets(body?.error?.message, [key]));
-  }
-
-  async function send(url, init, signal) {
-    throwIfAborted(signal);
-    try {
-      return await fetch(url, { ...init, signal, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
-    } catch {
-      throwIfAborted(signal);
-      // The browser's own message is not passed on: it says nothing useful.
-      throw isOnline()
-        ? new ProviderError('network', 'Could not reach Anthropic.')
-        : new ProviderError('offline', 'This device is offline.');
-    }
-  }
-
   async function* run({ messages = [], tools = [], signal, model = DEFAULT_MODEL, maxTokens = 64_000 }, key) {
     const wire = wireTools(tools);
     const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
     const extra = EXTRA_MODELS.has(model);
-    const body = JSON.stringify({
+    const body = {
       model,
       max_tokens: maxTokens,
       stream: true,
@@ -245,77 +212,19 @@ export function createAnthropicProvider({
           name: wireName, description: tool.description, input_schema: tool.inputSchema, eager_input_streaming: true,
         })),
       } : {}),
-      messages: toApiMessages(messages, wire, (ids) => turns.get(ids[0]) ?? null),
-    });
-
-    const inner = new AbortController();
-    const stop = () => inner.abort();
-    signal?.addEventListener('abort', stop, { once: true });
-    if (signal?.aborted) stop();
-    let timer;
-    let idle = false;
-    const alive = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => { idle = true; inner.abort(); }, idleMs);
+      messages: toApiMessages(messages, wire, (ids) => turns.get(ids[0])),
     };
-    let reader;
-    try {
-      let response;
-      for (let attempt = 0; ; attempt++) {
-        alive();
-        response = await send(`${API_ORIGIN}/v1/messages`, {
-          method: 'POST',
-          headers: headers(key, { 'content-type': 'application/json', ...(extra ? { 'anthropic-beta': `${FALLBACK_BETA},${NOTES_BETA}` } : {}) }),
-          body,
-        }, inner.signal);
-        if (response.ok) break;
-        const error = await readError(response, key);
-        const asked = Number(response.headers?.get?.('retry-after')) || 0;
-        const again = RETRY_STATUS.has(response.status) && error.code !== 'quota' && attempt < MAX_RETRIES &&
-          asked <= 20 && response.headers?.get?.('x-should-retry') !== 'false';
-        if (!again) throw error;
-        clearTimeout(timer);
-        await wait(asked ? asked * 1000 : retryDelayMs * 2 ** attempt, inner.signal);
-      }
-      const message = createMessageReader(wire);
-      const events = createSseParser();
-      const decoder = new TextDecoder();
-      reader = response.body.getReader();
-      while (!message.ended) {
-        alive();
-        let part;
-        try {
-          part = await reader.read();
-        } catch {
-          throwIfAborted(inner.signal);
-          throw new ProviderError(isOnline() ? 'network' : 'offline', 'The connection was lost before the answer was complete.');
-        }
-        if (part.done) break;
-        for (const { data } of events.push(decoder.decode(part.value, { stream: true }))) {
-          let event;
-          try {
-            event = JSON.parse(data);
-          } catch {
-            throw new ProviderError('bad_response', 'Anthropic sent something this app could not read.');
-          }
-          yield* message.feed(event);
-        }
-      }
-      yield { type: 'usage', ...message.usage };
-      const calls = message.finish();
-      if (calls.length) {
-        turns.set(calls[0].id, message.blocks.filter(Boolean));
-        if (turns.size > 200) turns.delete(turns.keys().next().value);
-      }
-      yield* calls;
-    } catch (err) {
-      if (idle && !signal?.aborted) throw new ProviderError('network', 'Anthropic stopped answering.');
-      throw err;
-    } finally {
-      clearTimeout(timer);
-      signal?.removeEventListener('abort', stop);
-      reader?.cancel().catch(() => {});
-    }
+
+    const message = createMessageReader(wire);
+    const events = http.events({
+      url: `${API_ORIGIN}/v1/messages`, body, key, signal, ended: () => message.ended,
+      headers: headers(key, extra ? { 'anthropic-beta': `${FALLBACK_BETA},${NOTES_BETA}` } : {}),
+    });
+    for await (const event of events) yield* message.feed(event);
+    yield { type: 'usage', ...message.usage };
+    const calls = message.finish();
+    if (calls.length) turns.keep(calls[0].id, message.blocks.filter(Boolean));
+    yield* calls;
   }
 
   return {
@@ -328,37 +237,31 @@ export function createAnthropicProvider({
       capabilities: { tools: true, streaming: true, plan: true },
     }),
 
+    /** What the connect card says. */
+    setup: () => ({
+      name: 'Claude', company: 'Anthropic', keys: 'https://platform.claude.com/settings/keys', billing: 'https://platform.claude.com/settings/billing',
+      hint: 'sk-ant-…', keyless: false, host: 'api.anthropic.com',
+    }),
+
     async *stream(options = {}) {
       const key = await secrets.get();
       if (!key) {
         yield { type: 'error', code: 'no_key', message: 'Add an Anthropic API key first.' };
         return;
       }
-      try {
-        yield* run(options, key);
-        yield { type: 'done' };
-      } catch (err) {
-        if (err?.name === 'AbortError' || options.signal?.aborted) throw abortError();
-        yield {
-          type: 'error',
-          code: err instanceof ProviderError ? err.code : 'bad_response',
-          message: redactSecrets(err?.message || 'The model could not answer.', [key]),
-        };
-      }
+      yield* answer(run(options, key), { signal: options.signal, key });
     },
 
     /** { state: 'ready' | 'needs_key' | 'offline' } */
     async status() {
       if (!(await secrets.get())) return { state: 'needs_key' };
-      return { state: isOnline() ? 'ready' : 'offline' };
+      return { state: http.isOnline() ? 'ready' : 'offline' };
     },
 
     /** Ask Anthropic whether a key works, without using any tokens. Throws a ProviderError. */
     async checkKey(candidate) {
-      const key = String(candidate ?? '').trim();
-      if (!/^[\x21-\x7e]{8,}$/.test(key)) throw new ProviderError('bad_key', 'That does not look like an API key.');
-      const response = await send(`${API_ORIGIN}/v1/models/${DEFAULT_MODEL}`, { headers: headers(key) });
-      if (!response.ok) throw await readError(response, key);
+      const key = cleanKey(candidate);
+      await http.json(`${API_ORIGIN}/v1/models/${DEFAULT_MODEL}`, { headers: headers(key), key });
       return key;
     },
     saveKey: (key) => secrets.set(String(key).trim()),

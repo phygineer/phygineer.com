@@ -27,9 +27,93 @@ async function fresh(options, use) {
   }
 }
 
-describe('Home and projects', { skip: chromePath ? false : 'set CHROME_PATH to run browser tests', concurrency: 3 }, () => {
+describe('Desktop and projects', { skip: chromePath ? false : 'set CHROME_PATH to run browser tests', concurrency: 3 }, () => {
+  it('lands on the desktop, and opens apps from Apps, search and their icons with a project open', () => fresh({}, async (desktop) => {
+    const front = () => desktop.run(() => document.querySelector('.os-window.is-focused')?.dataset.windowId ?? null);
+    /** The window is in front of everything at its own middle. */
+    const seen = (id) => until(() => desktop.run((at) => {
+      const win = document.querySelector(`.os-window[data-window-id="${at}"]`);
+      const box = win?.getBoundingClientRect();
+      return Boolean(box?.width) && win.contains(document.elementFromPoint(box.x + box.width / 2, box.y + 60));
+    }, id), `${id} in view`);
+    assert.equal(await front(), null);
+    await shot(desktop, 'desktop-first-visit');
+    await desktop.projects();
+    await desktop.click('Start sample research project');
+    await started(desktop, 2);
+    await seen('project');
+
+    await desktop.click('Apps', { scope: '.os-dock' });
+    await until(() => desktop.run(() => document.querySelector('.os-drawer-body').getBoundingClientRect().bottom <= document.querySelector('.os-dock').getBoundingClientRect().top + 1), 'the launcher clear of the dock');
+    const listed = await desktop.run(() => document.querySelectorAll('.os-drawer-app').length);
+    assert.ok(listed > 30, `every app is listed, not ${listed}`);
+    await shot(desktop, 'apps');
+    await desktop.click('Open Chess');
+    await seen('chess');
+    await desktop.click('Apps', { scope: '.os-dock' });
+    await desktop.page.send('Input.insertText', { text: 'check' });
+    await desktop.key('Enter');
+    await seen('checkers');
+
+    await desktop.click('Projects', { scope: '.os-dock' });
+    await seen('project');
+    await desktop.click('Search', { scope: '.os-dock' });
+    await desktop.page.send('Input.insertText', { text: 'chess' });
+    await until(() => desktop.run(() => document.querySelector('.os-search-title')?.textContent === 'Chess'), 'chess in the results');
+    await desktop.key('Enter');
+    await seen('chess');
+    await desktop.click('Home', { scope: '.os-dock' });
+    await until(async () => await front() === null, 'the desktop');
+  }));
+
+  it('opens Projects, the project, the Agent, Files and the Library as windows', () => fresh({}, async (desktop) => {
+    await desktop.projects();
+    await desktop.click('Start sample research project');
+    await started(desktop, 2);
+    for (const name of ['Agent', 'Files', 'Library']) await desktop.click(name, { scope: '.os-dock' });
+    const ids = () => desktop.run(() => [...document.querySelectorAll('.os-window')].filter((win) => win.querySelector('.os-titlebar, [class*=titlebar]')).map((win) => win.dataset.windowId).sort());
+    await until(async () => (await ids()).length === 5, 'five windows');
+    assert.deepEqual(await ids(), ['agent-workbench', 'library', 'os-files', 'project', 'projects']);
+  }));
+
+  it('exports everything as a ZIP, and formats only after the word is typed', () => fresh({}, async (desktop) => {
+    await desktop.projects();
+    await desktop.click('Start sample research project');
+    await started(desktop, 2);
+    const names = await desktop.run(async () => {
+      const [{ openStorage }, { createFs }, { openOpfsBlobStore }, { exportEntries }] = await Promise.all(['storage', 'fs', 'opfs-blobs', 'export-zip'].map((name) => import(`/os/${name}.js`)));
+      const [store, blobs] = [await openStorage(), await openOpfsBlobStore()];
+      const found = [];
+      for await (const { name } of exportEntries({ store, blobs, fs: createFs(store, { blobs }) })) found.push(name);
+      return found;
+    });
+    for (const name of ['Files/Projects/Research/brief.md', 'Files/Projects/Research/sources/sample.pdf', 'Desktop.phybackup']) assert.ok(names.includes(name), name);
+
+    await desktop.page.send('Page.navigate', { url: await desktop.run(() => `${location.origin}/os/format.html`) });
+    await desktop.sees('Nothing was deleted here');
+    await desktop.goto('/');
+    await started(desktop, 2);
+    await desktop.click('Settings', { scope: '.os-dock' });
+    await desktop.click('Backup', { scope: '.os-window.is-focused' });
+    await desktop.click('Format…');
+    assert.equal(await desktop.run(() => document.querySelector('.os-format-dialog [type=submit]').disabled), true);
+    await shot(desktop, 'format');
+    await desktop.page.send('Input.insertText', { text: 'format' });
+    await desktop.click('Delete everything');
+    await desktop.sees('Phygineer is empty', 20_000);
+    assert.deepEqual(await desktop.run(async () => {
+      const files = [];
+      for await (const name of (await navigator.storage.getDirectory()).keys()) files.push(name);
+      return [(await indexedDB.databases()).length, files.length, (await caches.keys()).length, localStorage.length, (await navigator.serviceWorker.getRegistrations()).length];
+    }), [0, 0, 0, 0, 0]);
+    await desktop.click('Start fresh');
+    await desktop.skipIntro();
+    await desktop.projects();
+    await desktop.sees('No projects yet');
+  }));
+
   it('starts the sample project with its note and PDF side by side, and brings both back offline', () => fresh({}, async (desktop) => {
-    await shot(desktop, 'home-first-visit');
+    await desktop.projects();
     await desktop.click('Start sample research project');
     const open = await started(desktop, 2);
     assert.deepEqual(open.map((t) => [t.side, t.name]), [['primary', 'brief.md'], ['secondary', 'sample.pdf']]);
@@ -41,6 +125,7 @@ describe('Home and projects', { skip: chromePath ? false : 'set CHROME_PATH to r
   }));
 
   it('opens the project’s PDF from the link in its note, and makes no note of that name', () => fresh({}, async (desktop) => {
+    await desktop.projects();
     await desktop.click('Start sample research project');
     await started(desktop, 2);
     await desktop.click('Close sample.pdf');
@@ -68,45 +153,36 @@ describe('Home and projects', { skip: chromePath ? false : 'set CHROME_PATH to r
     assert.deepEqual(made, ['/Projects/Research/sources/sample.pdf']);
   }));
 
-  it('reaches a used project from Home with the keyboard in two actions', () => fresh({}, async (desktop) => {
+  it('reaches a used project from the desktop with the keyboard', () => fresh({}, async (desktop) => {
+    await desktop.projects();
     await desktop.click('Start sample research project');
     await started(desktop, 2);
-    await desktop.click('Home');
-    await until(() => desktop.has('Open project Sample Research'), 'the project on Home');
-    await shot(desktop, 'home-with-project');
-    await desktop.run(() => document.querySelector('[data-dock-action="project-switcher"]').focus());
-    await desktop.key('Enter');
-    await until(() => desktop.run(() => document.activeElement.matches('.os-project-switcher-item')), 'the switcher list');
+    await desktop.projects();
+    await until(() => desktop.has('Open project Sample Research'), 'the project in the list');
+    await shot(desktop, 'projects-with-project');
+    await desktop.click('Home', { scope: '.os-dock' });
+    await desktop.run(() => document.querySelector('[data-dock-action="projects"]').focus());
     await desktop.key('Enter');
     await started(desktop, 2);
-  }));
-
-  it('shows an app opened from search instead of leaving it behind Home', () => fresh({}, async (desktop) => {
-    await desktop.click('Search');
-    await desktop.page.send('Input.insertText', { text: 'chess' });
-    await until(() => desktop.run(() => document.querySelector('.os-search-title')?.textContent === 'Chess'), 'chess in the results');
-    await desktop.key('Enter');
-    await until(() => desktop.run(() => document.querySelector('.os-window[data-slug="chess"]')?.checkVisibility({ visibilityProperty: true })), 'chess in view');
-    await desktop.click('Home');
-    await desktop.sees('Recent documents');
-    assert.equal(await desktop.run(() => location.pathname), '/');
   }));
 
   it('keeps each project’s windows apart, and closed tabs closed', () => fresh({}, async (desktop) => {
+    await desktop.projects();
     await desktop.click('Start sample research project');
     await started(desktop, 2);
     await desktop.click('Close sample.pdf');
     await desktop.click('Close brief.md');
     await desktop.sees('Choose a file to open it here');
-    await desktop.click('Home');
+    await desktop.projects();
     await desktop.click('New document');
     assert.deepEqual((await started(desktop, 1)).map((t) => t.name), ['brief.md']);
-    await desktop.click('Project switcher');
-    await desktop.click('Sample Research');
+    await desktop.projects();
+    await desktop.click('Open project Sample Research');
     await desktop.sees('Choose a file to open it here');
   }));
 
   it('offers a way back when a file in a tab is gone', () => fresh({}, async (desktop) => {
+    await desktop.projects();
     await desktop.click('Start sample research project');
     await started(desktop, 2);
     await desktop.run(async () => {
@@ -117,12 +193,13 @@ describe('Home and projects', { skip: chromePath ? false : 'set CHROME_PATH to r
     await desktop.page.send('Page.reload');
     await until(async () => (await tabs(desktop)).some((t) => t.problem === 'moved-file'), 'the missing file message');
     await desktop.click('Look in Files');
-    await until(() => desktop.run(() => Boolean(document.querySelector('.os-shell .os-files')?.checkVisibility())), 'Files');
+    await until(() => desktop.run(() => Boolean(document.querySelector('.os-window .os-files')?.checkVisibility())), 'Files');
     await shot(desktop, 'files-pane');
   }));
 
   it('works on a phone, one view at a time', () => fresh({ width: 390, height: 844, mobile: true }, async (desktop) => {
     await shot(desktop, 'phone-home');
+    await desktop.projects();
     await desktop.click('Start sample research project');
     await started(desktop, 1);
     await shot(desktop, 'phone-document');
@@ -132,7 +209,8 @@ describe('Home and projects', { skip: chromePath ? false : 'set CHROME_PATH to r
     await until(async () => (await tabs(desktop)).some((t) => t.name === 'sample.pdf' && t.started), 'the PDF');
     const [content, view] = await desktop.run(() => [document.documentElement.scrollWidth, innerWidth]);
     assert.ok(content <= view);
-    await desktop.click('Files');
-    await until(() => desktop.run(() => Boolean(document.querySelector('.os-shell .os-files')?.checkVisibility())), 'Files');
+    await desktop.click('Home', { scope: '.os-phone-bar' });
+    await desktop.click('Files', { scope: '.os-phone-bar' });
+    await until(() => desktop.run(() => Boolean(document.querySelector('.os-window .os-files')?.checkVisibility())), 'Files');
   }));
 });

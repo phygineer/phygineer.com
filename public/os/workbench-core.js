@@ -225,18 +225,22 @@ export function taskMessage({ task, context, paths }) {
   ].join('\n\n');
 }
 
+/** Where a model runs. One service can have models on this computer and models elsewhere. */
+const placeOf = (provider, model) => ({ kind: model?.kind ?? provider.kind, destination: model?.destination ?? provider.destination });
+
 /** What a run sends and where, in words. Shown before every run. */
 export function describeSending({ provider, model, scope, context, paths }) {
   const names = context.map((item) => (item.kind === 'excerpt'
     ? `An excerpt from ${paths.short(item.path)}${item.page ? `, page ${item.page}` : ''}` : paths.short(item.path)));
   const what = ['Your task', ...names];
   const extra = scope === 'project' ? 'Any other file in this project the model decides to read, and file names' : null;
-  const remote = provider.kind === 'remote';
+  const { kind, destination } = placeOf(provider, model);
+  const remote = kind === 'remote';
   return {
     remote,
-    destination: provider.destination,
+    destination,
     items: extra ? [...what, extra] : what,
-    headline: remote ? `Sent to ${provider.destination}` : 'Stays on this device',
+    headline: remote ? `Sent to ${destination}` : 'Stays on this device',
     notes: model?.notes ?? [],
   };
 }
@@ -815,8 +819,9 @@ export function createAgentController({
     const source = (providerId && providers.get(providerId)) || provider();
     const info = source.describe();
     const model = info.models.find(({ id }) => id === modelId) ?? modelOf(info);
-    const grant = `${info.destination}|${scope}`;
-    if (info.kind === 'remote' && !prefs.consents.includes(grant)) {
+    const place = placeOf(info, model);
+    const grant = `${place.destination}|${scope}`;
+    if (place.kind === 'remote' && !prefs.consents.includes(grant)) {
       if (!consent) return { needsConsent: describeSending({ provider: info, model, scope, context, paths }) };
       prefs.consents.push(grant);
       void savePrefs();
@@ -824,7 +829,7 @@ export function createAgentController({
     const run = {
       id: newId('run'), workspaceId: wsId, task: words, status: 'running',
       createdAt: new Date(now()).toISOString(), finishedAt: null,
-      provider: { id: info.id, label: info.label, kind: info.kind, destination: info.destination },
+      provider: { id: info.id, label: info.label, ...place },
       model: { id: model.id, label: model.label, maxOutput: model.maxOutput },
       scope, context: structuredClone(context), budget: { ...prefs.budget },
       steps: [], plan: [], usage: { steps: 0, input: 0, output: 0 }, incomplete: null, error: null, proposalIds: [],

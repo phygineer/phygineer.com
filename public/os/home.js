@@ -1,6 +1,6 @@
 /*
- * Home landing view: recent and pinned projects, recent documents, capture
- * inbox, templates, and a route to the windowed desktop.
+ * The Projects window: recent and pinned projects, recent documents, the capture
+ * inbox and templates.
  */
 import {
   createUserProjectFromTemplate,
@@ -9,6 +9,7 @@ import {
   seedSampleResearch,
   TEMPLATES,
 } from './demo-projects.js';
+import { showPromptDialog } from './files.js';
 import { fileNameFromPath, recentDocumentsFromProjects, sortProjectsForHome } from './workspace-session.js';
 
 function el(tag, className, attrs = {}) {
@@ -31,15 +32,14 @@ function button(className, label, attrs = {}) {
 export function mountHome(root, ctx = {}) {
   const workspaces = ctx.workspaces;
   const fs = ctx.fs;
-  const navigate = ctx.navigate;
   const openDocument = ctx.openDocument;
   const note = typeof ctx.note === 'function' ? ctx.note : () => {};
 
-  const wrap = el('section', 'os-home', { 'aria-label': 'Home' });
+  const wrap = el('section', 'os-home', { 'aria-label': 'Projects' });
   const header = el('header', 'os-home-header');
-  const title = el('h1', 'os-home-title', { text: 'Home' });
+  const title = el('h1', 'os-home-title', { text: 'Projects' });
   const lead = el('p', 'os-home-lead', {
-    text: 'Open a project, start from a template, or return to the windowed desktop.',
+    text: 'A project keeps files, open documents and the agent’s work together.',
   });
   header.append(title, lead);
 
@@ -69,7 +69,7 @@ export function mountHome(root, ctx = {}) {
   function renderProjects() {
     const list = sortProjectsForHome(workspaces?.list?.() || []);
     projectsHost.replaceChildren();
-    const heading = el('h2', 'os-home-h', { text: 'Projects' });
+    const heading = el('h2', 'os-home-h', { text: 'Your projects' });
     const grid = el('div', 'os-home-grid', { role: 'list' });
     projectsHost.append(heading, grid);
     if (!list.length) {
@@ -97,6 +97,18 @@ export function mountHome(root, ctx = {}) {
       card.addEventListener('click', () => void run('open', () => openProject(project)));
       grid.append(card);
     }
+    const active = workspaces.getActive();
+    if (!active) return;
+    const row = el('div', 'os-home-demo-row', { role: 'group', 'aria-label': `More for ${active.name}` });
+    const more = (label, action) => {
+      const btn = button('os-btn os-btn-secondary os-btn-sm', label);
+      btn.addEventListener('click', () => void run(label, action));
+      row.append(btn);
+    };
+    more('Open folder', () => ctx.showFiles(active.roots[0]));
+    more('Agent', () => ctx.openAgent(active.id));
+    if (ctx.pairProject) more('Pair workspace agent', () => ctx.pairProject(active));
+    projectsHost.append(el('p', 'os-home-current', { text: `${active.name} is the project in use.` }), row);
   }
 
   function renderDocs() {
@@ -203,11 +215,7 @@ export function mountHome(root, ctx = {}) {
       note('Demo projects were reset. Your other projects were not changed.');
       refresh();
     }));
-    const desktop = button('os-btn os-btn-secondary', 'Open windowed desktop', {
-      'data-home-action': 'desktop',
-    });
-    desktop.addEventListener('click', () => navigate('desktop'));
-    row.append(sample, data, code, reset, desktop);
+    row.append(sample, data, code, reset);
     demoHost.append(row);
   }
 
@@ -226,7 +234,18 @@ export function mountHome(root, ctx = {}) {
       }));
       return btn;
     };
+    const newProject = button('os-home-tile', 'New project', { 'data-home-action': 'new-project' });
+    newProject.addEventListener('click', () => void run('new-project', async () => {
+      const name = await showPromptDialog({ title: 'New project', label: 'Project name', confirmLabel: 'Continue' });
+      if (!name) return;
+      const fallback = `/Projects/${name.replace(/[\\/]/g, ' ').replace(/^\.+$/, 'Project')}`;
+      const root = await showPromptDialog({ title: 'Project folder', label: 'Folder path', initialValue: fallback, confirmLabel: 'Create project' });
+      if (!root) return;
+      const folder = await fs.mkdir(root, { recursive: true });
+      await openProject(await workspaces.create({ name, roots: [folder.path] }));
+    }));
     actions.append(
+      newProject,
       make('New document', 'research', 'new-document'),
       make('New workbook', 'data', 'new-workbook'),
       make('New code project', 'code', 'new-code'),

@@ -25,6 +25,7 @@ import { createFixtureProvider } from '/os/provider-fixture.js';
 import { createAnthropicProvider, ANTHROPIC_KEY } from '/os/providers/anthropic.js';
 import { checkDevice, createLocalProvider } from '/os/providers/local.js';
 import { createProviderRegistry, createSecret } from '/os/providers/index.js';
+import { SERVICES, createServiceProvider, serviceKey } from '/os/providers/openai.js';
 import { createAgentPane } from '/os/workbench.js';
 
 const store = await openStorage();
@@ -48,12 +49,20 @@ const fetch = async (url, init) => {
   if (init.headers['x-api-key'] !== '${KEY}') return reply(401, { error: { type: 'authentication_error', message: 'invalid x-api-key' } });
   return url.endsWith('/messages') ? reply(400, { error: { type: 'invalid_request_error', message: 'Your credit balance is too low. ' + init.headers['x-api-key'] } }) : reply(200, {});
 };
+window.openaiRequests = [];
+const openai = async (url, init) => {
+  openaiRequests.push({ url, auth: init.headers.authorization, body: init.body && JSON.parse(init.body) });
+  if (url.endsWith('/models')) return reply(200, { data: [{ id: 'gpt-6-luna' }, { id: 'gpt-6.3-astra' }, { id: 'gpt-image-2' }] });
+  const events = [{ type: 'response.output_text.delta', delta: 'Hello from the other service.' }, { type: 'response.completed', response: { status: 'completed', output: [], usage: { input_tokens: 5, output_tokens: 6 } } }];
+  return new Response(events.map((event) => 'data: ' + JSON.stringify(event) + '\\n\\n').join(''));
+};
 window.opened = [];
 window.api = { store, fs };
 window.pane = createAgentPane({
   storage: store, dispatcher, workspaces, grants, proposals: createProposalStore({ storage: store, docStore, fs, grants, workspaces }),
   providers: createProviderRegistry({
     store, anthropic: createAnthropicProvider({ secrets: createSecret(store, ANTHROPIC_KEY), fetch }),
+    services: SERVICES.map((service) => createServiceProvider(service, { secrets: createSecret(store, serviceKey(service.id)), fetch: service.id === 'openai' ? openai : () => { throw new Error('no ' + service.id); } })),
     local: createLocalProvider({ checkDevice: () => checkDevice({ navigator: {}, isSecure: true, caches }) }),
     extra: [createFixtureProvider({ stepDelayMs: Number(new URLSearchParams(location.search).get('slow') ?? 0) })],
   }),
@@ -260,5 +269,34 @@ describe('Agent pane', { skip: !chromePath && 'set CHROME_PATH to run browser te
     await run(() => [...document.querySelectorAll('.wb-tab')][1].click());
     await until(() => run(() => document.querySelector('.wb-settled')), 'review tab');
     await shoot('phone-review');
+  });
+
+  it('connects another service with its own key, lists its models and says where the task goes', async () => {
+    await load();
+    await run(() => {
+      const select = document.querySelector('select[aria-label="Model"]');
+      select.value = 'connect';
+      select.dispatchEvent(new Event('change'));
+    });
+    await shows('[data-key=service]');
+    await run(() => {
+      const select = document.querySelector('[data-key=service]');
+      select.value = 'openai';
+      select.dispatchEvent(new Event('change'));
+    });
+    await until(async () => (await text('.wb-panel')).includes('sent only to api.openai.com'), 'the card of OpenAI');
+    await run(() => { document.querySelector('.wb-panel input').value = 'sk-proj-made-up-for-this-test'; });
+    await click('Check and save');
+    await until(() => run(() => !document.querySelector('.wb-panel')), 'connected');
+    assert.deepEqual(await run(() => [...document.querySelector('optgroup[label="ChatGPT (OpenAI)"]').children].map((option) => option.textContent)), ['GPT-6.3 Astra', 'GPT-6 Luna']);
+    assert.equal(await run(() => window.api.store.get('kv', 'secret:openai-api-key')), 'sk-proj-made-up-for-this-test');
+    await type('Say hello');
+    await until(async () => (await text('.wb-sending summary')).includes('Sent to api.openai.com'), 'where it goes');
+    await click('Run');
+    await shows('.wb-consent');
+    await click('Send and start');
+    await until(async () => (await text()).includes('Hello from the other service.'), 'the answer');
+    const sent = await run(() => window.openaiRequests.at(-1));
+    assert.deepEqual([sent.url, sent.auth, sent.body.model], ['https://api.openai.com/v1/responses', 'Bearer sk-proj-made-up-for-this-test', 'gpt-6.3-astra']);
   });
 });

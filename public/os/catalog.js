@@ -21,6 +21,25 @@ export function iconLabel(app) {
   return ICON_LABELS.get(app.slug) ?? app.title;
 }
 
+// Tile colors. All of them carry a white symbol at a contrast of 3:1 or more.
+const TINTS = ['#2f6fdb', '#c2571a', '#0f8a7e', '#8b4fd1', '#c8375d', '#3f8a35', '#a8791b', '#0e86ad', '#b0419b', '#5a63d8'];
+const SYSTEM_TINTS = { projects: '#c2571a', agent: '#8b4fd1', files: '#2f6fdb', store: '#0f8a7e', library: '#5a63d8', jobs: '#a8791b', settings: '#5f6672', storage: '#0e86ad' };
+
+/** The color of an app's tile: always the same for the same app. */
+export function tileTint(slug) {
+  if (SYSTEM_TINTS[slug]) return SYSTEM_TINTS[slug];
+  let sum = 7;
+  for (const char of String(slug)) sum = (sum * 31 + char.codePointAt(0)) % 9973;
+  return TINTS[sum % TINTS.length];
+}
+
+/** An app's symbol on its colored tile (styles: .os-tile in shell.css). */
+export function createTile({ slug, icon }, className = '') {
+  const tile = createIconNode(icon, `os-tile ${className}`.trim());
+  tile.style.setProperty('--tile', tileTint(slug));
+  return tile;
+}
+
 export const CATEGORIES_URL = '/rest/categories';
 export const EXPERIMENTS_URL = '/rest/experiments';
 export const EXPERIMENTS_PAGE_LIMIT = 50;

@@ -210,6 +210,12 @@ export function createApp({
     res.type('application/zip').send(extension.zip);
   });
 
+  // Settings, Format. The header cannot be sent by a form or link on another site, so no other site can clear anything here.
+  app.post('/rest/clear-browser-cache', (req, res) => {
+    if (req.get('x-phygineer-format') !== '1') return res.status(403).end();
+    return res.set('Clear-Site-Data', '"cache"').status(204).end();
+  });
+
   app.get('/health', (_req, res) => {
     res.redirect(307, '/rest/health');
   });

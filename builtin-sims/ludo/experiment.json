@@ -5,7 +5,7 @@
   "title": "Ludo",
   "category": "games",
   "summary": "The classic race board game for 2 to 4 players. Pass the phone around or play against computer opponents: roll a six to leave home, capture rivals, use the safe squares and bring all four tokens home first.",
-  "icon": "gamepad",
+  "icon": "dice",
   "status": "active",
   "difficulty": "foundational",
   "equation": null,

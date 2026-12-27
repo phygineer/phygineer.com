@@ -2,7 +2,7 @@
  * Project workspace: a folder sidebar, tabs and a split view that run the real apps, and the agent beside
  * them. On a phone each of these fills the screen and the agent slides up.
  *
- * The pane stays mounted for the whole visit (see shell-nav.js), so unsaved work survives going Home or
+ * It stays mounted while its window is open (see shell-host.js), so unsaved work survives minimizing it and
  * switching projects. Saved tabs name a file and an app, never a frame.
  */
 import { importFiles } from './files.js';
@@ -43,11 +43,11 @@ const isPhone = () => document.documentElement.dataset.layout === 'phone';
 const newTabId = () => `tab_${globalThis.crypto.randomUUID()}`;
 
 /**
- * ctx: { workspaces, fs, navigate, note, getApps(), openTabApp(appId, host, tab), createDocument(folder),
- *        inspectPath(path), mountAgent(el, workspaceId) }
+ * ctx: { workspaces, fs, note, getApps(), openTabApp(appId, host, tab), createDocument(folder),
+ *        inspectPath(path), mountAgent(el, workspaceId), openProjects(), showFiles(path), showLibrary() }
  */
 export function mountProjectPane(root, ctx) {
-  const { workspaces, fs, navigate, note = () => {} } = ctx;
+  const { workspaces, fs, note = () => {} } = ctx;
   let workspaceId = ctx.workspaceId || workspaces.getActive()?.id || null;
   let stage = 'document';
   let agentOpen = false;
@@ -169,7 +169,10 @@ export function mountProjectPane(root, ctx) {
       input,
     );
     tree = el('div', 'os-ws-files');
-    sidebar.replaceChildren(el('h2', 'os-ws-project-name', { text: current.name }), actions, tree);
+    sidebar.replaceChildren(
+      button('os-ws-all', 'All projects', () => ctx.openProjects()),
+      el('h2', 'os-ws-project-name', { text: current.name }), actions, tree,
+    );
     void renderTree();
   }
 
@@ -315,9 +318,9 @@ export function mountProjectPane(root, ctx) {
     const box = el('section', 'os-tab-frame os-ws-placeholder', { 'data-side': side, 'data-placeholder': kind });
     const actions = el('div', 'os-ws-side-actions');
     const fix = {
-      'missing-app': ['Open App Library', () => navigate('library')],
+      'missing-app': ['Open App Library', () => ctx.showLibrary()],
       'detached-mount': ['Open Settings', () => ctx.openSettings?.('files')],
-    }[kind] ?? ['Look in Files', () => navigate('files', { path: parentPath(tab.path) })];
+    }[kind] ?? ['Look in Files', () => ctx.showFiles(parentPath(tab.path))];
     actions.append(
       button('os-btn os-btn-primary', fix[0], fix[1]),
       button('os-btn os-btn-secondary', 'Try again', () => void refresh()),
@@ -376,7 +379,7 @@ export function mountProjectPane(root, ctx) {
         treeFor = null;
         sidebar.replaceChildren(
           el('p', 'os-ws-empty', { text: 'No project is open.' }),
-          button('os-btn os-btn-primary', 'Go to Home', () => navigate('home')),
+          button('os-btn os-btn-primary', 'Choose a project', () => ctx.openProjects()),
         );
         return;
       }
@@ -414,11 +417,16 @@ export function mountProjectPane(root, ctx) {
   void refresh();
 
   return {
-    show(next) {
-      if (next.params.workspaceId || !project()) workspaceId = next.params.workspaceId || workspaces.getActive()?.id || null;
+    show(id) {
+      if (agentUnmount && id !== workspaceId) {
+        agentUnmount();
+        agentUnmount = null;
+      }
+      workspaceId = id;
       void refresh();
-      if (next.params.agent) showAgent(true);
+      if (agentOpen) showAgent(true);
     },
+    showAgent: () => showAgent(true),
     showDocument,
     /** After a change made outside this view, in another browser tab for example: the list of files too. */
     refresh: () => { void renderTree(); return refresh(); },
@@ -433,6 +441,11 @@ export function mountProjectPane(root, ctx) {
       return true;
     },
     forEachFrame: host.forEach,
+    /** Close every document, asking about unsaved work. The project keeps its tabs. */
+    async closeAll() {
+      for (const key of host.ids()) if (!await host.requestClose(key)) return false;
+      return true;
+    },
     /** Stop an app in every tab, asking about unsaved work. The tabs stay. False when the person keeps one open. */
     async closeApp(slug) {
       for (const key of host.ids()) if (host.get(key)?.slug === slug && !await host.requestClose(key)) return false;

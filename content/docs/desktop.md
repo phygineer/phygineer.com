@@ -3,15 +3,25 @@ Home, the dock, windows, projects and search.
 
 ## The dock
 
-The dock opens **Search**, **Apps**, **Files**, **Store**, **Library**, **Widgets**, **Settings** and **Alerts**. Apps you pin sit there too. The numbers 1 to 4 switch between four desktops.
+You start on the desktop, with the dock below it. The dock opens **Projects**, **Agent**, **Search**, **Apps**, **Files**, **Store**, **Library**, **Widgets**, **Settings** and **Alerts**. Apps you pin sit there too. **Home** shows the desktop. The numbers 1 to 4 switch between four desktops.
+
+## Apps
+
+**Apps** shows every app on one screen. Type to search, press **Enter** to open the first match, or move with the arrow keys. Right-click an app to pin it to the dock or add it to the desktop. Folders keep the apps of your desktop together.
 
 ## Windows
 
-Apps open maximized. Restore a window to move and resize it, or send it to one half of the screen. **Settings → Personalization** changes this, along with colors, fonts, the wallpaper and the dock.
+Everything opens in a window: apps, Projects, the Agent, Files and the Library. Apps open maximized. Restore a window to move and resize it, or send it to one half of the screen. **Settings → Personalization** changes this, along with colors, fonts, the wallpaper and the dock.
 
 ## Projects
 
-A project is a folder with its open apps and documents. Choose **Projects** to create or reopen one: the desktop remembers its windows and tabs. A project is also the smallest thing you can share with an agent, see [Work in one project](#workspace).
+A project is a folder with its open apps and documents. Choose **Projects** to create or reopen one: the desktop remembers its windows and tabs. With a project open, **Projects** in the dock goes back to it, and **All projects** shows the list. A project is also the smallest thing you can share with an agent, see [Work in one project](#workspace).
+
+## The Agent
+
+The Agent works on the files of a project with a model you choose. It proposes changes, and nothing is saved until you approve it. These services work with your own API key: Claude, ChatGPT, Gemini, Grok, OpenRouter, Mistral, Groq and DeepSeek. **Connect another service…** in the list of models adds one. A smaller model can also run on this device.
+
+**Ollama** works too, without a key. It runs on your computer, and its app has to allow this site: the Agent shows the command. Models of Ollama Cloud run through the same app, after `ollama signin`.
 
 ## Search
 

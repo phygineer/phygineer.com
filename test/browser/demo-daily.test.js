@@ -18,6 +18,7 @@ async function dailyProject(use, name = 'daily') {
   const desktop = await openDesktop(chromePath);
   try {
     await desktop.skipIntro();
+    await desktop.projects();
     await desktop.click('New document');
     await (await desktop.app('notes')).sees('New research note');
     await desktop.chooseFiles('Add files to this project', [fixture('sites.csv'), fixture('readings.csv'), fixture('survey.pdf')]);
@@ -42,7 +43,8 @@ async function dailyProject(use, name = 'daily') {
 
 /** Files, showing the project's folder. */
 async function openFiles(desktop, root) {
-  await desktop.click('Files', { scope: '.os-dock' });
+  // The dock puts away a window that is in front already.
+  if (await desktop.run(() => document.querySelector('.os-window.is-focused')?.dataset.windowId) !== 'os-files') await desktop.click('Files', { scope: '.os-dock' });
   await desktop.click('All Files');
   for (const part of root.split('/').filter(Boolean)) await desktop.click(part, { scope: '.os-files-list' });
 }
@@ -200,7 +202,6 @@ describe('Daily work demo', { skip: chromePath ? false : 'set CHROME_PATH to run
           await fresh.click('Replace this desktop');
           await fresh.sees('Restore finished');
           await fresh.goto('/');
-          await fresh.click('Projects', { scope: '.os-dock' });
           await until(() => fresh.has('sites.csv', { scope: '[role="tablist"]' }), 'the tab of the restored project');
           assert.equal(await fresh.fileText(`${root}/sites.csv`), sites);
           const sheets = await fresh.app('sheets');

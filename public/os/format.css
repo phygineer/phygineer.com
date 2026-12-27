@@ -1,0 +1,10 @@
+/* The page that empties the desktop (format.html). */
+body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: var(--color-bg); color: var(--color-text); font: 1rem/1.5 var(--font-sans, system-ui, sans-serif); }
+main { width: min(26rem, calc(100% - 3rem)); display: grid; gap: var(--space-4); text-align: center; }
+h1, p { margin: 0; }
+h1 { font-size: 1.5rem; }
+p { color: var(--color-text-muted); }
+progress { width: 100%; accent-color: var(--color-accent-strong); }
+[hidden] { display: none; }
+a { justify-self: center; padding: .6rem 1.2rem; border-radius: 999px; background: var(--color-accent); color: var(--color-on-accent, #1b1b1f); font-weight: 600; text-decoration: none; }
+a:focus-visible { outline: 2px solid var(--color-accent-ring); outline-offset: 3px; }

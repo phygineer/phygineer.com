@@ -32,7 +32,7 @@ export function describePath(path, titleOf = () => null) {
 }
 
 export function createDesktopTools({ wm, state, store, fs, catalog, desktopActions, dockEl, phone, searchIndex = null, workspaces = null } = {}) {
-  const { openApp, openFileInApp, showFiles, showStore, showSettings, setTheme, addWidget, goToDesktop, note, showProjects, showLibrary, showJobs, showStorage, defaultAppFor = suggestAppForFile } = desktopActions;
+  const { openApp, openFileInApp, showFiles, showStore, showSettings, setTheme, addWidget, goToDesktop, note, showProjects, showAgent, showLibrary, showJobs, showStorage, defaultAppFor = suggestAppForFile } = desktopActions;
   const notices = createNotifications({ store });
   void notices.load();
   const appOf = (slug) => catalog.apps.find((app) => app.slug === slug) ?? null;
@@ -240,7 +240,8 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
       ['store', STORE_WINDOW_ID, 'Store', 'Add apps', 'apps install get more', 'compass', showStore],
       ['settings', SETTINGS_WINDOW_ID, 'Settings', 'Theme, storage, backup and agents', 'preferences options', 'gear', () => showSettings()],
     ];
-    if (showProjects) system.push(['projects', 'projects', 'Projects', 'Open and restore local workspaces', 'workspace folder agent', 'database', showProjects]);
+    if (showProjects) system.push(['projects', 'projects', 'Projects', 'Your projects, recent documents and templates', 'workspace folder home', 'folder', showProjects]);
+    if (showAgent) system.push(['agent', 'agent-workbench', 'Agent', 'Work on a project with an AI model', 'ai assistant claude chatgpt gemini grok ollama model', 'sparkles', showAgent]);
     if (showLibrary) system.push(['library', 'library', 'App Library', 'Install, update and manage apps', 'packages zip import rollback permissions uninstall favorites', 'puzzle', showLibrary]);
     if (showJobs) system.push(['jobs', 'jobs', 'Jobs', 'Index PDFs, export files and clean up data', 'workflow queue batch progress csv zip background', 'clock', showJobs]);
     if (showStorage) system.push(['storage-recovery', 'storage-recovery', 'Storage and recovery', 'Back up, restore and free up space', 'export import quota project data', 'database', showStorage]);
@@ -352,10 +353,10 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
   const waiting = () => Boolean(document.querySelector('.os-modal-backdrop, .os-intro-overlay'));
   /** The way out of an app for someone without a mouse: Tab belongs to the app while it has the keyboard. */
   function focusDock() {
-    const bars = [dockEl, ...document.querySelectorAll('.os-shell-nav')].filter((bar) => bar?.checkVisibility());
+    const bars = [dockEl, document.querySelector('.os-phone-bar')].filter((bar) => bar?.checkVisibility());
     const buttons = bars.flatMap((bar) => [...bar.querySelectorAll('button')]).filter((item) => !item.disabled && item.checkVisibility());
     window.focus(); // From the app's frame back to this page.
-    (buttons.find((item) => item.matches('[aria-current], [aria-pressed="true"], .is-active')) ?? buttons[0])?.focus({ focusVisible: true });
+    buttons[0]?.focus({ focusVisible: true });
   }
   function run(id) {
     if (waiting()) return;
@@ -380,7 +381,7 @@ export function createDesktopTools({ wm, state, store, fs, catalog, desktopActio
   if (alertsBtn) alertsBtn.title = `Notifications (${shortcutKeys('alerts').join(' ')})`;
 
   return {
-    run, changeDesktop, sendWindow, openPath, add, appNotice, appJob, askOutside, notices, center, search,
+    run, showDesktop, changeDesktop, sendWindow, openPath, add, appNotice, appJob, askOutside, notices, center, search,
     handlers: {
       'windows.go_to_desktop': ({ desktop }) => {
         if (!isDesktopNumber(desktop)) throw new Error(`There are desktops 1 to ${DESKTOP_COUNT}.`);

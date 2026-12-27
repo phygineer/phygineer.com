@@ -17,6 +17,7 @@ async function researchProject(use, options) {
   const desktop = await openDesktop(chromePath, options);
   try {
     await desktop.skipIntro();
+    await desktop.projects();
     await desktop.click('New document');
     const notes = await desktop.app('notes');
     await notes.sees('New research note');
@@ -136,7 +137,7 @@ describe('Research demo', { skip: chromePath ? false : 'set CHROME_PATH to run b
           const [{ openStorage }, { createFs }] = await Promise.all([import('/os/storage.js'), import('/os/fs.js')]);
           return (await createFs(await openStorage()).list(at).catch(() => []))[0]?.name;
         }, `${root}/Inbox`), 'the clip in the inbox of the project');
-        await desktop.click('Home', { scope: '.os-dock' });
+        await desktop.projects();
         await desktop.sees('Capture inbox \\(1\\)|1 (item|clip|capture)|Rainfall notes');
         await desktop.click('Projects', { scope: '.os-dock' });
 

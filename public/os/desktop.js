@@ -5,7 +5,7 @@
  * one icon on another creates a folder, dropping on a folder adds/merges, and
  * folders open in place.
  */
-import { iconLabel, createIconNode as createSharedIconNode } from './catalog.js';
+import { iconLabel, createIconNode as createSharedIconNode, createTile } from './catalog.js';
 
 export const DESKTOP_PADDING = 24;
 export const DESKTOP_ICON_WIDTH = 92;
@@ -821,9 +821,7 @@ export function createDesktop({
         });
       } else {
         btn.setAttribute('aria-label', entry.app.title);
-        const tile = document.createElement('span');
-        tile.className = 'os-desktop-tile';
-        tile.append(createIconNode(entry.app.icon));
+        const tile = createTile(entry.app, 'os-desktop-tile');
 
         const label = document.createElement('span');
         label.className = 'os-desktop-label';

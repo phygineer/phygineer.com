@@ -5,7 +5,7 @@
   "title": "Humanoid Simulator",
   "category": "simulators",
   "summary": "Design humanoid robots, play them like a game with keys, a controller or an action wheel, direct a whole cast with drones and things to kick and climb, and turn it into video. AI agents can drive the same robots through scored tasks under full physics.",
-  "icon": "cpu",
+  "icon": "robot",
   "status": "active",
   "difficulty": "advanced",
   "equation": "observe() → act(a) → (obs′, reward, done)",

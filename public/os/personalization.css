@@ -169,4 +169,4 @@
 
 .widget-editor summary { cursor: pointer; margin-bottom: 10px; font-size: var(--text-sm); }
 .widget-editor .widget-actions button { overflow-wrap: anywhere; }
-:root[data-dock="top"] .os-agent-indicator { top: 130px; }
+:root[data-dock="top"]:not([data-layout="phone"]) .os-agent-indicator { top: 130px; }

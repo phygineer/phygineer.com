@@ -1,10 +1,9 @@
 /*
- * App drawer for Phygineer Web OS.
- * Lists every subscribed app in alphabetical order with a search bar covering
- * titles, summaries, and categories, plus folders users create and manage.
+ * The app launcher: every app on one screen over the desktop, with search, and the folders
+ * people make for the apps on their desktop.
  * Pure sorting/search helpers do not touch DOM or IndexedDB at import time.
  */
-import { iconLabel, createIconNode as createSharedIconNode } from './catalog.js';
+import { iconLabel, createIconNode as createSharedIconNode, createTile } from './catalog.js';
 import {
   addAppToFolder,
   createUserFolder,
@@ -13,6 +12,7 @@ import {
   splitFolder,
 } from './desktop.js';
 import { togglePin } from './dock.js';
+import { applySubscribe } from './store.js';
 
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -126,91 +126,62 @@ export function getDrawerView(state, catalogApps = [], query = '') {
   };
 }
 
-/* -------------------------------------------------------------------------- */
-/*                                 Drawer DOM                                 */
-/* -------------------------------------------------------------------------- */
-
-function createIconNode(iconName, className = 'os-drawer-app-icon') {
-  return createSharedIconNode(iconName, className);
+/** Every app by category, in the catalog's order: [{ id, title, apps }]. Empty groups are left out. */
+export function groupApps(catalog, query = '') {
+  const apps = searchApps(sortAppsAlphabetically(catalog?.apps), query);
+  const groups = new Map((catalog?.categories ?? []).map((category) => [category.slug, { id: category.slug, title: category.name, apps: [] }]));
+  for (const app of apps) {
+    if (!groups.has(app.category)) groups.set(app.category, { id: app.category, title: app.categoryName || app.category || 'More', apps: [] });
+    groups.get(app.category).apps.push(app);
+  }
+  return [...groups.values()].filter((group) => group.apps.length);
 }
 
-function createSearchIcon() {
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  const circle = document.createElementNS(NS, 'circle');
-  circle.setAttribute('cx', '11');
-  circle.setAttribute('cy', '11');
-  circle.setAttribute('r', '6.5');
-  const path = document.createElementNS(NS, 'path');
-  path.setAttribute('d', 'M16 16l4 4');
-  svg.append(circle, path);
-  return svg;
+/* -------------------------------------------------------------------------- */
+/*                                Launcher DOM                                */
+/* -------------------------------------------------------------------------- */
+
+const createIconNode = createSharedIconNode;
+
+function el(tag, className, props = {}, ...children) {
+  const node = document.createElement(tag);
+  node.className = className;
+  for (const [key, value] of Object.entries(props)) {
+    if (key.startsWith('aria-') || key === 'role') node.setAttribute(key, value);
+    else node[key] = value;
+  }
+  node.append(...children);
+  return node;
 }
 
 /**
- * Create the App Drawer overlay panel.
+ * systemApps   [{ slug, title, icon, keywords, open }]: the desktop's own apps, shown first
  */
 export function createDrawer({
   root,
   state,
   catalog,
+  systemApps = [],
   openApp = null,
-  onOpenStore = null,
   onOpenChange = null,
   getWorkArea = null,
 } = {}) {
   const host = root || document.getElementById('desktop') || document.body;
-  const catalogApps = catalog?.apps ?? [];
 
   let isOpen = false;
   let searchQuery = '';
+  let menu = null;
+  let returnTo = null;
   const expandedFolders = new Set();
 
-  const overlay = document.createElement('div');
-  overlay.className = 'os-drawer-overlay';
-  overlay.hidden = true;
-  overlay.setAttribute('aria-hidden', 'true');
-
-  const panel = document.createElement('section');
-  panel.className = 'os-drawer';
-  panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-modal', 'true');
-  panel.setAttribute('aria-label', 'Apps drawer');
-
-  const header = document.createElement('div');
-  header.className = 'os-drawer-header';
-
-  const searchWrap = document.createElement('div');
-  searchWrap.className = 'os-search-field os-drawer-search';
-  searchWrap.append(createSearchIcon());
-
-  const searchInput = document.createElement('input');
-  searchInput.type = 'search';
-  searchInput.className = 'os-search-input';
-  searchInput.placeholder = 'Search your apps by title, summary, or category';
-  searchInput.setAttribute('aria-label', 'Search apps');
-  searchWrap.append(searchInput);
-
-  const closeBtn = document.createElement('button');
-  closeBtn.type = 'button';
-  closeBtn.className = 'os-drawer-close';
-  closeBtn.setAttribute('aria-label', 'Close Apps drawer');
-  closeBtn.textContent = '×';
-
-  header.append(searchWrap, closeBtn);
-
-  const body = document.createElement('div');
-  body.className = 'os-drawer-body';
-
-  const statusLine = document.createElement('div');
-  statusLine.className = 'os-sr-only';
-  statusLine.setAttribute('role', 'status');
-  statusLine.setAttribute('aria-live', 'polite');
-
-  panel.append(header, body, statusLine);
-  overlay.append(panel);
+  const searchInput = el('input', 'os-search-input', { type: 'search', placeholder: 'Search apps', 'aria-label': 'Search apps' });
+  const searchWrap = el('div', 'os-search-field os-drawer-search', {}, searchInput);
+  const closeBtn = el('button', 'os-drawer-close', { type: 'button', textContent: '×', 'aria-label': 'Close Apps' });
+  const header = el('div', 'os-drawer-header', {}, searchWrap, closeBtn);
+  const body = el('div', 'os-drawer-body');
+  const statusLine = el('div', 'os-sr-only', { role: 'status', 'aria-live': 'polite' });
+  const panel = el('section', 'os-drawer', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Apps' }, header, body, statusLine);
+  const overlay = el('div', 'os-drawer-overlay', { hidden: true }, panel);
   host.append(overlay);
 
   function announce(message) {
@@ -220,29 +191,95 @@ export function createDrawer({
     });
   }
 
+  /** Keep clear of the dock, on whichever side it is. */
+  function fit() {
+    const area = getWorkArea?.();
+    if (!area) return;
+    overlay.style.padding = `${area.y}px ${Math.max(0, innerWidth - area.x - area.width)}px ${Math.max(0, innerHeight - area.y - area.height)}px ${area.x}px`;
+  }
+
   function setOpen(nextOpen) {
     if (isOpen === nextOpen) return;
     isOpen = nextOpen;
+    closeMenu();
     overlay.hidden = !isOpen;
-    overlay.setAttribute('aria-hidden', String(!isOpen));
-    overlay.classList.toggle('is-open', isOpen);
-    if (typeof onOpenChange === 'function') onOpenChange(isOpen);
-
+    onOpenChange?.(isOpen);
     if (isOpen) {
+      returnTo = document.activeElement;
+      searchQuery = searchInput.value = '';
+      fit();
       render();
+      body.scrollTop = 0;
       requestAnimationFrame(() => {
+        overlay.classList.add('is-open');
         searchInput.focus();
       });
+    } else {
+      overlay.classList.remove('is-open');
+      if (panel.contains(document.activeElement)) returnTo?.focus?.();
     }
-  }
-
-  function toggle() {
-    setOpen(!isOpen);
   }
 
   function openAndCloseDrawer(slug) {
     setOpen(false);
-    if (typeof openApp === 'function') openApp(slug);
+    openApp?.(slug);
+  }
+
+  /* A tile's menu: right-click, long press or the menu key */
+  function closeMenu() {
+    menu?.remove();
+    menu = null;
+  }
+  function openMenu(app, at) {
+    closeMenu();
+    const { subscribed, pinned } = state.get();
+    const item = (label, change) => {
+      const btn = el('button', 'os-context-item', { type: 'button', role: 'menuitem', textContent: label });
+      btn.addEventListener('click', () => {
+        closeMenu();
+        if (change) void state.update(change).then(() => announce(`${label}: ${app.title}`));
+        else openAndCloseDrawer(app.slug);
+      });
+      return btn;
+    };
+    menu = el('div', 'os-context-menu', { role: 'menu', 'aria-label': `${app.title} actions` },
+      item('Open'),
+      item(pinned.includes(app.slug) ? 'Unpin from dock' : 'Pin to dock', (draft) => togglePin(applySubscribe(draft, app.slug), app.slug)));
+    if (!subscribed.includes(app.slug)) menu.append(item('Add to desktop', (draft) => applySubscribe(draft, app.slug)));
+    overlay.append(menu);
+    const box = menu.getBoundingClientRect();
+    Object.assign(menu.style, {
+      position: 'fixed', bottom: 'auto', transform: 'none',
+      left: `${Math.max(8, Math.min(at.x, innerWidth - box.width - 8))}px`,
+      top: `${Math.max(8, Math.min(at.y, innerHeight - box.height - 8))}px`,
+    });
+    menu.querySelector('button').focus();
+  }
+
+  function appTile(app) {
+    const label = iconLabel(app);
+    const btn = el('button', 'os-drawer-app', { type: 'button', title: app.summary || app.title, 'aria-label': app.open ? app.title : `Open ${app.title}` },
+      createTile(app, 'os-drawer-tile'), el('span', 'os-drawer-app-label', { textContent: label }));
+    btn.dataset.slug = app.slug;
+    btn.addEventListener('click', () => {
+      if (!app.open) return openAndCloseDrawer(app.slug);
+      setOpen(false);
+      return app.open();
+    });
+    if (!app.open) {
+      btn.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        const box = btn.getBoundingClientRect();
+        openMenu(app, event.clientX ? { x: event.clientX, y: event.clientY } : { x: box.left + 20, y: box.top + 40 });
+      });
+    }
+    return btn;
+  }
+
+  function appSection(title, apps) {
+    return el('section', 'os-drawer-section', { 'aria-label': title },
+      el('h3', 'os-drawer-title', { textContent: title }),
+      el('div', 'os-drawer-grid', {}, ...apps.map(appTile)));
   }
 
   function renderFoldersSection(view) {
@@ -289,11 +326,10 @@ export function createDrawer({
     section.append(head);
 
     if (view.folders.length === 0) {
+      if (view.query) return null;
       const hint = document.createElement('p');
       hint.className = 'os-drawer-hint';
-      hint.textContent = view.query
-        ? 'No folders match your search.'
-        : 'Create a folder above, or drop one desktop icon onto another.';
+      hint.textContent = 'Folders keep apps together on your desktop. You can also drop one icon onto another.';
       section.append(hint);
       return section;
     }
@@ -442,141 +478,88 @@ export function createDrawer({
     return section;
   }
 
-  function renderAppsSection(view) {
-    const section = document.createElement('div');
-    section.className = 'os-drawer-section';
-
-    const head = document.createElement('div');
-    head.className = 'os-drawer-section-head';
-
-    const title = document.createElement('h3');
-    title.textContent = view.query
-      ? `Matches (${view.matchCount})`
-      : `All apps (${view.totalSubscribed})`;
-    head.append(title);
-    section.append(head);
-
-    if (view.totalSubscribed === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'os-empty-state os-drawer-empty';
-
-      const msg = document.createElement('p');
-      msg.textContent = 'No apps installed yet. Browse the Store to subscribe to experiments and tools.';
-
-      const storeBtn = document.createElement('button');
-      storeBtn.type = 'button';
-      storeBtn.className = 'os-btn os-btn-primary';
-      storeBtn.textContent = 'Open Store';
-      storeBtn.addEventListener('click', () => {
-        setOpen(false);
-        if (typeof onOpenStore === 'function') onOpenStore();
-      });
-
-      empty.append(msg, storeBtn);
-      section.append(empty);
-      return section;
-    }
-
-    if (view.apps.length === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'os-empty-state';
-      empty.textContent = `No subscribed apps match "${view.query}".`;
-      section.append(empty);
-      return section;
-    }
-
-    const grid = document.createElement('div');
-    grid.className = 'os-drawer-grid';
-
-    for (const app of view.apps) {
-      const tile = document.createElement('div');
-      tile.className = 'os-drawer-app';
-      tile.dataset.slug = app.slug;
-
-      const launchBtn = document.createElement('button');
-      launchBtn.type = 'button';
-      launchBtn.className = 'os-drawer-app-btn';
-      launchBtn.setAttribute('aria-label', `Open ${app.title}`);
-
-      launchBtn.append(createIconNode(app.icon, 'os-drawer-app-icon'));
-
-      const label = document.createElement('span');
-      label.className = 'os-drawer-app-label';
-      label.textContent = iconLabel(app);
-
-      const cat = document.createElement('span');
-      cat.className = 'os-drawer-app-cat';
-      cat.textContent = app.categoryName || app.category;
-
-      launchBtn.append(label, cat);
-      launchBtn.addEventListener('click', () => openAndCloseDrawer(app.slug));
-
-      const pinBtn = document.createElement('button');
-      pinBtn.type = 'button';
-      pinBtn.className = 'os-drawer-pin-btn';
-      pinBtn.classList.toggle('is-pinned', app.pinned);
-      pinBtn.setAttribute('aria-pressed', String(app.pinned));
-      pinBtn.setAttribute(
-        'aria-label',
-        app.pinned ? `Unpin ${app.title} from dock` : `Pin ${app.title} to dock`,
-      );
-      pinBtn.title = app.pinned ? 'Unpin from dock' : 'Pin to dock';
-      pinBtn.textContent = app.pinned ? 'Pinned' : 'Pin';
-      pinBtn.addEventListener('click', (event) => {
-        event.stopPropagation();
-        void state.update((draft) => togglePin(draft, app.slug, { requireSubscribed: true }));
-      });
-
-      tile.append(launchBtn, pinBtn);
-      grid.append(tile);
-    }
-
-    section.append(grid);
-    return section;
-  }
-
   function render() {
-    const view = getDrawerView(state?.get?.() ?? {}, catalogApps, searchQuery);
-    body.replaceChildren(renderAppsSection(view), renderFoldersSection(view));
+    closeMenu();
+    const slug = document.activeElement?.closest?.('.os-drawer-app')?.dataset.slug;
+    const view = getDrawerView(state?.get?.() ?? {}, catalog?.apps, searchQuery);
+    const system = searchApps(systemApps.map((app) => ({ ...app, summary: app.keywords })), searchQuery).map((app) => ({ ...app, summary: '' }));
+    const groups = groupApps(catalog, searchQuery);
+    const folderSection = view.totalSubscribed ? renderFoldersSection(view) : null;
+    body.replaceChildren(
+      ...(system.length ? [appSection('Phygineer', system)] : []),
+      ...groups.map((group) => appSection(group.title, group.apps)),
+      ...(system.length || groups.length ? [] : [el('p', 'os-drawer-none', { textContent: `No app matches “${searchQuery.trim()}”.` })]),
+      ...(folderSection ? [folderSection] : []),
+    );
+    if (slug) [...body.querySelectorAll('.os-drawer-app')].find((node) => node.dataset.slug === slug)?.focus();
   }
 
   searchInput.addEventListener('input', () => {
     searchQuery = searchInput.value;
     render();
+    body.scrollTop = 0;
+  });
+
+  /** Arrow keys go from tile to tile; Enter in the search opens the first match. */
+  panel.addEventListener('keydown', (event) => {
+    const tiles = [...body.querySelectorAll('.os-drawer-app')];
+    const at = tiles.indexOf(document.activeElement);
+    if (at < 0) {
+      if (event.target !== searchInput || !tiles.length) return;
+      if (event.key === 'Enter') tiles[0].click();
+      else if (event.key === 'ArrowDown') tiles[0].focus();
+      else return;
+      event.preventDefault();
+      return;
+    }
+    const from = tiles[at].getBoundingClientRect();
+    let next = null;
+    if (event.key === 'ArrowRight') next = tiles[at + 1];
+    else if (event.key === 'ArrowLeft') next = tiles[at - 1];
+    else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      const down = event.key === 'ArrowDown';
+      const rows = tiles.map((node) => ({ node, box: node.getBoundingClientRect() })).filter(({ box }) => (down ? box.top > from.top + 4 : box.top < from.top - 4));
+      const top = rows.length ? (down ? Math.min : Math.max)(...rows.map(({ box }) => box.top)) : null;
+      next = rows.filter(({ box }) => Math.abs(box.top - top) < 4).sort((a, b) => Math.abs(a.box.left - from.left) - Math.abs(b.box.left - from.left))[0]?.node ?? (down ? null : searchInput);
+    } else return;
+    event.preventDefault();
+    next?.focus();
   });
 
   closeBtn.addEventListener('click', () => setOpen(false));
-
   overlay.addEventListener('pointerdown', (event) => {
-    if (event.target === overlay) setOpen(false);
+    if (menu && !menu.contains(event.target)) closeMenu();
+  });
+  // Empty space between the tiles is the desktop: a click there goes back to it.
+  overlay.addEventListener('click', (event) => {
+    if (event.target.matches('.os-drawer-overlay, .os-drawer, .os-drawer-header, .os-drawer-body, .os-drawer-section, .os-drawer-grid')) setOpen(false);
   });
 
   const onDocKeyDown = (event) => {
-    if (event.key === 'Escape' && isOpen) {
-      event.preventDefault();
-      setOpen(false);
-    }
+    if (event.key !== 'Escape' || !isOpen) return;
+    event.preventDefault();
+    if (menu) closeMenu();
+    else setOpen(false);
   };
-
+  const onResize = () => { if (isOpen) fit(); };
   document.addEventListener('keydown', onDocKeyDown);
+  window.addEventListener('resize', onResize);
 
-  const unsubscribeState =
-    state && typeof state.subscribe === 'function'
-      ? state.subscribe(() => {
-          if (isOpen) render();
-        })
-      : null;
+  const unsubscribeState = state?.subscribe?.(() => {
+    if (isOpen) render();
+  });
 
   return {
     element: overlay,
     open: () => setOpen(true),
     close: () => setOpen(false),
-    toggle,
+    toggle: () => setOpen(!isOpen),
     isOpen: () => isOpen,
     render,
     destroy() {
       document.removeEventListener('keydown', onDocKeyDown);
-      if (typeof unsubscribeState === 'function') unsubscribeState();
+      window.removeEventListener('resize', onResize);
+      unsubscribeState?.();
       overlay.remove();
     },
   };

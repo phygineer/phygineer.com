@@ -35,6 +35,7 @@ const shot = (name) => process.env.SHOTS && desktop.screenshot(path.join(process
 let failed = null;
 try {
   await desktop.skipIntro();
+  await desktop.projects();
   await desktop.click('New document');
   await (await desktop.app('notes')).sees('New research note');
   await desktop.chooseFiles('Add files to this project', [pdf]);

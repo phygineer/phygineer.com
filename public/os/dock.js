@@ -229,7 +229,6 @@ export function createDock({
   onToggleHome = null,
   onToggleProjects = null,
   onToggleAgent = null,
-  onToggleSwitcher = null,
 } = {}) {
   const dockEl = el || document.querySelector('.os-dock');
   if (!dockEl) {
@@ -244,11 +243,6 @@ export function createDock({
   const projectsBtn = ensureDockButton(dockEl, 'projects', 'Projects', [
     'M4 7h6l2 2h8v10H4Z',
   ]);
-  const switcherBtn = ensureDockButton(dockEl, 'project-switcher', 'Project switcher', [
-    'M5 7h14',
-    'M5 12h14',
-    'M5 17h10',
-  ]);
   const agentBtn = ensureDockButton(dockEl, 'agent', 'Agent', [
     'M12 4v3',
     'M8 8h8v10H8Z',
@@ -262,7 +256,7 @@ export function createDock({
   if (filesBtn) filesBtn.setAttribute('aria-label', 'Files');
   const searchBtn = dockEl.querySelector('[data-dock-action="search"]');
   const shellAnchor = searchBtn || appsBtn || dockEl.firstChild;
-  for (const btn of [homeBtn, projectsBtn, switcherBtn, agentBtn]) {
+  for (const btn of [homeBtn, projectsBtn, agentBtn]) {
     if (btn.parentNode !== dockEl) dockEl.insertBefore(btn, shellAnchor);
   }
 
@@ -551,22 +545,13 @@ export function createDock({
       pinnedHost.append(btn);
     }
 
-    if (filesBtn) {
-      const filesWin = openWindows.find((win) => win.id === FILES_WINDOW_ID);
-      filesBtn.classList.toggle('is-running', Boolean(filesWin));
-      filesBtn.classList.toggle('is-focused', Boolean(filesWin?.focused));
-    }
-
-    if (storeBtn) {
-      const storeWin = openWindows.find((win) => win.id === STORE_WINDOW_ID);
-      storeBtn.classList.toggle('is-running', Boolean(storeWin));
-      storeBtn.classList.toggle('is-focused', Boolean(storeWin?.focused));
-    }
-
-    if (settingsBtn) {
-      const settingsWin = openWindows.find((win) => win.id === SETTINGS_WINDOW_ID);
-      settingsBtn.classList.toggle('is-running', Boolean(settingsWin));
-      settingsBtn.classList.toggle('is-focused', Boolean(settingsWin?.focused));
+    for (const [btn, ...ids] of [
+      [filesBtn, FILES_WINDOW_ID], [storeBtn, STORE_WINDOW_ID], [settingsBtn, SETTINGS_WINDOW_ID],
+      [projectsBtn, 'project', 'projects'], [agentBtn, 'agent-workbench'], [dockEl.querySelector('[data-dock-action="library"]'), 'library'],
+    ]) {
+      const wins = openWindows.filter((win) => ids.includes(win.id));
+      btn?.classList.toggle('is-running', wins.length > 0);
+      btn?.classList.toggle('is-focused', wins.some((win) => win.focused));
     }
   }
 
@@ -577,10 +562,6 @@ export function createDock({
   const onProjectsClick = () => {
     closeMenu();
     if (typeof onToggleProjects === 'function') onToggleProjects();
-  };
-  const onSwitcherClick = () => {
-    closeMenu();
-    if (typeof onToggleSwitcher === 'function') onToggleSwitcher();
   };
   const onAgentClick = () => {
     closeMenu();
@@ -622,7 +603,6 @@ export function createDock({
 
   homeBtn?.addEventListener('click', onHomeClick);
   projectsBtn?.addEventListener('click', onProjectsClick);
-  switcherBtn?.addEventListener('click', onSwitcherClick);
   agentBtn?.addEventListener('click', onAgentClick);
   appsBtn?.addEventListener('click', onAppsClick);
   filesBtn?.addEventListener('click', onFilesClick);
@@ -649,32 +629,15 @@ export function createDock({
       if (id === FILES_WINDOW_ID) return filesBtn || dockEl;
       if (id === STORE_WINDOW_ID) return storeBtn || dockEl;
       if (id === SETTINGS_WINDOW_ID) return settingsBtn || dockEl;
-      if (id === 'home') return homeBtn || dockEl;
-      if (id === 'projects') return projectsBtn || dockEl;
-      if (id === 'agent') return agentBtn || dockEl;
+      if (id === 'projects' || id === 'project') return projectsBtn || dockEl;
+      if (id === 'agent-workbench') return agentBtn || dockEl;
       return itemElements.get(id) || appsBtn || dockEl;
-    },
-    setShellPane(paneId) {
-      const map = [
-        [homeBtn, 'home'],
-        [projectsBtn, 'project'],
-        [agentBtn, 'agent'],
-        [filesBtn, 'files'],
-        [storeBtn, 'library'],
-      ];
-      for (const [btn, id] of map) {
-        if (!btn) continue;
-        const on = paneId === id;
-        btn.classList.toggle('is-active', on);
-        btn.setAttribute('aria-current', on ? 'page' : 'false');
-      }
     },
     destroy() {
       closeMenu();
       homeBtn?.removeEventListener('click', onHomeClick);
       projectsBtn?.removeEventListener('click', onProjectsClick);
-      switcherBtn?.removeEventListener('click', onSwitcherClick);
-      agentBtn?.removeEventListener('click', onAgentClick);
+          agentBtn?.removeEventListener('click', onAgentClick);
       appsBtn?.removeEventListener('click', onAppsClick);
       filesBtn?.removeEventListener('click', onFilesClick);
       storeBtn?.removeEventListener('click', onStoreClick);

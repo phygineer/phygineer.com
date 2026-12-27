@@ -5,7 +5,7 @@
   "title": "Project Board",
   "category": "tools",
   "summary": "Kanban board for project tasks. Cards keep a description, due date, labels, and links to documents that open through the desktop.",
-  "icon": "chart",
+  "icon": "kanban",
   "status": "active",
   "difficulty": "foundational",
   "equation": null,

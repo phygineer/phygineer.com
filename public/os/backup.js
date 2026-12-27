@@ -75,7 +75,7 @@ export function isLocalOnlyKey(storeName, key) {
 }
 
 const skipsExport = (storeName, key) =>
-  !isSafeKey(key) || isLocalOnlyKey(storeName, key) || (storeName === KV && DERIVED_KEYS.has(key));
+  !isSafeKey(key) || isLocalOnlyKey(storeName, key) || (storeName === KV && (DERIVED_KEYS.has(key) || key.startsWith('models:')));
 
 /** The value to write for a row, or undefined to leave it out. Large saved versions stay behind. */
 function exportValue(storeName, key, value) {
@@ -297,7 +297,7 @@ export async function getLastBackupInfo(store) {
   };
 }
 
-async function recordLastBackup(store, target, now = () => Date.now()) {
+export async function recordLastBackup(store, target, now = () => Date.now()) {
   if (!store || typeof store.set !== 'function') return null;
   const ts = typeof now === 'function' ? now() : now;
   const iso = new Date(ts).toISOString();
@@ -476,7 +476,7 @@ export async function buildBackupFile({ store, blobs, now, name, workspaceId = n
   });
 }
 
-function saveToComputer(doc, blob, name) {
+export function saveToComputer(doc, blob, name) {
   const url = URL.createObjectURL(blob);
   const link = doc.createElement('a');
   link.href = url;

@@ -59,6 +59,24 @@ export function driver(page, desktopChrome) {
         return false;
       }, 'the welcome to close');
     },
+    /** Show the list of projects, from wherever the desktop is. */
+    async projects() {
+      const shows = (selector) => run((s) => Boolean(document.querySelector(s)?.checkVisibility({ visibilityProperty: true })), selector);
+      const front = () => run(() => document.querySelector('.os-window.is-focused:not(.is-minimized)')?.dataset.windowId);
+      if (await front() === 'projects') return;
+      if (await front() !== 'project') {
+        if (await shows('.os-dock')) await self.click('Projects', { scope: '.os-dock' });
+        else {
+          if (await front()) await self.click('Home', { scope: '.os-phone-bar' });
+          await self.click('Open Projects');
+        }
+      }
+      if (await until(front, 'Projects or the project') === 'project') {
+        if (!await shows('.os-ws-all')) await self.click('Files in project');
+        await self.click('All projects');
+      }
+      await until(async () => await front() === 'projects', 'Projects');
+    },
     has: (name, { loose = false, scope = null } = {}) => page.evaluate(`${findControl}(...${JSON.stringify([name, loose, scope])}).length > 0`),
     async fill(name, text, options = {}) {
       await self.click(name, options);

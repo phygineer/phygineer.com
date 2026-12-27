@@ -1,36 +1,9 @@
-.os-shell {
-  position: fixed;
-  inset: 0;
-  place-self: stretch;
-  scroll-padding-bottom: 7rem;
-  z-index: 88;
-  display: flex;
-  flex-direction: column;
-  background: var(--color-bg);
-  color: var(--color-text);
-  overflow: auto;
-  padding: var(--space-6) var(--space-6) 7.5rem;
-}
-
-.os-shell[hidden] {
-  display: none !important;
-}
-
-.os-shell-pane {
-  width: min(72rem, 100%);
-  margin: 0 auto;
-  flex: 1;
-  min-height: 0;
-}
-.os-shell-pane[hidden] { display: none; }
-/* Home is as tall as its contents, so that the last row can be scrolled clear of the dock. */
-.os-shell[data-shell-pane="home"] .os-shell-pane { flex-shrink: 0; min-height: auto; }
-.os-shell[data-shell-pane="project"] { padding: var(--space-2) var(--space-2) 7.5rem; overflow: hidden; }
-.os-shell[data-shell-pane="project"] .os-shell-pane,
-.os-shell[data-shell-pane="files"] .os-shell-pane { width: 100%; }
-.os-shell[data-shell-pane="files"] { padding-bottom: 7.5rem; overflow: hidden; }
-:root[data-layout="phone"] .os-shell[data-shell-pane="files"] { padding: 0 0 3.5rem; }
-.os-shell[data-shell-pane="files"] .os-files { height: 100%; }
+/* The Projects window (home.js). */
+.os-pane-window.is-projects { padding: var(--space-5) var(--space-6) var(--space-6); container-type: inline-size; }
+.os-pane-window:is(.is-project, .is-agent) { overflow: hidden; height: 100%; }
+.os-pane-window.is-project { padding: var(--space-2); }
+:root[data-layout="phone"] .os-pane-window.is-projects { padding: var(--space-4); }
+:root[data-layout="phone"] .os-pane-window.is-project { padding: 0; }
 
 .os-home-title {
   margin: 0 0 var(--space-2);
@@ -125,38 +98,4 @@
   gap: var(--space-2);
 }
 
-.os-windows.is-shell-overlay .os-window {
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.os-shell-nav { display: none; }
-
-:root[data-layout="phone"] .os-shell {
-  scroll-padding-bottom: 5rem;
-  padding: var(--space-4) var(--space-4) 5rem;
-}
-:root[data-layout="phone"] .os-shell[data-shell-pane="project"] { padding: 0 0 3.5rem; }
-:root[data-layout="phone"] .os-shell-nav {
-  position: fixed;
-  inset: auto 0 0;
-  z-index: var(--z-dock);
-  display: flex;
-  height: 3.5rem;
-  background: var(--color-surface-solid);
-  border-top: 1px solid var(--color-border);
-}
-.os-shell-nav button {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-text-muted);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-.os-shell-nav button[aria-current="page"] { color: var(--color-text); font-weight: 650; }
-.os-shell-nav button:focus-visible { outline: 2px solid var(--color-accent-ring); outline-offset: -3px; }
-
-:root[data-layout="phone"]:not([data-shell-pane="desktop"]) .os-dock,
-:root[data-layout="phone"]:not([data-shell-pane="desktop"]) .os-phone-home { display: none !important; }
+.os-home-current { margin: var(--space-4) 0 var(--space-2); color: var(--color-text-muted); }

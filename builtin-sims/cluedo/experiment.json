@@ -5,7 +5,7 @@
   "title": "Cluedo",
   "category": "games",
   "summary": "The classic murder mystery deduction game for 3 to 6 players. Explore the mansion, make suggestions to uncover hidden cards, track clues in your detective notebook and make the winning accusation.",
-  "icon": "gamepad",
+  "icon": "clue",
   "status": "active",
   "difficulty": "intermediate",
   "equation": null,

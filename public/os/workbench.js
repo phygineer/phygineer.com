@@ -8,8 +8,6 @@
 import { renderMarkdown } from './agent-markdown.js';
 import { computeLineDiff, createAgentController } from './workbench-core.js';
 
-const KEYS_PAGE = 'https://platform.claude.com/settings/keys';
-const BILLING_PAGE = 'https://platform.claude.com/settings/billing';
 const CONTEXT_LINES = 3;
 const MAX_DIFF_LINES = 2000;
 
@@ -53,15 +51,15 @@ const KEPT_LABEL = { kept: 'Kept the current file', replaced: 'Used the proposed
 
 /** What a stopped run means and what to do about it. */
 const ERRORS = {
-  no_key: ['Claude is not connected.', 'key'],
-  bad_key: ['Anthropic did not accept your key. It may have been removed or mistyped.', 'key'],
+  no_key: ['{name} is not connected.', 'key'],
+  bad_key: ['{company} did not accept your key. It may have been removed or mistyped.', 'key'],
   permission: ['Your key does not allow this.', 'key'],
-  quota: ['Your Anthropic account is out of credit or has reached its spending limit.', 'billing'],
+  quota: ['Your {company} account is out of credit or has reached its spending limit.', 'billing'],
   rate_limited: ['Too many requests in a short time. Wait a minute, then try again.', 'retry'],
-  overloaded: ['Anthropic is busy right now. Try again in a moment.', 'retry'],
-  server: ['Anthropic had a problem. Try again in a moment.', 'retry'],
+  overloaded: ['{company} is busy right now. Try again in a moment.', 'retry'],
+  server: ['{company} had a problem. Try again in a moment.', 'retry'],
   network: ['The connection failed before the answer was complete.', 'retry'],
-  offline: ['You are offline. Claude needs a connection.', 'retry'],
+  offline: ['You are offline. {name} needs a connection.', 'retry'],
   context_too_long: ['The files are too long for this model. Pick fewer files, or shorter excerpts.'],
   max_tokens: ['The answer was longer than the model may write at once. Ask for something smaller.'],
   refusal: ['The model declined this request.'],
@@ -73,6 +71,22 @@ const ERRORS = {
   access: ['Access to this project ended while the task was running. Nothing was changed.'],
   denied: ['The changes were not allowed in this project.'],
 };
+/** The words for an error code, about the service that gave it: [text, action]. */
+function explain(code, service) {
+  const [text, action] = ERRORS[code] ?? [null];
+  return text ? [text.replaceAll('{name}', service?.name ?? 'The model').replaceAll('{company}', service?.company ?? 'The service'), action] : null;
+}
+
+/** How to let this site talk to the Ollama app, which refuses pages it does not know. */
+function ollamaSteps() {
+  const { origin, hostname } = location;
+  if (['localhost', '127.0.0.1'].includes(hostname)) return null;
+  const where = `${navigator.userAgentData?.platform ?? ''} ${navigator.userAgent}`;
+  if (/mac/i.test(where)) return ['In Terminal, run this. Then quit Ollama and open it again.', `launchctl setenv OLLAMA_ORIGINS "${origin}"`];
+  if (/win/i.test(where)) return ['Quit Ollama, run this in a terminal, then start Ollama again.', `setx OLLAMA_ORIGINS "${origin}"`];
+  return ['Start Ollama like this, or set the variable for its service.', `OLLAMA_ORIGINS="${origin}" ollama serve`];
+}
+
 const SHOW_DETAIL = new Set(['permission', 'refusal', 'unsupported', 'local_failed', 'denied']);
 
 const STEP = {
@@ -225,19 +239,18 @@ export function mountAgentView({ container, agent, providers, openDocument = nul
     schedule();
   }
 
-  async function connect(input) {
-    const claude = providers.get('anthropic');
+  async function connect(provider, input) {
     keyState = { busy: true, error: null };
     schedule();
     try {
-      await claude.saveKey(await claude.checkKey(input.value));
+      await provider.saveKey(await provider.checkKey(input.value));
       input.value = '';
       keyState = { busy: false, error: null };
       setup = null;
       await refreshStatus();
       textarea.focus();
     } catch (err) {
-      keyState = { busy: false, error: ERRORS[err.code]?.[0] && err.code !== 'permission' && err.code !== 'bad_key' ? ERRORS[err.code][0] : err.message };
+      keyState = { busy: false, error: ['permission', 'bad_key', 'network'].includes(err.code) ? err.message : explain(err.code, provider.setup())?.[0] ?? err.message };
       schedule();
     }
   }
@@ -257,6 +270,9 @@ export function mountAgentView({ container, agent, providers, openDocument = nul
       ? button(label, () => { setup = null; agent.choose({ providerId: id }); }) : null;
   }
 
+  /** A service that can be used right away. */
+  const connected = () => providers.list().find((provider) => provider.setup && status.get(provider.describe().id)?.state === 'ready')?.describe().id;
+
   function setupPanel(state) {
     const { id } = state.provider;
     const now = status.get(id);
@@ -264,32 +280,50 @@ export function mountAgentView({ container, agent, providers, openDocument = nul
     if (!now || (now.state === 'ready' && !wanted)) return null;
     const close = now.state === 'ready' ? button('Close', () => { setup = null; schedule(); }) : null;
 
-    if (id === 'anthropic' && (now.state === 'needs_key' || wanted)) {
+    const service = providers.get(id).setup?.();
+    if (service && (now.state === 'needs_key' || wanted)) {
+      const fresh = now.state === 'needs_key';
+      const steps = service.keyless ? ollamaSteps() : null;
       const input = h('input.wb-input', {
-        id: `${uid}-key`, type: 'password', autocomplete: 'off', spellcheck: false, 'data-key': 'key', placeholder: 'sk-ant-…', disabled: keyState.busy,
+        id: `${uid}-key`, type: service.keyless ? 'text' : 'password', autocomplete: 'off', spellcheck: false, 'data-key': `key-${id}`, placeholder: service.hint || (service.keyless ? 'gemma4:cloud' : ''), disabled: keyState.busy,
         'aria-describedby': `${uid}-key-note`,
       });
-      return h('form.wb-panel', { 'aria-label': 'Connect Claude', onsubmit: (event) => { event.preventDefault(); void connect(input); } },
-        h('h3', null, now.state === 'needs_key' ? 'Connect Claude' : 'Claude is connected'),
-        h('label', { htmlFor: `${uid}-key` }, now.state === 'needs_key' ? 'Your Anthropic API key' : 'Replace the key'),
-        h('div.wb-row', null, input, h('button.wb-btn.is-primary', { type: 'submit', disabled: keyState.busy, 'data-key': 'connect' }, keyState.busy ? 'Checking…' : 'Check and save')),
+      return h('form.wb-panel', { 'aria-label': `Connect ${service.name}`, onsubmit: (event) => { event.preventDefault(); void connect(providers.get(id), input); } },
+        h('h3', null, fresh ? `Connect ${service.name}` : `${service.name} is connected`),
+        h('label', { htmlFor: `${uid}-service` }, 'Service'),
+        h('select.wb-select', { id: `${uid}-service`, 'data-key': 'service', disabled: keyState.busy, onchange: ({ target }) => {
+          keyState = { busy: false, error: null };
+          setup = target.value;
+          agent.choose({ providerId: target.value });
+        } }, providers.list().filter((provider) => provider.setup || provider.info).map((provider) => {
+          const info = provider.describe();
+          return h('option', { value: info.id, selected: info.id === id }, `${info.label}${provider.setup && status.get(info.id)?.state !== 'needs_key' ? ' (connected)' : ''}`);
+        })),
+        service.keyless ? h('ol.wb-setup', null,
+          h('li', null, 'Install ', h('a', { href: 'https://ollama.com/download', target: '_blank', rel: 'noopener noreferrer' }, 'Ollama'), ' on this computer and add a model to it.'),
+          steps ? h('li', null, `Let this site use it. ${steps[0]}`, h('code', null, steps[1])) : null,
+          h('li', null, 'For Ollama Cloud, also run ', h('code.is-short', null, 'ollama signin'), ' and give the name of a cloud model below.')) : null,
+        h('label', { htmlFor: `${uid}-key` }, service.keyless ? 'Cloud model (optional)' : fresh ? `Your ${service.company} API key` : 'Replace the key'),
+        h('div.wb-row', null, input, h('button.wb-btn.is-primary', { type: 'submit', disabled: keyState.busy, 'data-key': 'connect' }, keyState.busy ? 'Checking…' : service.keyless ? 'Connect' : 'Check and save')),
         keyState.error ? h('p.wb-error', { role: 'alert' }, keyState.error) : null,
-        h('p.wb-note', { id: `${uid}-key-note` }, 'The key is kept in this browser and sent only to api.anthropic.com. Use of it is billed to you. ',
-          h('a', { href: KEYS_PAGE, target: '_blank', rel: 'noopener noreferrer' }, 'Get a key')),
+        service.keyless
+          ? h('p.wb-note', { id: `${uid}-key-note` }, 'The browser may ask whether this site may reach your computer’s network. Safari may refuse: use Chrome, Edge or Firefox there.')
+          : h('p.wb-note', { id: `${uid}-key-note` }, `The key is kept in this browser and sent only to ${service.host}. Use of it is billed to you. `,
+            h('a', { href: service.keys, target: '_blank', rel: 'noopener noreferrer' }, 'Get a key')),
         h('div.wb-row', null,
-          now.state === 'needs_key' ? useOther('local', 'Use a model on this device') : button(armed === 'key' ? 'Remove the key?' : 'Remove key', () => {
+          fresh ? useOther('local', 'Use a model on this device') : button(armed === 'key' ? (service.keyless ? 'Disconnect Ollama?' : 'Remove the key?') : service.keyless ? 'Disconnect' : 'Remove key', () => {
             if (armed !== 'key') { armed = 'key'; schedule(); return; }
             armed = null;
-            void attempt(async () => { await providers.get('anthropic').removeKey(); setup = null; await refreshStatus(); });
+            void attempt(async () => { await providers.get(id).removeKey(); setup = null; await refreshStatus(); });
           }, { kind: 'danger', 'data-key': 'remove-key' }), close));
     }
     if (now.state === 'offline') {
       return h('div.wb-panel', null, h('h3', null, 'You are offline'),
-        h('p', null, 'Claude needs a connection. You can still review changes and read earlier tasks.'),
+        h('p', null, `${service?.name ?? 'This model'} needs a connection. You can still review changes and read earlier tasks.`),
         h('div.wb-row', null, status.get('local')?.state === 'ready' ? useOther('local', 'Use the model on this device') : null));
     }
     if (now.state === 'unsupported') {
-      return h('div.wb-panel', { 'data-state': 'unsupported' }, h('h3', null, 'This device cannot run the model'), h('p', null, now.message), h('div.wb-row', null, useOther('anthropic', 'Use Claude instead')));
+      return h('div.wb-panel', { 'data-state': 'unsupported' }, h('h3', null, 'This device cannot run the model'), h('p', null, now.message), h('div.wb-row', null, useOther('anthropic', 'Use another model')));
     }
     const model = providers.get(id);
     const info = model.info?.();
@@ -307,7 +341,7 @@ export function mountAgentView({ container, agent, providers, openDocument = nul
       h('p', null, now.state === 'ready'
         ? `It uses ${bytes(now.stored)} of this browser's storage and works without a connection.`
         : `A ${bytes(info.downloadBytes)} download from ${info.source}, kept in this browser until you delete it. After that it works without a connection, and your files stay on this device.`),
-      h('p.wb-note', null, 'It is a small model: good for short summaries and drafts, slower and less exact than Claude. Check what it writes.'),
+      h('p.wb-note', null, 'It is a small model: good for short summaries and drafts, slower and less exact than the large models. Check what it writes.'),
       h('div.wb-row', null,
         now.state === 'ready' ? null : button(some ? `Continue download (${bytes(now.stored)} done)` : `Download ${bytes(info.downloadBytes)}`,
           () => void attempt(() => model.download()), { kind: 'primary', 'data-key': 'download' }),
@@ -317,7 +351,7 @@ export function mountAgentView({ container, agent, providers, openDocument = nul
           setup = null;
           void attempt(() => model.remove());
         }, { kind: 'danger', 'data-key': 'delete-model' }) : null,
-        now.state === 'needs_download' && status.get('anthropic')?.state === 'ready' ? useOther('anthropic', 'Use Claude instead') : null, close));
+        now.state === 'needs_download' ? useOther(connected() ?? 'anthropic', 'Use another model') : null, close));
   }
 
   /* ---- composer ---- */
@@ -370,18 +404,27 @@ export function mountAgentView({ container, agent, providers, openDocument = nul
     const model = h('select.wb-select', {
       'aria-label': 'Model', 'data-key': 'model',
       onchange: ({ target }) => {
+        if (target.value === 'connect') {
+          setup = providers.get(state.provider.id).setup ? state.provider.id : 'anthropic';
+          agent.choose({ providerId: setup });
+          return;
+        }
         const [providerId, modelId] = target.value.split('|');
         setup = null;
         consent = null;
         keyState = { busy: false, error: null };
         agent.choose({ providerId, modelId });
       },
-    }, providers.list().map((provider) => {
+    }, providers.list().filter((provider) => {
+      // Services that are not connected are on the connect card, so this list stays short.
+      const { id } = provider.describe();
+      return id === state.provider.id || id === 'anthropic' || !provider.setup || !['needs_key', undefined].includes(status.get(id)?.state);
+    }).map((provider) => {
       const info = provider.describe();
       return h('optgroup', { label: info.label }, info.models.map((entry) => h('option', {
         value: `${info.id}|${entry.id}`, selected: info.id === state.provider.id && entry.id === state.model.id,
       }, entry.label)));
-    }));
+    }), providers.list().filter((provider) => provider.setup).length > 1 ? h('option', { value: 'connect' }, 'Connect another service…') : null);
     const scope = h('select.wb-select', { 'aria-label': 'What the agent may read', 'data-key': 'scope', onchange: ({ target }) => agent.choose({ scope: target.value }) },
       h('option', { value: 'picked', selected: state.scope === 'picked' }, 'Only picked files'),
       h('option', { value: 'project', selected: state.scope === 'project' }, 'Any file in project'));
@@ -402,8 +445,8 @@ export function mountAgentView({ container, agent, providers, openDocument = nul
         sending.notes.map((note) => h('p.wb-note', null, note)),
         h('div.wb-row', null,
           limit('Steps', 'steps', [6, 12, 25, 50]), limit('Tokens', 'tokens', [100_000, 300_000, 1_000_000]), limit('Minutes', 'minutes', [5, 15, 60]),
-          ['anthropic', 'local'].includes(state.provider.id) && now === 'ready'
-            ? button(state.provider.id === 'local' ? 'Manage model' : 'Manage key', () => { setup = state.provider.id; schedule(); }) : null)),
+          (state.provider.id === 'local' || providers.get(state.provider.id).setup) && now === 'ready'
+            ? button(state.provider.id === 'local' ? 'Manage model' : providers.get(state.provider.id).setup().keyless ? 'Manage Ollama' : 'Manage key', () => { setup = state.provider.id; schedule(); }) : null)),
     ];
   }
 
@@ -422,7 +465,8 @@ export function mountAgentView({ container, agent, providers, openDocument = nul
     const waiting = state.reviews.filter((proposal) => proposal.runId === run.id).flatMap((proposal) => proposal.ops).filter((op) => needsYou(op, state)).length;
     const phase = isLive ? status.get(run.provider.id)?.phase : null;
     const answerFrom = isLive || run.status !== 'completed' ? -1 : run.steps.findLastIndex((step) => step.kind === 'text' && !step.note);
-    const [words, action] = ERRORS[run.error?.code] ?? ['The task could not finish.', 'retry'];
+    const service = providers.get(run.provider.id)?.setup?.();
+    const [words, action] = explain(run.error?.code, service) ?? ['The task could not finish.', 'retry'];
     const spent = [count(run.usage.steps, 'step'), run.usage.input + run.usage.output ? `${number(run.usage.input + run.usage.output)} tokens` : null,
       run.model?.label].filter(Boolean).join(' · ');
     const over = !isLive;
@@ -443,8 +487,8 @@ export function mountAgentView({ container, agent, providers, openDocument = nul
       run.incomplete ? h('p.wb-status', null, `${run.incomplete}${run.proposalIds.length ? ' What it had prepared is ready to review, but may be incomplete.' : ''}`) : null,
       run.error ? h('div.wb-panel.is-error', { role: 'alert', 'data-error': run.error.code }, h('p', null, words),
         SHOW_DETAIL.has(run.error.code) || !ERRORS[run.error.code] ? h('p.wb-note', null, run.error.message) : null,
-        action === 'billing' ? h('a', { href: BILLING_PAGE, target: '_blank', rel: 'noopener noreferrer' }, 'Add credit') : null,
-        action === 'key' ? button('Change key', () => { agent.choose({ providerId: 'anthropic' }); setup = 'anthropic'; go('task'); above.querySelector('input')?.focus(); }) : null) : null,
+        action === 'billing' && service?.billing ? h('a', { href: service.billing, target: '_blank', rel: 'noopener noreferrer' }, 'Add credit') : null,
+        action === 'key' ? button('Change key', () => { agent.choose({ providerId: run.provider.id }); setup = run.provider.id; go('task'); above.querySelector('input')?.focus(); }) : null) : null,
       over ? h('div.wb-row', null,
         waiting ? button(`Review ${count(waiting, 'change')}`, () => go('review'), { kind: 'primary', 'data-key': 'review' }) : null,
         run.status === 'running' || state.running ? null : button('Try again', () => again(run)),
@@ -714,7 +758,7 @@ export function createAgentPane({ storage, dispatcher, proposals, providers, wor
       if (!agent) {
         const empty = h('section.wb-root', { 'aria-label': 'Agent' }, h('div.wb-empty', null, h('h2', null, 'No project is open'),
           h('p', null, 'The agent works on the files of a project. Open one to start.'),
-          ctx.navigate ? button('Choose a project', () => ctx.navigate('home'), { kind: 'primary' }) : null));
+          ctx.openProjects ? button('Choose a project', () => ctx.openProjects(), { kind: 'primary' }) : null));
         el.replaceChildren(empty);
         return () => empty.remove();
       }

@@ -25,6 +25,7 @@ import { extension as browserExtension } from './extension.js';
 import { formatFileSize } from './files.js';
 import { THEME_MODES } from './state.js';
 import { requestPersistence } from './storage.js';
+import { startFormat } from './format.js';
 import { showConfirmDialog } from './store.js';
 import { EXTENSION_VERSION, OS_VERSION, isOlder } from './version.js';
 
@@ -360,6 +361,7 @@ export function createSettingsView({
   pwa = null,
   disk = null,
   blobs = null,
+  fs = null,
   replayIntro = null,
   initialSection = 'general',
   persistencePromise = null,
@@ -971,7 +973,91 @@ export function createSettingsView({
   folderActions.append(chooseFolderBtn, backupNowBtn, forgetFolderBtn);
   folderCard.append(folderInfo, folderActions);
 
-  backupPanel.append(backupTitle, fileBackupCard, folderCard);
+  const zipCard = makeCard(
+    'Export data',
+    'Download everything as one ZIP: your files as ordinary files, what each app saved, and a full backup that can bring it all back. Sign-in keys are left out.',
+  );
+  const zipBtn = document.createElement('button');
+  zipBtn.type = 'button';
+  zipBtn.className = 'os-btn os-btn-primary';
+  zipBtn.textContent = 'Export data as ZIP';
+  /** Resolves to true when the download was handed to the browser. */
+  async function exportZip() {
+    if (!store || !fs || busy) return false;
+    busy = true;
+    zipBtn.disabled = true;
+    setStatus('Preparing the ZIP…');
+    try {
+      const { downloadZip } = await import('./export-zip.js');
+      const { filename, skipped } = await downloadZip({ store, blobs, fs });
+      await loadAsyncInfo();
+      setStatus(skipped.length ? `Exported ${filename}. ${skipped.length} files could not be read; the ZIP lists them.` : `Exported ${filename}.`, { isError: skipped.length > 0 });
+      return skipped.length === 0;
+    } catch (err) {
+      setStatus(err?.message || 'The export failed.', { isError: true });
+      return false;
+    } finally {
+      busy = false;
+      zipBtn.disabled = false;
+    }
+  }
+  zipBtn.addEventListener('click', () => void exportZip());
+  const zipActions = document.createElement('div');
+  zipActions.className = 'os-settings-actions';
+  zipActions.append(zipBtn);
+  zipCard.append(zipActions);
+
+  const formatCard = makeCard(
+    'Format',
+    'Delete everything Phygineer keeps in this browser and start fresh: files, projects, apps and what they saved, settings, API keys, agent connections, the on-device model and the offline copy.',
+  );
+  const formatBtn = document.createElement('button');
+  formatBtn.type = 'button';
+  formatBtn.className = 'os-btn os-btn-danger';
+  formatBtn.textContent = 'Format…';
+  formatBtn.addEventListener('click', () => {
+    if (busy) return;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'os-format-dialog';
+    dialog.setAttribute('aria-labelledby', 'os-format-title');
+    dialog.innerHTML = `<form method="dialog">
+      <h2 id="os-format-title">Format Phygineer?</h2>
+      <p>This deletes everything in this browser, in all its Phygineer tabs. It cannot be undone.</p>
+      <p class="os-settings-meta">Files in a folder of your computer that you connected stay in that folder. Other browsers and devices are not changed.</p>
+      <button type="button" class="os-btn os-btn-secondary" data-act="export">Export data first</button>
+      <p class="os-settings-meta" role="status"></p>
+      <label><span>Type <strong>format</strong> to confirm</span><input type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <div class="os-settings-actions"><button type="button" class="os-btn os-btn-ghost" data-act="cancel">Cancel</button><button type="submit" class="os-btn os-btn-danger" disabled>Delete everything</button></div>
+    </form>`;
+    const word = dialog.querySelector('input');
+    const go = dialog.querySelector('[type=submit]');
+    const note = dialog.querySelector('[role=status]');
+    word.addEventListener('input', () => { go.disabled = busy || word.value.trim().toLowerCase() !== 'format'; });
+    dialog.querySelector('[data-act=cancel]').addEventListener('click', () => dialog.close());
+    dialog.querySelector('[data-act=export]').addEventListener('click', async ({ currentTarget }) => {
+      currentTarget.disabled = go.disabled = true;
+      note.textContent = 'Preparing the ZIP…';
+      note.textContent = await exportZip() ? 'The ZIP is in your downloads. Check that it is complete before you go on.' : 'The export did not finish. Nothing was deleted.';
+      currentTarget.disabled = false;
+      word.dispatchEvent(new Event('input'));
+    });
+    dialog.querySelector('form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (go.disabled) return;
+      go.disabled = true;
+      startFormat();
+    });
+    dialog.addEventListener('close', () => { dialog.remove(); formatBtn.focus(); });
+    document.body.append(dialog);
+    dialog.showModal();
+    word.focus();
+  });
+  const formatActions = document.createElement('div');
+  formatActions.className = 'os-settings-actions';
+  formatActions.append(formatBtn);
+  formatCard.append(formatActions);
+
+  backupPanel.append(backupTitle, zipCard, fileBackupCard, folderCard, formatCard);
   panels.set('backup', backupPanel);
 
   /* ------------------------------ Agents ------------------------------- */
@@ -1597,6 +1683,7 @@ export function openSettingsWindow({
   pwa = null,
   disk = null,
   blobs = null,
+  fs = null,
   replayIntro = null,
   initialSection = 'general',
   persistencePromise = null,
@@ -1621,6 +1708,7 @@ export function openSettingsWindow({
     pwa,
     disk,
     blobs,
+    fs,
     replayIntro,
     initialSection,
     persistencePromise,

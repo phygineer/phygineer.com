@@ -5,22 +5,24 @@ The Web OS integration uses the contracts below. Keep this document in sync with
 Branches are named `webos-wNN-*` and `webos-integration`. The repository already has a branch
 called `webos`, and Git cannot hold both `webos` and `webos/...`.
 
-## Shell navigation
+## System windows
 
-`createShellNav()` returns `registerPane({ id, title, icon, mount(el, ctx) })` and
-`navigate(paneId, params)`.
+The desktop is the first thing shown. Everything else is a window of the window manager (`wm.js`),
+opened by `createShell()` in `shell-host.js` or by `boot.js`.
 
-| Pane | Shows |
+| Window id | Shows |
 | --- | --- |
-| `home` | Recent projects and documents, capture inbox, create actions. The default view. |
-| `project` | Folder sidebar, document tabs, split view, detail pane. |
-| `files` | Files across projects, Trash. |
+| `projects` | Recent projects and documents, capture inbox, create actions. |
+| `project` | The open project: folder sidebar, document tabs, split view, agent drawer. |
+| `agent-workbench` | Composer, model picker, context, review queue, run history. |
+| `os-files` | Files across projects, Trash. |
 | `library` | App Library: install, update, roll back, remove. |
-| `agent` | Composer, model picker, context, review queue, run history. |
 | `jobs` | Job center. |
-| `desktop` | The windowed desktop with widgets and favorite apps. |
 
-`/apps/<slug>` and `/?store=<category>` keep working and open in `desktop`.
+`workspaces.setShellPane('project-window')` is saved while the project window is open, so that it comes
+back after a reload.
+
+`/apps/<slug>` and `/?store=<category>` keep working and open in a window.
 
 ## Opening documents
 
@@ -42,6 +44,8 @@ must not exist.
 
 `stream({ messages, tools, signal, model, maxTokens })` is an async iterable of events with `type`
 `text`, `tool_call`, `usage`, `error` or `done`. Providers ask for tools; they never run them.
+Services with a key (or, for Ollama, a connection) also have `setup()`, `checkKey`, `saveKey` and `removeKey`.
+A model may name its own `kind` and `destination` when they differ from its service's.
 
 ## Proposals
 
@@ -64,21 +68,7 @@ must not exist.
 
 ## Layout sketches
 
-Desktop, Home:
-
-```text
-+------+--------------------------------------------------------------+
-| Home |  Home                                   [ Research       v ] |
-| Proj |  [New document] [New workbook] [New code project]            |
-| Files|                                                              |
-| Apps |  Recent projects          Recent documents                   |
-| Agent|  Research   Data          field-notes.md   survey.pdf        |
-| Jobs |                                                              |
-| Desk |  Capture inbox (2)        [Start with a sample project]      |
-+------+--------------------------------------------------------------+
-```
-
-Desktop, project:
+The project window:
 
 ```text
 +------+-----------+-----------------------------+--------------------+
@@ -98,6 +88,6 @@ Handheld: one full-width view at a time, with the agent in a drawer.
 | survey.pdf            |   |  # Notes              |
 | field-notes.md        |   |  ...                  |
 +-----------------------+   +-----------------------+
-| Home Projects Files A |   | Home Projects Files A |
+| Home Store Files  ... |   | Home Store Files  ... |
 +-----------------------+   +-----------------------+
 ```

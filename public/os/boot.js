@@ -42,8 +42,7 @@ import { createDispatcher, createGrants } from './dispatch.js';
 import { registerWorkspaceTools } from './workspace-tools.js';
 import { createAppRequests } from './app-requests.js';
 import { createProposalStore } from './proposals.js';
-import { openProjects } from './project-window.js';
-import { startShell } from './shell-host.js';
+import { AGENT_WINDOW_ID, PROJECT_WINDOW_ID, PROJECTS_WINDOW_ID, createShell } from './shell-host.js';
 import { createAgentPane } from './workbench.js';
 import { createProviderRegistry } from './providers/index.js';
 import { createFixtureProvider } from './provider-fixture.js';
@@ -61,6 +60,7 @@ import {
   parseUserAppFile,
   serializeUserApp,
 } from './user-apps.js';
+import { leaveOnFormat } from './format.js';
 import { RESTORE_CHANNEL, RESTORE_TAB_ID, exportBackup, getLastBackupInfo, importBackup, recoverRestore } from './backup.js';
 import { FILES_WINDOW_ID, createFilesPane, openFilesWindow, showPromptDialog, suggestAppForFile } from './files.js';
 import {
@@ -297,7 +297,6 @@ async function boot() {
   let wmRef = null;
   let booted = false;
   let shell = null;
-  let stayInPane = false;
   let diskTimer = null;
   const history = store ? createRevisions({ store, blobs }) : null;
   const disk = store ? createDiskFolder({ store, base: createFs(store, { blobs, history: history.hooks }), onChange: onDiskChange }) : null;
@@ -400,13 +399,7 @@ async function boot() {
       // For a command. The window the person was in stays in front.
       openApp(slug) {
         const before = wmRef.getFocusedId();
-        stayInPane = true;
-        let win;
-        try {
-          win = wmRef.getWindow(slug) ?? openApp(slug);
-        } finally {
-          stayInPane = false;
-        }
+        const win = wmRef.getWindow(slug) ?? openApp(slug);
         if (before && before !== slug) wmRef.getWindow(before)?.focus();
         return win;
       },
@@ -554,6 +547,7 @@ async function boot() {
       catalogSlugs.add(app.slug);
     }
   }
+  leaveOnFormat();
   indexCatalog();
   const desktopRoot = document.getElementById('desktop');
   const dockEl = document.querySelector('.os-dock');
@@ -622,8 +616,7 @@ async function boot() {
   }
 
   function syncRouteFromWindows(windows) {
-    // Home and projects cover the windows, so their apps are not what the address should name.
-    const target = resolveWindowRoute(wm?.isShellOverlay() ? [] : windows, catalogSlugs);
+    const target = resolveWindowRoute(windows, catalogSlugs);
     document.title = target.title;
 
     const decision = computeHistoryUpdate({
@@ -669,6 +662,7 @@ async function boot() {
     getDockTarget: (id) => dock?.getTargetElement(id) ?? null,
     onChange: (windows) => {
       saveWorkspaceSoon();
+      if (booted) shell?.sync();
       dock?.render();
       phone?.syncWindows(windows);
       syncRouteFromWindows(windows);
@@ -708,7 +702,6 @@ async function boot() {
     }
 
     historyMode = booted && !handlingPopstate ? 'push' : 'replace';
-    revealDesktop();
     return openAppWindow({
       ...appOptions(app),
       wm,
@@ -778,8 +771,7 @@ async function boot() {
       },
       async onHostRequest(type, data) {
         if (type === 'os.installApp' && !app.packaged && !getAppLoader(app.slug)) {
-          if (shell) shell.nav.navigate('library');
-          else if (!wm.getWindow(libraryPane.id)) toggleLibrary();
+          showLibrary();
           void libraryPane.install(new File([data.bytes], String(data.name || 'app.zip'), { type: 'application/zip' }));
           return { ok: true };
         }
@@ -807,7 +799,7 @@ async function boot() {
     async addAgentContext(item) {
       if (!agentPane) throw Object.assign(new Error('The agent is not available.'), { code: 'unavailable' });
       await agentPane.addContext(item);
-      if (shell?.nav.getPane() === 'project') shell.nav.navigate('project', { workspaceId: item.workspaceId, agent: true });
+      if (wm.getFocusedId() === PROJECT_WINDOW_ID) shell?.showProjectAgent();
       return { ok: true };
     },
   });
@@ -821,11 +813,6 @@ async function boot() {
     handle.openFile = (record, options) => platform.deliverFile(app, { openFile: give }, record, options).catch((err) => setNote(err.message));
     return handle;
   };
-
-  /** Windows live on the desktop, so bring it forward when one opens. Restoring a project does not. */
-  function revealDesktop() {
-    if (shell && !stayInPane && !restoringWorkspace && shell.nav.getPane() !== 'desktop') shell.nav.navigate('desktop', {}, { quiet: true });
-  }
 
   /** Open a file in an app window on the desktop. */
   const openFileInApp = (appSlug, fileRecord, { writable = false, placement = null, page, line } = {}) => {
@@ -929,14 +916,12 @@ async function boot() {
 
   const toggleFiles = () => {
     drawer?.close();
-    const covered = wm.isShellOverlay();
-    revealDesktop();
     const existing = wm.getWindow(FILES_WINDOW_ID);
     if (existing) {
       if (existing.isMinimized()) {
         historyMode = booted && !handlingPopstate ? 'push' : 'replace';
         existing.restore();
-      } else if (!covered && wm.getFocusedId() === FILES_WINDOW_ID) {
+      } else if (wm.getFocusedId() === FILES_WINDOW_ID) {
         historyMode = 'replace';
         existing.minimize();
       } else {
@@ -967,15 +952,13 @@ async function boot() {
 
   const toggleStore = (category = null) => {
     drawer?.close();
-    const covered = wm.isShellOverlay();
-    revealDesktop();
     const existing = wm.getWindow(STORE_WINDOW_ID);
     if (existing) {
       if (existing.isMinimized()) {
         historyMode = booted && !handlingPopstate ? 'push' : 'replace';
         existing.restore();
         if (category) existing.setCategory?.(category);
-      } else if (!covered && wm.getFocusedId() === STORE_WINDOW_ID && !category) {
+      } else if (wm.getFocusedId() === STORE_WINDOW_ID && !category) {
         historyMode = 'replace';
         existing.minimize();
       } else {
@@ -1039,23 +1022,18 @@ async function boot() {
     const title = findWorkflow(job.type)?.title ?? 'Job';
     tools.add(reason === 'done' ? { title: `${title}: done`, body: 'Open Jobs to see the results.' } : { title: `${title}: failed`, body: job.error.message, kind: 'error' });
   });
-  const showJobs = jobsPane && (() => (shell ? shell.nav.navigate('jobs') : openPaneWindow(wm, jobsPane)));
-  const showStorage = storagePane && (() => {
-    revealDesktop();
-    return openPaneWindow(wm, storagePane);
-  });
+  const showJobs = jobsPane && (() => openPaneWindow(wm, jobsPane));
+  const showStorage = storagePane && (() => openPaneWindow(wm, storagePane));
 
   const toggleSettings = (initialSection = null) => {
     drawer?.close();
-    const covered = wm.isShellOverlay();
-    revealDesktop();
     const existing = wm.getWindow(SETTINGS_WINDOW_ID);
     if (existing) {
       if (existing.isMinimized()) {
         historyMode = booted && !handlingPopstate ? 'push' : 'replace';
         existing.restore();
         if (initialSection) existing.selectSection?.(initialSection);
-      } else if (!covered && wm.getFocusedId() === SETTINGS_WINDOW_ID && !initialSection) {
+      } else if (wm.getFocusedId() === SETTINGS_WINDOW_ID && !initialSection) {
         historyMode = 'replace';
         existing.minimize();
       } else {
@@ -1074,6 +1052,7 @@ async function boot() {
       pwa,
       disk,
       blobs,
+      fs,
       replayIntro,
       initialSection: initialSection || 'general',
       persistencePromise,
@@ -1082,12 +1061,24 @@ async function boot() {
     });
   };
 
+  // The desktop's own apps, as the launcher and the phone's home screen show them. What opens each is set below.
+  const systemApps = [
+    { slug: 'projects', title: 'Projects', icon: 'folder', keywords: 'workspace folder documents home templates', open: () => shell?.openProjects() },
+    agentPane && { slug: 'agent', title: 'Agent', icon: 'sparkles', keywords: 'ai model claude chatgpt gemini assistant', open: () => shell?.openAgent() },
+    fs && { slug: 'files', title: 'Files', icon: 'database', keywords: 'folders documents upload trash', open: () => show(FILES_WINDOW_ID, toggleFiles) },
+    { slug: 'store', title: 'Store', icon: 'store', keywords: 'apps add get', open: () => show(STORE_WINDOW_ID, toggleStore) },
+    store && { slug: 'library', title: 'App Library', icon: 'puzzle', keywords: 'install update packages permissions', open: () => showLibrary() },
+    showJobs && { slug: 'jobs', title: 'Jobs', icon: 'clock', keywords: 'workflow queue batch background', open: showJobs },
+    showStorage && { slug: 'storage', title: 'Storage', icon: 'archive', keywords: 'recovery backup restore export quota', open: showStorage },
+    { slug: 'settings', title: 'Settings', icon: 'gear', keywords: 'preferences theme wallpaper options', open: () => show(SETTINGS_WINDOW_ID, toggleSettings) },
+  ].filter(Boolean);
+
   drawer = createDrawer({
     root: desktopRoot,
     state,
     catalog,
+    systemApps,
     openApp,
-    onOpenStore: toggleStore,
     onOpenChange: (open) => dock?.setAppsExpanded(open),
     getWorkArea: () => wm.getWorkArea(),
   });
@@ -1107,15 +1098,14 @@ async function boot() {
     wm,
     openApp,
     onToggleApps: () => drawer.toggle(),
-    onToggleFiles: () => (shell && wm.isShellOverlay() ? shell.nav.navigate('files') : toggleFiles()),
+    onToggleFiles: () => toggleFiles(),
     onToggleStore: () => toggleStore(),
     onToggleSettings: () => toggleSettings(),
     onGoToDesktop: (n) => tools?.changeDesktop(n),
     onMoveToDesktop: (id, n) => tools?.sendWindow(n, id),
-    onToggleHome: () => shell?.openHome(),
-    onToggleProjects: () => { void shell?.openProject(); },
-    onToggleAgent: () => shell?.openAgent(),
-    onToggleSwitcher: () => shell?.openSwitcher(),
+    onToggleHome: () => { drawer?.close(); tools?.showDesktop(); },
+    onToggleProjects: toggleProjects,
+    onToggleAgent: () => toggleWindow(AGENT_WINDOW_ID, () => shell?.openAgent()),
   });
 
   phone = createPhoneShell({
@@ -1128,6 +1118,7 @@ async function boot() {
     onToggleFiles: toggleFiles,
     onToggleSettings: () => toggleSettings(),
     onSearch: () => tools?.run('search'),
+    systemApps,
   });
 
   const widgetHandlers = createWidgets({
@@ -1137,7 +1128,7 @@ async function boot() {
   });
 
   /** Bring a system window to the front. The dock's buttons also put it away again. */
-  const show = (id, toggle) => (!wm.isShellOverlay() && wm.getFocusedId() === id && !wm.getWindow(id)?.isMinimized() ? wm.getWindow(id) : toggle());
+  const show = (id, toggle) => (wm.getFocusedId() === id && !wm.getWindow(id)?.isMinimized() ? wm.getWindow(id) : toggle());
   const setTheme = async (theme) => {
     const next = await state.update((draft) => {
       draft.settings = applyThemeSetting(draft.settings, theme);
@@ -1167,6 +1158,7 @@ async function boot() {
         if (entry.focused) focused = win.id;
       }
       if (focused) wm.focus(focused);
+      return focused;
     } finally {
       restoringWorkspace = false;
     }
@@ -1183,7 +1175,7 @@ async function boot() {
     restoringWorkspace = true;
     try {
       for (const win of wm.getWindows()) {
-        if ((catalogBySlug.has(win.slug) || win.id === 'agent-workbench') && !await wm.requestClose(win.id)) return false;
+        if (catalogBySlug.has(win.slug) && !await wm.requestClose(win.id)) return false;
       }
       await workspaces.setActive(project.id);
       await restoreProject(project);
@@ -1193,15 +1185,18 @@ async function boot() {
     }
   }
 
-  function openWorkbench(project) {
-    if (shell) return shell.nav.navigate('agent', { workspaceId: project.id });
-    const id = 'agent-workbench';
-    const existing = wm.getWindow(id);
-    if (existing) { existing.focus(); return existing; }
-    const content = document.createElement('div');
-    content.className = 'os-workbench-content';
-    const unmount = agentPane.mount(content, { workspaceId: project.id });
-    return wm.open({ id, title: 'Agent', icon: 'bolt', content, width: 1000, height: 700, showShare: false, onClose: unmount });
+  /** What a dock button does to its window: open it, bring it to the front, or put it away when it is there. */
+  function toggleWindow(id, open) {
+    drawer?.close();
+    if (wm.getFocusedId() !== id || wm.getWindow(id)?.isMinimized()) return open();
+    wm.getWindow(id).minimize();
+    return null;
+  }
+  /** The project in use, or the list when there is none. */
+  function toggleProjects() {
+    const current = workspaces.getActive();
+    if (wm.getFocusedId() === PROJECTS_WINDOW_ID || !current) return toggleWindow(PROJECTS_WINDOW_ID, () => shell?.openProjects());
+    return toggleWindow(PROJECT_WINDOW_ID, () => void shell?.openProject(current).catch((err) => setNote(err.message)));
   }
 
   function pairWorkspace(workspace) {
@@ -1239,14 +1234,10 @@ async function boot() {
     onInstalled: (record) => subscribeApp({ state, slug: record.storageSlug }),
     importMadeApp: madeApps.importFile,
   });
-  // A pane of the shell. If the shell could not start, it gets a window.
-  function toggleLibrary() {
-    drawer?.close();
-    if (shell) return void shell.nav.navigate(shell.nav.getPane() === 'library' ? 'home' : 'library');
+  function showLibrary() {
     const existing = wm.getWindow(libraryPane.id);
     if (existing) {
       if (existing.isMinimized()) existing.restore();
-      else if (wm.getFocusedId() === libraryPane.id) existing.minimize();
       else existing.focus();
       return existing;
     }
@@ -1255,7 +1246,7 @@ async function boot() {
     const unmount = libraryPane.mount(content, {});
     return wm.open({ id: libraryPane.id, title: libraryPane.title, icon: libraryPane.icon, content, width: 940, height: 640, showShare: false, onClose: unmount });
   }
-  dockEl.querySelector('[data-dock-action="library"]')?.addEventListener('click', toggleLibrary);
+  dockEl.querySelector('[data-dock-action="library"]')?.addEventListener('click', () => toggleWindow(libraryPane.id, showLibrary));
 
   tools = createDesktopTools({
     wm, state, store, fs, catalog, dockEl, phone, searchIndex, workspaces,
@@ -1264,11 +1255,9 @@ async function boot() {
       openFileInApp,
       openDocument,
       showFiles: () => show(FILES_WINDOW_ID, toggleFiles),
-      showProjects: docStore ? () => openProjects({
-        wm, workspaces, fs, activate: activateProject, openWorkbench, pair: pairWorkspace,
-        showFiles: () => show(FILES_WINDOW_ID, toggleFiles), note: setNote,
-      }) : null,
-      showLibrary: store ? () => show(libraryPane.id, toggleLibrary) : null,
+      showProjects: docStore ? () => shell?.openProjects() : null,
+      showAgent: agentPane ? () => shell?.openAgent() : null,
+      showLibrary: store ? showLibrary : null,
       defaultAppFor: platform.defaults.resolve,
       showJobs,
       showStorage,
@@ -1318,83 +1307,32 @@ async function boot() {
       pwa,
     });
 
-  let shellHost = document.getElementById('os-shell');
-  if (!shellHost) {
-    shellHost = document.createElement('section');
-    shellHost.id = 'os-shell';
-    shellHost.className = 'os-shell';
-    desktopRoot.insertAdjacentElement('afterend', shellHost);
-  }
-  shell = await startShell({
-    host: shellHost,
-    workspaces,
-    fs,
-    wm,
-    dock,
-    note: setNote,
-    openDocument,
-    openTabApp,
+  shell = createShell({
+    wm, workspaces, fs, note: setNote, openDocument, openTabApp, activateProject, agentPane, showLibrary,
     openSettings: (section) => toggleSettings(section),
-    activateProject,
+    showFiles: (path) => show(FILES_WINDOW_ID, toggleFiles)?.reveal(path),
+    pairProject: pairWorkspace,
+    startMaximized: () => state.get().settings.appearance?.maximizeApps !== false,
     async inspectPath(path) {
       const record = await fs.stat(path).catch((err) => (err?.code === 'ENOENT' ? null : { offline: true }));
       return { exists: Boolean(record), mounted: !record?.offline };
     },
     getApps: () => [...catalogSlugs],
-    panes: {
-      files: fs && {
-        title: 'Files',
-        icon: 'folder',
-        mount(el, ctx) {
-          const view = createFilesPane({
-            fs, catalog, state, fileHandlers, workspaces, openDocument, openFileInApp,
-            searchContent: searchIndex?.searchContent?.bind(searchIndex),
-            defaultAppFor: platform.defaults.resolve,
-            onFileHistory: showFileHistory,
-            initialPath: ctx.params.path || workspaces.getActive()?.roots[0] || '/',
-          });
-          return view.mount(el);
-        },
-      },
-      agent: agentPane && {
-        title: agentPane.title,
-        icon: agentPane.icon,
-        mount(el, ctx) {
-          const workspaceId = ctx.workspaceId ?? ctx.params?.workspaceId ?? workspaces.getActive()?.id;
-          // What a model cites can only be opened inside its own project.
-          return agentPane.mount(el, { ...ctx, workspaceId, openDocument: (input) => openDocument({ ...input, workspaceId }) });
-        },
-      },
-      jobs: jobsPane,
-      library: store && {
-        title: libraryPane.title,
-        icon: libraryPane.icon,
-        keep: true, // An install or a search is still there after a look at something else.
-        mount: (el, ctx) => {
-          el.classList.add('os-library-window');
-          const unmount = libraryPane.mount(el, { ...ctx, ...ctx.params });
-          return () => { unmount?.(); el.classList.remove('os-library-window'); };
-        },
-      },
-    },
     more: [
+      ...(showJobs ? [{ id: 'jobs', label: 'Jobs', open: showJobs }] : []),
+      ...(store ? [{ id: 'library', label: 'App Library', open: showLibrary }] : []),
       ...(showStorage ? [{ id: 'storage', label: 'Storage and recovery', open: showStorage }] : []),
       { id: 'settings', label: 'Settings', open: () => toggleSettings() },
       { id: 'search', label: 'Search everything', open: () => tools.run('search') },
     ],
-    initialRouteName: initialStoreCategory ? 'app' : initialRoute.name,
-  }).catch((error) => {
-    console.warn('Could not start Home shell', error);
-    return null;
   });
-  document.querySelector('[data-phone-action="home"]')?.addEventListener('click', (event) => {
-    if (!shell) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    shell.openHome();
-  }, true);
 
-  if (!connectRequest) await restoreProject(workspaces.getActive()).catch(console.warn);
+  if (!connectRequest) {
+    // The project window goes behind the project's app windows, unless none of those was in use.
+    const projectWindow = shell.restore();
+    const inUse = await restoreProject(workspaces.getActive()).catch(console.warn);
+    if (projectWindow && !inUse) projectWindow.focus();
+  }
   if (companion && !connectRequest) void companion.start().catch(console.warn);
 
   let openedStoreFromRoute = false;
@@ -1418,6 +1356,8 @@ async function boot() {
     if (id === 'store') return STORE_WINDOW_ID;
     if (id === 'files') return FILES_WINDOW_ID;
     if (id === 'settings') return SETTINGS_WINDOW_ID;
+    if (id === 'agent') return AGENT_WINDOW_ID;
+    if (id === 'storage') return 'storage-recovery';
     return String(id ?? '').trim();
   };
 
@@ -1426,7 +1366,8 @@ async function boot() {
     if (key === 'store') return toggleStore();
     if (key === 'files') return toggleFiles();
     if (key === 'settings') return toggleSettings();
-    return openApp(key);
+    const own = systemApps.find((app) => app.slug === key);
+    return own ? own.open() : openApp(key);
   };
 
   const requireFs = () => {

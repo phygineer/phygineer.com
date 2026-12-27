@@ -5,7 +5,7 @@
   "title": "Archive Manager",
   "category": "tools",
   "summary": "Preview ZIP archives, extract selected files into a project folder, and create a ZIP from files you choose. Unsafe paths are rejected.",
-  "icon": "cube",
+  "icon": "archive",
   "status": "active",
   "difficulty": "foundational",
   "equation": null,

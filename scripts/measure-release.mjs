@@ -46,9 +46,10 @@ const desktop = await openDesktop(chromePath);
 try {
   await desktop.skipIntro();
   await desktop.offlineReady();
-  const home = () => Boolean(document.querySelector('.os-home')?.checkVisibility() && document.querySelector('.os-dock'));
+  const home = () => document.documentElement.dataset.started === 'true' && Boolean(document.querySelector('.os-dock')?.checkVisibility());
   results.launchToHome = summary(await Array.fromAsync({ length: RUNS }, () => launch(desktop, home)));
 
+  await desktop.projects();
   await desktop.click('New document');
   await (await desktop.app('notes')).sees('New research note');
   await desktop.chooseFiles('Add files to this project', [fixture('survey.pdf'), fixture('sites.csv')]);

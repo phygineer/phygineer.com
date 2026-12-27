@@ -169,7 +169,7 @@ describe('Companion, current extension', options, () => {
     await until(async () => (await inbox('Alpha')).length === 2, 'the selection in Alpha');
     assert.equal((await inbox('Beta')).length, 1);
     // Each tab still shows its own project as the open one, though the browser remembers only the last.
-    const open = (page) => run(page, () => [...document.querySelectorAll('.os-project-row')].find((row) => row.textContent.includes('Open folder')).querySelector('button').textContent);
+    const open = (page) => run(page, () => document.querySelector('.os-window[data-window-id="project"] .os-ws-title, .os-window[data-window-id="project"] h2')?.textContent);
     assert.deepEqual([await open(first), await open(second)], ['Alpha', 'Beta']);
     await shot(first, 'two-tabs-alpha');
     await shot(second, 'two-tabs-beta');

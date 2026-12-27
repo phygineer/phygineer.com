@@ -1,0 +1,386 @@
+{
+  "format": "phygineer-session-mcp@1",
+  "enabled": true,
+  "instructions": "Project Board is a Kanban board. Start with get_board for the columns, cards and ids. Every change is saved at once and the person sees it on the board. The person may keep several boards.",
+  "tools": [
+    {
+      "name": "get_board",
+      "title": "Read the board",
+      "description": "The title, columns and cards of the open board, in order.",
+      "method": "get_board",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "readOnly": true
+    },
+    {
+      "name": "list_cards",
+      "title": "Find cards",
+      "description": "Cards of the open board, filtered by words, column, label or due date.",
+      "method": "list_cards",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Words in the title, description or labels"
+          },
+          "column": {
+            "type": "string",
+            "description": "Column title or id"
+          },
+          "label": {
+            "type": "string",
+            "description": "Only this label"
+          },
+          "due_before": {
+            "type": "string",
+            "description": "Only cards due before this day, YYYY-MM-DD"
+          }
+        }
+      },
+      "readOnly": true
+    },
+    {
+      "name": "create_card",
+      "title": "Add a card",
+      "description": "Add a card. It goes to the first column unless you name another.",
+      "method": "create_card",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Up to 120 characters"
+          },
+          "description": {
+            "type": "string",
+            "description": "Plain text, one paragraph"
+          },
+          "due": {
+            "type": "string",
+            "description": "YYYY-MM-DD; empty for none"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Up to 8, such as bug, feature, docs, research or blocked. Replaces the old ones."
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths of documents to link, such as /Research/brief.md. Replaces the old ones."
+          },
+          "column": {
+            "type": "string",
+            "description": "Column title or id"
+          },
+          "position": {
+            "type": "integer",
+            "description": "0 is the first",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "title"
+        ]
+      }
+    },
+    {
+      "name": "update_card",
+      "title": "Change a card",
+      "description": "Change the given fields of a card. The others stay.",
+      "method": "update_card",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Card id"
+          },
+          "title": {
+            "type": "string",
+            "description": "Up to 120 characters"
+          },
+          "description": {
+            "type": "string",
+            "description": "Plain text, one paragraph"
+          },
+          "due": {
+            "type": "string",
+            "description": "YYYY-MM-DD; empty for none"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Up to 8, such as bug, feature, docs, research or blocked. Replaces the old ones."
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths of documents to link, such as /Research/brief.md. Replaces the old ones."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "move_card",
+      "title": "Move a card",
+      "description": "Move a card to another column or position.",
+      "method": "move_card",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Card id"
+          },
+          "column": {
+            "type": "string",
+            "description": "Column title or id"
+          },
+          "position": {
+            "type": "integer",
+            "description": "0 is the top; left out, it goes to the bottom",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "delete_card",
+      "title": "Delete a card",
+      "description": "Remove a card from the board. The answer has its content, in case it is needed again.",
+      "method": "delete_card",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Card id"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "create_column",
+      "title": "Add a column",
+      "description": "Add a column, at the end unless you give a position.",
+      "method": "create_column",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Up to 40 characters"
+          },
+          "position": {
+            "type": "integer",
+            "description": "0 is the first",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "title"
+        ]
+      }
+    },
+    {
+      "name": "update_column",
+      "title": "Change a column",
+      "description": "Rename a column or move it.",
+      "method": "update_column",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string",
+            "description": "Column title or id"
+          },
+          "title": {
+            "type": "string",
+            "description": "New title"
+          },
+          "position": {
+            "type": "integer",
+            "description": "0 is the first",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "column"
+        ]
+      }
+    },
+    {
+      "name": "delete_column",
+      "title": "Delete a column",
+      "description": "Remove a column. If it has cards, say which column gets them.",
+      "method": "delete_column",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string",
+            "description": "Column title or id"
+          },
+          "move_cards_to": {
+            "type": "string",
+            "description": "Column title or id"
+          }
+        },
+        "required": [
+          "column"
+        ]
+      }
+    },
+    {
+      "name": "rename_board",
+      "title": "Rename the board",
+      "description": "Change the title of the open board.",
+      "method": "rename_board",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ]
+      }
+    },
+    {
+      "name": "list_boards",
+      "title": "List boards",
+      "description": "The boards kept in this app, and which one is open.",
+      "method": "list_boards",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "readOnly": true
+    },
+    {
+      "name": "open_board",
+      "title": "Open a board",
+      "description": "Show another board from list_boards.",
+      "method": "open_board",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path from list_boards"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "create_board",
+      "title": "Create a board",
+      "description": "Make a new board and open it. It starts with To do, Doing and Done unless you give columns.",
+      "method": "create_board",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Column titles, in order"
+          }
+        },
+        "required": [
+          "title"
+        ]
+      }
+    },
+    {
+      "name": "delete_board",
+      "title": "Delete a board",
+      "description": "Move a board to Trash.",
+      "method": "delete_board",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path from list_boards"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    }
+  ]
+}

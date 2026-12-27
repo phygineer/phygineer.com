@@ -13,6 +13,7 @@ import {
   InvalidGrantError,
   InvalidTokenError,
 } from '@modelcontextprotocol/sdk/server/auth/errors.js';
+import { scopeOfResource, scopePath } from './mcp-scopes.js';
 
 /**
  * Durable agent pairing for Phygineer Web OS through the MCP authorization flow (OAuth 2.1 + PKCE).
@@ -137,6 +138,7 @@ export function createOsOAuth({
   issuerUrl.pathname = '/';
   const mcpUrl = new URL('/mcp', issuerUrl);
   const resourceMetadataUrl = getOAuthProtectedResourceMetadataUrl(mcpUrl);
+  const scopeUrl = (id) => new URL(scopePath(id), issuerUrl);
   const usedCodes = new Map(); // code nonce -> expiry (ms), so a code works only once per process
 
   function pruneUsedCodes() {
@@ -248,6 +250,7 @@ export function createOsOAuth({
           desktopId: body.d,
           agentName: body.n,
           accessLevel: body.l,
+          scope: scopeOfResource(body.rs),
           ...(body.w ? { workspaceId: body.w } : {}),
         },
       };
@@ -264,7 +267,13 @@ export function createOsOAuth({
     } catch {
       return null;
     }
-    return { agent_name: body.n, redirect_host: redirectHost, expires_at: new Date(body.exp * 1000).toISOString() };
+    const scope = scopeOfResource(body.rs);
+    return {
+      agent_name: body.n,
+      redirect_host: redirectHost,
+      expires_at: new Date(body.exp * 1000).toISOString(),
+      ...(scope ? { scope } : {}),
+    };
   }
 
   function redirectWith(body, params) {
@@ -286,7 +295,8 @@ export function createOsOAuth({
     if (!isValidAccessLevel(accessLevel)) {
       return { ok: false, status: 400, error: 'invalid_access_level', message: 'Invalid access level.' };
     }
-    const cleanWorkspace = workspaceId == null || workspaceId === '' ? null : String(workspaceId).trim();
+    // An agent of a few apps never reaches the project's files, so there is nothing to limit.
+    const cleanWorkspace = workspaceId == null || workspaceId === '' || scopeOfResource(body.rs) ? null : String(workspaceId).trim();
     if (cleanWorkspace !== null && !isWorkspaceId(cleanWorkspace)) {
       return { ok: false, status: 400, error: 'invalid_workspace', message: 'Invalid workspace id.' };
     }
@@ -320,7 +330,7 @@ export function createOsOAuth({
   }
 
   /** Routes: OAuth endpoints at the root, plus the Web OS consent endpoints under /mcp/oauth. */
-  function router({ isDesktopId }) {
+  function router({ isDesktopId, resolveScope = async () => null }) {
     const r = express.Router();
     r.use(
       mcpAuthRouter({
@@ -338,11 +348,25 @@ export function createOsOAuth({
       }),
     );
 
-    r.get('/mcp/oauth/request', (req, res) => {
+    // Discovery for the smaller endpoints (see mcp-scopes.js).
+    r.get(['/.well-known/oauth-protected-resource/:category/mcp', '/.well-known/oauth-protected-resource/:category/:app/mcp'], async (req, res, next) => {
+      const scope = await resolveScope([req.params.category, req.params.app].filter(Boolean).join('/'));
+      if (!scope) return next();
+      return res.set('Access-Control-Allow-Origin', '*').json({
+        resource: scopeUrl(scope.id).href,
+        authorization_servers: [issuerUrl.href],
+        resource_name: `Phygineer Web OS: ${scope.title}`,
+      });
+    });
+
+    r.get('/mcp/oauth/request', async (req, res) => {
       res.set('Cache-Control', 'no-store');
       const info = describeRequest(String(req.query.request ?? ''));
       if (!info) return res.status(410).json({ error: 'This connection request expired. Connect the agent again.' });
-      return res.json(info);
+      if (!info.scope) return res.json(info);
+      const scope = await resolveScope(info.scope);
+      if (!scope) return res.status(410).json({ error: 'The apps this agent asked for are not available any more.' });
+      return res.json({ ...info, scope_title: scope.title });
     });
 
     r.post('/mcp/oauth/approve', (req, res) => {
@@ -373,5 +397,12 @@ export function createOsOAuth({
 
   const bearer = requireBearerAuth({ verifier: provider, resourceMetadataUrl, expectedResource: mcpUrl });
 
-  return { provider, router, bearer, describeRequest, approve, deny, mcpUrl, resourceMetadataUrl, sealer };
+  /** The same check for a smaller endpoint: only a token issued for exactly that address passes. */
+  const bearerFor = (scopeId) => requireBearerAuth({
+    verifier: provider,
+    resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(scopeUrl(scopeId)),
+    expectedResource: scopeUrl(scopeId),
+  });
+
+  return { provider, router, bearer, bearerFor, describeRequest, approve, deny, mcpUrl, resourceMetadataUrl, sealer };
 }

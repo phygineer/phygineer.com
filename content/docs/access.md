@@ -11,7 +11,7 @@ You choose one when an agent connects. Each level includes the one before it.
 | Use apps | `use_apps` | Also open apps, arrange windows, run the tools of open apps and send notifications |
 | Full control | `full` | Also write, move and delete files, change the desktop and settings, make apps, and use backups |
 
-To keep an agent away from the rest of your files, limit it to one project: see [Work in one project](#workspace).
+To keep an agent away from the rest of your files, limit it to one project: see [Work in one project](#workspace). Or connect it to [only some apps](#connect): then there is no level to choose.
 
 ## When the desktop asks you
 

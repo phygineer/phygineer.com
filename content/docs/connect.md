@@ -34,6 +34,27 @@ Many clients take a configuration like this. The exact name of the fields can di
 }
 ```
 
+## Connect only some apps
+
+`/mcp` offers everything: the desktop, your files and every app, including apps added later. To give an agent less, use the address of a group of apps, or of one app:
+
+```text
+https://phygineer.com/tools/mcp
+https://phygineer.com/tools/notes/mcp
+```
+
+An agent at such an address:
+
+- sees only the tools of those apps, and `status`. It has no tools for the desktop or your files;
+- can use an app that is closed. The desktop opens it;
+- can only reach files in the app's own folder, and files you opened in the app.
+
+You can connect the same agent to several addresses. Each asks you once, and has its own entry in **Settings → Agents**.
+
+{{addresses}}
+
+Apps without tools have no address yet.
+
 ## Pair with a code
 
 Use this for an agent that cannot sign in. The pairing ends with the agent's session.
@@ -41,6 +62,8 @@ Use this for an agent that cannot sign in. The pairing ends with the agent's ses
 1. Add `https://phygineer.com/mcp/code` instead.
 2. Ask the agent to call `pair`. It gets a short code, valid for five minutes.
 3. Enter the code in **Settings → Agents** and choose an access level.
+
+For only some apps, add `/code` to their address, such as `https://phygineer.com/tools/notes/mcp/code`.
 
 ## Remove an agent
 

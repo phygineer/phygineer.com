@@ -30,7 +30,7 @@ export const ACCESS_LEVELS = Object.freeze([
   Object.freeze({
     id: 'view',
     label: 'View only',
-    description: 'See open windows, layout, and available apps.',
+    description: 'See windows and apps, and list, search and read your files. Changes nothing.',
   }),
   Object.freeze({
     id: 'use_apps',
@@ -45,6 +45,9 @@ export const ACCESS_LEVELS = Object.freeze([
 ]);
 
 export const DEFAULT_ACCESS_LEVEL = 'view';
+
+// An agent that signed in at /tools/mcp or /tools/notes/mcp reaches only those apps.
+const SCOPE_ID_RE = /^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)?$/;
 
 const ACCESS_LEVEL_MAP = new Map(ACCESS_LEVELS.map((level) => [level.id, level]));
 const DESKTOP_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -142,6 +145,7 @@ export function sanitizeGrantList(raw) {
       agent_name: typeof g.agent_name === 'string' && g.agent_name.trim() ? g.agent_name.trim().slice(0, 80) : 'MCP agent',
       access_level: g.access_level,
       granted_at: typeof g.granted_at === 'string' ? g.granted_at : null,
+      ...(SCOPE_ID_RE.test(g.scope ?? '') ? { scope: g.scope, scope_title: String(g.scope_title || g.scope).slice(0, 80) } : {}),
       ...(typeof g.workspace_id === 'string' && g.workspace_id ? {
         workspace_id: g.workspace_id,
         roots: Array.isArray(g.roots) ? g.roots.filter((root) => typeof root === 'string') : [],
@@ -650,6 +654,7 @@ export function createAgentBridge({
           ? data.agent_name.trim()
           : 'MCP agent',
         expires_at: data.expires_at || null,
+        ...(data.scope ? { scope: data.scope, scope_title: String(data.scope_title || data.scope) } : {}),
       };
       state.pendingRequest = req;
       emit();
@@ -820,7 +825,7 @@ export function createAgentBridge({
     const live = new Set(state.pairedAgents.map((a) => a.grant_id).filter(Boolean));
     const row = (id, kind, a, connected, since) => ({
       id, kind, name: a.agent_name, accessLevel: a.access_level,
-      workspaceId: a.workspace_id ?? null, roots: [...(a.roots ?? [])], connected, since: since ?? null,
+      workspaceId: a.workspace_id ?? null, roots: [...(a.roots ?? [])], apps: a.scope_title ?? null, connected, since: since ?? null,
     });
     return [
       ...state.trustedAgents.map((g) => row(`oauth:${g.grant_id}`, 'oauth', g, live.has(g.grant_id), g.granted_at)),
@@ -974,6 +979,21 @@ export function createMcpAccess({ grants, workspaces, dispatcher, getState }) {
   return { sync, handles, call };
 }
 
+/**
+ * Why a call from an agent of a few apps is not allowed, or null. The server checks this too, but
+ * this desktop's own record of what the person approved decides. `categoryOf(slug)` is the app's.
+ */
+export function refusedByScope(payload, state, categoryOf) {
+  const session = (state.pairedAgents ?? []).find((a) => a.session_id === payload?.session_id);
+  const grant = session?.grant_id ? (state.trustedAgents ?? []).find((g) => g.grant_id === session.grant_id) : null;
+  const scope = grant?.scope ?? session?.scope;
+  if (!scope) return null;
+  const [category, only] = scope.split('/');
+  const app = parseAppToolName(payload.tool || payload.method);
+  if (app && categoryOf(app.slug) === category && (!only || only === app.slug)) return null;
+  return `This agent may only use ${grant?.scope_title ?? session.scope_title ?? scope}.`;
+}
+
 const OP_VERBS = { create: 'Create', write: 'Replace', move: 'Move', delete: 'Move to Trash' };
 
 /** A plain-text summary of a proposal, naming every file it touches. */
@@ -1038,6 +1058,7 @@ let activePairDialog = null;
 export function showPairingDialog({
   agentName = 'MCP agent',
   workspaceName = null,
+  appsTitle = null,
   onApprove,
   onDismiss = null,
 } = {}) {
@@ -1075,7 +1096,7 @@ export function showPairingDialog({
 
   function setDesc(name) {
     const label = typeof name === 'string' && name.trim() ? name.trim() : 'An agent';
-    desc.textContent = `${label} is requesting access to ${workspaceName ? 'workspace “' + workspaceName + '”' : 'this desktop'}. Enter the pairing code it gave you and choose an access level.`;
+    desc.textContent = `${label} is requesting access to ${appsTitle ? `${appsTitle} only` : workspaceName ? 'workspace “' + workspaceName + '”' : 'this desktop'}. Enter the pairing code it gave you ${appsTitle ? 'to allow it' : 'and choose an access level'}.`;
   }
   setDesc(agentName);
 
@@ -1112,7 +1133,7 @@ export function showPairingDialog({
   levelLegend.textContent = 'Access level';
   levelGroup.append(levelLegend);
 
-  let selectedLevel = DEFAULT_ACCESS_LEVEL;
+  let selectedLevel = appsTitle ? 'use_apps' : DEFAULT_ACCESS_LEVEL;
   const radioName = `os-pair-level-${Math.random().toString(36).slice(2, 8)}`;
 
   for (const level of ACCESS_LEVELS) {
@@ -1163,7 +1184,8 @@ export function showPairingDialog({
   approveBtn.textContent = 'Approve pairing';
 
   actions.append(cancelBtn, approveBtn);
-  form.append(codeField, levelGroup, errorEl, actions);
+  // For an agent of a few apps, using them is all there is to choose.
+  form.append(codeField, ...(appsTitle ? [] : [levelGroup]), errorEl, actions);
   dialog.append(heading, desc, form);
   backdrop.append(dialog);
   document.body.append(backdrop);
@@ -1273,7 +1295,7 @@ export function parseConnectRequest(search) {
  * Show the "Connect an agent" dialog. Resolves with { accessLevel } on approve, { declined: true }
  * on decline, or null when closed without a choice.
  */
-export function showConnectDialog({ agentName = 'An agent', redirectHost = '', linkToCopy = '', workspace = null } = {}) {
+export function showConnectDialog({ agentName = 'An agent', redirectHost = '', linkToCopy = '', workspace = null, appsTitle = null } = {}) {
   if (typeof document === 'undefined') return Promise.resolve(null);
   return new Promise((resolve) => {
     const prevFocus = document.activeElement;
@@ -1292,12 +1314,15 @@ export function showConnectDialog({ agentName = 'An agent', redirectHost = '', l
     const heading = document.createElement('h2');
     heading.id = headingId;
     heading.className = 'os-modal-title';
-    heading.textContent = `Connect ${agentName}?`;
+    heading.textContent = appsTitle ? `Connect ${agentName} to ${appsTitle}?` : `Connect ${agentName}?`;
 
     const desc = document.createElement('p');
     desc.className = 'os-modal-desc';
     desc.textContent =
-      `${agentName} wants to use the Phygineer desktop in this browser. It stays connected until you remove it ` +
+      (appsTitle
+        ? `${agentName} wants to use ${appsTitle} on the desktop in this browser, and what you keep in ${/ apps$/.test(appsTitle) ? 'those apps' : 'it'}. Nothing else is open to it. `
+        : `${agentName} wants to use the Phygineer desktop in this browser. `) +
+      `It stays connected until you remove it ` +
       'in Settings → Agents. What it reads passes through phygineer.com and goes to the agent’s provider.' +
       (redirectHost ? ` After you choose, you go back to ${redirectHost}.` : '');
 
@@ -1311,8 +1336,8 @@ export function showConnectDialog({ agentName = 'An agent', redirectHost = '', l
     legend.className = 'os-pair-label';
     legend.textContent = 'Access level';
     levelGroup.append(legend);
-    let selectedLevel = DEFAULT_ACCESS_LEVEL;
-    const radioName = `os-connect-level-${Math.random().toString(36).slice(2, 8)}`;
+    let selectedLevel = appsTitle ? 'use_apps' : DEFAULT_ACCESS_LEVEL;
+      const radioName = `os-connect-level-${Math.random().toString(36).slice(2, 8)}`;
     for (const level of ACCESS_LEVELS) {
       const option = document.createElement('label');
       option.className = 'os-pair-level-option';
@@ -1380,7 +1405,7 @@ export function showConnectDialog({ agentName = 'An agent', redirectHost = '', l
       label.append(scope, document.createTextNode('Limit access to ' + workspace.name + ' (' + workspace.roots.join(', ') + ')'));
       form.append(label);
     }
-    form.append(levelGroup, elsewhere, errorEl, actions);
+    form.append(...(appsTitle ? [] : [levelGroup]), elsewhere, errorEl, actions);
     dialog.append(heading, desc, form);
     backdrop.append(dialog);
     document.body.append(backdrop);
@@ -1453,7 +1478,8 @@ export async function runConnectFlow({
   const choice = await showConnectDialog({
     agentName: info.agent_name || 'An agent',
     redirectHost: info.redirect_host,
-    workspace,
+    workspace: info.scope ? null : workspace,
+    appsTitle: info.scope ? info.scope_title || info.scope : null,
     linkToCopy: typeof window !== 'undefined' ? window.location.href : '',
   });
   if (!choice) return false;
@@ -1474,6 +1500,7 @@ export async function runConnectFlow({
     agent_name: info.agent_name || 'MCP agent',
     access_level: choice.accessLevel,
     granted_at: new Date().toISOString(),
+    ...(info.scope ? { scope: info.scope, scope_title: info.scope_title } : {}),
     ...(choice.workspace ? { workspace_id: choice.workspace.id, roots: choice.workspace.roots } : {}),
   };
   const before = await loadGrants(store);
@@ -1654,6 +1681,7 @@ export function createAgentCallRunner({
         tool: toolName,
         input,
         agentName,
+        openApp: payload.open_app === true,
       });
     }
 

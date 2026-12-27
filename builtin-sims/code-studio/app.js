@@ -121,7 +121,7 @@ function singleHome(opened) {
 
 async function contentOf(record) {
   const value = record?.content ?? record?.text ?? record?.data ?? record?.bytes ?? '';
-  if (typeof value === 'string') return value;
+  if (typeof value === 'string') return record.encoding === 'base64' ? new TextDecoder().decode(Uint8Array.from(atob(value), (char) => char.charCodeAt(0))) : value;
   if (value instanceof Blob) return value.text();
   return new TextDecoder().decode(value);
 }
@@ -377,7 +377,10 @@ async function saveAll() {
   renderTabs();
 }
 
+const consoleLog = [];
 function appendConsole(entry) {
+  consoleLog.push(entry);
+  if (consoleLog.length > 500) consoleLog.shift();
   const line = document.createElement('div');
   line.className = `line ${entry.level}`;
   const meta = document.createElement('span');
@@ -391,6 +394,7 @@ function appendConsole(entry) {
 }
 
 function clearConsole() {
+  consoleLog.length = 0;
   consoleEl.replaceChildren();
 }
 
@@ -401,7 +405,11 @@ async function siteFiles(entry = 'index.html') {
   const out = {};
   for (const [path, rec] of files) {
     if (!path.startsWith(dir) || !WEB.test(path) || path.endsWith('.board.json')) continue;
-    if (rec.binary) rec.content ??= (await home.api.read(path)).content;
+    if (rec.binary && !rec.content) {
+      const { content, encoding } = await home.api.read(path);
+      // The desktop hands a binary file over as base64 text.
+      rec.content = typeof content === 'string' && encoding === 'base64' ? Uint8Array.from(atob(content), (char) => char.charCodeAt(0)) : content;
+    }
     out[path] = rec.binary ? rec.content : rec.text;
     if (out[path] instanceof Blob) out[path] = rec.content = new Uint8Array(await out[path].arrayBuffer());
   }
@@ -410,8 +418,7 @@ async function siteFiles(entry = 'index.html') {
 
 const previewEntry = () => (/\.html?$/i.test(activePath) ? activePath : files.has('index.html') ? 'index.html' : [...files.keys()].find((path) => /\.html?$/i.test(path)));
 
-async function runPreview() {
-  const entry = previewEntry();
+async function runPreview(entry = previewEntry()) {
   if (!entry) throw new Error('There is no HTML file to preview.');
   previewCol.hidden = false;
   work.classList.add('preview-on');
@@ -419,6 +426,7 @@ async function runPreview() {
   preview.setAttribute('sandbox', PREVIEW_SANDBOX);
   clearConsole();
   preview.srcdoc = buildPreviewDocument(await siteFiles(entry), { entry });
+  return entry;
 }
 
 window.addEventListener('message', (event) => {
@@ -442,11 +450,14 @@ function downloadBlob(name, bytes, mime) {
 
 const toBytes = (content) => (typeof content === 'string' ? strToU8(content) : new Uint8Array(content));
 
-async function exportZip() {
+async function siteZip() {
   if (!zipSync) throw new Error('ZIP support is not loaded.');
   const payload = {};
   for (const [path, content] of Object.entries(await siteFiles())) payload[path] = toBytes(content);
-  const bytes = zipSync(payload);
+  return { bytes: zipSync(payload), names: Object.keys(payload) };
+}
+async function exportZip() {
+  const { bytes } = await siteZip();
   downloadBlob('project.zip', bytes, 'application/zip');
   return bytes;
 }
@@ -588,23 +599,34 @@ el('new-folder').addEventListener('click', async () => {
   if (!name) return;
   await home.api.create(name, { type: 'folder' }).then(() => globalThis.Studio?.toast?.(`Made the folder ${name}. Use it in a file name, like ${name}/page.html.`), report);
 });
+async function renamePath(from, dest) {
+  if (files.has(dest)) throw new Error(`${dest} already exists.`);
+  const moved = await home.api.rename(from, dest);
+  files.set(dest, { ...files.get(from), rev: moved?.rev || files.get(from).rev, mime: mimeFor(dest) });
+  files.delete(from);
+  if (dirty.delete(from)) dirty.add(dest);
+  const at = tabs.indexOf(from);
+  if (at !== -1) tabs[at] = dest;
+  if (activePath === from) activePath = dest;
+  selectedPath = dest;
+  openTab(dest);
+}
+async function deletePath(path) {
+  await home.api.delete(path);
+  dirty.delete(path);
+  await closeTab(path);
+  files.delete(path);
+  if (selectedPath === path) selectedPath = '';
+  renderTree();
+}
 el('rename-node').addEventListener('click', async () => {
   const from = selectedPath;
   if (!from) return;
   const name = window.prompt('New name', from.split('/').pop())?.trim();
   if (!name || name === from.split('/').pop()) return;
   const dest = from.includes('/') ? `${from.slice(0, from.lastIndexOf('/') + 1)}${name}` : name;
-  if (files.has(dest)) return report(new Error(`${dest} already exists.`));
   try {
-    const moved = await home.api.rename(from, dest);
-    files.set(dest, { ...files.get(from), rev: moved?.rev || files.get(from).rev, mime: mimeFor(dest) });
-    files.delete(from);
-    if (dirty.delete(from)) dirty.add(dest);
-    const at = tabs.indexOf(from);
-    if (at !== -1) tabs[at] = dest;
-    if (activePath === from) activePath = dest;
-    selectedPath = dest;
-    openTab(dest);
+    await renamePath(from, dest);
   } catch (err) {
     report(err);
   }
@@ -613,12 +635,7 @@ el('delete-node').addEventListener('click', async () => {
   const path = selectedPath;
   if (!path || !window.confirm(`Move ${path} to Trash?`)) return;
   try {
-    await home.api.delete(path);
-    dirty.delete(path);
-    await closeTab(path);
-    files.delete(path);
-    selectedPath = '';
-    renderTree();
+    await deletePath(path);
   } catch (err) {
     report(err);
   }
@@ -664,7 +681,9 @@ window.addEventListener('keydown', (event) => {
 });
 
 /** A file handed over by the desktop: with its project's folder, or by itself. */
-globalThis.Phy?.documents?.onOpen?.(async (opened) => {
+let settled = Promise.resolve(); // the folder or file being opened; tools wait for it
+globalThis.Phy?.documents?.onOpen?.((opened) => { settled = openDocument(opened); });
+async function openDocument(opened) {
   try {
     if (opened.workspaceId && opened.relPath) {
       if (home?.kind !== 'folder' || home.workspaceId !== opened.workspaceId) {
@@ -681,7 +700,7 @@ globalThis.Phy?.documents?.onOpen?.(async (opened) => {
   } catch (err) {
     report(err);
   }
-});
+}
 
 globalThis.CodeStudio = {
   files,
@@ -697,7 +716,7 @@ globalThis.CodeStudio = {
 };
 
 // Opened by itself: carry on with this app's own site, or start one.
-(async () => {
+const start = async () => {
   const turn = loading;
   await new Promise((done) => setTimeout(done, 0));
   if (turn !== loading) return;
@@ -705,5 +724,135 @@ globalThis.CodeStudio = {
   const cutOff = !files.has('index.html') && [...files].every(([path, file]) => STARTER_FILES[path] === file.text);
   if (files.size && !cutOff) openTab(files.has('index.html') ? 'index.html' : files.keys().next().value);
   else await createStarter();
-})().catch(report);
+};
+settled = start().catch(report);
+
+/* ---------- For agents ---------- */
+const pathArg = (value) => {
+  const path = relative(String(value ?? '').trim());
+  if (!path || path.split('/').some((part) => !part || part === '.' || part === '..')) throw new Error('Give a file path inside the site, such as css/main.css.');
+  return path;
+};
+const fileArg = (value) => {
+  const path = pathArg(value);
+  if (!files.has(path)) throw new Error(`There is no file "${path}". Call list_files.`);
+  return path;
+};
+const notBeingEdited = (path) => { if (dirty.has(path)) throw new Error(`The person has unsaved edits in ${path}. Ask them to save first.`); };
+const textOf = (path) => {
+  if (files.get(path).binary) throw new Error(`${path} is not a text file, so it cannot be read or edited here.`);
+  return files.get(path).text;
+};
+const fileView = (path) => ({ path, ...(files.get(path).binary ? { text: false } : { text: true, lines: files.get(path).text.split('\n').length }), unsaved: dirty.has(path) });
+async function agentWrite(path, text) {
+  notBeingEdited(path);
+  if (!TEXT.test(path)) throw new Error('Only text files can be written: HTML, CSS, JavaScript, JSON, SVG, Markdown and the like.');
+  if (text.length > MAX_TEXT) throw new Error('A file can have up to 1 MB of text.');
+  const isNew = !files.has(path);
+  try {
+    await writePath(path, text, files.get(path)?.rev || null);
+  } catch (err) {
+    if (!err?.shown) throw err;
+    hideConflict();
+    await takeOutsideChanges();
+    throw new Error(`${path} changed somewhere else, so nothing was written. Read it again.`);
+  }
+  if (path === activePath) setEditorText(text, path);
+  else openTab(path); // The person sees what is being worked on.
+  renderTree();
+  renderTabs();
+  return { ...fileView(path), created: isNew };
+}
+const consoleView = () => consoleLog.map(({ level, text, file, line }) => ({ level, text, ...(file ? { file } : {}), ...(line ? { line } : {}) }));
+async function saveBeside(name, bytes) {
+  const taken = new Set((await walk()).map((item) => item.path));
+  const dot = name.lastIndexOf('.');
+  let path = name;
+  for (let n = 2; taken.has(path); n += 1) path = `${name.slice(0, dot)}-${n}${name.slice(dot)}`;
+  await home.api.write(path, bytes, { mime: 'application/zip', expectedRev: null });
+  return path;
+}
+const tools = {
+  list_files: () => ({ folder: home.title || home.root || 'one file', open: activePath || null, files: [...files.keys()].sort().map(fileView) }),
+  read_file({ path, from_line = 1, to_line }) {
+    const name = fileArg(path);
+    const lines = textOf(name).split('\n');
+    const first = Math.max(1, Math.trunc(from_line) || 1);
+    const last = Math.min(lines.length, Math.trunc(to_line) || lines.length);
+    return { ...fileView(name), from_line: first, to_line: last, content: lines.slice(first - 1, last).join('\n') };
+  },
+  search({ query }) {
+    const text = String(query ?? '').toLowerCase();
+    if (!text) throw new Error('Give text to search for.');
+    const matches = [];
+    for (const [path, file] of files) for (const [i, line] of (file.text ?? '').split('\n').entries()) if (matches.length < 200 && line.toLowerCase().includes(text)) matches.push({ path, line: i + 1, text: line.trim().slice(0, 300) });
+    return { matches };
+  },
+  write_file({ path, content }) {
+    if (typeof content !== 'string') throw new Error('Give the content as text.');
+    return agentWrite(pathArg(path), content);
+  },
+  edit_file({ path, edits }) {
+    const name = fileArg(path);
+    if (!edits?.length) throw new Error('Give at least one edit.');
+    let text = textOf(name);
+    for (const [i, { old_text: from, new_text: to = '' }] of edits.entries()) {
+      const count = from ? text.split(from).length - 1 : 0;
+      if (count !== 1) throw new Error(`edits[${i}]: old_text was found ${count} times in ${name}; it must be there exactly once. Nothing was changed.`);
+      text = text.replace(from, () => to);
+    }
+    return agentWrite(name, text);
+  },
+  async rename_file({ path, to }) {
+    const from = fileArg(path);
+    notBeingEdited(from);
+    const dest = pathArg(to);
+    await renamePath(from, dest);
+    return fileView(dest);
+  },
+  async delete_file({ path }) {
+    const name = fileArg(path);
+    notBeingEdited(name);
+    await deletePath(name);
+    return { deleted: name, note: 'It is in Trash.' };
+  },
+  open_file({ path }) {
+    const name = fileArg(path);
+    openTab(name);
+    return { opened: name };
+  },
+  async run_preview({ entry, wait_ms = 1500 } = {}) {
+    const page = entry === undefined ? undefined : fileArg(entry);
+    const shown = await runPreview(page);
+    await new Promise((done) => setTimeout(done, Math.max(200, Math.min(10000, Number(wait_ms) || 1500))));
+    const lines = consoleView();
+    return { entry: shown, errors: lines.filter((line) => line.level === 'error').length, console: lines };
+  },
+  read_console: () => ({ running: !previewCol.hidden, console: consoleView() }),
+  async export_zip({ name = 'site.zip' } = {}) {
+    const { bytes, names } = await siteZip();
+    if (!names.length) throw new Error('There are no web files here yet.');
+    return { path: await saveBeside(pathArg(/\.zip$/i.test(name) ? name : `${name}.zip`), bytes), files: names };
+  },
+  async make_package({ id, version, title, summary, icon, entry, install = false }) {
+    for (const [field, value] of Object.entries({ id, version, 'title-input': title, summary, icon, entry })) if (value !== undefined) el(`pkg-${field}`).value = value;
+    const built = await buildPackageBytes();
+    if (!built) throw new Error([...document.querySelectorAll('#pkg-dialog .err')].map((node) => node.textContent).filter(Boolean).join(' ') || 'The package details are not valid.');
+    const path = await saveBeside(packageName(built.manifest), built.bytes);
+    // The desktop shows the person what the app may do. They answer in their own time.
+    if (install) globalThis.Phy.installApp(packageName(built.manifest), built.bytes).catch(() => {});
+    return { path, id: built.manifest.id, version: built.manifest.version, ...(install ? { install: 'The person is asked to install it now.' } : {}) };
+  },
+};
+const CHANGES = new Set(['write_file', 'edit_file', 'rename_file', 'delete_file']);
+let queue = Promise.resolve(); // Changes take turns, so each starts from the files the last one left.
+Studio.tools(Object.fromEntries(Object.entries(tools).map(([name, run]) => [name, async (input) => {
+  let last;
+  do { last = settled; await last; } while (last !== settled);
+  const work = async () => { await takeOutsideChanges(); return run(input ?? {}); };
+  if (!CHANGES.has(name)) return work();
+  const result = queue.then(work);
+  queue = result.catch(() => {});
+  return result;
+}])));
 })();

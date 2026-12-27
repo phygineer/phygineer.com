@@ -7,6 +7,7 @@ import express from 'express';
 import { packageApp } from './offline.js';
 import { createBuiltinSims } from './builtin-sims.js';
 import { createCatalogRepository, loadCatalog } from './catalog.js';
+import { createMcpScopes } from './mcp-scopes.js';
 import { createOsMcpHub, createOsMcpRouter, isOsMcpBridgePath, isOsMcpPath, isValidAccessLevel } from './os-mcp.js';
 import { createOsOAuth } from './os-oauth.js';
 import { packExtension } from './pack-extension.js';
@@ -217,7 +218,7 @@ export function createApp({
 
   // Phygineer Web OS MCP endpoint at /mcp (and bridge/pairing routes).
   const oauth = createOsOAuth({ secret: oauthSecret, publicUrl, isValidAccessLevel, ...oauthOptions });
-  app.use(createOsMcpRouter({ hub: osMcpHub, toolProvider: osMcpToolProvider, builtinSims, oauth }));
+  app.use(createOsMcpRouter({ hub: osMcpHub, toolProvider: osMcpToolProvider, builtinSims, oauth, resolveScope: createMcpScopes({ repo, builtinSims }).resolve }));
 
   // The old public pages are gone; send their links to the desktop.
   for (const legacy of ['/about', '/support', '/index.html', '/about.html', '/support.html']) {

@@ -48,6 +48,7 @@ state/geometry/fs/routing/tool modules). Pure logic is kept separate from thin D
 - `GET /rest/*` — read-only JSON catalog API (`/health` redirects to `/rest/health`)
 - `POST /mcp` — Streamable HTTP MCP endpoint; agents sign in with OAuth (with SSE bridge at `/mcp/bridge`)
 - `POST /mcp/code` — the same endpoint for agents that can't sign in; they pair with a short code
+- `POST /<category>/mcp` and `POST /<category>/<app>/mcp` — only the tools of those apps, such as `/tools/mcp` or `/tools/notes/mcp` (add `/code` to pair with a code)
 - `/.well-known/oauth-*`, `/register`, `/authorize`, `/token` — OAuth 2.1 sign-in for agents (PKCE, no client secrets)
 
 ### Desktop, storage & PWA
@@ -338,6 +339,12 @@ as a connector in your agent (Claude, Claude Code, Cursor, …) and sign in:
    (with `use_apps` or `full`): `apps.tools` lists the tools of open apps and `apps.call` runs one.
    An agent can open an app and use it without reconnecting.
    Nothing inside a sandboxed app or file can invoke OS tools.
+
+6. **Smaller addresses.** `/<category>/mcp` and `/<category>/<app>/mcp` serve only `status` and the tools of
+   those apps (`src/mcp-scopes.js`). They come from the catalog and each app's `mcp.json`, so a new app with
+   tools gets its address by itself; apps without tools answer 404. The tools are listed while the app is
+   closed, and a call opens it. A sign-in works only at the address it was made for, and the desktop checks
+   the limit again before it runs a tool.
 
 Desktop connections and calls in flight are held in memory for a single Node process; no user data
 or pairing state is stored on the server. The legacy `/mcp/sessions` endpoint and `/experiments/:slug/s/:guid` session URLs were

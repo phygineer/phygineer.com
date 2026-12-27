@@ -1,0 +1,313 @@
+{
+  "format": "phygineer-session-mcp@1",
+  "enabled": true,
+  "instructions": "Code Studio edits a static site: HTML, CSS and JavaScript, no build step and no network in the preview. Start with list_files. Change files with edit_file (or write_file for a new or fully rewritten file), then call run_preview and read the console for errors. Changes are saved at once. A file with unsaved edits of the person cannot be changed until they save it. The files are the app’s own site, or the project folder the person opened.",
+  "tools": [
+    {
+      "name": "list_files",
+      "title": "List files",
+      "description": "Every file of the site, and which one is open.",
+      "method": "list_files",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "readOnly": true
+    },
+    {
+      "name": "read_file",
+      "title": "Read a file",
+      "description": "The text of a file, or some of its lines.",
+      "method": "read_file",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path from list_files"
+          },
+          "from_line": {
+            "type": "integer",
+            "description": "First line, from 1",
+            "minimum": 1
+          },
+          "to_line": {
+            "type": "integer",
+            "description": "Last line",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "readOnly": true
+    },
+    {
+      "name": "search",
+      "title": "Search the site",
+      "description": "Lines that contain a text, in all files, with line numbers.",
+      "method": "search",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Text, upper or lower case"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "readOnly": true
+    },
+    {
+      "name": "write_file",
+      "title": "Write a file",
+      "description": "Create a text file, or replace all of its text.",
+      "method": "write_file",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Such as css/main.css"
+          },
+          "content": {
+            "type": "string",
+            "description": "The whole text"
+          }
+        },
+        "required": [
+          "path",
+          "content"
+        ]
+      }
+    },
+    {
+      "name": "edit_file",
+      "title": "Edit a file",
+      "description": "Replace parts of a file. Each old_text must be in the file exactly once. All edits are made, or none.",
+      "method": "edit_file",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path from list_files"
+          },
+          "edits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "old_text": {
+                  "type": "string",
+                  "description": "Exact text to replace"
+                },
+                "new_text": {
+                  "type": "string",
+                  "description": "Text to put there; empty deletes it"
+                }
+              },
+              "required": [
+                "old_text",
+                "new_text"
+              ]
+            },
+            "description": "Made in this order"
+          }
+        },
+        "required": [
+          "path",
+          "edits"
+        ]
+      }
+    },
+    {
+      "name": "rename_file",
+      "title": "Rename a file",
+      "description": "Rename a file or move it to another folder of the site.",
+      "method": "rename_file",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path from list_files"
+          },
+          "to": {
+            "type": "string",
+            "description": "New path"
+          }
+        },
+        "required": [
+          "path",
+          "to"
+        ]
+      }
+    },
+    {
+      "name": "delete_file",
+      "title": "Delete a file",
+      "description": "Move a file to Trash.",
+      "method": "delete_file",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path from list_files"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "open_file",
+      "title": "Show a file",
+      "description": "Open a file in the editor for the person.",
+      "method": "open_file",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path from list_files"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "run_preview",
+      "title": "Run the preview",
+      "description": "Run a page in the preview and return what it wrote to the console, with errors.",
+      "method": "run_preview",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "entry": {
+            "type": "string",
+            "description": "HTML file; left out, the open page or index.html"
+          },
+          "wait_ms": {
+            "type": "integer",
+            "description": "How long to collect console output, default 1500",
+            "minimum": 200,
+            "maximum": 10000
+          }
+        }
+      }
+    },
+    {
+      "name": "read_console",
+      "title": "Read the console",
+      "description": "What the running preview has written so far.",
+      "method": "read_console",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "readOnly": true
+    },
+    {
+      "name": "export_zip",
+      "title": "Export as ZIP",
+      "description": "Save the web files of the site as a ZIP beside them.",
+      "method": "export_zip",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Default site.zip"
+          }
+        }
+      }
+    },
+    {
+      "name": "make_package",
+      "title": "Make an app package",
+      "description": "Build an installable app from the site and save it beside the files. With install, the desktop asks the person to install it.",
+      "method": "make_package",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Such as org.example.timer"
+          },
+          "version": {
+            "type": "string",
+            "description": "Such as 1.0.0"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string",
+            "description": "Icon name, such as code"
+          },
+          "entry": {
+            "type": "string",
+            "description": "Default index.html"
+          },
+          "install": {
+            "type": "boolean",
+            "description": "Ask the person to install it now"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "title"
+        ]
+      }
+    }
+  ]
+}

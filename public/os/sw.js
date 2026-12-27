@@ -271,6 +271,7 @@ export function classifyRequest(
   if (
     pathname === '/mcp' ||
     pathname.startsWith('/mcp/') ||
+    /^\/[a-z0-9-]+(?:\/[a-z0-9-]+)?\/mcp(?:\/code)?\/?$/.test(pathname) ||
     pathname === '/rest/health' ||
     pathname === '/health' ||
     SESSION_PATH_RE.test(pathname)

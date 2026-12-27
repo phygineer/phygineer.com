@@ -6,6 +6,7 @@ import {
   createProposalPrompt,
   getOrCreateDesktopId,
   parseConnectRequest,
+  refusedByScope,
   runConnectFlow,
   setWindowAgentBadge,
   showPairingDialog,
@@ -498,16 +499,19 @@ async function boot() {
   const agent = createAgentBridge({
     store,
     onPairRequest(req) {
-      const workspace = tabProject.get();
+      const workspace = req.scope ? null : tabProject.get();
       tools?.askOutside(`${req.agent_name || 'An agent'} wants to connect`, 'Open Phygineer to answer.');
       showPairingDialog({
         agentName: req.agent_name,
         workspaceName: workspace?.name,
+        appsTitle: req.scope_title ?? null,
         onApprove: ({ code, accessLevel }) => agent.approvePairing({ code, accessLevel, workspace }),
         onDismiss: () => agent.dismissPairRequest(),
       });
     },
     async onToolCall(payload, meta) {
+      const refused = refusedByScope(payload, agent.getState(), (slug) => catalog.apps.find((app) => app.slug === slug)?.category);
+      if (refused) throw new Error(refused);
       if (mcpAccess.handles(payload)) return mcpAccess.call(payload, meta);
       if (typeof runAgentCall !== 'function') {
         throw new Error('Desktop is still starting up.');
@@ -1456,8 +1460,8 @@ async function boot() {
       }
       return false;
     },
-    callAppTool: async (slug, method, args) => {
-      const win = wm.getWindow(slug);
+    callAppTool: async (slug, method, args, { openApp: mayOpen = false } = {}) => {
+      const win = wm.getWindow(slug) ?? (mayOpen ? openApp(slug) : null);
       if (!win || typeof win.callSim !== 'function') {
         throw new Error(`App "${slug}" is not open or does not support live agent calls.`);
       }

@@ -102,6 +102,8 @@ describe('OS MCP pure helpers', () => {
     assert.equal(isOsMcpPath('/mcp/pair/approve'), true);
     assert.equal(isOsMcpPath('/mcp/pair/revoke'), true);
     assert.equal(isOsMcpPath('/mcp/sessions'), false);
+    for (const path of ['/tools/mcp', '/tools/notes/mcp', '/tools/notes/mcp/code']) assert.equal(isOsMcpPath(path), true);
+    assert.equal(isOsMcpPath('/a/b/c/mcp'), false);
     assert.equal(isOsMcpPath('/experiments/foo/s/bar'), false);
 
     assert.equal(isOsMcpBridgePath('/mcp/bridge'), true);

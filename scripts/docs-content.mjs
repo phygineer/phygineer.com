@@ -12,6 +12,7 @@ import { SHORTCUTS, searchKeys, shortcutKeys } from '../public/os/shortcuts.js';
 import { ALL_WORKSPACE_TOOLS, REVIEWED_WORKSPACE_TOOLS } from '../public/os/workspace-tools.js';
 import { createBuiltinSims } from '../src/builtin-sims.js';
 import { loadCatalog } from '../src/catalog.js';
+import { scopePath } from '../src/mcp-scopes.js';
 import { CONNECTION_TOOLS } from '../src/os-mcp.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -51,6 +52,16 @@ function appsPage(experiments, categories, sims) {
   return `# Apps\nEvery app that comes with the desktop.\n\nApps marked with tools can be used by a [connected agent](#connect) while their window is open.\n\n${sections.join('\n\n')}\n`;
 }
 
+/** The smaller MCP addresses: one for a category, one for each app with tools. */
+function addressTable(experiments, categories, sims) {
+  const rows = categories.flatMap((category) => {
+    const apps = experiments.filter((app) => app.category === category.slug && sims.mcp(app.slug));
+    if (!apps.length) return [];
+    return [`| **All ${cell(category.name)}** | \`${scopePath(category.slug)}\` |`, ...apps.map((app) => `| ${cell(app.title)} | \`${scopePath(`${category.slug}/${app.slug}`)}\` |`)];
+  });
+  return `| Apps | Address |\n|---|---|\n${rows.join('\n')}`;
+}
+
 function shortcutsPage() {
   const keys = (list) => list.map((key) => `\`${key}\``).join(' ');
   const rows = [['Search everything', searchKeys(true), searchKeys(false)],
@@ -68,6 +79,7 @@ export function buildDocs() {
   const sims = createBuiltinSims();
   const order = [...experiments].sort((a, b) => a.sort_order - b.sort_order || a.title.localeCompare(b.title, 'en'));
   const confirmations = `| Setting | What it covers |\n|---|---|\n${CONFIRMATION_TOGGLES.map((item) => `| ${cell(item.label)} | ${cell(item.description)} |`).join('\n')}`;
+  const addresses = addressTable(order, categories, sims);
   const special = {
     apps: () => appsPage(order, categories, sims),
     shortcuts: shortcutsPage,
@@ -79,7 +91,7 @@ export function buildDocs() {
     },
   };
   const pages = GUIDE.flatMap(([group, ids]) => ids.map((id) => splitPage(id, group,
-    (special[id]?.() ?? readFileSync(path.join(root, 'content/docs', `${id}.md`), 'utf8')).replace('{{confirmations}}', () => confirmations))));
+    (special[id]?.() ?? readFileSync(path.join(root, 'content/docs', `${id}.md`), 'utf8')).replace('{{confirmations}}', () => confirmations).replace('{{addresses}}', () => addresses))));
 
   const confirmLabel = new Map(CONFIRMATION_TOGGLES.map((item) => [item.key, item.label]));
   const entry = (tool, section, extra = {}) => ({

@@ -1,0 +1,235 @@
+{
+  "format": "phygineer-session-mcp@1",
+  "enabled": true,
+  "instructions": "Archive Manager works with ZIP files. It sees its own folder, or the project folder when the person opened an archive from a project; list_files shows which. Limits: 20 MB packed, 50 MB and 500 files unpacked, 8 MB a file. Extracting never replaces a file: a taken name gets a number.",
+  "tools": [
+    {
+      "name": "list_files",
+      "title": "List files",
+      "description": "Files the app can pack, and the archives among them.",
+      "method": "list_files",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Only paths with this text"
+          }
+        }
+      },
+      "readOnly": true
+    },
+    {
+      "name": "open_archive",
+      "title": "Open an archive",
+      "description": "Open a ZIP and list what is in it.",
+      "method": "open_archive",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path from list_files"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "list_archive",
+      "title": "List the open archive",
+      "description": "Files and sizes in the archive that is open.",
+      "method": "list_archive",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "readOnly": true
+    },
+    {
+      "name": "read_entry",
+      "title": "Read a file in the archive",
+      "description": "The text of one file in the open archive, without extracting it.",
+      "method": "read_entry",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path from list_archive"
+          },
+          "max_chars": {
+            "type": "integer",
+            "description": "Default 20000",
+            "minimum": 1,
+            "maximum": 200000
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "readOnly": true
+    },
+    {
+      "name": "extract",
+      "title": "Extract files",
+      "description": "Extract the open archive, or some of its files, into a folder.",
+      "method": "extract",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Files from list_archive; left out, all of them"
+          },
+          "to": {
+            "type": "string",
+            "description": "Folder to extract into. Left out, a folder named after the archive; empty for the top."
+          }
+        }
+      }
+    },
+    {
+      "name": "create_archive",
+      "title": "Create an archive",
+      "description": "Pack files, new text files, or both into a new ZIP.",
+      "method": "create_archive",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Such as reports.zip"
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths from list_files"
+          },
+          "texts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "Name inside the archive, such as docs/readme.txt"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "text"
+              ]
+            },
+            "description": "New text files to put into the archive"
+          }
+        }
+      }
+    },
+    {
+      "name": "update_archive",
+      "title": "Change an archive",
+      "description": "Add files to a ZIP, replace files with the same name, or remove files.",
+      "method": "update_archive",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path from list_files"
+          },
+          "add": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths from list_files"
+          },
+          "texts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "Name inside the archive, such as docs/readme.txt"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "text"
+              ]
+            },
+            "description": "New text files to put into the archive"
+          },
+          "remove": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths inside the archive"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "delete_archive",
+      "title": "Delete an archive",
+      "description": "Move a ZIP to Trash.",
+      "method": "delete_archive",
+      "args": [
+        "$"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path from list_files"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    }
+  ]
+}

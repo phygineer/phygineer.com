@@ -987,7 +987,7 @@ export function createSettingsView({
 
   const pairingCard = makeCard(
     'Agent pairing',
-    'Add phygineer.com/mcp as a connector in your agent and sign in: it stays connected until you remove it here. Agents that can’t sign in use phygineer.com/mcp/code and give you a pairing code to enter below.',
+    'Add phygineer.com/mcp as a connector in your agent and sign in: it stays connected until you remove it here. For fewer tools, use the address of one group or app, such as phygineer.com/tools/notes/mcp. Agents that can’t sign in use phygineer.com/mcp/code and give you a pairing code to enter below.',
   );
 
   let renderAgentsState = () => {};
@@ -1172,7 +1172,7 @@ export function createSettingsView({
         detail.className = 'os-agent-row-detail';
         const since = item.granted_at ? ` · Trusted since ${formatTimestamp(item.granted_at)}` : ' · Trusted';
         const now = connectedGrants.has(item.grant_id) ? ' · Connected' : '';
-        detail.textContent = `${getAccessLevelLabel(item.access_level)}${since}${now}`;
+        detail.textContent = `${item.scope_title ? `Only ${item.scope_title}` : getAccessLevelLabel(item.access_level)}${since}${now}`;
         meta.append(name, detail);
 
         const removeBtn = document.createElement('button');
@@ -1207,7 +1207,7 @@ export function createSettingsView({
 
         const detail = document.createElement('span');
         detail.className = 'os-agent-row-detail';
-        const levelText = getAccessLevelLabel(item.access_level);
+        const levelText = item.scope_title ? `Only ${item.scope_title}` : getAccessLevelLabel(item.access_level);
         const timeText = item.paired_at ? ` · Paired ${formatTimestamp(item.paired_at)}` : '';
         detail.textContent = `${levelText}${timeText}`;
 

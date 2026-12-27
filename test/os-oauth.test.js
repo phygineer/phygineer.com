@@ -148,7 +148,7 @@ describe('/mcp with OAuth sign-in and desktop-held grants', () => {
   }
 
   /** Run the whole sign-in the way an MCP client and the Web OS would, and return tokens. */
-  async function signIn({ desktopId = DESKTOP_A, grantId = newGrantId(), accessLevel = 'view' } = {}) {
+  async function signIn({ desktopId = DESKTOP_A, grantId = newGrantId(), accessLevel = 'view', resource = null } = {}) {
     const client = await register();
     const verifier = randomBytes(32).toString('base64url');
     const challenge = createHash('sha256').update(verifier).digest('base64url');
@@ -160,6 +160,7 @@ describe('/mcp with OAuth sign-in and desktop-held grants', () => {
       code_challenge: challenge,
       code_challenge_method: 'S256',
       state: 'st-1',
+      ...(resource ? { resource } : {}),
     })) {
       authorize.searchParams.set(k, v);
     }
@@ -194,12 +195,12 @@ describe('/mcp with OAuth sign-in and desktop-held grants', () => {
     });
     assert.equal(tokenRes.status, 200);
     const tokens = await tokenRes.json();
-    return { client, tokens, grantId, code, verifier };
+    return { client, tokens, grantId, code, verifier, info };
   }
 
-  async function connect(accessToken) {
+  async function connect(accessToken, at = '/mcp') {
     const client = new Client({ name: 'oauth-test', version: '1.0.0' });
-    const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
+    const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}${at}`), {
       requestInit: { headers: { Authorization: `Bearer ${accessToken}` } },
     });
     await client.connect(transport);
@@ -374,6 +375,60 @@ describe('/mcp with OAuth sign-in and desktop-held grants', () => {
     await desktop.reply(call.data.id, { ok: true });
     assert.equal((await pending).isError, undefined);
     desktop.close();
+  });
+
+  it('gives an agent of one app only that app, open or closed, and only at its address', async () => {
+    const meta = await (await fetch(`${baseUrl}/.well-known/oauth-protected-resource/tools/notes/mcp`)).json();
+    assert.equal(meta.resource, 'http://localhost/tools/notes/mcp');
+    const asked = await postJson('/tools/notes/mcp', { jsonrpc: '2.0', id: 1, method: 'initialize' });
+    assert.equal(asked.status, 401);
+    assert.match(asked.headers.get('www-authenticate'), /oauth-protected-resource\/tools\/notes\/mcp"/);
+
+    const { tokens, grantId, info, client } = await signIn({ accessLevel: 'use_apps', resource: meta.resource });
+    assert.deepEqual([info.scope, info.scope_title], ['tools/notes', 'Notes']);
+    for (const at of ['/mcp', '/tools/mcp', '/tools/docs/mcp']) await assert.rejects(connect(tokens.access_token, at), at);
+    const refreshed = await (await postForm('/token', { grant_type: 'refresh_token', client_id: client.client_id, refresh_token: tokens.refresh_token })).json();
+    await assert.rejects(connect(refreshed.access_token, '/mcp'), 'a refreshed token is no wider');
+
+    const agent = await connect(refreshed.access_token, '/tools/notes/mcp');
+    const desktop = await openDesktop(DESKTOP_A, 'tab-oauth-test-20');
+    await desktop.announce([{ ...grantEntry(grantId, 'use_apps'), scope: 'tools/notes', scope_title: 'Notes' }]);
+    const names = (await agent.listTools()).tools.map((t) => t.name);
+    assert.ok(names.includes('status') && names.includes('apps.notes.create_note'), 'listed though Notes is closed');
+    assert.equal(names.every((name) => name === 'status' || name.startsWith('apps.notes.')), true);
+    for (const name of ['files.read', 'apps.call', 'apps.docs.list_pages', 'workspace.read_file', 'desktop.get']) {
+      const refused = await agent.callTool({ name, arguments: { path: '/x' } });
+      assert.equal(refused.isError, true, name);
+      assert.match(refused.content[0].text, /only the tools of Notes/, name);
+    }
+    const pending = agent.callTool({ name: 'apps.notes.list_notes', arguments: {} });
+    const { data } = await desktop.next();
+    assert.deepEqual([data.tool, data.app_slug, data.open_app], ['apps.notes.list_notes', 'notes', true]);
+    await desktop.reply(data.id, []);
+    await pending;
+    desktop.close();
+  });
+
+  it('does not let what was approved for one app work for the whole desktop', async () => {
+    const { tokens, grantId } = await signIn({ accessLevel: 'use_apps' });
+    const agent = await connect(tokens.access_token);
+    const desktop = await openDesktop(DESKTOP_A, 'tab-oauth-test-21');
+    await desktop.announce([{ ...grantEntry(grantId, 'use_apps'), scope: 'tools/notes' }]);
+    assert.equal((await agent.callTool({ name: 'files.list', arguments: {} })).isError, true);
+    desktop.close();
+  });
+
+  it('serves the apps of a category, and no address for apps without tools', async () => {
+    const { tokens, grantId } = await signIn({ accessLevel: 'use_apps', resource: 'http://localhost/simulators/mcp' });
+    const agent = await connect(tokens.access_token, '/simulators/mcp');
+    const desktop = await openDesktop(DESKTOP_A, 'tab-oauth-test-22');
+    await desktop.announce([{ ...grantEntry(grantId, 'use_apps'), scope: 'simulators' }]);
+    const slugs = new Set((await agent.listTools()).tools.map((t) => t.name.split('.')[1]).filter(Boolean));
+    assert.deepEqual([...slugs].sort(), ['face-designer', 'humanoid-simulator']);
+    desktop.close();
+    for (const at of ['/games/mcp', '/games/chess/mcp', '/simulators/notes/mcp', '/nothing/mcp', '/tools/nothing/mcp', '/games/mcp/code']) {
+      assert.equal((await postJson(at, { jsonrpc: '2.0', id: 1, method: 'initialize' })).status, 404, at);
+    }
   });
 
   it('waits longer for calls that ask the user, then closes the dialog and says so', async () => {

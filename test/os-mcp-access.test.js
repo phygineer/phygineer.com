@@ -367,3 +367,18 @@ describe('scoped project access over MCP', () => {
     assert.equal(JSON.stringify(p).includes(grant.grant_id), false, 'the grant id is not written into proposals');
   });
 });
+
+it('An agent of a few apps is held to them by the desktop itself', async () => {
+  const { refusedByScope, sanitizeGrantList } = await import('../public/os/agent.js');
+  const categoryOf = (slug) => ({ notes: 'tools', docs: 'tools', chess: 'games' })[slug];
+  const grant = (id, scope) => ({ grant_id: id.repeat(22), access_level: 'use_apps', ...(scope ? { scope, scope_title: 'X' } : {}) });
+  const trustedAgents = sanitizeGrantList([grant('a', 'tools/notes'), grant('b', 'tools'), grant('c'), grant('d', '../x')]);
+  assert.deepEqual(trustedAgents.map((g) => g.scope), ['tools/notes', 'tools', undefined, undefined]);
+  // The server claims no limit; what this desktop recorded wins.
+  const pairedAgents = [...trustedAgents.map((g, i) => ({ session_id: `s${i}`, grant_id: g.grant_id })), { session_id: 'code', scope: 'tools/notes' }];
+  const refused = (session, tool) => Boolean(refusedByScope({ session_id: session, tool }, { trustedAgents, pairedAgents }, categoryOf));
+  assert.deepEqual(['apps.notes.list_notes', 'apps.docs.search', 'files.read'].map((tool) => refused('s0', tool)), [false, true, true]);
+  assert.deepEqual(['apps.docs.search', 'apps.chess.move', 'files.read'].map((tool) => refused('s1', tool)), [false, true, true]);
+  assert.equal(refused('s2', 'files.read'), false);
+  assert.deepEqual(['apps.notes.list_notes', 'files.read'].map((tool) => refused('code', tool)), [false, true]);
+});

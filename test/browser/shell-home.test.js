@@ -67,6 +67,11 @@ test('the desktop boots, launches a project from the keyboard, restores, and fit
     assert.equal(launched, true);
     await until(() => evaluate(() => Boolean(document.querySelector('.os-workspace'))), 'keyboard project launch');
 
+    // The open project is saved a moment after its window appears. On a slow machine a reload can be faster.
+    await until(() => evaluate(async () => {
+      const { openStorage } = await import('/os/storage.js');
+      return (await (await openStorage()).get('desktop', 'desktop:workspaces'))?.shellPane === 'project-window';
+    }), 'the open project to be saved');
     await evaluate(() => { document.documentElement.dataset.before = 'reload'; });
     await page.send('Page.reload', { ignoreCache: false });
     // The old page can still answer, or be replaced while it is asked: wait for the new one.

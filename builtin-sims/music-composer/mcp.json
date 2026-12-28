@@ -1,0 +1,467 @@
+{
+  "format": "phygineer-session-mcp@1",
+  "enabled": true,
+  "instructions": "Music Composer creates multi-track songs in the person's browser (piano, guitar, bass, drums including tabla, vocal, strings, synth, flute, sitar). Timing is in beats; a chord is several notes with the same start. Call describe first to see the open song's tracks, tempo, voices, drum names and video presets. Compose with add_track and add_notes (supply note like 'C4'/'F#3'/'Bb2', midi 0-127, or drum like 'kick'/'snare'/'hihat_closed'/'tabla_na' on drum tracks; add lyric syllables on vocal tracks). For repeated bars, add one bar and call repeat_section or copy_section. Call render_vocals to synthesize sung or spoken vocal audio locally. Use set_video_style and screenshot to style and inspect the falling-notes view. Save editable songs with save_song (.song.json) or render audio/video/MIDI to Files with export_file. Everything stays on this device.",
+  "tools": [
+    {
+      "name": "describe",
+      "title": "Describe the song",
+      "description": "Song overview: title, bpm, time_signature, duration_beats, tracks (with ids, instrument, volume, pan, reverb, muted, solo, vocal settings and render status), note_count, active view, video_style, and available instruments, drums, vocal voices and video presets.",
+      "method": "describe",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "include_notes": {
+            "type": "boolean",
+            "description": "Include a page of notes in name notation. Default false."
+          },
+          "track": {
+            "type": "string",
+            "description": "Filter included notes to one track id."
+          },
+          "from_beat": {
+            "type": "number",
+            "description": "Include notes starting at or after this beat."
+          },
+          "to_beat": {
+            "type": "number",
+            "description": "Include notes starting before this beat."
+          },
+          "note_offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "note_limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5000
+          }
+        }
+      },
+      "readOnly": true
+    },
+    {
+      "name": "get_notes",
+      "title": "Read notes",
+      "description": "List notes in name notation ({id, track, note or drum, midi, start, duration, velocity, lyric?}), sorted by start. Filter by track and/or [from_beat, to_beat), paged with offset and limit.",
+      "method": "get_notes",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "track": { "type": "string", "description": "Only notes on this track id." },
+          "from_beat": { "type": "number", "description": "Start of beat range (inclusive)." },
+          "to_beat": { "type": "number", "description": "End of beat range (exclusive)." },
+          "offset": { "type": "integer", "minimum": 0 },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 5000 }
+        }
+      },
+      "readOnly": true
+    },
+    {
+      "name": "new_song",
+      "title": "New song",
+      "description": "Start a new song with one empty piano track (or starter demo if starter is true).",
+      "method": "new_song",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "description": "Song title. Default 'Untitled Song'." },
+          "bpm": { "type": "integer", "minimum": 20, "maximum": 400 },
+          "time_signature": { "type": "string", "description": "Like '4/4', '3/4', '6/8'." },
+          "starter": { "type": "boolean", "description": "Load a short starter arrangement instead of an empty track." }
+        }
+      }
+    },
+    {
+      "name": "set_meta",
+      "title": "Set song metadata",
+      "description": "Update the song's title, tempo (bpm 20-400), and/or time signature ('4/4', '3/4', '2/4', '6/8', '5/4', '7/8', '12/8').",
+      "method": "set_meta",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string" },
+          "bpm": { "type": "integer", "minimum": 20, "maximum": 400 },
+          "time_signature": { "type": "string" }
+        }
+      }
+    },
+    {
+      "name": "add_track",
+      "title": "Add a track",
+      "description": "Add an instrument track (max 16 per song). Instruments: piano, guitar, bass, drums (kit and tabla), vocal, strings, synth, flute, sitar. Returns the new track with its id.",
+      "method": "add_track",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "instrument": {
+            "type": "string",
+            "enum": ["piano", "guitar", "bass", "drums", "vocal", "strings", "synth", "flute", "sitar"]
+          },
+          "name": { "type": "string" },
+          "volume": { "type": "number", "minimum": 0, "maximum": 1 },
+          "pan": { "type": "number", "minimum": -1, "maximum": 1 },
+          "reverb": { "type": "number", "minimum": 0, "maximum": 1 },
+          "voice": { "type": "string", "description": "Vocal tracks only: voice id from describe." },
+          "expression": { "type": "number", "minimum": 0, "maximum": 1, "description": "Vocal tracks only: 0 robotic to 1 human." },
+          "mode": { "type": "string", "enum": ["sing", "speak"], "description": "Vocal tracks only." }
+        },
+        "required": ["instrument"]
+      }
+    },
+    {
+      "name": "update_track",
+      "title": "Update a track",
+      "description": "Update a track's name, instrument, volume (0-1), pan (-1..1), reverb (0-1), muted, solo, or vocal voice/expression/mode. Only provided fields change.",
+      "method": "update_track",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "track_id": { "type": "string" },
+          "name": { "type": "string" },
+          "instrument": {
+            "type": "string",
+            "enum": ["piano", "guitar", "bass", "drums", "vocal", "strings", "synth", "flute", "sitar"]
+          },
+          "volume": { "type": "number", "minimum": 0, "maximum": 1 },
+          "pan": { "type": "number", "minimum": -1, "maximum": 1 },
+          "reverb": { "type": "number", "minimum": 0, "maximum": 1 },
+          "muted": { "type": "boolean" },
+          "solo": { "type": "boolean" },
+          "voice": { "type": ["string", "null"] },
+          "expression": { "type": "number", "minimum": 0, "maximum": 1 },
+          "mode": { "type": "string", "enum": ["sing", "speak"] }
+        },
+        "required": ["track_id"]
+      }
+    },
+    {
+      "name": "delete_track",
+      "title": "Delete a track",
+      "description": "Delete a track and every note on it (a song keeps at least one track).",
+      "method": "delete_track",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "track_id": { "type": "string" }
+        },
+        "required": ["track_id"]
+      }
+    },
+    {
+      "name": "duplicate_track",
+      "title": "Duplicate a track",
+      "description": "Copy a track and every note on it into a new track.",
+      "method": "duplicate_track",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "track_id": { "type": "string" }
+        },
+        "required": ["track_id"]
+      }
+    },
+    {
+      "name": "add_notes",
+      "title": "Add notes",
+      "description": "Bulk-add notes (1 to 1000 per call). Each note: {track?, note ('C4', 'F#3', 'Bb2') or midi (0-127) or drum ('kick', 'snare', 'hihat_closed', 'tabla_na', ...), start (beats), duration (beats), velocity? (0-1, default 0.8), lyric?}. Pass top-level track to apply to all notes without a track field.",
+      "method": "add_notes",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "track": { "type": "string", "description": "Default track id for notes that omit track." },
+          "return_notes": { "type": "boolean", "description": "Also return created notes in name notation." },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "track": { "type": "string" },
+                "note": { "type": "string" },
+                "midi": { "type": "integer", "minimum": 0, "maximum": 127 },
+                "drum": { "type": "string" },
+                "start": { "type": "number", "minimum": 0 },
+                "duration": { "type": "number", "minimum": 0.01 },
+                "velocity": { "type": "number", "minimum": 0, "maximum": 1 },
+                "lyric": { "type": "string" }
+              },
+              "required": ["start", "duration"]
+            }
+          }
+        },
+        "required": ["notes"]
+      }
+    },
+    {
+      "name": "update_note",
+      "title": "Update a note",
+      "description": "Update one note by id. Omitted fields are unchanged.",
+      "method": "update_note",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "note_id": { "type": "string" },
+          "track": { "type": "string" },
+          "note": { "type": "string" },
+          "midi": { "type": "integer", "minimum": 0, "maximum": 127 },
+          "drum": { "type": "string" },
+          "start": { "type": "number", "minimum": 0 },
+          "duration": { "type": "number", "minimum": 0.01 },
+          "velocity": { "type": "number", "minimum": 0, "maximum": 1 },
+          "lyric": { "type": "string" }
+        },
+        "required": ["note_id"]
+      }
+    },
+    {
+      "name": "repeat_section",
+      "title": "Repeat a section",
+      "description": "Loop [from_beat, to_beat) back-to-back `times` more (1-64) right after to_beat. Optionally restrict to one track id.",
+      "method": "repeat_section",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "from_beat": { "type": "number", "minimum": 0 },
+          "to_beat": { "type": "number", "minimum": 0 },
+          "times": { "type": "integer", "minimum": 1, "maximum": 64 },
+          "track": { "type": "string" }
+        },
+        "required": ["from_beat", "to_beat", "times"]
+      }
+    },
+    {
+      "name": "copy_section",
+      "title": "Copy a section",
+      "description": "Copy every note starting in [from_beat, to_beat) to dest_beat, `times` back-to-back copies (default 1, max 64). Optionally restrict to one track id.",
+      "method": "copy_section",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "from_beat": { "type": "number", "minimum": 0 },
+          "to_beat": { "type": "number", "minimum": 0 },
+          "dest_beat": { "type": "number", "minimum": 0 },
+          "times": { "type": "integer", "minimum": 1, "maximum": 64 },
+          "track": { "type": "string" }
+        },
+        "required": ["from_beat", "to_beat", "dest_beat"]
+      }
+    },
+    {
+      "name": "delete_notes",
+      "title": "Delete notes",
+      "description": "Delete notes by their ids.",
+      "method": "delete_notes",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "note_ids": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        },
+        "required": ["note_ids"]
+      }
+    },
+    {
+      "name": "clear",
+      "title": "Clear notes",
+      "description": "Remove all notes from the song, or only from one track_id. Keeps tracks and metadata.",
+      "method": "clear",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "track_id": { "type": "string" }
+        }
+      }
+    },
+    {
+      "name": "transpose",
+      "title": "Transpose notes",
+      "description": "Transpose the song, one track, or given note_ids by semitones (-48..48). Drum tracks are never transposed.",
+      "method": "transpose",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "semitones": { "type": "integer", "minimum": -48, "maximum": 48 },
+          "track": { "type": "string" },
+          "note_ids": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["semitones"]
+      }
+    },
+    {
+      "name": "quantize",
+      "title": "Quantize notes",
+      "description": "Snap note starts to snap_beats (e.g. 0.25 for 1/16, 0.5 for 1/8, 1 for 1/4) for one track or the active track.",
+      "method": "quantize",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "snap_beats": { "type": "number", "minimum": 0.0625, "maximum": 4 },
+          "track": { "type": "string" }
+        }
+      }
+    },
+    {
+      "name": "humanize",
+      "title": "Humanize notes",
+      "description": "Add subtle timing and velocity variation to one track or the active track.",
+      "method": "humanize",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "track": { "type": "string" }
+        }
+      }
+    },
+    {
+      "name": "render_vocals",
+      "title": "Render vocals",
+      "description": "Synthesize sung or spoken vocal audio locally in the browser for a vocal track's lyric notes. Uses the track's voice, mode ('sing' or 'speak') and expression (0..1).",
+      "method": "render_vocals",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "track_id": { "type": "string" }
+        },
+        "required": ["track_id"]
+      }
+    },
+    {
+      "name": "get_render",
+      "title": "Vocal render status",
+      "description": "Get the vocal-render status of a vocal track: status ('none'|'completed'|'failed'), stale (whether notes/settings changed since render), and duration_sec.",
+      "method": "get_render",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "track_id": { "type": "string" }
+        },
+        "required": ["track_id"]
+      },
+      "readOnly": true
+    },
+    {
+      "name": "set_video_style",
+      "title": "Set falling-notes style",
+      "description": "Apply a named preset (midnight, inferno, neon, classic, paper, synthwave, ocean, pastel, minimal) and/or patch video_style fields, and optionally switch view ('edit' or 'falling').",
+      "method": "set_video_style",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "preset": { "type": "string" },
+          "style": { "type": "object", "description": "Partial VideoStyle fields (background, note, keyboard, effects, fallSeconds, reverse, autoRange, midiLow, midiHigh, showTitle, titleColor, width, height, fps)." },
+          "view": { "type": "string", "enum": ["edit", "falling"] }
+        }
+      }
+    },
+    {
+      "name": "screenshot",
+      "title": "Screenshot falling notes",
+      "description": "Render and return a PNG picture of the falling-notes view at time_sec (or the current playhead / first note).",
+      "method": "screenshot",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "time_sec": { "type": "number", "minimum": 0 },
+          "width": { "type": "integer", "minimum": 320, "maximum": 1920 },
+          "height": { "type": "integer", "minimum": 180, "maximum": 1080 }
+        }
+      },
+      "readOnly": true
+    },
+    {
+      "name": "export_file",
+      "title": "Export audio, MIDI or video",
+      "description": "Render the song in the browser and save into Files under /apps/music-composer. format: 'wav', 'mp3', 'midi' (or 'mid'), or 'mp4' (falling notes + audio).",
+      "method": "export_file",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "format": { "type": "string", "enum": ["wav", "mp3", "midi", "mid", "mp4"] },
+          "name": { "type": "string", "description": "Output filename without extension." }
+        },
+        "required": ["format"]
+      }
+    },
+    {
+      "name": "save_song",
+      "title": "Save song file",
+      "description": "Save the editable song (.song.json) into Files under /apps/music-composer.",
+      "method": "save_song",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "description": "Song name without extension." }
+        }
+      }
+    },
+    {
+      "name": "undo",
+      "title": "Undo",
+      "description": "Undo the last track or note edit.",
+      "method": "undo",
+      "args": ["$"],
+      "inputSchema": { "type": "object", "properties": {} }
+    },
+    {
+      "name": "redo",
+      "title": "Redo",
+      "description": "Redo the last undone edit.",
+      "method": "redo",
+      "args": ["$"],
+      "inputSchema": { "type": "object", "properties": {} }
+    },
+    {
+      "name": "library_list",
+      "title": "List saved songs",
+      "description": "List files in /apps/music-composer, newest first.",
+      "method": "library_list",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string" }
+        }
+      },
+      "readOnly": true
+    },
+    {
+      "name": "library_open",
+      "title": "Open a saved song or MIDI",
+      "description": "Open a .song.json or .mid file from /apps/music-composer.",
+      "method": "library_open",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" }
+        },
+        "required": ["path"]
+      }
+    }
+  ]
+}

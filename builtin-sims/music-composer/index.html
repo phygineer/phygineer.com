@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en" data-app="music-composer" data-group="tools">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Music Composer</title>
+<link rel="stylesheet" href="/kit/app.css">
+<link rel="stylesheet" href="/kit/studio-ui.css">
+<link rel="stylesheet" href="style.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header class="bar" data-titlebar>
+    <button class="btn ghost icon" id="lib-toggle" hidden aria-pressed="false" title="Library"><i data-i="panel"></i></button>
+    <div class="name"><i data-i="music"></i>Music Composer</div>
+    <input class="file-name" id="name" data-titlebar-name aria-label="Song title" autocomplete="off" spellcheck="false" value="Untitled Song">
+    <div class="grow"></div>
+    <button class="btn ghost icon" id="new" title="New song"><i data-i="plus"></i></button>
+    <button class="btn ghost icon" id="undo" title="Undo (Ctrl+Z)"><i data-i="undo"></i></button>
+    <button class="btn ghost icon" id="redo" title="Redo (Ctrl+Shift+Z)"><i data-i="redo"></i></button>
+    <span class="sep"></span>
+    <button class="btn ghost icon danger" id="doc-delete" hidden title="Move this file to Trash"><i data-i="trash"></i></button>
+    <div class="group">
+      <button class="btn primary" id="save" data-titlebar-save data-save="files" title="Save song (Ctrl+S)"><i data-i="save"></i>Save</button>
+      <div class="menu"><button class="btn icon" title="More ways to save and export"><i data-i="down"></i></button>
+        <div class="pop" hidden>
+          <button data-save="download" data-press="save"><i data-i="download"></i>Download the song</button>
+          <button id="export-wav"><i data-i="download"></i>Export WAV</button>
+          <button id="export-mp3"><i data-i="download"></i>Export MP3</button>
+          <button id="export-midi"><i data-i="download"></i>Export MIDI (all tracks)</button>
+          <button id="export-mp4"><i data-i="film"></i>Export MP4 video</button>
+          <button id="import-song"><i data-i="upload"></i>Import song from MIDI…</button>
+          <button id="open"><i data-i="upload"></i>Open from this computer</button>
+        </div></div>
+    </div>
+  </header>
+
+  <div class="work no-side" id="work">
+    <main class="music-main">
+      <div class="music-transport" id="transport">
+        <button class="btn ghost icon music-pane-expand" type="button" id="files-toggle" hidden aria-pressed="false" title="Expand files" aria-label="Expand files"><i data-i="down"></i></button>
+        <button class="btn ghost icon music-pane-expand" type="button" id="tracks-toggle" hidden aria-pressed="true" title="Expand tracks" aria-label="Expand tracks"><i data-i="down"></i></button>
+        <button class="btn primary icon" id="play" title="Play (Space)" aria-label="Play"><i data-i="play"></i></button>
+        <button class="btn ghost icon" id="stop" title="Stop" aria-label="Stop"><i data-i="stop"></i></button>
+        <button class="btn ghost icon" id="loop" title="Loop" aria-label="Loop" aria-pressed="false"><i data-i="redo"></i></button>
+        <button class="btn ghost icon" id="metro" title="Metronome" aria-label="Metronome" aria-pressed="false"><i data-i="volume"></i></button>
+        <label class="music-transport__field">BPM <input class="input" id="bpm" type="number" min="20" max="400" value="120"></label>
+        <label class="music-transport__field">Time <select class="input" id="timesig"></select></label>
+        <label class="music-transport__field">Snap <select class="input" id="snap"></select></label>
+        <label class="music-transport__field" title="Highlight this key's scale in the roll and drive chord stamping">Key <select class="input" id="key"></select></label>
+        <button class="btn sm" id="chord" title="Chord mode — clicking the roll stamps a triad" aria-pressed="false">Chords</button>
+        <div class="music-transport__note-tools">
+          <button class="btn sm" id="quantize" title="Snap notes to the grid">Quantize</button>
+          <button class="btn sm" id="humanize" title="Add subtle timing and velocity variation">Humanize</button>
+          <label class="music-transport__field" id="vel-wrap" hidden>Velocity <input id="velocity" type="range" min="0.05" max="1" step="0.05" value="0.85"></label>
+        </div>
+        <span class="grow"></span>
+        <button class="btn sm" id="view-falling" aria-pressed="false" title="Play the song as falling notes on a keyboard"><i data-i="film"></i>Falling notes</button>
+        <button class="btn sm" id="view-look" title="Customise the falling-notes look">Look</button>
+      </div>
+
+      <div class="music-body">
+        <aside class="track-strip" id="tracks" aria-label="Tracks"></aside>
+        <div class="music-pane-resizer" id="tracks-resizer" role="separator" aria-orientation="vertical" aria-label="Resize tracks" tabindex="0"></div>
+        <div class="music-editor-col">
+          <div class="music-vocal-bar" id="vocal-bar" hidden>
+            <button class="btn primary sm" id="render-vocals"><i data-i="mic"></i>Render vocals</button>
+            <span class="music-vocal-status" id="vocal-status">Add lyrics to notes, then render</span>
+            <label class="music-vocal-field">Voice <select class="input" id="vocal-voice"></select></label>
+            <div class="seg" id="vocal-mode">
+              <button type="button" data-v="sing" aria-pressed="true" title="Sing each lyric at its note pitch and length">Sing</button>
+              <button type="button" data-v="speak" aria-pressed="false" title="Read each lyric at its note start">Talk</button>
+            </div>
+            <label class="music-vocal-field" title="Robotic to human">
+              <i data-i="robot"></i>
+              <input id="vocal-expr" type="range" min="0" max="1" step="0.05" value="1">
+              <i data-i="heart"></i>
+            </label>
+            <label class="music-lyric-field" id="lyric-wrap" hidden>
+              Lyric <input class="input" id="lyric" type="text" maxlength="80" placeholder="syllable…">
+            </label>
+            <span class="hint" id="lyric-hint">Select a note to set its lyric</span>
+          </div>
+          <div class="music-roll-wrap" id="roll-host"></div>
+          <div class="falling-notes" id="falling" hidden>
+            <canvas id="falling-canvas" class="falling-notes__canvas"></canvas>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<input id="song-midi" type="file" accept=".mid,.midi,audio/midi" hidden>
+<input id="track-midi" type="file" accept=".mid,.midi,audio/midi" hidden>
+<script src="/kit/titlebar.js"></script>
+<script src="/kit/studio-ui.js"></script>
+<script src="/kit/studio-library.js"></script>
+<script src="vendor/tone.js"></script>
+<script src="vendor/midi.js"></script>
+<script src="vendor/mediabunny.js"></script>
+<script src="theory.js"></script>
+<script src="vocals.js"></script>
+<script src="audio.js"></script>
+<script src="roll.js"></script>
+<script src="style-dialog.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

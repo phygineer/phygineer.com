@@ -44,7 +44,7 @@ export async function packageApp(slug, sims, publicDir) {
   return page.replace(/<head>/i, () => '<head>' + bootstrap);
 }
 
-const MIME = { '.json': 'application/json', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm' };
+const MIME = { '.json': 'application/json', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.mp3': 'audio/mpeg' };
 const mimeType = (file) => MIME[path.extname(file)] || 'application/octet-stream';
 
 async function listAssets(dir, prefix = 'assets/') {

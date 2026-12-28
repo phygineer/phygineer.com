@@ -53,6 +53,16 @@ describe('session MCP manifests', () => {
     }
   });
 
+  it('ships a valid manifest for Music Composer', async () => {
+    const sims = createBuiltinSims();
+    assert.ok(sims.list().includes('music-composer'));
+    const music = sims.mcp('music-composer');
+    assert.ok(music, 'music-composer/mcp.json should be enabled');
+    for (const name of ['describe', 'add_track', 'add_notes', 'render_vocals', 'export_file', 'save_song', 'screenshot']) {
+      assert.ok(music.tools.some((t) => t.name === name), name);
+    }
+  });
+
   it('ships a valid manifest for the 3D simulator', async () => {
     const sims = createBuiltinSims();
     assert.ok(sims.list().includes('3d-simulator'));

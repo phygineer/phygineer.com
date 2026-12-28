@@ -20,6 +20,7 @@ const ICON_LABELS = new Map([
   ['text-toolkit', 'Text'],
   ['regex-tester', 'Regex'],
   ['datetime', 'Date & Time'],
+  ['music-composer', 'Music'],
 ]);
 
 export function iconLabel(app) {

@@ -132,14 +132,20 @@ await bundle('notes', 'assets/force-graph.js', `export { default } from 'force-g
   await writeFile(path.join(sims, 'notes/assets/katex.css'), css.replace(/src:url\(fonts\/([\w-]+\.woff2)\)[^;}]*/g, (_, name) => `src:url(data:font/woff2;base64,${fonts.get(name)}) format("woff2")`));
 }
 
-// Audio and Video Studio: Mediabunny reads, cuts and encodes media with WebCodecs.
+// Audio, Video Studio and Music Composer: Mediabunny reads, cuts and encodes media with WebCodecs.
 // The MP3 encoder registers itself with this same copy of Mediabunny.
-for (const app of ['audio-studio', 'video-studio']) {
+for (const app of ['audio-studio', 'video-studio', 'music-composer']) {
   await bundle(app, 'vendor/mediabunny.js', `
     export * from 'mediabunny';
     export { registerMp3Encoder } from '@mediabunny/mp3-encoder';
   `, 'Mediabunny');
 }
+// Music Composer: Tone.js for playback/offline mix, @tonejs/midi + midi-file for MIDI import/export.
+await bundle('music-composer', 'vendor/tone.js', `export * from 'tone';`, 'Tone');
+await bundle('music-composer', 'vendor/midi.js', `
+  export { Midi } from '@tonejs/midi';
+  export { parseMidi, writeMidi } from 'midi-file';
+`, 'MidiLib');
 // Video Studio: QR codes for link cards.
 await bundle('video-studio', 'vendor/qr.js', `export { default as make } from 'qrcode-generator';`, 'QR');
 // Face Designer and Humanoid Simulator share one copy of three.js (MIT).

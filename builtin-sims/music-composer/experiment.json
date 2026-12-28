@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "music-composer",
+  "name": "TOO-18",
+  "title": "Music Composer",
+  "category": "tools",
+  "summary": "Compose multi-track songs with piano, guitar, bass, drums, tabla, strings, synth, flute, sitar and sung or spoken vocals. Edit on a piano roll, preview falling notes with custom visual styles, import or export MIDI, and render WAV, MP3 or MP4 video on your device. Nothing is uploaded.",
+  "icon": "music",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": null,
+  "sort_order": 18,
+  "enabled": true
+}

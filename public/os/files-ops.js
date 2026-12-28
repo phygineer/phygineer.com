@@ -143,6 +143,7 @@ export function defaultAppForFile(record) {
   const mime = String(record?.mime || '').toLowerCase();
   if (name.endsWith('.videoproject')) return 'video-studio';
   if (name.endsWith('.audioproject')) return 'audio-studio';
+  if (name.endsWith('.song.json') || name.endsWith('.mid') || name.endsWith('.midi')) return 'music-composer';
   if (mime === 'application/pdf' || name.endsWith('.pdf')) return 'pdf-studio';
   if (mime.startsWith('image/') || /\.(jpe?g|png|webp|gif|avif|bmp|heic)$/.test(name)) return 'image-studio';
   if (mime.startsWith('audio/') || /\.(mp3|m4a|aac|wav|flac|ogg|opus)$/.test(name)) return 'audio-studio';

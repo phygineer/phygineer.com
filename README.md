@@ -2,8 +2,8 @@
 
 A personal browser desktop with offline tools, games and MCP-enabled simulators.
 
-[Phygineer Web OS](https://phygineer.com) ships with seventeen tools (PDF, Image, QR, Audio, Video and Code Studio, Notes, Sheets, Project Board, Archive Manager,
-Browser, Wallpaper Studio, ScreenFlow, Recorder, Text Toolkit, Regex Tester and Date & Time), Docs,
+[Phygineer Web OS](https://phygineer.com) ships with eighteen tools (PDF, Image, QR, Audio, Video and Code Studio, Notes, Sheets, Project Board, Archive Manager,
+Browser, Wallpaper Studio, ScreenFlow, Recorder, Text Toolkit, Regex Tester, Date & Time and Music Composer), Docs,
 14 games and three simulators.
 This repository is the whole site: a small Node.js/Express server that serves the Web OS shell,
 a catalog kept as JSON files in the repo, built-in simulations in sandboxed iframes, and a paired

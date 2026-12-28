@@ -490,6 +490,8 @@ test('files helpers and dock system-window exclusion', () => {
   assert.equal(suggestAppForFile({ name: 'Report.PDF' }), 'pdf-studio');
   assert.equal(suggestAppForFile({ name: 'x', mime: 'image/jpeg' }), 'image-studio');
   assert.equal(suggestAppForFile({ name: 'song.m4a' }), 'audio-studio');
+  assert.equal(suggestAppForFile({ name: 'sketch.song.json' }), 'music-composer');
+  assert.equal(suggestAppForFile({ name: 'lead.mid' }), 'music-composer');
   assert.equal(suggestAppForFile({ name: 'clip.mov' }), 'video-studio');
   assert.equal(suggestAppForFile({ name: 'todo.md' }), 'notes');
   assert.equal(suggestAppForFile({ name: 'sales.csv' }), 'sheets');

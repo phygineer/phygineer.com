@@ -1,0 +1,10 @@
+.stage { background: var(--bg); }
+#preview, #edit { max-width: calc(100% - 32px); max-height: calc(100% - 32px); border-radius: 12px; box-shadow: 0 8px 32px #0003; background: #111; }
+#preview { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.editor { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; }
+.frames { display: flex; flex-direction: column; gap: 8px; }
+.frame { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px; border-radius: 10px; background: var(--surface-2); cursor: pointer; }
+.frame[aria-current="true"] { outline: 2px solid var(--action); }
+.frame img { width: 72px; height: 44px; object-fit: cover; border-radius: 6px; background: #111; }
+.frame b { display: block; font-size: 13px; }
+.frame small { color: var(--muted); }

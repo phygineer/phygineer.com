@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "wallpaper-studio",
+  "name": "TOO-12",
+  "title": "Wallpaper Studio",
+  "category": "tools",
+  "summary": "Generate custom wallpapers from gradients, patterns, shapes, particles and text. Pick a preset or randomize, then save a PNG for this desktop or your device. Nothing is uploaded.",
+  "icon": "palette",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 12,
+  "enabled": true
+}

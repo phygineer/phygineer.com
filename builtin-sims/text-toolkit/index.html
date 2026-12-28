@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en" data-app="text-toolkit" data-group="tools">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Text Toolkit</title>
+<link rel="stylesheet" href="/kit/app.css">
+<link rel="stylesheet" href="/kit/studio-ui.css">
+<link rel="stylesheet" href="style.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header class="bar" data-titlebar>
+    <div class="name"><i data-i="text"></i>Text Toolkit</div>
+    <div class="seg" id="mode">
+      <button data-v="general" aria-pressed="true">General</button>
+      <button data-v="dev">Developer</button>
+      <button data-v="ai">Compact</button>
+    </div>
+    <div class="grow"></div>
+    <button class="btn" id="copy"><i data-i="copy"></i><span>Copy</span></button>
+    <button class="btn" id="clear">Clear</button>
+    <div class="group">
+      <button class="btn primary" id="save" data-titlebar-save data-save="files"><i data-i="save"></i>Save</button>
+      <div class="menu"><button class="btn icon" title="More ways to save"><i data-i="down"></i></button>
+        <div class="pop" hidden>
+          <button data-save="download" data-press="save"><i data-i="download"></i>Download text</button>
+        </div></div>
+    </div>
+  </header>
+  <div class="work">
+    <main class="stage">
+      <textarea id="text" spellcheck="false" placeholder="Paste or type text…"></textarea>
+    </main>
+    <aside class="side">
+      <div class="sec">
+        <h3>Actions</h3>
+        <div id="actions" class="actions-grid"></div>
+      </div>
+      <div class="sec">
+        <h3>Find and replace</h3>
+        <div class="field"><label for="find">Find</label><input class="input" id="find"></div>
+        <div class="field"><label for="replace">Replace</label><input class="input" id="replace"></div>
+        <button class="btn" id="do-replace">Replace all</button>
+      </div>
+      <div class="sec">
+        <h3>Stats</h3>
+        <div id="stats"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+<script src="/kit/titlebar.js"></script>
+<script src="/kit/studio-ui.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

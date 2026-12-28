@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "text-toolkit",
+  "name": "TOO-15",
+  "title": "Text Toolkit",
+  "category": "tools",
+  "summary": "Transform, format and analyse text: case, lines, extractors, JSON, encoding and compacting. Counts words, characters and reading time. Nothing is uploaded.",
+  "icon": "letters",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 15,
+  "enabled": true
+}

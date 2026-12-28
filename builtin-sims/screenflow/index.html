@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en" data-app="screenflow" data-group="tools">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ScreenFlow</title>
+<link rel="stylesheet" href="/kit/app.css">
+<link rel="stylesheet" href="/kit/studio-ui.css">
+<link rel="stylesheet" href="style.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header class="bar" data-titlebar>
+    <div class="name"><i data-i="camera"></i>ScreenFlow</div>
+    <div class="grow"></div>
+    <button class="btn" id="start"><i data-i="scan"></i><span>Share screen</span></button>
+    <button class="btn" id="capture" disabled><i data-i="camera"></i><span>Capture</span></button>
+    <button class="btn ghost" id="stop" hidden>Stop</button>
+    <div class="group">
+      <button class="btn primary" id="save" data-titlebar-save data-save="files" disabled title="Save frames"><i data-i="save"></i>Save</button>
+      <div class="menu"><button class="btn icon" title="More ways to save"><i data-i="down"></i></button>
+        <div class="pop" hidden>
+          <button data-save="download" data-press="save"><i data-i="download"></i>Download frames</button>
+        </div></div>
+    </div>
+  </header>
+  <div class="work">
+    <main class="stage">
+      <div class="empty" id="empty">
+        <div class="big"><i data-i="camera"></i></div>
+        <h2>Capture and annotate screenshots</h2>
+        <p>Share your screen, capture frames, then mark them up. You can also drop pictures here.</p>
+        <div class="row">
+          <button class="btn primary" id="start-empty">Share screen</button>
+          <button class="btn" id="open">Choose pictures</button>
+        </div>
+      </div>
+      <canvas id="preview" hidden></canvas>
+      <div class="editor" id="editor" hidden>
+        <canvas id="edit"></canvas>
+      </div>
+    </main>
+    <aside class="side">
+      <div class="sec">
+        <h3>Capture</h3>
+        <label class="check"><input type="checkbox" id="auto"> Capture every few seconds</label>
+        <div class="field"><label for="interval">Interval <output id="interval-out">5s</output></label>
+          <input type="range" id="interval" min="2" max="15" value="5"></div>
+        <p class="hint" id="status">No screen shared yet.</p>
+      </div>
+      <div class="sec">
+        <h3>Annotate</h3>
+        <div class="chips" id="tools">
+          <button type="button" data-tool="pen" aria-pressed="true">Pen</button>
+          <button type="button" data-tool="arrow">Arrow</button>
+          <button type="button" data-tool="rect">Box</button>
+          <button type="button" data-tool="text">Text</button>
+        </div>
+        <div class="row2">
+          <div class="field"><label for="color">Colour</label><input class="input" type="color" id="color" value="#ef4444"></div>
+          <div class="field"><label for="size">Size <output id="size-out">4</output></label>
+            <input type="range" id="size" min="2" max="16" value="4"></div>
+        </div>
+        <button class="btn" id="undo" type="button">Undo mark</button>
+      </div>
+      <div class="sec">
+        <h3>Frames</h3>
+        <div id="frames" class="frames"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+<canvas id="grab" hidden></canvas>
+<script src="/kit/titlebar.js"></script>
+<script src="/kit/studio-ui.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

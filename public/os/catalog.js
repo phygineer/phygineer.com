@@ -15,6 +15,10 @@ const ICON_LABELS = new Map([
   ['humanoid-simulator', 'Humanoid'],
   ['jigsaw-studio', 'Jigsaw'],
   ['cup-and-ball-shuffle', 'Cups & Ball'],
+  ['wallpaper-studio', 'Wallpaper'],
+  ['text-toolkit', 'Text'],
+  ['regex-tester', 'Regex'],
+  ['datetime', 'Date & Time'],
 ]);
 
 export function iconLabel(app) {

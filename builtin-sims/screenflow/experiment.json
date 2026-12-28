@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "screenflow",
+  "name": "TOO-13",
+  "title": "ScreenFlow",
+  "category": "tools",
+  "summary": "Capture screenshots from your screen, annotate them with arrows, boxes, pen and text, then save the frames as pictures. Nothing is uploaded.",
+  "icon": "photo",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 13,
+  "enabled": true
+}

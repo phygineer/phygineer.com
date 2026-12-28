@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en" data-app="wallpaper-studio" data-group="tools">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wallpaper Studio</title>
+<link rel="stylesheet" href="/kit/app.css">
+<link rel="stylesheet" href="/kit/studio-ui.css">
+<link rel="stylesheet" href="style.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header class="bar" data-titlebar>
+    <div class="name"><i data-i="wand"></i>Wallpaper Studio</div>
+    <input class="file-name" id="name" data-titlebar-name aria-label="File name" autocomplete="off" spellcheck="false" value="wallpaper">
+    <div class="grow"></div>
+    <button class="btn" id="randomize"><i data-i="dice"></i><span>Randomize</span></button>
+    <div class="group">
+      <button class="btn primary" id="save" data-titlebar-save data-save="files" title="Save PNG (Ctrl+S)"><i data-i="save"></i>Save</button>
+      <div class="menu"><button class="btn icon" title="More ways to save"><i data-i="down"></i></button>
+        <div class="pop" hidden>
+          <button data-save="download" data-press="save"><i data-i="download"></i>Download PNG</button>
+        </div></div>
+    </div>
+  </header>
+  <div class="work">
+    <main class="stage">
+      <canvas id="view" width="1920" height="1080"></canvas>
+    </main>
+    <aside class="side">
+      <div class="sec">
+        <h3>Size</h3>
+        <div class="chips" id="sizes"></div>
+      </div>
+      <div class="sec">
+        <h3>Presets</h3>
+        <div class="chips" id="presets"></div>
+      </div>
+      <div class="sec">
+        <h3>Background</h3>
+        <div class="field"><label for="bg-type">Style</label>
+          <select class="input" id="bg-type">
+            <option value="linear">Linear gradient</option>
+            <option value="radial">Radial gradient</option>
+            <option value="conic">Conic gradient</option>
+            <option value="mesh">Mesh</option>
+            <option value="solid">Solid</option>
+          </select></div>
+        <div class="field"><label for="bg-angle">Angle <output id="bg-angle-out">135°</output></label>
+          <input type="range" id="bg-angle" min="0" max="360" value="135"></div>
+        <div class="row2">
+          <div class="field"><label for="c1">Colour 1</label><input class="input" type="color" id="c1" value="#667eea"></div>
+          <div class="field"><label for="c2">Colour 2</label><input class="input" type="color" id="c2" value="#764ba2"></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label for="grain">Grain <output id="grain-out">0</output></label>
+            <input type="range" id="grain" min="0" max="40" value="0"></div>
+          <div class="field"><label for="vignette">Vignette <output id="vignette-out">0</output></label>
+            <input type="range" id="vignette" min="0" max="80" value="0"></div>
+        </div>
+      </div>
+      <div class="sec">
+        <h3>Layers</h3>
+        <div class="chips" id="add-layer">
+          <button type="button" data-kind="text">Text</button>
+          <button type="button" data-kind="pattern">Pattern</button>
+          <button type="button" data-kind="shape">Shape</button>
+          <button type="button" data-kind="particle">Particles</button>
+        </div>
+        <div id="layers" class="layer-list"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+<script src="/kit/titlebar.js"></script>
+<script src="/kit/studio-ui.js"></script>
+<script src="canvas.js"></script>
+<script src="palette.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "regex-tester",
+  "name": "TOO-16",
+  "title": "Regex Tester",
+  "category": "tools",
+  "summary": "Build, test and debug regular expressions with live matching and replace. Includes a cheatsheet of common patterns. Nothing is uploaded.",
+  "icon": "hash",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 16,
+  "enabled": true
+}

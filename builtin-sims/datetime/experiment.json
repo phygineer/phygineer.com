@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "datetime",
+  "name": "TOO-17",
+  "title": "Date & Time",
+  "category": "tools",
+  "summary": "Live clocks, time zones, countdowns, Unix timestamps and date conversions. Copy any value. Nothing is uploaded.",
+  "icon": "clock",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 17,
+  "enabled": true
+}

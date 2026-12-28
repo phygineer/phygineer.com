@@ -1,0 +1,11 @@
+.stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; }
+#view { max-width: min(960px, 100%); max-height: 60vh; border-radius: 14px; background: #111; box-shadow: 0 8px 32px #0003; }
+.timer { margin: 0; font: 650 28px/1 var(--sans); font-variant-numeric: tabular-nums; }
+.meter { width: min(420px, 80%); height: 10px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.meter i { display: block; height: 100%; width: 0; background: var(--action); }
+.takes { width: min(720px, 100%); display: flex; flex-direction: column; gap: 10px; }
+.take { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); }
+.take b { display: block; }
+.take small { color: var(--muted); }
+.take audio, .take video { width: 100%; margin-top: 8px; }
+.bar .check { margin-right: 8px; }

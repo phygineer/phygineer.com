@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en" data-app="regex-tester" data-group="tools">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Regex Tester</title>
+<link rel="stylesheet" href="/kit/app.css">
+<link rel="stylesheet" href="/kit/studio-ui.css">
+<link rel="stylesheet" href="style.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header class="bar" data-titlebar>
+    <div class="name"><i data-i="search"></i>Regex Tester</div>
+    <div class="grow"></div>
+    <button class="btn" id="copy-pattern"><i data-i="copy"></i><span>Copy pattern</span></button>
+  </header>
+  <div class="work">
+    <main class="stage">
+      <div class="pattern-row">
+        <span class="slash">/</span>
+        <input class="input mono" id="pattern" spellcheck="false" placeholder="pattern" value="\b\w+@\w+\.\w+\b">
+        <span class="slash">/</span>
+        <input class="input mono flags" id="flags" spellcheck="false" value="g" maxlength="6" aria-label="Flags">
+      </div>
+      <p class="hint err" id="error" hidden></p>
+      <div class="chips" id="flag-chips"></div>
+      <label class="label">Test text</label>
+      <textarea class="input" id="text" spellcheck="false">Contact ada@example.com or grace@phygineer.com for details.</textarea>
+      <div class="highlight" id="highlight"></div>
+      <div class="field"><label for="replace">Replace with</label><input class="input mono" id="replace" placeholder="$1 or replacement text"></div>
+      <pre class="result" id="replaced"></pre>
+    </main>
+    <aside class="side">
+      <div class="sec">
+        <h3>Matches</h3>
+        <p class="hint" id="count">0 matches</p>
+        <div id="matches" class="matches"></div>
+      </div>
+      <div class="sec">
+        <h3>Cheatsheet</h3>
+        <input class="input" id="cheat-q" placeholder="Search patterns">
+        <div id="cheat" class="cheat"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+<script src="/kit/titlebar.js"></script>
+<script src="/kit/studio-ui.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

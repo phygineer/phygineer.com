@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "recorder",
+  "name": "TOO-14",
+  "title": "Recorder",
+  "category": "tools",
+  "summary": "Record audio, camera or screen, with an optional microphone. Pause, stop, then save WAV or MP4 files. Nothing is uploaded.",
+  "icon": "film",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 14,
+  "enabled": true
+}

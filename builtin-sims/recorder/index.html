@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en" data-app="recorder" data-group="tools">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Recorder</title>
+<link rel="stylesheet" href="/kit/app.css">
+<link rel="stylesheet" href="/kit/studio-ui.css">
+<link rel="stylesheet" href="style.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header class="bar" data-titlebar>
+    <div class="name"><i data-i="video"></i>Recorder</div>
+    <div class="seg" id="mode">
+      <button data-v="audio" aria-pressed="true">Audio</button>
+      <button data-v="camera">Camera</button>
+      <button data-v="screen">Screen</button>
+    </div>
+    <div class="grow"></div>
+    <label class="check" id="mic-wrap"><input type="checkbox" id="mic" checked> Microphone</label>
+    <button class="btn primary" id="record"><i data-i="mic"></i><span>Record</span></button>
+    <button class="btn" id="pause" hidden>Pause</button>
+    <button class="btn" id="stop" hidden>Stop</button>
+  </header>
+  <div class="work no-side">
+    <main class="stage">
+      <div class="empty" id="empty">
+        <div class="big"><i data-i="mic"></i></div>
+        <h2>Audio, video and screen recording</h2>
+        <p>Choose a source, press Record, then save the take into Files.</p>
+      </div>
+      <canvas id="view" hidden></canvas>
+      <div class="meter" id="meter" hidden><i></i></div>
+      <p class="timer" id="timer" hidden>00:00</p>
+      <div class="takes" id="takes"></div>
+    </main>
+  </div>
+</div>
+<script src="/kit/titlebar.js"></script>
+<script src="/kit/studio-ui.js"></script>
+<script src="/kit/sound.js"></script>
+<script src="vendor/mediabunny.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

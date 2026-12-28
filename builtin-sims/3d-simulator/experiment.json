@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "3d-simulator",
+  "name": "SIM-03",
+  "title": "3D Simulator",
+  "category": "simulators",
+  "summary": "Build a 3D world from blocks, rooms, lights, lasers, characters and your own models. Walk or fly through it, save universes in Files, and let an AI agent place pieces with you. Everything stays on this device.",
+  "icon": "cube",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": null,
+  "sort_order": 3,
+  "enabled": true
+}

@@ -153,6 +153,7 @@ await bundle('../public', 'kit/three.js', `
   export * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
   export { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 `, 'THREE');
-// Humanoid Simulator: Rapier physics for things in the scene (Apache 2.0), loaded when the first one is added.
+// Humanoid Simulator and 3D Simulator: Rapier physics (Apache 2.0), loaded when a scene needs it.
 await bundle('humanoid-simulator', 'assets/rapier.js', `export { default } from '@dimforge/rapier3d-compat';`, 'Rapier');
+await bundle('3d-simulator', 'assets/rapier.js', `export { default } from '@dimforge/rapier3d-compat';`, 'Rapier');
 console.log('Vendored libraries into builtin-sims/*/vendor and assets.');

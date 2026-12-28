@@ -53,6 +53,16 @@ describe('session MCP manifests', () => {
     }
   });
 
+  it('ships a valid manifest for the 3D simulator', async () => {
+    const sims = createBuiltinSims();
+    assert.ok(sims.list().includes('3d-simulator'));
+    const world = sims.mcp('3d-simulator');
+    assert.ok(world, '3d-simulator/mcp.json should be enabled');
+    for (const name of ['describe', 'reset', 'observe', 'act', 'screenshot', 'universe_card', 'save_universe']) {
+      assert.ok(world.tools.some((t) => t.name === name), name);
+    }
+  });
+
   it('ships a valid manifest for the humanoid simulator that matches its page', async () => {
     const sims = createBuiltinSims();
     assert.ok(sims.list().includes('humanoid-simulator'));

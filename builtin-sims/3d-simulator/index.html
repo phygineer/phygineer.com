@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en" data-app="3d-simulator">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>3D Simulator</title>
+<link rel="stylesheet" href="/kit/app.css">
+<link rel="stylesheet" href="/kit/studio-ui.css">
+<link rel="stylesheet" href="style.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<div class="app sim-page" id="app">
+  <header class="bar" data-titlebar>
+    <button class="btn ghost icon" id="lib-toggle" hidden aria-pressed="false" title="Library"><i data-i="panel"></i></button>
+    <div class="name"><i data-i="box"></i>3D Simulator</div>
+    <input class="file-name" id="name" data-titlebar-name aria-label="Universe name" autocomplete="off" spellcheck="false" value="Courtyard">
+    <div class="grow"></div>
+    <button class="btn ghost icon" id="new" title="New universe"><i data-i="plus"></i></button>
+    <button class="btn ghost icon" id="undo" title="Undo (Ctrl+Z)"><i data-i="undo"></i></button>
+    <button class="btn ghost icon" id="redo" title="Redo (Ctrl+Shift+Z)"><i data-i="redo"></i></button>
+    <span class="sep"></span>
+    <button class="btn ghost icon" id="fly" title="Fly (F)" aria-pressed="false"><i data-i="play"></i></button>
+    <button class="btn ghost icon" id="pic" title="Save a picture"><i data-i="camera"></i></button>
+    <button class="btn ghost icon danger" id="doc-delete" hidden title="Move this file to Trash"><i data-i="trash"></i></button>
+    <div class="group">
+      <button class="btn primary" id="save" data-titlebar-save data-save="files" title="Save (Ctrl+S)"><i data-i="save"></i>Save</button>
+      <div class="menu"><button class="btn icon" title="More ways to save"><i data-i="down"></i></button>
+        <div class="pop" hidden>
+          <button data-save="download" data-press="save"><i data-i="download"></i>Download the universe</button>
+          <button data-save="download" data-press="pic"><i data-i="download"></i>Download a picture</button>
+          <button id="open"><i data-i="upload"></i>Open from this computer</button>
+        </div></div>
+    </div>
+  </header>
+
+  <div class="work sim-layout" id="work">
+    <aside class="sim-sidebar" id="universes" aria-label="Universes">
+      <header class="sim-version-header"><strong>Universes</strong><span class="sim-pane-actions"><button class="btn ghost sm" id="uni-new" type="button">New</button><button class="btn ghost sm icon sim-pane-collapse" id="universes-hide" type="button" title="Collapse universes" aria-label="Collapse universes"><i data-i="down"></i></button></span></header>
+      <input class="input" id="uni-search" type="search" placeholder="Search universes" aria-label="Search universes">
+      <div class="uni-list" id="uni-list"></div>
+      <section class="sim-version-panel" id="versions">
+        <div class="sim-version-header"><h6>Versions</h6><button class="btn ghost sm" id="ver-save" type="button">Keep</button></div>
+        <div class="sim-version-list" id="ver-list"></div>
+      </section>
+    </aside>
+    <div class="sim-pane-resizer" id="universes-resizer" role="separator" aria-orientation="vertical" aria-label="Resize universes" tabindex="0"></div>
+    <div class="sim-content">
+      <div class="sim-stage" id="stage">
+        <div class="sim-hud-top" id="hud-top">
+          <div class="sim-hud-left">
+            <button class="sim-hud-btn sim-pane-expand" type="button" id="files-toggle" hidden aria-pressed="false" title="Expand files" aria-label="Expand files"><i data-i="down"></i></button>
+            <button class="sim-hud-btn sim-pane-expand" type="button" id="universes-toggle" hidden aria-pressed="true" title="Expand universes" aria-label="Expand universes"><i data-i="down"></i></button>
+            <div class="sim-world-heading"><strong id="hud-name">Courtyard</strong><span id="hud">0 pieces</span></div>
+          </div>
+          <div class="sim-hud-pills">
+            <button type="button" class="sim-pill" id="mode-walk" aria-pressed="true">Walk</button>
+            <div class="sim-workspace-modes" role="group" aria-label="Workspace mode">
+              <button type="button" id="mode-build" aria-pressed="true">Build</button>
+              <button type="button" id="mode-explore" aria-pressed="false">Explore</button>
+            </div>
+          </div>
+          <div class="sim-hud-right">
+            <button class="sim-hud-btn" type="button" id="gizmo-move" aria-pressed="true" title="Move gizmo">Move</button>
+            <button class="sim-hud-btn" type="button" id="gizmo-rotate" aria-pressed="false" title="Rotate gizmo">Rotate</button>
+            <button class="sim-hud-btn" type="button" id="inspector-toggle" aria-pressed="true" title="Inspector">Inspector</button>
+            <div class="sim-hud-anchor">
+              <button class="sim-hud-btn" type="button" id="look-toggle" title="Controls and graphics">Look</button>
+              <div class="sim-settings-pop" id="look-pop" hidden></div>
+            </div>
+            <button class="sim-hud-btn" type="button" id="help-toggle" title="Controls help">Help</button>
+            <button class="sim-hud-btn" type="button" id="full" title="Fullscreen">Full</button>
+            <div class="sim-hud-anchor">
+              <button class="sim-hud-btn" type="button" id="more-toggle" title="More">More</button>
+              <div class="sim-more-menu" id="more-menu" hidden></div>
+            </div>
+          </div>
+        </div>
+        <div class="sim-rail-left" id="rail">
+          <div class="sim-tool-dock">
+            <button type="button" class="sim-dock-btn" id="rail-build" title="Build library (Q)" aria-label="Build library (Q)"><span class="sim-dock-ico">▦</span><span>Build</span></button>
+            <button type="button" class="sim-dock-btn" id="rail-select" title="Select and move" aria-label="Select and move"><span class="sim-dock-ico">☝</span><span>Select</span></button>
+            <button type="button" class="sim-dock-btn hammer" id="rail-hammer" title="Hammer" aria-label="Hammer"><span class="sim-dock-ico">⚒</span><span>Hammer</span></button>
+          </div>
+        </div>
+        <div class="sim-canvas-container">
+          <canvas id="canvas" tabindex="0" aria-label="3D world. Drag to look, WASD to walk, click to place or select."></canvas>
+          <div class="sim-coords" id="coords"></div>
+          <div class="sim-click-hint" id="hint">Drag to look · WASD to walk · Q library</div>
+          <div class="wheel" id="wheel" hidden></div>
+          <div class="sim-touch-controls" id="touch" hidden>
+            <div class="sim-touch-stick" id="stick-move" aria-label="Move joystick"><span>Move</span></div>
+            <div class="sim-touch-actions">
+              <button type="button" id="touch-jump">Jump / up</button>
+              <button type="button" id="touch-down">Crouch / down</button>
+              <button type="button" id="touch-place">Place</button>
+            </div>
+            <div class="sim-touch-stick" id="stick-look" aria-label="Look joystick"><span>Look</span></div>
+          </div>
+        </div>
+        <aside class="sim-props-panel" id="inspector" hidden aria-label="Object inspector"></aside>
+        <div class="sim-bottombar" id="dock"></div>
+      </div>
+      <div class="sim-help-overlay" id="help" hidden></div>
+      <div class="sim-library-backdrop" id="library" hidden></div>
+      <div class="sim-settings-overlay" id="settings" hidden></div>
+    </div>
+  </div>
+</div>
+<script src="/kit/titlebar.js"></script>
+<script src="/kit/studio-ui.js"></script>
+<script src="/kit/studio-library.js"></script>
+<script src="/kit/three.js"></script>
+<script src="types.js"></script>
+<script src="world.js"></script>
+<script src="sim.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -4,7 +4,7 @@ A personal browser desktop with offline tools, games and MCP-enabled simulators.
 
 [Phygineer Web OS](https://phygineer.com) ships with seventeen tools (PDF, Image, QR, Audio, Video and Code Studio, Notes, Sheets, Project Board, Archive Manager,
 Browser, Wallpaper Studio, ScreenFlow, Recorder, Text Toolkit, Regex Tester and Date & Time), Docs,
-14 games and two simulators.
+14 games and three simulators.
 This repository is the whole site: a small Node.js/Express server that serves the Web OS shell,
 a catalog kept as JSON files in the repo, built-in simulations in sandboxed iframes, and a paired
 MCP endpoint at `/mcp` that lets AI agents control an open desktop.
@@ -262,7 +262,7 @@ Additional shared components include the following files.
   `fs.delete` messages scoped to the app's own folder (unless a file is opened into it from Files).
 - `/kit/phy.css`: the dark lab kit (`.phy-bar`, `.phy-layout`, `.phy-panel`, `.phy-btn`, `.phy-tabs`,
   `.phy-stats`, `.phy-log`, …). `/kit/studio.css` is the shared layer of the 3D agent simulators
-  (Humanoid, Face Designer).
+  (Humanoid, Face Designer, 3D Simulator).
 - `/kit/project.js` (`Studio.useProject`): editable project files (`.videoproject`, `.audioproject`) that keep
   the steps and the original files together, plus the `Autosave` copy. Browser storage holds files up to
   16 MiB; larger projects are downloaded, or saved normally when a folder on disk is connected.

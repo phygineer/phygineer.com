@@ -13,6 +13,7 @@ const ICON_LABELS = new Map([
   ['video-studio', 'Video'],
   ['face-designer', 'Face Studio'],
   ['humanoid-simulator', 'Humanoid'],
+  ['3d-simulator', '3D World'],
   ['jigsaw-studio', 'Jigsaw'],
   ['cup-and-ball-shuffle', 'Cups & Ball'],
   ['wallpaper-studio', 'Wallpaper'],

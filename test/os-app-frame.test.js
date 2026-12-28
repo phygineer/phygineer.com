@@ -542,9 +542,9 @@ test('app-frame: all published catalog apps resolve and serve sandboxed HTML at 
       'backgammon', 'battleship', 'catan', 'checkers', 'chess', 'cluedo', 'cup-and-ball-shuffle', 'go', 'jigsaw-studio',
       'ludo', 'monopoly', 'risk', 'scrabble', 'snakes-and-ladders',
     ]);
-    assert.deepEqual(slugs('simulators'), ['face-designer', 'humanoid-simulator']);
+    assert.deepEqual(slugs('simulators'), ['3d-simulator', 'face-designer', 'humanoid-simulator']);
     assert.equal(slugs('tools').length, 18);
-    assert.equal(enabled.length, 34);
+    assert.equal(enabled.length, 35);
 
     const results = await Promise.all(
       enabled.map(async (exp) => {

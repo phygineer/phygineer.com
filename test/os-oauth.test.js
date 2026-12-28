@@ -424,7 +424,7 @@ describe('/mcp with OAuth sign-in and desktop-held grants', () => {
     const desktop = await openDesktop(DESKTOP_A, 'tab-oauth-test-22');
     await desktop.announce([{ ...grantEntry(grantId, 'use_apps'), scope: 'simulators' }]);
     const slugs = new Set((await agent.listTools()).tools.map((t) => t.name.split('.')[1]).filter(Boolean));
-    assert.deepEqual([...slugs].sort(), ['face-designer', 'humanoid-simulator']);
+    assert.deepEqual([...slugs].sort(), ['3d-simulator', 'face-designer', 'humanoid-simulator']);
     desktop.close();
     for (const at of ['/games/mcp', '/games/chess/mcp', '/simulators/notes/mcp', '/nothing/mcp', '/tools/nothing/mcp', '/games/mcp/code']) {
       assert.equal((await postJson(at, { jsonrpc: '2.0', id: 1, method: 'initialize' })).status, 404, at);

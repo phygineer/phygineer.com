@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "math-studio",
+  "name": "TOO-19",
+  "title": "Math Studio",
+  "category": "tools",
+  "summary": "Explore, solve and visualize algebra, calculus, geometry, statistics, trigonometry and finance with step-by-step KaTeX derivations and interactive graphs. Runs completely offline.",
+  "icon": "sigma",
+  "status": "active",
+  "difficulty": "intermediate",
+  "equation": "x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}",
+  "sort_order": 19,
+  "enabled": true
+}

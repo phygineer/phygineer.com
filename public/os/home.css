@@ -29,8 +29,8 @@
 .os-home-scroll { flex: 1; min-height: 0; padding: var(--space-5); overflow-y: auto; overscroll-behavior: contain; }
 
 .os-home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: var(--space-4); }
-.os-home-card { position: relative; display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
-.os-home-card:not(.os-home-sample):hover { border-color: var(--color-border-strong); background: var(--color-surface-hover); }
+.os-home-card { position: relative; display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); backdrop-filter: var(--glass-blur, blur(16px)); -webkit-backdrop-filter: var(--glass-blur, blur(16px)); box-shadow: var(--glass-rim, inset 0 1px 0 rgba(255,255,255,0.4)), 0 4px 14px rgba(15, 23, 42, 0.06); transition: transform var(--duration-fast) var(--ease-fluid), border-color var(--duration-fast) var(--ease-fluid), box-shadow var(--duration-fast) var(--ease-fluid), background-color var(--duration-fast) var(--ease-fluid); }
+.os-home-card:not(.os-home-sample):hover { transform: translateY(-3px); border-color: var(--color-accent); background: var(--color-surface-solid); box-shadow: var(--glass-rim, inset 0 1px 0 rgba(255,255,255,0.5)), 0 14px 28px -8px rgba(37, 99, 235, 0.22); }
 .os-home-card-open { display: flex; flex: 1; flex-direction: column; gap: var(--space-3); width: 100%; padding: var(--space-4); border: 0; border-radius: inherit; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .os-home .os-home-tile { width: 2.75rem; height: 2.75rem; border-radius: .75rem; }
 .os-home .os-home-tile svg { width: 1.5rem; height: 1.5rem; }

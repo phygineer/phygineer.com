@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" data-app="math-studio" data-group="tools">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Math Studio</title>
+<link rel="stylesheet" href="/kit/app.css">
+<link rel="stylesheet" href="/kit/studio-ui.css">
+<link rel="stylesheet" href="vendor/katex.css">
+<link rel="stylesheet" href="style.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header class="bar" data-titlebar>
+    <div class="name"><i data-i="file"></i>Math Studio</div>
+    <nav class="mode-tabs" id="mode-tabs" role="tablist" aria-label="Math disciplines"></nav>
+    <div class="grow"></div>
+    <button class="btn" id="btn-export-png" title="Download current chart as PNG" hidden><i data-i="download"></i><span>Export PNG</span></button>
+  </header>
+
+  <div class="work">
+    <aside class="side" id="controls-pane" aria-label="Problem inputs"></aside>
+    <main class="stage" id="results-pane" aria-live="polite"></main>
+  </div>
+</div>
+
+<script src="/kit/phy.js"></script>
+<script src="/kit/titlebar.js"></script>
+<script src="/kit/studio-ui.js"></script>
+<script src="vendor/katex.js"></script>
+<script src="vendor/nerdamer.js"></script>
+<script src="vendor/runtime.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

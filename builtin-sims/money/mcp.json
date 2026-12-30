@@ -1,0 +1,155 @@
+{
+  "format": "phygineer-session-mcp@1",
+  "enabled": true,
+  "instructions": "Money is an offline personal-finance ledger using exact integer minor units (e.g. 100 = $1.00 in USD/INR). Never mix currencies. Use overview/list_accounts/list_transactions/find_insights to inspect, and create/update/set tools to record entries.",
+  "tools": [
+    {
+      "name": "overview",
+      "title": "Monthly overview",
+      "description": "Return monthly income, spending, net cash flow, account balances, budgets, splits, categories, and 6-month trend.",
+      "method": "overview",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "month": { "type": "string", "description": "YYYY-MM" },
+          "currency": { "type": "string" }
+        }
+      },
+      "readOnly": true
+    },
+    {
+      "name": "list_accounts",
+      "title": "List accounts",
+      "description": "List all accounts with computed balances in minor units.",
+      "method": "list_accounts",
+      "args": ["$"],
+      "inputSchema": { "type": "object", "properties": {} },
+      "readOnly": true
+    },
+    {
+      "name": "create_account",
+      "title": "Create account",
+      "description": "Add a bank, cash, savings, or credit account.",
+      "method": "create_account",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "currency": { "type": "string" },
+          "kind": { "type": "string", "enum": ["bank", "cash", "savings", "credit"] },
+          "opening_balance_minor": { "type": "number" }
+        },
+        "required": ["name", "currency"]
+      }
+    },
+    {
+      "name": "list_transactions",
+      "title": "List transactions",
+      "description": "Filter and list transactions with per-currency totals.",
+      "method": "list_transactions",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "account_id": { "type": "string" },
+          "currency": { "type": "string" },
+          "kind": { "type": "string", "enum": ["expense", "income", "transfer"] },
+          "category": { "type": "string" },
+          "month": { "type": "string" },
+          "search": { "type": "string" },
+          "sort": { "type": "string", "enum": ["date_desc", "date_asc", "amount_desc", "amount_asc", "category"] }
+        }
+      },
+      "readOnly": true
+    },
+    {
+      "name": "create_transaction",
+      "title": "Create transaction",
+      "description": "Record an expense, income, or same-currency transfer (amount_minor is a positive integer in minor units).",
+      "method": "create_transaction",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "account_id": { "type": "string" },
+          "to_account_id": { "type": "string" },
+          "kind": { "type": "string", "enum": ["expense", "income", "transfer"] },
+          "amount_minor": { "type": "number" },
+          "date": { "type": "string" },
+          "description": { "type": "string" },
+          "merchant": { "type": "string" },
+          "category": { "type": "string" },
+          "notes": { "type": "string" },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "splits": { "type": "array", "items": { "type": "object" } }
+        },
+        "required": ["account_id", "kind", "amount_minor", "description"]
+      }
+    },
+    {
+      "name": "delete_transaction",
+      "title": "Delete transaction",
+      "description": "Delete a transaction by ID (unless it has settled repayments).",
+      "method": "delete_transaction",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": { "id": { "type": "string" } },
+        "required": ["id"]
+      }
+    },
+    {
+      "name": "set_budget",
+      "title": "Set category budget",
+      "description": "Set or update a monthly budget limit for a category.",
+      "method": "set_budget",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "month": { "type": "string" },
+          "currency": { "type": "string" },
+          "category": { "type": "string" },
+          "amount_minor": { "type": "number" }
+        },
+        "required": ["month", "currency", "category", "amount_minor"]
+      }
+    },
+    {
+      "name": "settle_split",
+      "title": "Settle shared expense split",
+      "description": "Record repayment for an unsettled shared expense split.",
+      "method": "settle_split",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "split_id": { "type": "string" },
+          "account_id": { "type": "string" },
+          "date": { "type": "string" }
+        },
+        "required": ["split_id", "account_id"]
+      }
+    },
+    {
+      "name": "find_insights",
+      "title": "Find ledger insights",
+      "description": "Detect likely duplicates, repeating subscriptions, and matching transfer pairs.",
+      "method": "find_insights",
+      "args": ["$"],
+      "inputSchema": { "type": "object", "properties": {} },
+      "readOnly": true
+    },
+    {
+      "name": "export_csv",
+      "title": "Export transactions CSV",
+      "description": "Return formula-safe CSV text of matching transactions.",
+      "method": "export_csv",
+      "args": ["$"],
+      "inputSchema": { "type": "object", "properties": { "month": { "type": "string" }, "currency": { "type": "string" } } },
+      "readOnly": true
+    }
+  ]
+}

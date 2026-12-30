@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "charts",
+  "name": "TOO-20",
+  "title": "Charts",
+  "category": "tools",
+  "summary": "Build, style and export interactive bar, line, pie, doughnut, radar, polar, scatter and bubble charts from CSV, TSV or JSON. Runs completely offline.",
+  "icon": "chart",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 20,
+  "enabled": true
+}

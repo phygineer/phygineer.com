@@ -1,0 +1,102 @@
+{
+  "format": "phygineer-session-mcp@1",
+  "enabled": true,
+  "instructions": "Charts is an interactive Chart.js chart builder. Use describe_chart to inspect the active chart, or create_chart / update_config / add_dataset / set_options / import_data to build or modify charts live.",
+  "tools": [
+    {
+      "name": "describe_chart",
+      "title": "Describe current chart",
+      "description": "Return the active chart type, title, labels, datasets summary, and automated review notes.",
+      "method": "describe_chart",
+      "args": ["$"],
+      "inputSchema": { "type": "object", "properties": {} },
+      "readOnly": true
+    },
+    {
+      "name": "create_chart",
+      "title": "Create a chart",
+      "description": "Replace the current chart with a new Chart.js configuration (bar, line, pie, doughnut, radar, polarArea, scatter, bubble).",
+      "method": "create_chart",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "type": { "type": "string", "enum": ["bar", "line", "pie", "doughnut", "radar", "polarArea", "scatter", "bubble"] },
+          "title": { "type": "string" },
+          "labels": { "type": "array", "items": { "type": "string" } },
+          "datasets": { "type": "array", "items": { "type": "object" } },
+          "options": { "type": "object" }
+        },
+        "required": ["type", "datasets"]
+      }
+    },
+    {
+      "name": "add_dataset",
+      "title": "Add a dataset",
+      "description": "Append a new dataset series to the current chart.",
+      "method": "add_dataset",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "label": { "type": "string" },
+          "data": { "type": "array" },
+          "backgroundColor": {},
+          "borderColor": {}
+        },
+        "required": ["data"]
+      }
+    },
+    {
+      "name": "update_dataset",
+      "title": "Update a dataset",
+      "description": "Update an existing dataset by index.",
+      "method": "update_dataset",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "index": { "type": "number" },
+          "label": { "type": "string" },
+          "data": { "type": "array" },
+          "backgroundColor": {},
+          "borderColor": {}
+        },
+        "required": ["index"]
+      }
+    },
+    {
+      "name": "set_options",
+      "title": "Set chart options",
+      "description": "Merge options into the current chart (e.g. title, legend, stacked, beginAtZero, indexAxis).",
+      "method": "set_options",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string" },
+          "legend": { "type": "string", "enum": ["bottom", "top", "left", "right", "hidden"] },
+          "stacked": { "type": "boolean" },
+          "beginAtZero": { "type": "boolean" },
+          "indexAxis": { "type": "string", "enum": ["x", "y"] },
+          "palette": { "type": "string", "enum": ["default", "ocean", "warm", "pastel", "mono"] }
+        }
+      }
+    },
+    {
+      "name": "import_data",
+      "title": "Import CSV/TSV/JSON data",
+      "description": "Parse CSV, TSV, or JSON text and replace the chart's labels and datasets.",
+      "method": "import_data",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": { "type": "string" },
+          "format": { "type": "string", "enum": ["csv", "tsv", "json"] }
+        },
+        "required": ["text"]
+      }
+    }
+  ]
+}

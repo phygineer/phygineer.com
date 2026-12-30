@@ -1,25 +1,28 @@
 :root {
   color-scheme: light dark;
 
-  /* Light mode — blue and white */
-  --color-accent: #3b82f6;
+  /* Light mode — vibrant liquid glass */
+  --color-accent: #2563eb;
   --color-accent-strong: #1d4ed8;
   --color-accent-text: #1d4ed8;
-  --color-accent-soft: rgba(59, 130, 246, 0.12);
-  --color-accent-ring: rgba(29, 78, 216, 0.5);
+  --color-accent-soft: rgba(37, 99, 235, 0.13);
+  --color-accent-ring: rgba(37, 99, 235, 0.55);
 
-  --color-bg: #f6faff;
+  --color-bg: #f1f5fe;
   --color-bg-glow:
-    radial-gradient(circle at 50% -10%, rgba(59, 130, 246, 0.16), transparent 56%),
-    radial-gradient(circle at 85% 105%, rgba(29, 78, 216, 0.08), transparent 46%);
-  --color-grid: rgba(29, 78, 216, 0.035);
+    radial-gradient(circle at 18% -8%, rgba(59, 130, 246, 0.24), transparent 52%),
+    radial-gradient(circle at 86% 12%, rgba(139, 92, 246, 0.18), transparent 48%),
+    radial-gradient(circle at 72% 106%, rgba(16, 185, 129, 0.14), transparent 46%);
+  --color-grid: rgba(37, 99, 235, 0.04);
 
-  --color-surface: rgba(255, 255, 255, 0.84);
-  --color-surface-solid: #ffffff;
-  --color-surface-hover: rgba(59, 130, 246, 0.12);
-  --color-surface-window: rgba(255, 255, 255, 0.96);
-  --color-surface-titlebar: rgba(241, 247, 255, 0.92);
-  --color-surface-titlebar-focused: rgba(235, 244, 255, 0.96);
+  --color-surface: rgba(255, 255, 255, 0.72);
+  --color-surface-solid: rgba(255, 255, 255, 0.88);
+  --color-surface-hover: rgba(37, 99, 235, 0.11);
+  --color-surface-window: rgba(255, 255, 255, 0.84);
+  --color-surface-titlebar: rgba(244, 248, 255, 0.78);
+  --color-surface-titlebar-focused: rgba(255, 255, 255, 0.9);
+  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.78);
+  --glass-blur: blur(20px) saturate(180%);
   --color-snap-preview: rgba(59, 130, 246, 0.16);
   --color-snap-preview-border: rgba(29, 78, 216, 0.48);
   --color-danger: #be123c;
@@ -107,18 +110,21 @@
   --color-accent-soft: rgba(255, 190, 124, 0.16);
   --color-accent-ring: rgba(244, 220, 197, 0.78);
 
-  --color-bg: #19191b;
+  --color-bg: #0f1117;
   --color-bg-glow:
-    radial-gradient(circle at 50% -10%, rgba(247, 184, 128, 0.10), transparent 58%),
-    radial-gradient(circle at 18% 108%, rgba(58, 50, 47, 0.55), transparent 55%);
-  --color-grid: rgba(244, 220, 197, 0.045);
+    radial-gradient(circle at 18% -10%, rgba(99, 102, 241, 0.22), transparent 54%),
+    radial-gradient(circle at 85% 14%, rgba(14, 165, 233, 0.16), transparent 48%),
+    radial-gradient(circle at 22% 108%, rgba(236, 72, 153, 0.12), transparent 50%);
+  --color-grid: rgba(255, 255, 255, 0.045);
 
-  --color-surface: rgba(39, 39, 42, 0.8);
-  --color-surface-solid: #27272a;
-  --color-surface-hover: rgba(255, 190, 124, 0.18);
-  --color-surface-window: rgba(31, 31, 34, 0.96);
-  --color-surface-titlebar: rgba(37, 37, 40, 0.92);
-  --color-surface-titlebar-focused: rgba(48, 47, 49, 0.96);
+  --color-surface: rgba(28, 31, 42, 0.72);
+  --color-surface-solid: rgba(30, 34, 46, 0.88);
+  --color-surface-hover: rgba(255, 255, 255, 0.1);
+  --color-surface-window: rgba(22, 25, 34, 0.86);
+  --color-surface-titlebar: rgba(30, 34, 46, 0.82);
+  --color-surface-titlebar-focused: rgba(38, 43, 58, 0.9);
+  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --glass-blur: blur(22px) saturate(180%);
   --color-snap-preview: rgba(255, 190, 124, 0.18);
   --color-snap-preview-border: rgba(244, 220, 197, 0.56);
   --color-danger: #fda4af;

@@ -1,0 +1,14 @@
+{
+  "format": "phygineer-experiment@1",
+  "slug": "money",
+  "name": "TOO-21",
+  "title": "Money",
+  "category": "tools",
+  "summary": "Private, offline personal-finance ledger with multi-currency accounts, budgets, recurring schedules, shared expense splits, insights, and CSV import/export. All data stays in your browser.",
+  "icon": "scales",
+  "status": "active",
+  "difficulty": "foundational",
+  "equation": null,
+  "sort_order": 21,
+  "enabled": true
+}

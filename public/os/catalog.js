@@ -21,28 +21,60 @@ const ICON_LABELS = new Map([
   ['regex-tester', 'Regex'],
   ['datetime', 'Date & Time'],
   ['music-composer', 'Music'],
+  ['math-studio', 'Math Studio'],
+  ['charts', 'Charts'],
+  ['money', 'Money'],
 ]);
 
 export function iconLabel(app) {
   return ICON_LABELS.get(app.slug) ?? app.title;
 }
 
-// Tile colors. All of them carry a white symbol at a contrast of 3:1 or more.
-const TINTS = ['#2f6fdb', '#c2571a', '#0f8a7e', '#8b4fd1', '#c8375d', '#3f8a35', '#a8791b', '#0e86ad', '#b0419b', '#5a63d8'];
-const SYSTEM_TINTS = { projects: '#c2571a', agent: '#8b4fd1', files: '#2f6fdb', store: '#0f8a7e', library: '#5a63d8', jobs: '#a8791b', settings: '#5f6672', storage: '#0e86ad' };
+// Vibrant dual-tone glass tile palettes [primary, secondary]. All carry crisp white glyphs (>= 4.5:1).
+const TINT_PAIRS = [
+  ['#2563eb', '#4f46e5'], // Electric Blue → Indigo
+  ['#0ea5e9', '#2563eb'], // Sky → Cobalt
+  ['#10b981', '#0d9488'], // Emerald → Teal
+  ['#8b5cf6', '#c026d3'], // Violet → Fuchsia
+  ['#f43f5e', '#e11d48'], // Rose → Crimson
+  ['#f97316', '#ea580c'], // Tangerine → Coral
+  ['#06b6d4', '#0284c7'], // Cyan → Cerulean
+  ['#ec4899', '#9333ea'], // Pink → Purple
+  ['#14b8a6', '#059669'], // Teal → Jade
+  ['#6366f1', '#7c3aed'], // Indigo → Royal Violet
+];
+const SYSTEM_TINTS = {
+  projects: ['#f97316', '#ea580c'],
+  agent: ['#8b5cf6', '#c026d3'],
+  files: ['#2563eb', '#0284c7'],
+  store: ['#10b981', '#0d9488'],
+  library: ['#6366f1', '#4f46e5'],
+  jobs: ['#f59e0b', '#d97706'],
+  settings: ['#64748b', '#475569'],
+  storage: ['#06b6d4', '#0284c7'],
+  'math-studio': ['#6366f1', '#8b5cf6'],
+  charts: ['#0ea5e9', '#2563eb'],
+  money: ['#10b981', '#059669'],
+};
 
-/** The color of an app's tile: always the same for the same app. */
-export function tileTint(slug) {
+function tilePair(slug) {
   if (SYSTEM_TINTS[slug]) return SYSTEM_TINTS[slug];
   let sum = 7;
   for (const char of String(slug)) sum = (sum * 31 + char.codePointAt(0)) % 9973;
-  return TINTS[sum % TINTS.length];
+  return TINT_PAIRS[sum % TINT_PAIRS.length];
 }
 
-/** An app's symbol on its colored tile (styles: .os-tile in shell.css). */
+/** The color of an app's tile: always the same for the same app. */
+export function tileTint(slug) {
+  return tilePair(slug)[0];
+}
+
+/** An app's symbol on its vibrant glass squircle tile (styles: .os-tile in shell.css). */
 export function createTile({ slug, icon }, className = '') {
   const tile = createIconNode(icon, `os-tile ${className}`.trim());
-  tile.style.setProperty('--tile', tileTint(slug));
+  const [c1, c2] = tilePair(slug);
+  tile.style.setProperty('--tile', c1);
+  tile.style.setProperty('--tile-2', c2);
   return tile;
 }
 

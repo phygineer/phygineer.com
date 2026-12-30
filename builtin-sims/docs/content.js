@@ -20,7 +20,7 @@ globalThis.DOCS = {
    "group": "Start",
    "title": "Apps",
    "summary": "Every app that comes with the desktop.",
-   "markdown": "Apps marked with tools can be used by a [connected agent](#connect) while their window is open.\n\n## Games\n\n| App | What it does | For agents |\n|---|---|---|\n| **Jigsaw Studio** | Turn any image into a hands-on jigsaw. Choose square, interlocking, or hybrid pieces, then drag and snap matching neighbors together across six to forty-eight pieces. | – |\n| **Cups & Ball** | Watch the ball go under a cup, follow the shuffle, then tap where you think it is. Each round adds cups, swaps and speed. Three lives, a streak counter and levels that get properly tricky. | – |\n| **Ludo** | The classic race board game for 2 to 4 players. Pass the phone around or play against computer opponents: roll a six to leave home, capture rivals, use the safe squares and bring all four tokens home first. | – |\n| **Snakes & Ladders** | The old race game on a 100-square board for 2 to 4 players. Climb the ladders, slide down the snakes, play friends on one phone or the computer, or shuffle up a brand-new board every game. | – |\n| **Chess** | The classic game of strategy for two. Play a friend on one device or the computer at three levels, with drag or tap moves, legal-move hints, clocks, draw claims, a reviewable move list and PGN export. | – |\n| **Monopoly** | A property-trading board game for 2 to 8 players. Buy streets, railways and utilities around a world-city board, raise houses, trade, and be the last solvent merchant. | – |\n| **Scrabble** | The classic crossword board game for 2 to 4 players. Build interlocking words on a 15x15 premium grid, manage your seven-tile rack, use blanks and bonuses wisely, and outscore your rivals. | – |\n| **Checkers** | English draughts for two players. Slide your discs forward, jump to capture, and crown kings on the far row — against a friend or a computer that thinks ahead. | – |\n| **Cluedo** | The classic murder mystery deduction game for 3 to 6 players. Explore the mansion, make suggestions to uncover hidden cards, track clues in your detective notebook and make the winning accusation. | – |\n| **Battleship** | Classic 2-player naval strategy game. Place your five-ship fleet on a 10x10 grid, hunt hidden enemy vessels on your radar, and sink the entire fleet first. | – |\n| **Catan** | Settle the island, trade resources and raise cities. A complete tabletop simulator of the base game for 3 or 4 players, with computer seats, house rules and a pass-the-device mode. | – |\n| **Risk** | Command armies across a stylized world of 42 lands. Hold continents, trade supply cards, roll the dice in battle, and last until the map is yours — or until the house clock runs out. | – |\n| **Go** | The ancient game of surrounding territory on a 9×9, 13×13 or 19×19 board. Play a friend on one device or a Monte Carlo computer opponent at three strengths, with handicap stones, adjustable komi, area or territory scoring, move review and SGF export. | – |\n| **Backgammon** | The ancient race game for two. Play a single game, a match to 3, 5 or 7 points, or money play against a friend or a computer opponent at three levels, with the doubling cube, the Crawford and Jacoby rules, undo, hints and standard move notation. | – |\n\n## Tools\n\n| App | What it does | For agents |\n|---|---|---|\n| **PDF Studio** | Write, highlight, sign, fill forms and truly redact on the page. Merge, reorder, crop, number, watermark, split and shrink PDFs. Runs on your device; nothing is uploaded. | [29 tools](#tools/app/pdf-studio) |\n| **Image Studio** | Take, paste or open a picture and make it ready to post: looks, light and colour, text, stickers, drawing, retouching, blur, frames, collages and carousels, in the right size for each site. Convert to JPEG, PNG, WebP or AVIF, one at a time or as a batch. Location and camera details are removed. Nothing is uploaded. | [29 tools](#tools/app/image-studio) |\n| **QR Studio** | Make QR codes for links, Wi-Fi, contacts, UPI payments and more with your own colours, shapes and logo; make EAN, UPC and Code 128 barcodes; and read codes from a photo or the camera. Save as PNG or SVG. Nothing is uploaded. | [6 tools](#tools/app/qr-studio) |\n| **Notes** | Linked notes in plain Markdown files. Write with live formatting, join notes with [[links]], see them on a map, and use tags, daily notes, templates, tasks, maths and diagrams. Opens Obsidian vaults. | [11 tools](#tools/app/notes) |\n| **Audio Studio** | Record, join and mix tracks. Clean up noise, hum, clicks and echo, cut silences, add effects, set the loudness for YouTube or podcasts, and save as MP3, M4A, Opus, FLAC or WAV. Runs on your device; nothing is uploaded. | [30 tools](#tools/app/audio-studio) |\n| **Video Studio** | Join clips, cut out mistakes, and add text, music, captions, transitions, picture-in-picture, green screen, an intro and YouTube-style cards. Record your camera or screen. Export for YouTube, or just trim, shrink and convert. Nothing is uploaded. | [27 tools](#tools/app/video-studio) |\n| **Browser** | Browse the web in a window that a paired AI agent can use too. It can open pages, read them, click, type, scroll, mark things up, manage tabs and take screenshots while you watch, and you can pause it at any time. Pages run in a locked sandbox, and cookies are forgotten when you close it. | [20 tools](#tools/app/browser) |\n| **Code Studio** | Edit a static HTML, CSS and JavaScript project, preview it in an isolated frame, inspect the console, and export a ZIP or installable app package. | [12 tools](#tools/app/code-studio) |\n| **Sheets** | Edit workbooks with a grid, formulas, charts, and CSV import. Files stay on this device as .physheet workbooks or CSV/TSV sheets. | [6 tools](#tools/app/sheets) |\n| **Project Board** | Kanban board for project tasks. Cards keep a description, due date, labels, and links to documents that open through the desktop. | [14 tools](#tools/app/project-board) |\n| **Archive Manager** | Preview ZIP archives, extract selected files into a project folder, and create a ZIP from files you choose. Unsafe paths are rejected. | [8 tools](#tools/app/archive-manager) |\n| **Docs** | The guide to this desktop: how to use it, how to connect an AI agent, and every MCP tool with its parameters and an example. Search it offline, and add pages of your own. | [9 tools](#tools/app/docs) |\n| **Wallpaper Studio** | Generate custom wallpapers from gradients, patterns, shapes, particles and text. Pick a preset or randomize, then save a PNG for this desktop or your device. Nothing is uploaded. | – |\n| **ScreenFlow** | Capture screenshots from your screen, annotate them with arrows, boxes, pen and text, then save the frames as pictures. Nothing is uploaded. | – |\n| **Recorder** | Record audio, camera or screen, with an optional microphone. Pause, stop, then save WAV or MP4 files. Nothing is uploaded. | – |\n| **Text Toolkit** | Transform, format and analyse text: case, lines, extractors, JSON, encoding and compacting. Counts words, characters and reading time. Nothing is uploaded. | – |\n| **Regex Tester** | Build, test and debug regular expressions with live matching and replace. Includes a cheatsheet of common patterns. Nothing is uploaded. | – |\n| **Date & Time** | Live clocks, time zones, countdowns, Unix timestamps and date conversions. Copy any value. Nothing is uploaded. | – |\n| **Music Composer** | Compose multi-track songs with piano, guitar, bass, drums, tabla, strings, synth, flute, sitar and sung or spoken vocals. Edit on a piano roll, preview falling notes with custom visual styles, import or export MIDI, and render WAV, MP3 or MP4 video on your device. Nothing is uploaded. | [27 tools](#tools/app/music-composer) |\n\n## Simulators\n\n| App | What it does | For agents |\n|---|---|---|\n| **Face Designer 3D** | Design friendly toy-style 3D characters: heads, hair, beards, eyes, glasses, hats, headphones and clothes, all picked from pictures. Click any part to change it, roll the dice, give it a mood, make it talk, and save pictures or a 3D model. AI agents can design here too, with seeded self-portrait, free and match-the-target tasks. | [8 tools](#tools/app/face-designer) |\n| **Humanoid Simulator** | Design humanoid robots, play them like a game with keys, a controller or an action wheel, direct a whole cast with drones and things to kick and climb, and turn it into video. AI agents can drive the same robots through scored tasks under full physics. | [22 tools](#tools/app/humanoid-simulator) |\n| **3D Simulator** | Build a 3D world from blocks, rooms, lights, lasers, characters and your own models. Walk or fly through it, save universes in Files, and let an AI agent place pieces with you. Everything stays on this device. | [7 tools](#tools/app/3d-simulator) |"
+   "markdown": "Apps marked with tools can be used by a [connected agent](#connect) while their window is open.\n\n## Games\n\n| App | What it does | For agents |\n|---|---|---|\n| **Jigsaw Studio** | Turn any image into a hands-on jigsaw. Choose square, interlocking, or hybrid pieces, then drag and snap matching neighbors together across six to forty-eight pieces. | – |\n| **Cups & Ball** | Watch the ball go under a cup, follow the shuffle, then tap where you think it is. Each round adds cups, swaps and speed. Three lives, a streak counter and levels that get properly tricky. | – |\n| **Ludo** | The classic race board game for 2 to 4 players. Pass the phone around or play against computer opponents: roll a six to leave home, capture rivals, use the safe squares and bring all four tokens home first. | – |\n| **Snakes & Ladders** | The old race game on a 100-square board for 2 to 4 players. Climb the ladders, slide down the snakes, play friends on one phone or the computer, or shuffle up a brand-new board every game. | – |\n| **Chess** | The classic game of strategy for two. Play a friend on one device or the computer at three levels, with drag or tap moves, legal-move hints, clocks, draw claims, a reviewable move list and PGN export. | – |\n| **Monopoly** | A property-trading board game for 2 to 8 players. Buy streets, railways and utilities around a world-city board, raise houses, trade, and be the last solvent merchant. | – |\n| **Scrabble** | The classic crossword board game for 2 to 4 players. Build interlocking words on a 15x15 premium grid, manage your seven-tile rack, use blanks and bonuses wisely, and outscore your rivals. | – |\n| **Checkers** | English draughts for two players. Slide your discs forward, jump to capture, and crown kings on the far row — against a friend or a computer that thinks ahead. | – |\n| **Cluedo** | The classic murder mystery deduction game for 3 to 6 players. Explore the mansion, make suggestions to uncover hidden cards, track clues in your detective notebook and make the winning accusation. | – |\n| **Battleship** | Classic 2-player naval strategy game. Place your five-ship fleet on a 10x10 grid, hunt hidden enemy vessels on your radar, and sink the entire fleet first. | – |\n| **Catan** | Settle the island, trade resources and raise cities. A complete tabletop simulator of the base game for 3 or 4 players, with computer seats, house rules and a pass-the-device mode. | – |\n| **Risk** | Command armies across a stylized world of 42 lands. Hold continents, trade supply cards, roll the dice in battle, and last until the map is yours — or until the house clock runs out. | – |\n| **Go** | The ancient game of surrounding territory on a 9×9, 13×13 or 19×19 board. Play a friend on one device or a Monte Carlo computer opponent at three strengths, with handicap stones, adjustable komi, area or territory scoring, move review and SGF export. | – |\n| **Backgammon** | The ancient race game for two. Play a single game, a match to 3, 5 or 7 points, or money play against a friend or a computer opponent at three levels, with the doubling cube, the Crawford and Jacoby rules, undo, hints and standard move notation. | – |\n\n## Tools\n\n| App | What it does | For agents |\n|---|---|---|\n| **PDF Studio** | Write, highlight, sign, fill forms and truly redact on the page. Merge, reorder, crop, number, watermark, split and shrink PDFs. Runs on your device; nothing is uploaded. | [29 tools](#tools/app/pdf-studio) |\n| **Image Studio** | Take, paste or open a picture and make it ready to post: looks, light and colour, text, stickers, drawing, retouching, blur, frames, collages and carousels, in the right size for each site. Convert to JPEG, PNG, WebP or AVIF, one at a time or as a batch. Location and camera details are removed. Nothing is uploaded. | [29 tools](#tools/app/image-studio) |\n| **QR Studio** | Make QR codes for links, Wi-Fi, contacts, UPI payments and more with your own colours, shapes and logo; make EAN, UPC and Code 128 barcodes; and read codes from a photo or the camera. Save as PNG or SVG. Nothing is uploaded. | [6 tools](#tools/app/qr-studio) |\n| **Notes** | Linked notes in plain Markdown files. Write with live formatting, join notes with [[links]], see them on a map, and use tags, daily notes, templates, tasks, maths and diagrams. Opens Obsidian vaults. | [11 tools](#tools/app/notes) |\n| **Audio Studio** | Record, join and mix tracks. Clean up noise, hum, clicks and echo, cut silences, add effects, set the loudness for YouTube or podcasts, and save as MP3, M4A, Opus, FLAC or WAV. Runs on your device; nothing is uploaded. | [30 tools](#tools/app/audio-studio) |\n| **Video Studio** | Join clips, cut out mistakes, and add text, music, captions, transitions, picture-in-picture, green screen, an intro and YouTube-style cards. Record your camera or screen. Export for YouTube, or just trim, shrink and convert. Nothing is uploaded. | [27 tools](#tools/app/video-studio) |\n| **Browser** | Browse the web in a window that a paired AI agent can use too. It can open pages, read them, click, type, scroll, mark things up, manage tabs and take screenshots while you watch, and you can pause it at any time. Pages run in a locked sandbox, and cookies are forgotten when you close it. | [20 tools](#tools/app/browser) |\n| **Code Studio** | Edit a static HTML, CSS and JavaScript project, preview it in an isolated frame, inspect the console, and export a ZIP or installable app package. | [12 tools](#tools/app/code-studio) |\n| **Sheets** | Edit workbooks with a grid, formulas, charts, and CSV import. Files stay on this device as .physheet workbooks or CSV/TSV sheets. | [6 tools](#tools/app/sheets) |\n| **Project Board** | Kanban board for project tasks. Cards keep a description, due date, labels, and links to documents that open through the desktop. | [14 tools](#tools/app/project-board) |\n| **Archive Manager** | Preview ZIP archives, extract selected files into a project folder, and create a ZIP from files you choose. Unsafe paths are rejected. | [8 tools](#tools/app/archive-manager) |\n| **Docs** | The guide to this desktop: how to use it, how to connect an AI agent, and every MCP tool with its parameters and an example. Search it offline, and add pages of your own. | [9 tools](#tools/app/docs) |\n| **Wallpaper Studio** | Generate custom wallpapers from gradients, patterns, shapes, particles and text. Pick a preset or randomize, then save a PNG for this desktop or your device. Nothing is uploaded. | – |\n| **ScreenFlow** | Capture screenshots from your screen, annotate them with arrows, boxes, pen and text, then save the frames as pictures. Nothing is uploaded. | – |\n| **Recorder** | Record audio, camera or screen, with an optional microphone. Pause, stop, then save WAV or MP4 files. Nothing is uploaded. | – |\n| **Text Toolkit** | Transform, format and analyse text: case, lines, extractors, JSON, encoding and compacting. Counts words, characters and reading time. Nothing is uploaded. | – |\n| **Regex Tester** | Build, test and debug regular expressions with live matching and replace. Includes a cheatsheet of common patterns. Nothing is uploaded. | – |\n| **Date & Time** | Live clocks, time zones, countdowns, Unix timestamps and date conversions. Copy any value. Nothing is uploaded. | – |\n| **Music Composer** | Compose multi-track songs with piano, guitar, bass, drums, tabla, strings, synth, flute, sitar and sung or spoken vocals. Edit on a piano roll, preview falling notes with custom visual styles, import or export MIDI, and render WAV, MP3 or MP4 video on your device. Nothing is uploaded. | [27 tools](#tools/app/music-composer) |\n| **Math Studio** | Explore, solve and visualize algebra, calculus, geometry, statistics, trigonometry and finance with step-by-step KaTeX derivations and interactive graphs. Runs completely offline. | [8 tools](#tools/app/math-studio) |\n| **Charts** | Build, style and export interactive bar, line, pie, doughnut, radar, polar, scatter and bubble charts from CSV, TSV or JSON. Runs completely offline. | [6 tools](#tools/app/charts) |\n| **Money** | Private, offline personal-finance ledger with multi-currency accounts, budgets, recurring schedules, shared expense splits, insights, and CSV import/export. All data stays in your browser. | [10 tools](#tools/app/money) |\n\n## Simulators\n\n| App | What it does | For agents |\n|---|---|---|\n| **Face Designer 3D** | Design friendly toy-style 3D characters: heads, hair, beards, eyes, glasses, hats, headphones and clothes, all picked from pictures. Click any part to change it, roll the dice, give it a mood, make it talk, and save pictures or a 3D model. AI agents can design here too, with seeded self-portrait, free and match-the-target tasks. | [8 tools](#tools/app/face-designer) |\n| **Humanoid Simulator** | Design humanoid robots, play them like a game with keys, a controller or an action wheel, direct a whole cast with drones and things to kick and climb, and turn it into video. AI agents can drive the same robots through scored tasks under full physics. | [22 tools](#tools/app/humanoid-simulator) |\n| **3D Simulator** | Build a 3D world from blocks, rooms, lights, lasers, characters and your own models. Walk or fly through it, save universes in Files, and let an AI agent place pieces with you. Everything stays on this device. | [7 tools](#tools/app/3d-simulator) |"
   },
   {
    "id": "files",
@@ -48,7 +48,7 @@ globalThis.DOCS = {
    "group": "MCP and agents",
    "title": "Connect an agent",
    "summary": "Add the desktop to Claude, Claude Code, Cursor or another MCP client.",
-   "markdown": "MCP (Model Context Protocol) lets an AI agent use tools. The desktop is an MCP server: a connected agent can open apps, work with files and run the tools of each app.\n\n**Keep the desktop open.** Tools run in your browser, not on the server. When the page is closed, calls fail.\n\n## Sign in\n\nThis is the best way. The connection lasts until you remove it.\n\n1. In your agent, add this address as a connector or remote MCP server:\n\n```text\nhttps://phygineer.com/mcp\n```\n\n2. The agent opens Phygineer in your browser. Choose an access level and approve.\n3. Ask the agent to call `status`. It answers with its access level and its tools.\n\nIn Claude Code, run this, then sign in with `/mcp`:\n\n```sh\nclaude mcp add --transport http phygineer https://phygineer.com/mcp\n```\n\nMany clients take a configuration like this. The exact name of the fields can differ:\n\n```json\n{\n  \"mcpServers\": {\n    \"phygineer\": { \"type\": \"http\", \"url\": \"https://phygineer.com/mcp\" }\n  }\n}\n```\n\n## Connect only some apps\n\n`/mcp` offers everything: the desktop, your files and every app, including apps added later. To give an agent less, use the address of a group of apps, or of one app:\n\n```text\nhttps://phygineer.com/tools/mcp\nhttps://phygineer.com/tools/notes/mcp\n```\n\nAn agent at such an address:\n\n- sees only the tools of those apps, and `status`. It has no tools for the desktop or your files;\n- can use an app that is closed. The desktop opens it;\n- can only reach files in the app's own folder, and files you opened in the app.\n\nYou can connect the same agent to several addresses. Each asks you once, and has its own entry in **Settings → Agents**.\n\n| Apps | Address |\n|---|---|\n| **All Tools** | `/tools/mcp` |\n| PDF Studio | `/tools/pdf-studio/mcp` |\n| Image Studio | `/tools/image-studio/mcp` |\n| QR Studio | `/tools/qr-studio/mcp` |\n| Notes | `/tools/notes/mcp` |\n| Audio Studio | `/tools/audio-studio/mcp` |\n| Video Studio | `/tools/video-studio/mcp` |\n| Browser | `/tools/browser/mcp` |\n| Code Studio | `/tools/code-studio/mcp` |\n| Sheets | `/tools/sheets/mcp` |\n| Project Board | `/tools/project-board/mcp` |\n| Archive Manager | `/tools/archive-manager/mcp` |\n| Docs | `/tools/docs/mcp` |\n| Music Composer | `/tools/music-composer/mcp` |\n| **All Simulators** | `/simulators/mcp` |\n| Face Designer 3D | `/simulators/face-designer/mcp` |\n| Humanoid Simulator | `/simulators/humanoid-simulator/mcp` |\n| 3D Simulator | `/simulators/3d-simulator/mcp` |\n\nApps without tools have no address yet.\n\n## Pair with a code\n\nUse this for an agent that cannot sign in. The pairing ends with the agent's session.\n\n1. Add `https://phygineer.com/mcp/code` instead.\n2. Ask the agent to call `pair`. It gets a short code, valid for five minutes.\n3. Enter the code in **Settings → Agents** and choose an access level.\n\nFor only some apps, add `/code` to their address, such as `https://phygineer.com/tools/notes/mcp/code`.\n\n## Remove an agent\n\n**Settings → Agents** lists every agent. **Remove** cuts it off at once.\n\n## Technical details\n\n| | |\n|---|---|\n| Transport | Streamable HTTP |\n| Sign-in | OAuth 2.1 with PKCE at `/mcp` |\n| Without sign-in | `/mcp/code`, where only `pair` works until you approve |\n| Fixed tool list | Add `?tools=static` for a client that reads the list once: workspace tools are then always listed |"
+   "markdown": "MCP (Model Context Protocol) lets an AI agent use tools. The desktop is an MCP server: a connected agent can open apps, work with files and run the tools of each app.\n\n**Keep the desktop open.** Tools run in your browser, not on the server. When the page is closed, calls fail.\n\n## Sign in\n\nThis is the best way. The connection lasts until you remove it.\n\n1. In your agent, add this address as a connector or remote MCP server:\n\n```text\nhttps://phygineer.com/mcp\n```\n\n2. The agent opens Phygineer in your browser. Choose an access level and approve.\n3. Ask the agent to call `status`. It answers with its access level and its tools.\n\nIn Claude Code, run this, then sign in with `/mcp`:\n\n```sh\nclaude mcp add --transport http phygineer https://phygineer.com/mcp\n```\n\nMany clients take a configuration like this. The exact name of the fields can differ:\n\n```json\n{\n  \"mcpServers\": {\n    \"phygineer\": { \"type\": \"http\", \"url\": \"https://phygineer.com/mcp\" }\n  }\n}\n```\n\n## Connect only some apps\n\n`/mcp` offers everything: the desktop, your files and every app, including apps added later. To give an agent less, use the address of a group of apps, or of one app:\n\n```text\nhttps://phygineer.com/tools/mcp\nhttps://phygineer.com/tools/notes/mcp\n```\n\nAn agent at such an address:\n\n- sees only the tools of those apps, and `status`. It has no tools for the desktop or your files;\n- can use an app that is closed. The desktop opens it;\n- can only reach files in the app's own folder, and files you opened in the app.\n\nYou can connect the same agent to several addresses. Each asks you once, and has its own entry in **Settings → Agents**.\n\n| Apps | Address |\n|---|---|\n| **All Tools** | `/tools/mcp` |\n| PDF Studio | `/tools/pdf-studio/mcp` |\n| Image Studio | `/tools/image-studio/mcp` |\n| QR Studio | `/tools/qr-studio/mcp` |\n| Notes | `/tools/notes/mcp` |\n| Audio Studio | `/tools/audio-studio/mcp` |\n| Video Studio | `/tools/video-studio/mcp` |\n| Browser | `/tools/browser/mcp` |\n| Code Studio | `/tools/code-studio/mcp` |\n| Sheets | `/tools/sheets/mcp` |\n| Project Board | `/tools/project-board/mcp` |\n| Archive Manager | `/tools/archive-manager/mcp` |\n| Docs | `/tools/docs/mcp` |\n| Music Composer | `/tools/music-composer/mcp` |\n| Math Studio | `/tools/math-studio/mcp` |\n| Charts | `/tools/charts/mcp` |\n| Money | `/tools/money/mcp` |\n| **All Simulators** | `/simulators/mcp` |\n| Face Designer 3D | `/simulators/face-designer/mcp` |\n| Humanoid Simulator | `/simulators/humanoid-simulator/mcp` |\n| 3D Simulator | `/simulators/3d-simulator/mcp` |\n\nApps without tools have no address yet.\n\n## Pair with a code\n\nUse this for an agent that cannot sign in. The pairing ends with the agent's session.\n\n1. Add `https://phygineer.com/mcp/code` instead.\n2. Ask the agent to call `pair`. It gets a short code, valid for five minutes.\n3. Enter the code in **Settings → Agents** and choose an access level.\n\nFor only some apps, add `/code` to their address, such as `https://phygineer.com/tools/notes/mcp/code`.\n\n## Remove an agent\n\n**Settings → Agents** lists every agent. **Remove** cuts it off at once.\n\n## Technical details\n\n| | |\n|---|---|\n| Transport | Streamable HTTP |\n| Sign-in | OAuth 2.1 with PKCE at `/mcp` |\n| Without sign-in | `/mcp/code`, where only `pair` works until you approve |\n| Fixed tool list | Add `?tools=static` for a client that reads the list once: workspace tools are then always listed |"
   },
   {
    "id": "access",
@@ -293,6 +293,30 @@ globalThis.DOCS = {
    "kind": "app",
    "app": "music-composer",
    "instructions": "Music Composer creates multi-track songs in the person's browser (piano, guitar, bass, drums including tabla, vocal, strings, synth, flute, sitar). Timing is in beats; a chord is several notes with the same start. Call describe first to see the open song's tracks, tempo, voices, drum names and video presets. Compose with add_track and add_notes (supply note like 'C4'/'F#3'/'Bb2', midi 0-127, or drum like 'kick'/'snare'/'hihat_closed'/'tabla_na' on drum tracks; add lyric syllables on vocal tracks). For repeated bars, add one bar and call repeat_section or copy_section. Call render_vocals to synthesize sung or spoken vocal audio locally. Use set_video_style and screenshot to style and inspect the falling-notes view. Save editable songs with save_song (.song.json) or render audio/video/MIDI to Files with export_file. Everything stays on this device."
+  },
+  {
+   "id": "app/math-studio",
+   "title": "Math Studio",
+   "summary": "Explore, solve and visualize algebra, calculus, geometry, statistics, trigonometry and finance with step-by-step KaTeX derivations and interactive graphs. Runs completely offline.",
+   "kind": "app",
+   "app": "math-studio",
+   "instructions": "Math Studio is an offline deterministic math and visualization workbench. Each tool computes exact/numeric results, KaTeX LaTeX, and step-by-step derivations, and updates the live Math Studio display."
+  },
+  {
+   "id": "app/charts",
+   "title": "Charts",
+   "summary": "Build, style and export interactive bar, line, pie, doughnut, radar, polar, scatter and bubble charts from CSV, TSV or JSON. Runs completely offline.",
+   "kind": "app",
+   "app": "charts",
+   "instructions": "Charts is an interactive Chart.js chart builder. Use describe_chart to inspect the active chart, or create_chart / update_config / add_dataset / set_options / import_data to build or modify charts live."
+  },
+  {
+   "id": "app/money",
+   "title": "Money",
+   "summary": "Private, offline personal-finance ledger with multi-currency accounts, budgets, recurring schedules, shared expense splits, insights, and CSV import/export. All data stays in your browser.",
+   "kind": "app",
+   "app": "money",
+   "instructions": "Money is an offline personal-finance ledger using exact integer minor units (e.g. 100 = $1.00 in USD/INR). Never mix currencies. Use overview/list_accounts/list_transactions/find_insights to inspect, and create/update/set tools to record entries."
   }
  ],
  "tools": [
@@ -10707,6 +10731,767 @@ globalThis.DOCS = {
     ]
    },
    "app": "music-composer"
+  },
+  {
+   "name": "solve",
+   "section": "app/math-studio",
+   "title": "Solve or transform math",
+   "description": "Solve equations (including 2-variable systems separated by ';') or simplify, factor, expand, differentiate, integrate, or evaluate an expression.",
+   "access": "use_apps",
+   "readOnly": true,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "problem": {
+      "type": "string",
+      "description": "Equation or expression, e.g. 'x^2 - 5x + 6 = 0' or 'x+y=5; x-y=1'"
+     },
+     "operation": {
+      "type": "string",
+      "enum": [
+       "auto",
+       "solve",
+       "simplify",
+       "factor",
+       "expand",
+       "derivative",
+       "integrate",
+       "evaluate"
+      ]
+     },
+     "variable": {
+      "type": "string"
+     },
+     "x_min": {
+      "type": "number"
+     },
+     "x_max": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "problem"
+    ]
+   },
+   "app": "math-studio"
+  },
+  {
+   "name": "plot",
+   "section": "app/math-studio",
+   "title": "Plot functions",
+   "description": "Plot one or more y = f(x) functions over [x_min, x_max] and mark real roots.",
+   "access": "use_apps",
+   "readOnly": true,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "functions": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "variable": {
+      "type": "string"
+     },
+     "x_min": {
+      "type": "number"
+     },
+     "x_max": {
+      "type": "number"
+     },
+     "mark_roots": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "functions"
+    ]
+   },
+   "app": "math-studio"
+  },
+  {
+   "name": "geometry",
+   "section": "app/math-studio",
+   "title": "Compute geometry",
+   "description": "Compute area, perimeter, volume, and surface area for any of 20 2D/3D shapes and draw a labeled diagram.",
+   "access": "use_apps",
+   "readOnly": true,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "shape": {
+      "type": "string"
+     },
+     "dimensions": {
+      "type": "object"
+     }
+    },
+    "required": [
+     "shape",
+     "dimensions"
+    ]
+   },
+   "app": "math-studio"
+  },
+  {
+   "name": "statistics",
+   "section": "app/math-studio",
+   "title": "Statistics & probability",
+   "description": "Run descriptive stats ('describe'), probability distributions ('distribution'), combinatorics ('combinatorics'), or OLS linear regression ('regression').",
+   "access": "use_apps",
+   "readOnly": true,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "describe",
+       "distribution",
+       "combinatorics",
+       "regression"
+      ]
+     },
+     "params": {
+      "type": "object"
+     }
+    },
+    "required": [
+     "kind",
+     "params"
+    ]
+   },
+   "app": "math-studio"
+  },
+  {
+   "name": "calculus",
+   "section": "app/math-studio",
+   "title": "Calculus",
+   "description": "Compute definite integral ('integral'), tangent line ('tangent'), area between curves ('area_between'), limit ('limit'), or Taylor series ('taylor').",
+   "access": "use_apps",
+   "readOnly": true,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "integral",
+       "tangent",
+       "area_between",
+       "limit",
+       "taylor"
+      ]
+     },
+     "params": {
+      "type": "object"
+     }
+    },
+    "required": [
+     "kind",
+     "params"
+    ]
+   },
+   "app": "math-studio"
+  },
+  {
+   "name": "algebra",
+   "section": "app/math-studio",
+   "title": "Algebra",
+   "description": "Compute matrix operations ('matrix'), sequences ('sequence'), polynomial analysis ('polynomial'), or number theory ('number_theory').",
+   "access": "use_apps",
+   "readOnly": true,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "matrix",
+       "sequence",
+       "polynomial",
+       "number_theory"
+      ]
+     },
+     "params": {
+      "type": "object"
+     }
+    },
+    "required": [
+     "kind",
+     "params"
+    ]
+   },
+   "app": "math-studio"
+  },
+  {
+   "name": "trigonometry",
+   "section": "app/math-studio",
+   "title": "Trigonometry",
+   "description": "Evaluate the unit circle ('unit_circle') or solve a general triangle ('triangle').",
+   "access": "use_apps",
+   "readOnly": true,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "unit_circle",
+       "triangle"
+      ]
+     },
+     "params": {
+      "type": "object"
+     }
+    },
+    "required": [
+     "kind",
+     "params"
+    ]
+   },
+   "app": "math-studio"
+  },
+  {
+   "name": "finance",
+   "section": "app/math-studio",
+   "title": "Finance & banking",
+   "description": "Compute interest growth ('interest'), loan EMI ('loan'), CAGR ('cagr'), or annuity future value ('annuity').",
+   "access": "use_apps",
+   "readOnly": true,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "interest",
+       "loan",
+       "cagr",
+       "annuity"
+      ]
+     },
+     "params": {
+      "type": "object"
+     }
+    },
+    "required": [
+     "kind",
+     "params"
+    ]
+   },
+   "app": "math-studio"
+  },
+  {
+   "name": "describe_chart",
+   "section": "app/charts",
+   "title": "Describe current chart",
+   "description": "Return the active chart type, title, labels, datasets summary, and automated review notes.",
+   "access": "use_apps",
+   "readOnly": true,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {}
+   },
+   "app": "charts"
+  },
+  {
+   "name": "create_chart",
+   "section": "app/charts",
+   "title": "Create a chart",
+   "description": "Replace the current chart with a new Chart.js configuration (bar, line, pie, doughnut, radar, polarArea, scatter, bubble).",
+   "access": "use_apps",
+   "readOnly": false,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "type": {
+      "type": "string",
+      "enum": [
+       "bar",
+       "line",
+       "pie",
+       "doughnut",
+       "radar",
+       "polarArea",
+       "scatter",
+       "bubble"
+      ]
+     },
+     "title": {
+      "type": "string"
+     },
+     "labels": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "datasets": {
+      "type": "array",
+      "items": {
+       "type": "object"
+      }
+     },
+     "options": {
+      "type": "object"
+     }
+    },
+    "required": [
+     "type",
+     "datasets"
+    ]
+   },
+   "app": "charts"
+  },
+  {
+   "name": "add_dataset",
+   "section": "app/charts",
+   "title": "Add a dataset",
+   "description": "Append a new dataset series to the current chart.",
+   "access": "use_apps",
+   "readOnly": false,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "label": {
+      "type": "string"
+     },
+     "data": {
+      "type": "array"
+     },
+     "backgroundColor": {},
+     "borderColor": {}
+    },
+    "required": [
+     "data"
+    ]
+   },
+   "app": "charts"
+  },
+  {
+   "name": "update_dataset",
+   "section": "app/charts",
+   "title": "Update a dataset",
+   "description": "Update an existing dataset by index.",
+   "access": "use_apps",
+   "readOnly": false,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "index": {
+      "type": "number"
+     },
+     "label": {
+      "type": "string"
+     },
+     "data": {
+      "type": "array"
+     },
+     "backgroundColor": {},
+     "borderColor": {}
+    },
+    "required": [
+     "index"
+    ]
+   },
+   "app": "charts"
+  },
+  {
+   "name": "set_options",
+   "section": "app/charts",
+   "title": "Set chart options",
+   "description": "Merge options into the current chart (e.g. title, legend, stacked, beginAtZero, indexAxis).",
+   "access": "use_apps",
+   "readOnly": false,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "legend": {
+      "type": "string",
+      "enum": [
+       "bottom",
+       "top",
+       "left",
+       "right",
+       "hidden"
+      ]
+     },
+     "stacked": {
+      "type": "boolean"
+     },
+     "beginAtZero": {
+      "type": "boolean"
+     },
+     "indexAxis": {
+      "type": "string",
+      "enum": [
+       "x",
+       "y"
+      ]
+     },
+     "palette": {
+      "type": "string",
+      "enum": [
+       "default",
+       "ocean",
+       "warm",
+       "pastel",
+       "mono"
+      ]
+     }
+    }
+   },
+   "app": "charts"
+  },
+  {
+   "name": "import_data",
+   "section": "app/charts",
+   "title": "Import CSV/TSV/JSON data",
+   "description": "Parse CSV, TSV, or JSON text and replace the chart's labels and datasets.",
+   "access": "use_apps",
+   "readOnly": false,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     },
+     "format": {
+      "type": "string",
+      "enum": [
+       "csv",
+       "tsv",
+       "json"
+      ]
+     }
+    },
+    "required": [
+     "text"
+    ]
+   },
+   "app": "charts"
+  },
+  {
+   "name": "overview",
+   "section": "app/money",
+   "title": "Monthly overview",
+   "description": "Return monthly income, spending, net cash flow, account balances, budgets, splits, categories, and 6-month trend.",
+   "access": "use_apps",
+   "readOnly": true,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "month": {
+      "type": "string",
+      "description": "YYYY-MM"
+     },
+     "currency": {
+      "type": "string"
+     }
+    }
+   },
+   "app": "money"
+  },
+  {
+   "name": "list_accounts",
+   "section": "app/money",
+   "title": "List accounts",
+   "description": "List all accounts with computed balances in minor units.",
+   "access": "use_apps",
+   "readOnly": true,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {}
+   },
+   "app": "money"
+  },
+  {
+   "name": "create_account",
+   "section": "app/money",
+   "title": "Create account",
+   "description": "Add a bank, cash, savings, or credit account.",
+   "access": "use_apps",
+   "readOnly": false,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "currency": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "bank",
+       "cash",
+       "savings",
+       "credit"
+      ]
+     },
+     "opening_balance_minor": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "name",
+     "currency"
+    ]
+   },
+   "app": "money"
+  },
+  {
+   "name": "list_transactions",
+   "section": "app/money",
+   "title": "List transactions",
+   "description": "Filter and list transactions with per-currency totals.",
+   "access": "use_apps",
+   "readOnly": true,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "account_id": {
+      "type": "string"
+     },
+     "currency": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "expense",
+       "income",
+       "transfer"
+      ]
+     },
+     "category": {
+      "type": "string"
+     },
+     "month": {
+      "type": "string"
+     },
+     "search": {
+      "type": "string"
+     },
+     "sort": {
+      "type": "string",
+      "enum": [
+       "date_desc",
+       "date_asc",
+       "amount_desc",
+       "amount_asc",
+       "category"
+      ]
+     }
+    }
+   },
+   "app": "money"
+  },
+  {
+   "name": "create_transaction",
+   "section": "app/money",
+   "title": "Create transaction",
+   "description": "Record an expense, income, or same-currency transfer (amount_minor is a positive integer in minor units).",
+   "access": "use_apps",
+   "readOnly": false,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "account_id": {
+      "type": "string"
+     },
+     "to_account_id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "expense",
+       "income",
+       "transfer"
+      ]
+     },
+     "amount_minor": {
+      "type": "number"
+     },
+     "date": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "merchant": {
+      "type": "string"
+     },
+     "category": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "splits": {
+      "type": "array",
+      "items": {
+       "type": "object"
+      }
+     }
+    },
+    "required": [
+     "account_id",
+     "kind",
+     "amount_minor",
+     "description"
+    ]
+   },
+   "app": "money"
+  },
+  {
+   "name": "delete_transaction",
+   "section": "app/money",
+   "title": "Delete transaction",
+   "description": "Delete a transaction by ID (unless it has settled repayments).",
+   "access": "use_apps",
+   "readOnly": false,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "app": "money"
+  },
+  {
+   "name": "set_budget",
+   "section": "app/money",
+   "title": "Set category budget",
+   "description": "Set or update a monthly budget limit for a category.",
+   "access": "use_apps",
+   "readOnly": false,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "month": {
+      "type": "string"
+     },
+     "currency": {
+      "type": "string"
+     },
+     "category": {
+      "type": "string"
+     },
+     "amount_minor": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "month",
+     "currency",
+     "category",
+     "amount_minor"
+    ]
+   },
+   "app": "money"
+  },
+  {
+   "name": "settle_split",
+   "section": "app/money",
+   "title": "Settle shared expense split",
+   "description": "Record repayment for an unsettled shared expense split.",
+   "access": "use_apps",
+   "readOnly": false,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "split_id": {
+      "type": "string"
+     },
+     "account_id": {
+      "type": "string"
+     },
+     "date": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "split_id",
+     "account_id"
+    ]
+   },
+   "app": "money"
+  },
+  {
+   "name": "find_insights",
+   "section": "app/money",
+   "title": "Find ledger insights",
+   "description": "Detect likely duplicates, repeating subscriptions, and matching transfer pairs.",
+   "access": "use_apps",
+   "readOnly": true,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {}
+   },
+   "app": "money"
+  },
+  {
+   "name": "export_csv",
+   "section": "app/money",
+   "title": "Export transactions CSV",
+   "description": "Return formula-safe CSV text of matching transactions.",
+   "access": "use_apps",
+   "readOnly": true,
+   "asks": null,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "month": {
+      "type": "string"
+     },
+     "currency": {
+      "type": "string"
+     }
+    }
+   },
+   "app": "money"
   }
  ]
 };

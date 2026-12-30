@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" data-app="money" data-group="tools">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Money</title>
+<link rel="stylesheet" href="/kit/app.css">
+<link rel="stylesheet" href="/kit/studio-ui.css">
+<link rel="stylesheet" href="style.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header class="bar" data-titlebar>
+    <div class="name"><i data-i="file"></i>Money</div>
+    <nav class="nav-tabs" id="nav-tabs" role="tablist" aria-label="Money sections"></nav>
+    <div class="grow"></div>
+    <input type="month" class="input compact" id="month-picker" aria-label="Month">
+    <select class="input compact" id="currency-picker" aria-label="Currency"></select>
+    <button class="btn-primary compact" id="btn-new-entry">+ New entry</button>
+  </header>
+
+  <div class="work">
+    <aside class="side" id="sidebar" aria-label="Accounts and quick views"></aside>
+    <main class="stage" id="main-stage"></main>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal-backdrop" hidden>
+  <div class="modal-card" id="modal-card" role="dialog" aria-modal="true"></div>
+</div>
+
+<script src="/kit/phy.js"></script>
+<script src="/kit/titlebar.js"></script>
+<script src="/kit/studio-ui.js"></script>
+<script src="vendor/runtime.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

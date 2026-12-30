@@ -129,8 +129,41 @@ await bundle('notes', 'assets/force-graph.js', `export { default } from 'force-g
   const css = await readFile(mod('katex/dist/katex.min.css'), 'utf8');
   const fonts = new Map();
   for (const [, name] of css.matchAll(/url\(fonts\/([\w-]+\.woff2)\)/g)) fonts.set(name, (await readFile(mod(`katex/dist/fonts/${name}`))).toString('base64'));
-  await writeFile(path.join(sims, 'notes/assets/katex.css'), css.replace(/src:url\(fonts\/([\w-]+\.woff2)\)[^;}]*/g, (_, name) => `src:url(data:font/woff2;base64,${fonts.get(name)}) format("woff2")`));
+  const inlined = css.replace(/src:url\(fonts\/([\w-]+\.woff2)\)[^;}]*/g, (_, name) => `src:url(data:font/woff2;base64,${fonts.get(name)}) format("woff2")`);
+  await writeFile(path.join(sims, 'notes/assets/katex.css'), inlined);
+  await mkdir(path.join(sims, 'math-studio/vendor'), { recursive: true });
+  await writeFile(path.join(sims, 'math-studio/vendor/katex.css'), inlined);
 }
+
+// Math Studio: KaTeX (MIT) for formulas, Nerdamer (Apache 2.0) for symbolic CAS, and engine/plotter runtime.
+await bundle('math-studio', 'vendor/katex.js', `export { default } from 'katex';`, 'Katex');
+await bundle('math-studio', 'vendor/nerdamer.js', `import nerdamer from 'nerdamer'; export default nerdamer;`, 'NerdamerLib');
+await bundle('math-studio', 'vendor/runtime.js', `
+  export * as utils from './builtin-sims/math-studio/engine/utils.js';
+  export * as solve from './builtin-sims/math-studio/engine/solve.js';
+  export * as geometry from './builtin-sims/math-studio/engine/geometry.js';
+  export * as stats from './builtin-sims/math-studio/engine/stats.js';
+  export * as calculus from './builtin-sims/math-studio/engine/calculus.js';
+  export * as algebra from './builtin-sims/math-studio/engine/algebra.js';
+  export * as trig from './builtin-sims/math-studio/engine/trig.js';
+  export * as finance from './builtin-sims/math-studio/engine/finance.js';
+  export * as plotter from './builtin-sims/math-studio/plotter.js';
+`, 'MathRuntime');
+
+// Charts: Chart.js (MIT) for interactive charts and config/data runtime.
+await bundle('charts', 'vendor/chartjs.js', `
+  export {
+    Chart, CategoryScale, LinearScale, LogarithmicScale, RadialLinearScale,
+    PointElement, LineElement, BarElement, ArcElement,
+    BarController, LineController, PieController, DoughnutController,
+    RadarController, PolarAreaController, ScatterController, BubbleController,
+    Title, Tooltip, Legend, Filler, Decimation
+  } from 'chart.js';
+`, 'ChartJS');
+await bundle('charts', 'vendor/runtime.js', `export * from './builtin-sims/charts/config.js';`, 'ChartsRuntime');
+
+// Money: offline personal-finance ledger runtime.
+await bundle('money', 'vendor/runtime.js', `export * from './builtin-sims/money/ledger.js';`, 'MoneyRuntime');
 
 // Audio, Video Studio and Music Composer: Mediabunny reads, cuts and encodes media with WebCodecs.
 // The MP3 encoder registers itself with this same copy of Mediabunny.

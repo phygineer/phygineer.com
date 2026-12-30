@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en" data-app="charts" data-group="tools">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Charts</title>
+<link rel="stylesheet" href="/kit/app.css">
+<link rel="stylesheet" href="/kit/studio-ui.css">
+<link rel="stylesheet" href="style.css">
+<script src="/kit/appearance.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header class="bar" data-titlebar>
+    <div class="name"><i data-i="file"></i>Charts</div>
+    <div class="toolbar-group">
+      <button class="btn" id="btn-undo" title="Undo (Ctrl+Z)" disabled><i data-i="undo"></i></button>
+      <button class="btn" id="btn-redo" title="Redo (Ctrl+Shift+Z)" disabled><i data-i="redo"></i></button>
+    </div>
+    <div class="toolbar-group">
+      <button class="btn" id="btn-zoom-out" title="Zoom out"><i data-i="zoomout"></i></button>
+      <span class="zoom-label" id="zoom-label">100%</span>
+      <button class="btn" id="btn-zoom-in" title="Zoom in"><i data-i="zoomin"></i></button>
+    </div>
+    <div class="grow"></div>
+    <button class="btn" id="btn-open" title="Open .chart.json or CSV"><i data-i="upload"></i><span>Open</span></button>
+    <button class="btn" id="btn-save-json" title="Download chart JSON"><i data-i="save"></i><span>Save JSON</span></button>
+    <button class="btn" id="btn-export-png" title="Export PNG"><i data-i="download"></i><span>Export PNG</span></button>
+    <input type="file" id="file-open" accept=".json,.csv,.tsv,application/json,text/csv,text/tab-separated-values" hidden>
+  </header>
+
+  <div class="work">
+    <aside class="side" aria-label="Chart inspector">
+      <nav class="insp-tabs" id="insp-tabs" role="tablist">
+        <button type="button" class="insp-tab active" data-tab="data" role="tab" aria-selected="true">Data</button>
+        <button type="button" class="insp-tab" data-tab="style" role="tab" aria-selected="false">Style</button>
+        <button type="button" class="insp-tab" data-tab="templates" role="tab" aria-selected="false">Templates</button>
+        <button type="button" class="insp-tab" data-tab="review" role="tab" aria-selected="false">Review</button>
+      </nav>
+      <div class="insp-body" id="insp-body"></div>
+    </aside>
+
+    <main class="stage">
+      <div class="chart-card" id="chart-card">
+        <div class="chart-viewport" id="chart-viewport">
+          <canvas id="chart-canvas"></canvas>
+        </div>
+        <div class="empty-state" id="empty-state" hidden>
+          <p>No chart data yet. Paste CSV/TSV in the Data tab or pick a template.</p>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="/kit/phy.js"></script>
+<script src="/kit/titlebar.js"></script>
+<script src="/kit/studio-ui.js"></script>
+<script src="vendor/chartjs.js"></script>
+<script src="vendor/runtime.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

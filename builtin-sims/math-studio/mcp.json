@@ -1,0 +1,141 @@
+{
+  "format": "phygineer-session-mcp@1",
+  "enabled": true,
+  "instructions": "Math Studio is an offline deterministic math and visualization workbench. Each tool computes exact/numeric results, KaTeX LaTeX, and step-by-step derivations, and updates the live Math Studio display.",
+  "tools": [
+    {
+      "name": "solve",
+      "title": "Solve or transform math",
+      "description": "Solve equations (including 2-variable systems separated by ';') or simplify, factor, expand, differentiate, integrate, or evaluate an expression.",
+      "method": "solve",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "problem": { "type": "string", "description": "Equation or expression, e.g. 'x^2 - 5x + 6 = 0' or 'x+y=5; x-y=1'" },
+          "operation": { "type": "string", "enum": ["auto", "solve", "simplify", "factor", "expand", "derivative", "integrate", "evaluate"] },
+          "variable": { "type": "string" },
+          "x_min": { "type": "number" },
+          "x_max": { "type": "number" }
+        },
+        "required": ["problem"]
+      },
+      "readOnly": true
+    },
+    {
+      "name": "plot",
+      "title": "Plot functions",
+      "description": "Plot one or more y = f(x) functions over [x_min, x_max] and mark real roots.",
+      "method": "plot",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "functions": { "type": "array", "items": { "type": "string" } },
+          "variable": { "type": "string" },
+          "x_min": { "type": "number" },
+          "x_max": { "type": "number" },
+          "mark_roots": { "type": "boolean" }
+        },
+        "required": ["functions"]
+      },
+      "readOnly": true
+    },
+    {
+      "name": "geometry",
+      "title": "Compute geometry",
+      "description": "Compute area, perimeter, volume, and surface area for any of 20 2D/3D shapes and draw a labeled diagram.",
+      "method": "geometry",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shape": { "type": "string" },
+          "dimensions": { "type": "object" }
+        },
+        "required": ["shape", "dimensions"]
+      },
+      "readOnly": true
+    },
+    {
+      "name": "statistics",
+      "title": "Statistics & probability",
+      "description": "Run descriptive stats ('describe'), probability distributions ('distribution'), combinatorics ('combinatorics'), or OLS linear regression ('regression').",
+      "method": "statistics",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": { "type": "string", "enum": ["describe", "distribution", "combinatorics", "regression"] },
+          "params": { "type": "object" }
+        },
+        "required": ["kind", "params"]
+      },
+      "readOnly": true
+    },
+    {
+      "name": "calculus",
+      "title": "Calculus",
+      "description": "Compute definite integral ('integral'), tangent line ('tangent'), area between curves ('area_between'), limit ('limit'), or Taylor series ('taylor').",
+      "method": "calculus",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": { "type": "string", "enum": ["integral", "tangent", "area_between", "limit", "taylor"] },
+          "params": { "type": "object" }
+        },
+        "required": ["kind", "params"]
+      },
+      "readOnly": true
+    },
+    {
+      "name": "algebra",
+      "title": "Algebra",
+      "description": "Compute matrix operations ('matrix'), sequences ('sequence'), polynomial analysis ('polynomial'), or number theory ('number_theory').",
+      "method": "algebra",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": { "type": "string", "enum": ["matrix", "sequence", "polynomial", "number_theory"] },
+          "params": { "type": "object" }
+        },
+        "required": ["kind", "params"]
+      },
+      "readOnly": true
+    },
+    {
+      "name": "trigonometry",
+      "title": "Trigonometry",
+      "description": "Evaluate the unit circle ('unit_circle') or solve a general triangle ('triangle').",
+      "method": "trigonometry",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": { "type": "string", "enum": ["unit_circle", "triangle"] },
+          "params": { "type": "object" }
+        },
+        "required": ["kind", "params"]
+      },
+      "readOnly": true
+    },
+    {
+      "name": "finance",
+      "title": "Finance & banking",
+      "description": "Compute interest growth ('interest'), loan EMI ('loan'), CAGR ('cagr'), or annuity future value ('annuity').",
+      "method": "finance",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": { "type": "string", "enum": ["interest", "loan", "cagr", "annuity"] },
+          "params": { "type": "object" }
+        },
+        "required": ["kind", "params"]
+      },
+      "readOnly": true
+    }
+  ]
+}

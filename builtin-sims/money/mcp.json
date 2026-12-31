@@ -1,7 +1,7 @@
 {
   "format": "phygineer-session-mcp@1",
   "enabled": true,
-  "instructions": "Money is an offline personal-finance ledger using exact integer minor units (e.g. 100 = $1.00 in USD/INR). Never mix currencies. Use overview/list_accounts/list_transactions/find_insights to inspect, and create/update/set tools to record entries.",
+  "instructions": "Money is an offline personal-finance ledger using exact integer minor units (e.g. 100 = $1.00 in USD/INR). Supports multi-currency accounts, cross-currency transfers (via to_amount_minor), combined 'ALL' currency overviews converted to baseCurrency, and custom offline exchange rates.",
   "tools": [
     {
       "name": "overview",
@@ -13,7 +13,7 @@
         "type": "object",
         "properties": {
           "month": { "type": "string", "description": "YYYY-MM" },
-          "currency": { "type": "string" }
+          "currency": { "type": "string", "description": "Currency code (e.g. USD, INR) or 'ALL' for combined view converted to base currency." }
         }
       },
       "readOnly": true
@@ -67,7 +67,7 @@
     {
       "name": "create_transaction",
       "title": "Create transaction",
-      "description": "Record an expense, income, or same-currency transfer (amount_minor is a positive integer in minor units).",
+      "description": "Record an expense, income, or transfer (amount_minor is a positive integer in minor units; cross-currency transfers also require to_amount_minor in the destination account's currency).",
       "method": "create_transaction",
       "args": ["$"],
       "inputSchema": {
@@ -75,6 +75,7 @@
         "properties": {
           "account_id": { "type": "string" },
           "to_account_id": { "type": "string" },
+          "to_amount_minor": { "type": "number", "description": "Destination amount in minor units for cross-currency transfers." },
           "kind": { "type": "string", "enum": ["expense", "income", "transfer"] },
           "amount_minor": { "type": "number" },
           "date": { "type": "string" },
@@ -150,6 +151,43 @@
       "args": ["$"],
       "inputSchema": { "type": "object", "properties": { "month": { "type": "string" }, "currency": { "type": "string" } } },
       "readOnly": true
+    },
+    {
+      "name": "get_exchange_rates",
+      "title": "Get exchange rates",
+      "description": "Return offline exchange rates relative to the ledger's base currency (or a specified base currency).",
+      "method": "get_exchange_rates",
+      "args": ["$"],
+      "inputSchema": { "type": "object", "properties": { "base": { "type": "string" } } },
+      "readOnly": true
+    },
+    {
+      "name": "set_exchange_rate",
+      "title": "Set exchange rate",
+      "description": "Set a custom offline exchange rate for a currency relative to base (defaults to base currency).",
+      "method": "set_exchange_rate",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "currency": { "type": "string" },
+          "rate": { "type": "number" },
+          "base": { "type": "string" }
+        },
+        "required": ["currency", "rate"]
+      }
+    },
+    {
+      "name": "set_base_currency",
+      "title": "Set base currency",
+      "description": "Set the base/display currency used for combined 'ALL' currency overviews.",
+      "method": "set_base_currency",
+      "args": ["$"],
+      "inputSchema": {
+        "type": "object",
+        "properties": { "currency": { "type": "string" } },
+        "required": ["currency"]
+      }
     }
   ]
 }

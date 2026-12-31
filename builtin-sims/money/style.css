@@ -104,6 +104,8 @@ html, body { height: 100%; margin: 0; }
 .acc-bal { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; font-size: 12px; }
 .acc-bal.neg { color: #ef4444; }
 .acc-bal.pos { color: #16a34a; }
+.acc-bal-wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; flex-shrink: 0; }
+.acc-bal-sub { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; color: var(--ink-2); }
 
 .stage {
   padding: 18px 22px;
@@ -249,6 +251,38 @@ html, body { height: 100%; margin: 0; }
   border: 1px solid color-mix(in srgb, #ef4444 35%, transparent);
   border-radius: 8px;
   padding: 8px 10px;
+}
+
+.acc-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.cur-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  margin-left: 5px;
+}
+.fx-hint {
+  font-size: 11.5px;
+  color: var(--ink-2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.conv-result {
+  font-size: 14px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--ink);
+}
+.rate-input {
+  width: 110px !important;
+  text-align: right;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 @media (max-width: 860px) {

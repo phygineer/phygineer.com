@@ -27,6 +27,7 @@
     { id: 'recurring', label: 'Recurring' },
     { id: 'splits', label: 'Shared' },
     { id: 'accounts', label: 'Accounts' },
+    { id: 'currencies', label: 'Currencies' },
   ];
 
   let ledger = M.createStarterState('USD');
@@ -34,6 +35,7 @@
     tab: 'overview',
     month: M.currentMonth(),
     currency: 'USD',
+    showAllRates: false,
     filters: { search: '', account_id: '', kind: '', category: '', sort: 'date_desc' },
   };
 
@@ -61,7 +63,11 @@
           const parsed = JSON.parse(raw);
           if (parsed && Array.isArray(parsed.accounts) && Array.isArray(parsed.transactions)) {
             ledger = { ...M.createEmptyState(), ...parsed };
-            if (ledger.accounts[0]?.currency) ui.currency = ledger.accounts[0].currency;
+            const base = ledger.baseCurrency || 'USD';
+            const activeCors = [...new Set(ledger.accounts.filter((a) => !a.archived).map((a) => a.currency))];
+            if (activeCors.length === 0) ui.currency = base;
+            else if (activeCors.length === 1 && activeCors[0] === base) ui.currency = base;
+            else ui.currency = 'ALL';
           }
         }
       }
@@ -73,6 +79,18 @@
     void saveLedger();
     renderAll();
     return out;
+  }
+
+  function applyDefaultCurrency(currency) {
+    mutate(() => {
+      M.setBaseCurrency(ledger, currency);
+      const activeCors = [...new Set(ledger.accounts.filter((a) => !a.archived).map((a) => a.currency))];
+      if (activeCors.length === 0 || (activeCors.length === 1 && activeCors[0] === currency)) {
+        ui.currency = currency;
+      } else {
+        ui.currency = 'ALL';
+      }
+    });
   }
 
   function openModal(contentNodes) {
@@ -101,12 +119,27 @@
       el('option', { value: 'income', text: 'Income' }),
       el('option', { value: 'transfer', text: 'Transfer' }),
     ]);
-    const accSel = el('select', { class: 'input' }, activeAccounts.map((a) => el('option', { value: a.id, text: `${a.name} (${a.currency})` })));
-    const toSel = el('select', { class: 'input' }, activeAccounts.map((a) => el('option', { value: a.id, text: `${a.name} (${a.currency})` })));
+    const defaultAcc = activeAccounts.find((a) => a.currency === ui.currency) || activeAccounts[0];
+    const accSel = el('select', { class: 'input' }, activeAccounts.map((a) =>
+      el('option', { value: a.id, text: `${a.name} (${a.currency})`, selected: a.id === defaultAcc.id }),
+    ));
+    const defaultTo = activeAccounts.find((a) => a.id !== defaultAcc.id) || activeAccounts[0];
+    const toSel = el('select', { class: 'input' }, activeAccounts.map((a) =>
+      el('option', { value: a.id, text: `${a.name} (${a.currency})`, selected: a.id === defaultTo.id }),
+    ));
     const toWrap = field('To account', toSel);
     toWrap.hidden = true;
 
     const amtIn = el('input', { class: 'input', placeholder: '0.00', inputmode: 'decimal' });
+    const amtLabel = el('label', { text: `Amount (${defaultAcc.currency})` });
+    const amtField = el('div', { class: 'field' }, amtLabel, amtIn);
+
+    const toAmtIn = el('input', { class: 'input', placeholder: '0.00', inputmode: 'decimal' });
+    const toAmtLabel = el('label', { text: 'Received amount' });
+    const fxHint = el('div', { class: 'fx-hint' });
+    const fxWrap = el('div', { class: 'field', hidden: true }, toAmtLabel, toAmtIn, fxHint);
+    let userEditedToAmt = false;
+
     const dateIn = el('input', { class: 'input', type: 'date', value: M.todayIso() });
     const descIn = el('input', { class: 'input', placeholder: 'Description (e.g. Groceries)' });
     const merchIn = el('input', { class: 'input', placeholder: 'Merchant (optional)' });
@@ -117,15 +150,50 @@
     const splitWrap = el('div', { class: 'row-2' }, field('Split person', splitPerson), field('Their share', splitAmt));
     const errBox = el('div', { class: 'err-box', hidden: true });
 
-    kindSel.addEventListener('change', () => {
-      toWrap.hidden = kindSel.value !== 'transfer';
+    const syncCurrencyFields = () => {
+      const fromAcc = activeAccounts.find((a) => a.id === accSel.value) || activeAccounts[0];
+      const toAcc = activeAccounts.find((a) => a.id === toSel.value) || activeAccounts[0];
+      const isTransfer = kindSel.value === 'transfer';
+      const isCross = isTransfer && fromAcc.currency !== toAcc.currency;
+      amtLabel.textContent = isCross ? `Amount sent (${fromAcc.currency})` : `Amount (${fromAcc.currency})`;
+      toWrap.hidden = !isTransfer;
       splitWrap.hidden = kindSel.value !== 'expense';
-    });
+      fxWrap.hidden = !isCross;
+      if (isCross) {
+        toAmtLabel.textContent = `Amount received (${toAcc.currency})`;
+        const rate = M.getExchangeRate(ledger, fromAcc.currency, toAcc.currency);
+        if (!userEditedToAmt && amtIn.value.trim()) {
+          try {
+            const srcMinor = M.parseMinor(amtIn.value, fromAcc.currency);
+            const dstMinor = M.convertMinor(ledger, srcMinor, fromAcc.currency, toAcc.currency);
+            toAmtIn.value = M.minorToDecimal(dstMinor, toAcc.currency);
+          } catch { /* ignore partial input */ }
+        }
+        let effRate = rate;
+        if (amtIn.value.trim() && toAmtIn.value.trim()) {
+          const sNum = Number(amtIn.value);
+          const dNum = Number(toAmtIn.value);
+          if (Number.isFinite(sNum) && sNum > 0 && Number.isFinite(dNum) && dNum > 0) effRate = dNum / sNum;
+        }
+        fxHint.textContent = `Rate: 1 ${fromAcc.currency} = ${effRate.toFixed(4)} ${toAcc.currency}`;
+      }
+    };
+
+    kindSel.addEventListener('change', () => { userEditedToAmt = false; syncCurrencyFields(); });
+    accSel.addEventListener('change', () => { userEditedToAmt = false; syncCurrencyFields(); });
+    toSel.addEventListener('change', () => { userEditedToAmt = false; syncCurrencyFields(); });
+    amtIn.addEventListener('input', () => { syncCurrencyFields(); });
+    toAmtIn.addEventListener('input', () => { userEditedToAmt = true; syncCurrencyFields(); });
 
     const submit = () => {
       try {
         const acc = activeAccounts.find((a) => a.id === accSel.value);
+        const toAcc = activeAccounts.find((a) => a.id === toSel.value);
         const amount_minor = M.parseMinor(amtIn.value, acc.currency);
+        let to_amount_minor = null;
+        if (kindSel.value === 'transfer' && toAcc && toAcc.currency !== acc.currency) {
+          to_amount_minor = M.parseMinor(toAmtIn.value, toAcc.currency);
+        }
         const splits = [];
         if (kindSel.value === 'expense' && splitPerson.value.trim() && splitAmt.value.trim()) {
           splits.push({ person: splitPerson.value.trim(), amount_minor: M.parseMinor(splitAmt.value, acc.currency) });
@@ -133,6 +201,7 @@
         mutate(() => M.createTransaction(ledger, {
           account_id: acc.id,
           to_account_id: kindSel.value === 'transfer' ? toSel.value : null,
+          to_amount_minor,
           kind: kindSel.value,
           amount_minor,
           date: dateIn.value,
@@ -152,8 +221,9 @@
     openModal([
       el('h2', { text: 'New entry', style: 'margin:0;font-size:16px' }),
       el('div', { class: 'row-2' }, field('Type', kindSel), field('Date', dateIn)),
-      el('div', { class: 'row-2' }, field('Account', accSel), field('Amount', amtIn)),
+      el('div', { class: 'row-2' }, field('Account', accSel), amtField),
       toWrap,
+      fxWrap,
       field('Description', descIn),
       el('div', { class: 'row-2' }, field('Category', catSel), field('Merchant', merchIn)),
       splitWrap,
@@ -220,27 +290,76 @@
       }));
     }
     monthIn.value = ui.month;
-    const usedCurrencies = [...new Set([...ledger.accounts.map((a) => a.currency), ui.currency])];
+    const baseCur = ledger.baseCurrency || 'USD';
+    const activeSet = new Set(ledger.accounts.filter((a) => !a.archived).map((a) => a.currency));
+    const allCurs = Object.keys(M.CURRENCIES);
+    const activeCurs = allCurs.filter((c) => activeSet.has(c));
+    const otherCurs = allCurs.filter((c) => !activeSet.has(c));
+
     curSel.innerHTML = '';
-    for (const c of usedCurrencies) {
-      curSel.append(el('option', { value: c, text: c, selected: c === ui.currency }));
+    curSel.append(el('option', {
+      value: 'ALL',
+      text: `All currencies (→ ${baseCur})`,
+      selected: ui.currency === 'ALL',
+    }));
+    if (activeCurs.length) {
+      curSel.append(el('optgroup', { label: 'Your accounts' },
+        activeCurs.map((c) => el('option', { value: c, text: c, selected: c === ui.currency })),
+      ));
+    }
+    if (otherCurs.length) {
+      curSel.append(el('optgroup', { label: 'Other currencies' },
+        otherCurs.map((c) => el('option', { value: c, text: c, selected: c === ui.currency })),
+      ));
     }
   }
 
   function renderSidebar() {
     const accounts = M.computeAccountBalances(ledger).filter((a) => !a.archived);
+    const baseCur = ledger.baseCurrency || 'USD';
+    const targetCur = ui.currency === 'ALL' ? baseCur : ui.currency;
+    const defaultCurSel = el('select', {
+      class: 'input',
+      'aria-label': 'Default currency',
+      style: 'width:100%',
+      onchange: (e) => applyDefaultCurrency(e.target.value),
+    }, Object.keys(M.CURRENCIES).map((c) => el('option', { value: c, text: c, selected: c === baseCur })));
+
     sideEl.innerHTML = '';
     sideEl.append(
       el('div', { class: 'side-sec' },
+        el('h3', { text: 'Default currency' }),
+        defaultCurSel,
+      ),
+      el('div', { class: 'side-sec' },
         el('h3', { text: 'Accounts' }),
         accounts.length
-          ? accounts.map((a) => el('div', {
-              class: `acc-row${ui.tab === 'transactions' && ui.filters.account_id === a.id ? ' active' : ''}`,
-              onclick: () => { ui.tab = 'transactions'; ui.filters.account_id = ui.filters.account_id === a.id ? '' : a.id; renderAll(); },
-            },
-            el('span', { text: a.name }),
-            el('span', { class: `acc-bal ${a.balance_minor < 0 ? 'neg' : 'pos'}`, text: M.formatMoney(a.balance_minor, a.currency) }),
-          ))
+          ? accounts.map((a) => {
+              const converted = a.currency !== targetCur;
+              const displayMinor = converted
+                ? M.convertMinor(ledger, a.balance_minor, a.currency, targetCur)
+                : a.balance_minor;
+              return el('div', {
+                class: `acc-row${ui.tab === 'transactions' && ui.filters.account_id === a.id ? ' active' : ''}`,
+                onclick: () => {
+                  ui.tab = 'transactions';
+                  const togglingOff = ui.filters.account_id === a.id;
+                  ui.filters.account_id = togglingOff ? '' : a.id;
+                  if (!togglingOff && ui.currency !== 'ALL' && ui.currency !== a.currency) {
+                    ui.currency = a.currency;
+                  }
+                  renderAll();
+                },
+              },
+              el('span', { class: 'acc-name' },
+                a.name,
+                converted ? el('span', { class: 'cur-pill', text: a.currency }) : null,
+              ),
+              el('span', { class: 'acc-bal-wrap' },
+                el('span', { class: `acc-bal ${displayMinor < 0 ? 'neg' : 'pos'}`, text: M.formatMoney(displayMinor, targetCur) }),
+                converted ? el('span', { class: 'acc-bal-sub', text: M.formatMoney(a.balance_minor, a.currency) }) : null,
+              ));
+            })
           : el('div', { style: 'font-size:12px;color:var(--ink-2)', text: 'No active accounts.' }),
       ),
       el('div', { class: 'side-sec' },
@@ -250,6 +369,7 @@
           { label: 'Expenses only', apply: () => { ui.tab = 'transactions'; ui.filters = { ...ui.filters, kind: 'expense' }; } },
           { label: 'Income only', apply: () => { ui.tab = 'transactions'; ui.filters = { ...ui.filters, kind: 'income' }; } },
           { label: 'Uncategorized', apply: () => { ui.tab = 'transactions'; ui.filters = { ...ui.filters, category: 'Other' }; } },
+          { label: 'Exchange rates', apply: () => { ui.tab = 'currencies'; } },
         ].map((q) => el('div', { class: 'acc-row', onclick: () => { q.apply(); renderAll(); } }, el('span', { text: q.label }))),
       ),
     );
@@ -259,6 +379,9 @@
 
   function renderOverview() {
     const ov = M.getOverview(ledger, ui.month, ui.currency);
+    const dispCur = ov.display_currency || ov.currency;
+    const isApprox = Boolean(ov.converted && ov.by_currency && ov.by_currency.length > 1);
+    const fmt = (minor) => `${isApprox ? '≈ ' : ''}${M.formatMoney(minor, dispCur)}`;
     const ins = M.findInsights(ledger);
     const trendCanvas = el('canvas', { class: 'trend-canvas' });
 
@@ -268,12 +391,41 @@
           return el('div', {},
             el('div', { style: 'display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px' },
               el('span', { text: c.category }),
-              el('span', { text: `${M.formatMoney(c.amount_minor, ov.currency)} (${pct}%)` }),
+              el('span', { text: `${fmt(c.amount_minor)} (${pct}%)` }),
             ),
             el('div', { class: 'prog-track' }, el('div', { class: 'prog-fill', style: `width:${pct}%` })),
           );
         })
       : [el('div', { style: 'font-size:13px;color:var(--ink-2)', text: 'No expenses recorded for this month.' })];
+
+    const byCurCard = ov.converted && ov.by_currency && ov.by_currency.length > 1
+      ? el('section', { class: 'card' },
+          el('div', { class: 'card-head' },
+            el('h2', { text: `Balances by currency (combined in ${dispCur})` }),
+            el('button', { type: 'button', class: 'btn', text: 'Edit rates', onclick: () => { ui.tab = 'currencies'; renderAll(); } }),
+          ),
+          el('table', { class: 'tbl' },
+            el('thead', {}, el('tr', {},
+              el('th', { text: 'Currency' }),
+              el('th', { style: 'text-align:right', text: 'Balance' }),
+              el('th', { style: 'text-align:right', text: 'Income' }),
+              el('th', { style: 'text-align:right', text: 'Spent' }),
+              el('th', { style: 'text-align:right', text: `In ${dispCur}` }),
+            )),
+            el('tbody', {}, ov.by_currency.map((row) => el('tr', {
+              style: 'cursor:pointer',
+              title: `Filter to ${row.currency}`,
+              onclick: () => { ui.currency = row.currency; renderAll(); },
+            },
+              el('td', {}, el('span', { class: 'badge', text: row.currency })),
+              el('td', { class: 'amt', text: M.formatMoney(row.balance_minor, row.currency) }),
+              el('td', { class: 'amt income', text: M.formatMoney(row.income_minor, row.currency) }),
+              el('td', { class: 'amt expense', text: M.formatMoney(row.expense_minor, row.currency) }),
+              el('td', { class: 'amt', text: M.formatMoney(M.convertMinor(ledger, row.balance_minor, row.currency, dispCur), dispCur) }),
+            ))),
+          ),
+        )
+      : null;
 
     const insightCards = [];
     for (const tm of ins.transfer_matches) {
@@ -290,19 +442,20 @@
     }
 
     stageEl.innerHTML = '';
-    stageEl.append(
+    stageEl.append(...[
       el('div', { class: 'kpi-grid' },
-        el('div', { class: 'kpi-card' }, el('div', { class: 'kpi-lbl', text: 'Recorded balance' }), el('div', { class: 'kpi-val', text: M.formatMoney(ov.balance_minor, ov.currency) })),
-        el('div', { class: 'kpi-card' }, el('div', { class: 'kpi-lbl', text: 'Income' }), el('div', { class: 'kpi-val', style: 'color:#16a34a', text: M.formatMoney(ov.income_minor, ov.currency) })),
-        el('div', { class: 'kpi-card' }, el('div', { class: 'kpi-lbl', text: 'Spent' }), el('div', { class: 'kpi-val', style: 'color:#ef4444', text: M.formatMoney(ov.expense_minor, ov.currency) })),
-        el('div', { class: 'kpi-card' }, el('div', { class: 'kpi-lbl', text: 'Net cash flow' }), el('div', { class: 'kpi-val', text: M.formatMoney(ov.net_minor, ov.currency) })),
+        el('div', { class: 'kpi-card' }, el('div', { class: 'kpi-lbl', text: 'Recorded balance' }), el('div', { class: 'kpi-val', text: fmt(ov.balance_minor) })),
+        el('div', { class: 'kpi-card' }, el('div', { class: 'kpi-lbl', text: 'Income' }), el('div', { class: 'kpi-val', style: 'color:#16a34a', text: fmt(ov.income_minor) })),
+        el('div', { class: 'kpi-card' }, el('div', { class: 'kpi-lbl', text: 'Spent' }), el('div', { class: 'kpi-val', style: 'color:#ef4444', text: fmt(ov.expense_minor) })),
+        el('div', { class: 'kpi-card' }, el('div', { class: 'kpi-lbl', text: 'Net cash flow' }), el('div', { class: 'kpi-val', text: fmt(ov.net_minor) })),
       ),
+      byCurCard,
       insightCards.length ? el('section', { class: 'card' }, el('h2', { text: 'Insights' }), ...insightCards) : null,
       el('div', { class: 'two-col' },
         el('section', { class: 'card' }, el('h2', { text: 'Spending by category' }), ...catList),
-        el('section', { class: 'card' }, el('h2', { text: '6-month income vs spending' }), trendCanvas),
+        el('section', { class: 'card' }, el('h2', { text: `6-month income vs spending (${dispCur})` }), trendCanvas),
       ),
-    );
+    ].filter(Boolean));
     requestAnimationFrame(() => drawTrendChart(trendCanvas, ov.trend));
   }
 
@@ -331,12 +484,19 @@
 
     const rows = res.items.map((tx) => {
       const sign = tx.kind === 'expense' ? '-' : tx.kind === 'income' ? '+' : '';
+      const isCrossTransfer = tx.kind === 'transfer' && tx.to_currency && tx.to_currency !== tx.currency && tx.to_amount_minor != null;
+      const amtText = isCrossTransfer
+        ? `${M.formatMoney(tx.amount_minor, tx.currency)} → ${M.formatMoney(tx.to_amount_minor, tx.to_currency)}`
+        : `${sign}${M.formatMoney(tx.amount_minor, tx.currency)}`;
+      const accText = tx.kind === 'transfer' && tx.to_account_id
+        ? `${accMap.get(tx.account_id) || ''} → ${accMap.get(tx.to_account_id) || ''}`
+        : (accMap.get(tx.account_id) || '');
       return el('tr', {},
         el('td', { text: tx.date }),
         el('td', {}, el('strong', { text: tx.description }), tx.merchant ? el('div', { style: 'font-size:11.5px;color:var(--ink-2)', text: tx.merchant }) : null),
         el('td', {}, el('span', { class: 'badge', text: tx.category })),
-        el('td', { text: accMap.get(tx.account_id) || '' }),
-        el('td', { class: `amt ${tx.kind}`, text: `${sign}${M.formatMoney(tx.amount_minor, tx.currency)}` }),
+        el('td', { text: accText }),
+        el('td', { class: `amt ${tx.kind}`, text: amtText }),
         el('td', {}, el('button', { type: 'button', class: 'btn-danger', text: 'Delete', onclick: () => { try { mutate(() => M.deleteTransaction(ledger, tx.id)); } catch (e) { alert(e.message); } } })),
       );
     });
@@ -371,14 +531,17 @@
 
   function renderBudgets() {
     const ov = M.getOverview(ledger, ui.month, ui.currency);
+    const defaultBudgetCur = ui.currency === 'ALL' ? (ledger.baseCurrency || 'USD') : ui.currency;
     const catSel = el('select', { class: 'input' }, M.CATEGORIES.map((c) => el('option', { value: c, text: c })));
+    const curPick = el('select', { class: 'input' }, Object.keys(M.CURRENCIES).map((c) => el('option', { value: c, text: c, selected: c === defaultBudgetCur })));
     const amtIn = el('input', { class: 'input', placeholder: 'Monthly limit' });
     const addBtn = el('button', {
       type: 'button', class: 'btn-primary', text: 'Set budget',
       onclick: () => {
         try {
-          const amt = M.parseMinor(amtIn.value, ui.currency);
-          mutate(() => M.setBudget(ledger, { month: ui.month, currency: ui.currency, category: catSel.value, amount_minor: amt }));
+          const targetCur = ui.currency === 'ALL' ? curPick.value : ui.currency;
+          const amt = M.parseMinor(amtIn.value, targetCur);
+          mutate(() => M.setBudget(ledger, { month: ui.month, currency: targetCur, category: catSel.value, amount_minor: amt }));
         } catch (e) { alert(e.message); }
       },
     });
@@ -386,8 +549,8 @@
     stageEl.innerHTML = '';
     stageEl.append(
       el('section', { class: 'card' },
-        el('h2', { text: `Set budget (${ui.month} · ${ui.currency})` }),
-        el('div', { class: 'filter-bar' }, catSel, amtIn, addBtn),
+        el('h2', { text: `Set budget (${ui.month}${ui.currency === 'ALL' ? '' : ` · ${ui.currency}`})` }),
+        el('div', { class: 'filter-bar' }, catSel, ui.currency === 'ALL' ? curPick : null, amtIn, addBtn),
       ),
       el('section', { class: 'card' },
         el('h2', { text: 'Category limits' }),
@@ -397,7 +560,10 @@
               const over = b.spent_minor > b.amount_minor;
               return el('div', {},
                 el('div', { style: 'display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:5px' },
-                  el('strong', { text: b.category }),
+                  el('span', { style: 'display:flex;align-items:center;gap:6px' },
+                    el('strong', { text: b.category }),
+                    ui.currency === 'ALL' ? el('span', { class: 'badge', text: b.currency }) : null,
+                  ),
                   el('div', { style: 'display:flex;align-items:center;gap:10px' },
                     el('span', { text: `${M.formatMoney(b.spent_minor, b.currency)} / ${M.formatMoney(b.amount_minor, b.currency)}` }),
                     el('button', { type: 'button', class: 'btn-danger', text: 'Remove', onclick: () => mutate(() => M.deleteBudget(ledger, b.id)) }),
@@ -412,14 +578,14 @@
   }
 
   function renderRecurring() {
-    const activeAccounts = ledger.accounts.filter((a) => !a.archived && a.currency === ui.currency);
-    const accSel = el('select', { class: 'input' }, activeAccounts.map((a) => el('option', { value: a.id, text: a.name })));
+    const activeAccounts = ledger.accounts.filter((a) => !a.archived && (ui.currency === 'ALL' || a.currency === ui.currency));
+    const accSel = el('select', { class: 'input' }, activeAccounts.map((a) => el('option', { value: a.id, text: `${a.name} (${a.currency})` })));
     const descIn = el('input', { class: 'input', placeholder: 'Bill or subscription name' });
     const amtIn = el('input', { class: 'input', placeholder: 'Amount' });
     const freqSel = el('select', { class: 'input' }, M.FREQUENCIES.map((f) => el('option', { value: f, text: f })));
     const dateIn = el('input', { class: 'input', type: 'date', value: M.todayIso() });
 
-    const list = ledger.recurring.filter((r) => r.currency === ui.currency);
+    const list = ui.currency === 'ALL' ? ledger.recurring : ledger.recurring.filter((r) => r.currency === ui.currency);
     stageEl.innerHTML = '';
     stageEl.append(
       el('section', { class: 'card' },
@@ -430,8 +596,9 @@
             onclick: () => {
               try {
                 if (!activeAccounts.length) throw new Error('Create an account in this currency first.');
-                const amt = M.parseMinor(amtIn.value, ui.currency);
-                mutate(() => M.createRecurring(ledger, { account_id: accSel.value, description: descIn.value, amount_minor: amt, frequency: freqSel.value, next_date: dateIn.value }));
+                const acc = activeAccounts.find((a) => a.id === accSel.value);
+                const amt = M.parseMinor(amtIn.value, acc.currency);
+                mutate(() => M.createRecurring(ledger, { account_id: acc.id, description: descIn.value, amount_minor: amt, frequency: freqSel.value, next_date: dateIn.value }));
               } catch (e) { alert(e.message); }
             },
           }),
@@ -459,8 +626,7 @@
   }
 
   function renderSplits() {
-    const activeAccounts = ledger.accounts.filter((a) => !a.archived && a.currency === ui.currency);
-    const list = ledger.splits.filter((s) => s.currency === ui.currency);
+    const list = ui.currency === 'ALL' ? ledger.splits : ledger.splits.filter((s) => s.currency === ui.currency);
     stageEl.innerHTML = '';
     stageEl.append(
       el('section', { class: 'card' },
@@ -479,8 +645,9 @@
                     : el('button', {
                         type: 'button', class: 'btn-primary', text: 'Record repayment',
                         onclick: () => {
-                          if (!activeAccounts.length) { alert('Create an active account in this currency first.'); return; }
-                          mutate(() => M.settleSplit(ledger, sp.id, activeAccounts[0].id));
+                          const matchAcc = ledger.accounts.find((a) => !a.archived && a.currency === sp.currency);
+                          if (!matchAcc) { alert(`Create an active ${sp.currency} account first.`); return; }
+                          mutate(() => M.settleSplit(ledger, sp.id, matchAcc.id));
                         },
                       }),
                 ),
@@ -494,7 +661,8 @@
   function renderAccounts() {
     const accounts = M.computeAccountBalances(ledger);
     const nameIn = el('input', { class: 'input', placeholder: 'Account name' });
-    const curIn = el('select', { class: 'input' }, Object.keys(M.CURRENCIES).map((c) => el('option', { value: c, text: c, selected: c === ui.currency })));
+    const defaultAccCur = ledger.baseCurrency || 'USD';
+    const curIn = el('select', { class: 'input' }, Object.keys(M.CURRENCIES).map((c) => el('option', { value: c, text: c, selected: c === defaultAccCur })));
     const kindIn = el('select', { class: 'input' }, M.ACCOUNT_KINDS.map((k) => el('option', { value: k, text: k })));
     const openIn = el('input', { class: 'input', placeholder: 'Opening balance (0)' });
 
@@ -537,7 +705,8 @@
               try {
                 const ob = openIn.value.trim() ? M.parseMinor(openIn.value, curIn.value, { signed: true, allowZero: true }) : 0;
                 mutate(() => M.createAccount(ledger, { name: nameIn.value, currency: curIn.value, kind: kindIn.value, opening_balance_minor: ob }));
-                ui.currency = curIn.value;
+                const activeCurs = new Set(ledger.accounts.filter((a) => !a.archived).map((a) => a.currency));
+                ui.currency = activeCurs.size > 1 ? 'ALL' : curIn.value;
                 renderAll();
               } catch (e) { alert(e.message); }
             },
@@ -581,6 +750,121 @@
     );
   }
 
+  function renderCurrencies() {
+    const baseCur = ledger.baseCurrency || 'USD';
+    const allCurs = Object.keys(M.CURRENCIES);
+    const activeSet = new Set(ledger.accounts.map((a) => a.currency));
+    const { rates, custom } = M.getExchangeRates(ledger, baseCur);
+
+    const baseSel = el('select', {
+      class: 'input',
+      onchange: (e) => applyDefaultCurrency(e.target.value),
+    }, allCurs.map((c) => el('option', { value: c, text: c, selected: c === baseCur })));
+
+    // Quick offline converter
+    const convAmt = el('input', { class: 'input', value: '100', inputmode: 'decimal', style: 'width:110px' });
+    const convFrom = el('select', { class: 'input' }, allCurs.map((c) => el('option', { value: c, text: c, selected: c === baseCur })));
+    const convToDefault = allCurs.find((c) => c !== baseCur && activeSet.has(c)) || (baseCur === 'USD' ? 'EUR' : 'USD');
+    const convTo = el('select', { class: 'input' }, allCurs.map((c) => el('option', { value: c, text: c, selected: c === convToDefault })));
+    const convOut = el('div', { class: 'conv-result' });
+    const updateConv = () => {
+      try {
+        const src = M.parseMinor(convAmt.value || '0', convFrom.value, { signed: true, allowZero: true });
+        const dst = M.convertMinor(ledger, src, convFrom.value, convTo.value);
+        const r = M.getExchangeRate(ledger, convFrom.value, convTo.value);
+        convOut.textContent = `${M.formatMoney(src, convFrom.value)} = ${M.formatMoney(dst, convTo.value)}  (1 ${convFrom.value} = ${r.toFixed(4)} ${convTo.value})`;
+      } catch (e) {
+        convOut.textContent = e.message;
+      }
+    };
+    convAmt.addEventListener('input', updateConv);
+    convFrom.addEventListener('change', updateConv);
+    convTo.addEventListener('change', updateConv);
+    updateConv();
+
+    const visibleCurs = ui.showAllRates
+      ? allCurs.filter((c) => c !== baseCur)
+      : allCurs.filter((c) => c !== baseCur && (activeSet.has(c) || custom[c] != null || ['USD', 'EUR', 'GBP', 'INR', 'JPY', 'CAD', 'AUD'].includes(c)));
+
+    stageEl.innerHTML = '';
+    stageEl.append(
+      el('section', { class: 'card' },
+        el('div', { class: 'card-head' },
+          el('h2', { text: 'Default currency' }),
+          el('div', { style: 'display:flex;gap:8px' },
+            el('button', { type: 'button', class: 'btn', text: 'View all currencies', onclick: () => { ui.currency = 'ALL'; ui.tab = 'overview'; renderAll(); } }),
+            el('button', {
+              type: 'button', class: 'btn', text: `Start fresh in ${baseCur}`,
+              onclick: () => {
+                if (!confirm(`Replace your current ledger with starter accounts in ${baseCur}?`)) return;
+                mutate(() => {
+                  ledger = M.createStarterState(baseCur);
+                  ui.currency = baseCur;
+                });
+              },
+            }),
+          ),
+        ),
+        el('div', { class: 'filter-bar' },
+          el('span', { style: 'font-size:13px;color:var(--ink-2)', text: 'Used for new accounts, budgets, and combined totals in All currencies mode:' }),
+          baseSel,
+        ),
+      ),
+      el('section', { class: 'card' },
+        el('h2', { text: 'Quick currency converter' }),
+        el('div', { class: 'filter-bar' }, convAmt, convFrom, el('span', { text: '→', style: 'color:var(--ink-2)' }), convTo),
+        convOut,
+      ),
+      el('section', { class: 'card' },
+        el('div', { class: 'card-head' },
+          el('h2', { text: `Exchange rates (1 ${baseCur} = ...)` }),
+          el('div', { style: 'display:flex;gap:8px' },
+            el('button', {
+              type: 'button', class: 'btn',
+              text: ui.showAllRates ? 'Show common' : `Show all ${allCurs.length}`,
+              onclick: () => { ui.showAllRates = !ui.showAllRates; renderAll(); },
+            }),
+            el('button', {
+              type: 'button', class: 'btn', text: 'Reset defaults',
+              onclick: () => mutate(() => M.resetExchangeRates(ledger)),
+            }),
+          ),
+        ),
+        el('div', { style: 'font-size:12px;color:var(--ink-2)', text: 'Offline rates are stored locally in your ledger. Edit any rate to match your bank or card rate.' }),
+        el('table', { class: 'tbl' },
+          el('thead', {}, el('tr', {},
+            el('th', { text: 'Currency' }),
+            el('th', { text: 'Status' }),
+            el('th', { style: 'text-align:right', text: `Rate per 1 ${baseCur}` }),
+            el('th', { text: '' }),
+          )),
+          el('tbody', {}, visibleCurs.map((c) => {
+            const rateIn = el('input', {
+              class: 'input rate-input',
+              type: 'number',
+              step: 'any',
+              min: '0.000001',
+              value: Number(rates[c].toFixed(4)),
+              'aria-label': `Rate for ${c} per 1 ${baseCur}`,
+            });
+            const saveRate = () => {
+              try {
+                mutate(() => M.setExchangeRate(ledger, c, rateIn.value, baseCur));
+              } catch (e) { alert(e.message); }
+            };
+            rateIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveRate(); });
+            return el('tr', {},
+              el('td', {}, el('strong', { text: c }), activeSet.has(c) ? el('span', { class: 'cur-pill', text: 'In use' }) : null),
+              el('td', {}, el('span', { class: 'badge', text: custom[c] != null ? 'Custom' : 'Default' })),
+              el('td', { style: 'text-align:right' }, rateIn),
+              el('td', { style: 'text-align:right' }, el('button', { type: 'button', class: 'btn', text: 'Save', onclick: saveRate })),
+            );
+          })),
+        ),
+      ),
+    );
+  }
+
   function renderAll() {
     renderHeader();
     renderSidebar();
@@ -589,6 +873,7 @@
     else if (ui.tab === 'budgets') renderBudgets();
     else if (ui.tab === 'recurring') renderRecurring();
     else if (ui.tab === 'splits') renderSplits();
+    else if (ui.tab === 'currencies') renderCurrencies();
     else renderAccounts();
   }
 
@@ -610,6 +895,9 @@
     reg('settle_split', ({ split_id, account_id, date } = {}) => mutate(() => M.settleSplit(ledger, split_id, account_id, date)));
     reg('find_insights', () => M.findInsights(ledger));
     reg('export_csv', (a = {}) => ({ csv: M.exportCsv(ledger, a) }));
+    reg('get_exchange_rates', (a = {}) => M.getExchangeRates(ledger, a.base));
+    reg('set_exchange_rate', ({ currency, rate, base } = {}) => mutate(() => ({ currency, rate_per_usd: M.setExchangeRate(ledger, currency, rate, base || ledger.baseCurrency) })));
+    reg('set_base_currency', ({ currency } = {}) => mutate(() => ({ base_currency: M.setBaseCurrency(ledger, currency) })));
   }
 
   loadLedger().then(renderAll);

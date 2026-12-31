@@ -21,6 +21,7 @@ const SETTINGS_PAGES = [
   ['backup', 'Backup and restore', 'export import save copy', 'lock'],
   ['ai', 'AI providers', 'model api key chatgpt openai claude anthropic gemini grok ollama mistral groq deepseek openrouter', 'sparkles'],
   ['agents', 'Agents and permissions', 'ai mcp claude connect pair confirm activity log', 'shield'],
+  ['format', 'Format Phygineer', 'reset erase wipe delete everything start fresh', 'lock'],
 ];
 
 /** What an app's folder is called, for a file's second line: "Notes · /apps/notes/ideas". */

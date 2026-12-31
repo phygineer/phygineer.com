@@ -92,6 +92,7 @@ const SETTINGS_SECTIONS = Object.freeze([
   Object.freeze({ id: 'backup', label: 'Backup', icon: 'archive' }),
   Object.freeze({ id: 'ai', label: 'AI providers', icon: 'spark' }),
   Object.freeze({ id: 'agents', label: 'Agents', icon: 'shield' }),
+  Object.freeze({ id: 'format', label: 'Format', icon: 'trash' }),
 ]);
 
 /* -------------------------------------------------------------------------- */
@@ -333,6 +334,13 @@ function createSectionIcon(kind) {
       return makeSvgIcon((svg) => {
         svgPath(svg, 'M12 3l7 3v5c0 5-3.1 8.6-7 10-3.9-1.4-7-5-7-10V6l7-3Z');
         svgPath(svg, 'm9.2 12 2 2 3.8-4');
+      });
+    case 'trash':
+      return makeSvgIcon((svg) => {
+        svgPath(svg, 'M4 7h16');
+        svgPath(svg, 'M9 7V4h6v3');
+        svgPath(svg, 'M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13');
+        svgPath(svg, 'M10 11v6M14 11v6');
       });
     default:
       return makeSvgIcon((svg) => svgCircle(svg, 12, 12, 8));
@@ -1062,8 +1070,22 @@ export function createSettingsView({
   formatActions.append(formatBtn);
   formatCard.append(formatActions);
 
-  backupPanel.append(backupTitle, zipCard, fileBackupCard, folderCard, formatCard);
+  backupPanel.append(backupTitle, zipCard, fileBackupCard, folderCard);
   panels.set('backup', backupPanel);
+
+  /* ------------------------------ Format ------------------------------- */
+  const formatPanel = document.createElement('div');
+  formatPanel.className = 'os-settings-panel';
+  formatPanel.id = 'os-settings-panel-format';
+  formatPanel.setAttribute('role', 'tabpanel');
+  formatPanel.setAttribute('aria-labelledby', 'os-settings-tab-format');
+
+  const formatTitle = document.createElement('h2');
+  formatTitle.className = 'os-settings-title';
+  formatTitle.textContent = 'Format';
+
+  formatPanel.append(formatTitle, formatCard);
+  panels.set('format', formatPanel);
 
   /* ------------------------------ Agents ------------------------------- */
   const agentsPanel = document.createElement('div');

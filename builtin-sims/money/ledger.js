@@ -1,9 +1,20 @@
 // Money pure-JS personal-finance ledger engine.
-// Exact integer minor-unit arithmetic; never mixes currencies; zero external dependencies.
+// Exact integer minor-unit arithmetic; supports multi-currency accounts,
+// cross-currency transfers, and user-editable offline exchange rates.
 
 export const CURRENCIES = {
-  INR: 2, USD: 2, EUR: 2, GBP: 2, AUD: 2, CAD: 2, SGD: 2,
-  AED: 2, CHF: 2, JPY: 0, KRW: 0, KWD: 3, BHD: 3, NZD: 2, CNY: 2,
+  USD: 2, EUR: 2, GBP: 2, INR: 2, JPY: 0, AUD: 2, CAD: 2, CHF: 2,
+  CNY: 2, SGD: 2, AED: 2, HKD: 2, NZD: 2, KRW: 0, MXN: 2, BRL: 2,
+  SEK: 2, NOK: 2, DKK: 2, PLN: 2, ZAR: 2, SAR: 2, THB: 2, MYR: 2,
+  IDR: 2, PHP: 2, TRY: 2, KWD: 3, BHD: 3,
+};
+
+// Default offline baseline rates expressed as units of currency per 1 USD.
+export const DEFAULT_RATES_USD = {
+  USD: 1, EUR: 0.92, GBP: 0.79, INR: 84.5, JPY: 152, AUD: 1.54, CAD: 1.39, CHF: 0.88,
+  CNY: 7.25, SGD: 1.34, AED: 3.6725, HKD: 7.78, NZD: 1.68, KRW: 1380, MXN: 20.1, BRL: 5.8,
+  SEK: 10.7, NOK: 11.0, DKK: 6.86, PLN: 4.02, ZAR: 18.1, SAR: 3.75, THB: 34.2, MYR: 4.42,
+  IDR: 15800, PHP: 58.2, TRY: 34.5, KWD: 0.307, BHD: 0.376,
 };
 
 export const ACCOUNT_KINDS = ['bank', 'cash', 'savings', 'credit'];
@@ -77,9 +88,11 @@ export function minorToDecimal(amountMinor, currency = 'USD') {
   return `${amountMinor < 0 ? '-' : ''}${digits ? `${abs.slice(0, -digits)}.${abs.slice(-digits)}` : abs}`;
 }
 
-export function createEmptyState() {
+export function createEmptyState(baseCurrency = 'USD') {
   return {
-    version: 2,
+    version: 3,
+    baseCurrency: CURRENCIES[baseCurrency] !== undefined ? baseCurrency : 'USD',
+    exchangeRates: {},
     accounts: [],
     transactions: [],
     budgets: [],
@@ -89,8 +102,70 @@ export function createEmptyState() {
   };
 }
 
+// ── Exchange Rates & Conversion ──────────────────────────────────────────────
+
+export function getRatePerUsd(state, currency) {
+  if (CURRENCIES[currency] === undefined) throw new MoneyError(`Unsupported currency '${currency}'.`);
+  const custom = state?.exchangeRates?.[currency];
+  if (typeof custom === 'number' && Number.isFinite(custom) && custom > 0) return custom;
+  return DEFAULT_RATES_USD[currency] ?? 1;
+}
+
+/** Return conversion multiplier: 1 `fromCurrency` = rate * `toCurrency`. */
+export function getExchangeRate(state, fromCurrency, toCurrency) {
+  if (fromCurrency === toCurrency) return 1;
+  return getRatePerUsd(state, toCurrency) / getRatePerUsd(state, fromCurrency);
+}
+
+/** Set custom exchange rate for `currency` as units per 1 USD (or relative to `base`). */
+export function setExchangeRate(state, currency, rate, base = 'USD') {
+  if (CURRENCIES[currency] === undefined) throw new MoneyError(`Unsupported currency '${currency}'.`);
+  if (CURRENCIES[base] === undefined) throw new MoneyError(`Unsupported base currency '${base}'.`);
+  const num = Number(rate);
+  if (!Number.isFinite(num) || num <= 0) throw new MoneyError('Exchange rate must be a positive number.');
+  if (!state.exchangeRates || typeof state.exchangeRates !== 'object') state.exchangeRates = {};
+  if (currency === base) return 1;
+  const perUsd = base === 'USD' ? num : num * getRatePerUsd(state, base);
+  state.exchangeRates[currency] = perUsd;
+  return perUsd;
+}
+
+export function resetExchangeRates(state) {
+  state.exchangeRates = {};
+  return getExchangeRates(state);
+}
+
+export function getExchangeRates(state, base = null) {
+  const b = base || state?.baseCurrency || 'USD';
+  const basePerUsd = getRatePerUsd(state, b);
+  const rates = {};
+  for (const cur of Object.keys(CURRENCIES)) {
+    rates[cur] = cur === b ? 1 : getRatePerUsd(state, cur) / basePerUsd;
+  }
+  return { base: b, rates, custom: { ...(state?.exchangeRates || {}) } };
+}
+
+export function setBaseCurrency(state, currency) {
+  if (CURRENCIES[currency] === undefined) throw new MoneyError(`Unsupported currency '${currency}'.`);
+  state.baseCurrency = currency;
+  return currency;
+}
+
+/** Convert integer minor units from `fromCurrency` to integer minor units of `toCurrency`. */
+export function convertMinor(state, amountMinor, fromCurrency, toCurrency) {
+  if (fromCurrency === toCurrency || amountMinor === 0) return Math.trunc(amountMinor);
+  const fromDigits = CURRENCIES[fromCurrency];
+  const toDigits = CURRENCIES[toCurrency];
+  if (fromDigits === undefined || toDigits === undefined) {
+    throw new MoneyError(`Unsupported currency conversion '${fromCurrency}' -> '${toCurrency}'.`);
+  }
+  const rate = getExchangeRate(state, fromCurrency, toCurrency);
+  const major = amountMinor / (10 ** fromDigits);
+  return Math.round(major * rate * (10 ** toDigits));
+}
+
 export function createStarterState(currency = 'USD') {
-  const s = createEmptyState();
+  const s = createEmptyState(currency);
   const m = currentMonth();
   const checking = createAccount(s, { name: 'Main Checking', currency, kind: 'bank', opening_balance_minor: parseMinor('2500', currency) });
   const card = createAccount(s, { name: 'Credit Card', currency, kind: 'credit', opening_balance_minor: parseMinor('-120', currency, { signed: true }) });
@@ -132,7 +207,9 @@ export function computeAccountBalances(state) {
       map.set(tx.account_id, (map.get(tx.account_id) || 0) - tx.amount_minor);
     } else if (tx.kind === 'transfer') {
       map.set(tx.account_id, (map.get(tx.account_id) || 0) - tx.amount_minor);
-      if (tx.to_account_id) map.set(tx.to_account_id, (map.get(tx.to_account_id) || 0) + tx.amount_minor);
+      if (tx.to_account_id) {
+        map.set(tx.to_account_id, (map.get(tx.to_account_id) || 0) + (tx.to_amount_minor ?? tx.amount_minor));
+      }
     }
   }
   return state.accounts.map((a) => ({ ...a, balance_minor: map.get(a.id) ?? 0 }));
@@ -193,12 +270,27 @@ export function createTransaction(state, input) {
   if (!Number.isSafeInteger(amount) || amount <= 0) throw new MoneyError('Amount must be a positive integer in minor units.');
 
   let toAccId = null;
+  let toAmountMinor = null;
+  let toCurrency = null;
   if (kind === 'transfer') {
     const toAcc = state.accounts.find((a) => a.id === input.to_account_id);
     if (!toAcc) throw new MoneyError('Transfers require a destination account.');
     if (toAcc.id === acc.id) throw new MoneyError('Source and destination accounts must differ.');
     if (toAcc.archived) throw new MoneyError('Destination account is archived.');
-    if (toAcc.currency !== acc.currency) throw new MoneyError('Transfers require two accounts in the same currency.');
+    if (toAcc.currency !== acc.currency) {
+      if (input.to_amount_minor == null) {
+        throw new MoneyError('Cross-currency transfers require a destination amount (to_amount_minor).');
+      }
+      const dstAmt = Math.trunc(Number(input.to_amount_minor));
+      if (!Number.isSafeInteger(dstAmt) || dstAmt <= 0) {
+        throw new MoneyError('Destination amount must be a positive integer in minor units.');
+      }
+      toAmountMinor = dstAmt;
+      toCurrency = toAcc.currency;
+    } else {
+      toAmountMinor = amount;
+      toCurrency = acc.currency;
+    }
     toAccId = toAcc.id;
   }
 
@@ -216,8 +308,10 @@ export function createTransaction(state, input) {
     account_id: acc.id,
     to_account_id: toAccId,
     currency: acc.currency,
+    to_currency: toCurrency,
     kind,
     amount_minor: amount,
+    to_amount_minor: toAmountMinor,
     date,
     time: input.time ? String(input.time).slice(0, 5) : null,
     description: desc,
@@ -312,7 +406,7 @@ export function listTransactions(state, filters = {}) {
   const q = String(filters.search || '').trim().toLowerCase();
   let items = state.transactions.filter((tx) => {
     if (filters.account_id && tx.account_id !== filters.account_id && tx.to_account_id !== filters.account_id) return false;
-    if (filters.currency && tx.currency !== filters.currency) return false;
+    if (filters.currency && filters.currency !== 'ALL' && tx.currency !== filters.currency && tx.to_currency !== filters.currency) return false;
     if (filters.kind && tx.kind !== filters.kind) return false;
     if (filters.category && tx.category !== filters.category) return false;
     if (filters.uncategorized && tx.category && tx.category !== 'Other') return false;
@@ -469,7 +563,103 @@ export function undoSettlement(state, splitId) {
 
 export function getOverview(state, month = currentMonth(), currency = null) {
   const accounts = computeAccountBalances(state);
-  const cur = currency || accounts[0]?.currency || 'USD';
+  const baseCur = state.baseCurrency || accounts[0]?.currency || 'USD';
+
+  // Aggregate across ALL currencies, converting to baseCurrency using exchange rates,
+  // while preserving exact native per-currency totals in `by_currency`.
+  if (currency === 'ALL') {
+    const usedCurrencies = [...new Set([
+      ...accounts.map((a) => a.currency),
+      ...state.transactions.map((t) => t.currency),
+    ])];
+    const byCurMap = new Map();
+    const ensureCur = (c) => {
+      if (!byCurMap.has(c)) {
+        byCurMap.set(c, { currency: c, balance_minor: 0, income_minor: 0, expense_minor: 0, reimbursement_minor: 0, net_minor: 0 });
+      }
+      return byCurMap.get(c);
+    };
+    for (const c of usedCurrencies) ensureCur(c);
+    for (const a of accounts) {
+      if (!a.archived) ensureCur(a.currency).balance_minor += a.balance_minor;
+    }
+
+    let income_minor = 0, expense_minor = 0, reimbursement_minor = 0;
+    const catMap = new Map();
+
+    for (const tx of state.transactions) {
+      if (!tx.date.startsWith(month)) continue;
+      const row = ensureCur(tx.currency);
+      const conv = convertMinor(state, tx.amount_minor, tx.currency, baseCur);
+      if (tx.kind === 'income') {
+        if (tx.repayment_split_id) {
+          row.reimbursement_minor += tx.amount_minor;
+          reimbursement_minor += conv;
+        } else {
+          row.income_minor += tx.amount_minor;
+          income_minor += conv;
+        }
+      } else if (tx.kind === 'expense') {
+        row.expense_minor += tx.amount_minor;
+        expense_minor += conv;
+        catMap.set(tx.category, (catMap.get(tx.category) || 0) + conv);
+      }
+    }
+
+    let balance_minor = 0;
+    const by_currency = [...byCurMap.values()].map((r) => {
+      r.net_minor = r.income_minor + r.reimbursement_minor - r.expense_minor;
+      balance_minor += convertMinor(state, r.balance_minor, r.currency, baseCur);
+      return r;
+    });
+
+    const budgets = state.budgets
+      .filter((b) => b.month === month)
+      .map((b) => {
+        let spent = 0;
+        for (const tx of state.transactions) {
+          if (tx.kind === 'expense' && tx.currency === b.currency && tx.category === b.category && tx.date.startsWith(month)) {
+            spent += tx.amount_minor;
+          }
+        }
+        return { ...b, spent_minor: spent };
+      });
+
+    const categories = [...catMap.entries()]
+      .map(([category, amount_minor]) => ({ category, amount_minor }))
+      .sort((a, b) => b.amount_minor - a.amount_minor);
+
+    const [y, m] = month.split('-').map(Number);
+    const trend = [];
+    for (let i = 5; i >= 0; i--) {
+      const dt = new Date(Date.UTC(y, m - 1 - i, 1));
+      const ym = dt.toISOString().slice(0, 7);
+      let inc = 0, exp = 0;
+      for (const tx of state.transactions) {
+        if (!tx.date.startsWith(ym)) continue;
+        if (tx.kind === 'income' && !tx.repayment_split_id) inc += convertMinor(state, tx.amount_minor, tx.currency, baseCur);
+        else if (tx.kind === 'expense') exp += convertMinor(state, tx.amount_minor, tx.currency, baseCur);
+      }
+      trend.push({ month: ym, income_minor: inc, expense_minor: exp });
+    }
+
+    return {
+      month, currency: 'ALL', display_currency: baseCur, converted: true,
+      income_minor, expense_minor, reimbursement_minor,
+      net_minor: income_minor + reimbursement_minor - expense_minor,
+      balance_minor,
+      by_currency,
+      accounts: accounts.filter((a) => !a.archived),
+      all_accounts: accounts,
+      budgets,
+      recurring: state.recurring,
+      splits: state.splits,
+      categories,
+      trend,
+    };
+  }
+
+  const cur = currency || baseCur;
   const curAccounts = accounts.filter((a) => a.currency === cur);
   const balance_minor = curAccounts.reduce((s, a) => s + a.balance_minor, 0);
 
@@ -511,7 +701,7 @@ export function getOverview(state, month = currentMonth(), currency = null) {
   }
 
   return {
-    month, currency: cur,
+    month, currency: cur, display_currency: cur, converted: false,
     income_minor, expense_minor, reimbursement_minor,
     net_minor: income_minor + reimbursement_minor - expense_minor,
     balance_minor,
@@ -758,7 +948,7 @@ function csvSafeCell(v) {
 export function exportCsv(state, filters = {}) {
   const { items } = listTransactions(state, filters);
   const accMap = new Map(state.accounts.map((a) => [a.id, a.name]));
-  const header = ['id', 'date', 'time', 'description', 'merchant', 'kind', 'amount', 'currency', 'account', 'to_account', 'category', 'tags', 'notes'];
+  const header = ['id', 'date', 'time', 'description', 'merchant', 'kind', 'amount', 'currency', 'account', 'to_account', 'to_amount', 'to_currency', 'category', 'tags', 'notes'];
   const lines = [header.join(',')];
   for (const tx of items) {
     const signed = tx.kind === 'expense' ? -tx.amount_minor : tx.amount_minor;
@@ -766,6 +956,8 @@ export function exportCsv(state, filters = {}) {
       tx.id, tx.date, tx.time || '', tx.description, tx.merchant || '', tx.kind,
       minorToDecimal(signed, tx.currency), tx.currency,
       accMap.get(tx.account_id) || '', tx.to_account_id ? (accMap.get(tx.to_account_id) || '') : '',
+      tx.to_amount_minor != null && tx.to_currency ? minorToDecimal(tx.to_amount_minor, tx.to_currency) : '',
+      tx.to_currency || '',
       tx.category, (tx.tags || []).join('; '), tx.notes || '',
     ].map(csvSafeCell).join(','));
   }
@@ -773,9 +965,12 @@ export function exportCsv(state, filters = {}) {
 }
 
 const api = {
-  CURRENCIES, ACCOUNT_KINDS, CATEGORIES, FREQUENCIES, MoneyError,
+  CURRENCIES, DEFAULT_RATES_USD, ACCOUNT_KINDS, CATEGORIES, FREQUENCIES, MoneyError,
   todayIso, currentMonth, formatMoney, parseMinor, minorToDecimal,
-  createEmptyState, createStarterState, computeAccountBalances,
+  createEmptyState, createStarterState,
+  getRatePerUsd, getExchangeRate, setExchangeRate, resetExchangeRates, getExchangeRates,
+  setBaseCurrency, convertMinor,
+  computeAccountBalances,
   createAccount, updateAccount, createTransaction, updateTransaction,
   deleteTransaction, bulkUpdateTransactions, listTransactions,
   setBudget, deleteBudget, advanceDate, createRecurring, recordRecurring,

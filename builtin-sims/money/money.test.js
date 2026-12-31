@@ -7,6 +7,7 @@ import {
   listTransactions, setBudget, advanceDate, createRecurring, recordRecurring,
   settleSplit, undoSettlement, getOverview, findInsights, mergeTransfer,
   previewCsvImport, commitCsvImport, exportCsv,
+  getExchangeRate, setExchangeRate, resetExchangeRates, setBaseCurrency, convertMinor,
 } from './ledger.js';
 
 describe('Money — minor units & accounting', () => {
@@ -103,5 +104,74 @@ describe('Money — minor units & accounting', () => {
     assert.ok(exported.includes("'=SUM(A1)")); // formula injection neutralized
     assert.equal(listTransactions(s, { search: 'coffee' }).total, 1);
     assert.equal(updateAccount(s, a1.id, { archived: true }).archived, true);
+  });
+
+  it('supports cross-currency transfers, custom exchange rates, and combined ALL-currency overview', () => {
+    const s = createEmptyState('USD');
+    const usd = createAccount(s, { name: 'US Bank', currency: 'USD', kind: 'bank', opening_balance_minor: 100000 }); // $1,000.00
+    const inr = createAccount(s, { name: 'India Bank', currency: 'INR', kind: 'bank', opening_balance_minor: 0 });
+    const jpy = createAccount(s, { name: 'Tokyo Cash', currency: 'JPY', kind: 'cash', opening_balance_minor: 15000 }); // ¥15,000
+
+    // Custom offline rates: 1 USD = 80 INR, 1 USD = 150 JPY
+    setExchangeRate(s, 'INR', 80, 'USD');
+    setExchangeRate(s, 'JPY', 150, 'USD');
+    assert.equal(getExchangeRate(s, 'USD', 'INR'), 80);
+    assert.equal(convertMinor(s, 10000, 'USD', 'INR'), 800000); // $100 -> ₹8,000
+    assert.equal(convertMinor(s, 15000, 'JPY', 'USD'), 10000); // ¥15,000 -> $100.00
+
+    // Cross-currency transfer: $200.00 -> ₹16,000.00
+    const xfer = createTransaction(s, {
+      account_id: usd.id,
+      to_account_id: inr.id,
+      kind: 'transfer',
+      amount_minor: 20000,
+      to_amount_minor: 1600000,
+      date: '2026-05-10',
+      description: 'Wire to India',
+    });
+    assert.equal(xfer.currency, 'USD');
+    assert.equal(xfer.to_currency, 'INR');
+    assert.equal(xfer.to_amount_minor, 1600000);
+
+    // Spend ₹800.00 ($10.00) in INR
+    createTransaction(s, {
+      account_id: inr.id,
+      kind: 'expense',
+      amount_minor: 80000,
+      date: '2026-05-11',
+      description: 'Groceries',
+      category: 'Food & groceries',
+    });
+
+    const bals = Object.fromEntries(computeAccountBalances(s).map((a) => [a.id, a.balance_minor]));
+    assert.equal(bals[usd.id], 80000); // $800.00
+    assert.equal(bals[inr.id], 1520000); // ₹15,200.00
+    assert.equal(bals[jpy.id], 15000); // ¥15,000
+
+    // Filtering by INR includes the incoming USD->INR transfer
+    const inrList = listTransactions(s, { currency: 'INR' });
+    assert.equal(inrList.total, 2);
+
+    // Combined ALL overview converted to USD: $800 + $190 (₹15,200/80) + $100 (¥15,000/150) = $1,090.00
+    const ovAll = getOverview(s, '2026-05', 'ALL');
+    assert.equal(ovAll.converted, true);
+    assert.equal(ovAll.display_currency, 'USD');
+    assert.equal(ovAll.balance_minor, 109000);
+    assert.equal(ovAll.expense_minor, 1000);
+    assert.equal(ovAll.by_currency.length, 3);
+
+    // Switching base currency to INR converts combined balance to ₹87,200.00
+    setBaseCurrency(s, 'INR');
+    const ovInrBase = getOverview(s, '2026-05', 'ALL');
+    assert.equal(ovInrBase.display_currency, 'INR');
+    assert.equal(ovInrBase.balance_minor, 8720000);
+
+    // CSV export includes destination transfer amount & currency
+    const csv = exportCsv(s, { currency: 'ALL' });
+    assert.ok(csv.includes('to_amount,to_currency'));
+    assert.ok(csv.includes('16000.00,INR'));
+
+    resetExchangeRates(s);
+    assert.deepEqual(s.exchangeRates, {});
   });
 });

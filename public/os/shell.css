@@ -1599,7 +1599,7 @@ body {
     inset 0 1px 1px rgba(255, 255, 255, 0.52),
     inset 0 -1px 2px rgba(0, 0, 0, 0.22),
     0 6px 14px -4px color-mix(in srgb, var(--color-accent) 48%, transparent);
-  color: #ffffff;
+  color: var(--color-on-accent);
 }
 .os-store-card-icon::before {
   content: "";
@@ -1616,13 +1616,19 @@ body {
   filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.24));
 }
 
-:root[data-theme="dark"] .os-store-card-icon {
-  color: var(--color-accent);
+.os-tile.os-store-card-icon {
+  width: 2.6rem;
+  height: 2.6rem;
+  flex: 0 0 2.6rem;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.52),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.22),
+    0 6px 14px -4px color-mix(in srgb, var(--tile) 48%, transparent);
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .os-store-card-icon {
-    color: var(--color-accent);
-  }
+.os-tile.os-store-card-icon svg {
+  width: 62%;
+  height: 62%;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.24));
 }
 
 .os-store-card-text {
@@ -1726,13 +1732,16 @@ body {
   color: var(--color-accent-strong);
 }
 
-:root[data-theme="dark"] .os-store-detail-icon {
-  color: var(--color-accent);
+.os-tile.os-store-detail-icon {
+  width: 3.5rem;
+  height: 3.5rem;
+  flex: 0 0 3.5rem;
+  padding: 0;
+  border-radius: 26%;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .os-store-detail-icon {
-    color: var(--color-accent);
-  }
+.os-tile.os-store-detail-icon svg {
+  width: 60%;
+  height: 60%;
 }
 
 .os-store-detail-title {

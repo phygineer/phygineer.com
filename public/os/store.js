@@ -5,7 +5,7 @@
  * (kv:<slug>:*) only after confirmation.
  * Pure helpers do not touch DOM or IndexedDB at import time.
  */
-import { createIconNode as createSharedIconNode } from './catalog.js';
+import { createIconNode as createSharedIconNode, createTile } from './catalog.js';
 import { KV, isValidSlug } from './keys.js';
 
 export const STORE_WINDOW_ID = 'os-store';
@@ -656,7 +656,7 @@ export function createStoreView({
 
     const hero = document.createElement('div');
     hero.className = 'os-store-detail-hero';
-    hero.append(createIconNode(app.icon, 'os-store-detail-icon'));
+    hero.append(createTile(app, 'os-store-detail-icon'));
 
     const meta = document.createElement('div');
     meta.className = 'os-store-detail-meta';
@@ -768,7 +768,7 @@ export function createStoreView({
     infoBtn.className = 'os-store-card-main';
     infoBtn.setAttribute('aria-label', `View details for ${app.title}`);
 
-    infoBtn.append(createIconNode(app.icon, 'os-store-card-icon'));
+    infoBtn.append(createTile(app, 'os-store-card-icon'));
 
     const textWrap = document.createElement('div');
     textWrap.className = 'os-store-card-text';
